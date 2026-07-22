@@ -10,6 +10,7 @@ import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import { clearStoredCredentials, loadStoredCredentials, saveStoredCredentials } from '@/lib/polymarket/credentials';
+import { builderAttributionAuth } from '@/lib/polymarket/builder-auth';
 
 const SESSION_LABEL = 'polyperp-web';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,7 +31,7 @@ const metaListeners = new Set<() => void>();
  */
 export function getPublicClient() {
   if (!publicClient) {
-    publicClient = createPublicClient();
+    publicClient = createPublicClient({ apiKey: builderAttributionAuth() });
   }
   return publicClient;
 }
@@ -132,6 +133,7 @@ export async function openPolymarketSession(
   secureClient = await createSecureClient({
     wallet: address,
     signer,
+    apiKey: builderAttributionAuth(),
   });
 
   const stored = resume ?? loadStoredCredentials(address);

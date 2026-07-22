@@ -103,9 +103,12 @@ Copy `apps/web/.env.local.example` → `apps/web/.env.local`.
 | `NEXT_PUBLIC_FF_*` | Optional | Feature flags (advanced orders, multi-account, audit, CSV, notifications) |
 | `POLYMARKET_RELAYER_KEY` | **Server only** | Gasless relayer (never `NEXT_PUBLIC_*`) |
 | `POLYMARKET_RELAYER_ADDRESS` | **Server only** | Relayer key owner |
+| `POLY_BUILDER_API_KEY` / `POLY_BUILDER_SECRET` / `POLY_BUILDER_PASSPHRASE` | **Server only** | Polymarket Builders Program order attribution — signs requests in `/api/builder/sign` (never `NEXT_PUBLIC_*`) |
+| `POLYMARKET_BUILDER_CODE` | **Server only** | PerpsX's builder identifier |
+| `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED` | Client | Flips attribution on once the `POLY_BUILDER_*` vars above are set |
 | `NEXT_PUBLIC_USE_LOCAL_API` | Optional | Point UI at local `@polyperp/api` |
 
-**Security rule:** Relayer credentials must never be bundled into the browser. Status is exposed only as `{ gaslessEnabled }` via `GET /api/relayer/status`.
+**Security rule:** Relayer and builder credentials must never be bundled into the browser. Status is exposed only as `{ gaslessEnabled }` via `GET /api/relayer/status` and `{ attributionEnabled }` via `GET /api/builder/status`.
 
 ---
 
