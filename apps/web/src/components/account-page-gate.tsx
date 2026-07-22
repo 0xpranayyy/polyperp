@@ -1,0 +1,76 @@
+'use client';
+
+import { ConnectPrompt } from '@/components/connect-prompt';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import type { useAccountData } from '@/hooks/use-account-data';
+
+type AccountState = Pick<
+  ReturnType<typeof useAccountData>,
+  'token' | 'loading' | 'error' | 'canTrade' | 'expired' | 'renewing' | 'renew' | 'walletReady' | 'walletLoading' | 'refresh'
+>;
+
+export function AccountPageGate({
+  state,
+  children,
+}: {
+  state: AccountState;
+  children: React.ReactNode;
+}) {
+  const { token, loading, error, canTrade, expired, renewing, renew, walletReady, walletLoading, refresh } = state;
+
+  if (!token) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-8">
+        <ConnectPrompt />
+      </div>
+    );
+  }
+
+  if (walletLoading || (!canTrade && !expired && !walletReady)) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
+        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+        <p className="text-sm text-text-muted">Connecting wallet session…</p>
+      </div>
+    );
+  }
+
+  if (expired || !canTrade) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-8">
+        <Card className="max-w-md mx-auto text-center py-10">
+          <h2 className="text-lg font-semibold mb-2">Session expired</h2>
+          <p className="text-sm text-text-muted mb-6">Renew your Polymarket session to view account data.</p>
+          <Button disabled={renewing || !walletReady} onClick={() => void renew()}>
+            {renewing ? 'Renewing…' : 'Renew session'}
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  if (loading && !error) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
+        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+        <p className="text-sm text-text-muted">Loading account…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-8">
+        <Card className="max-w-md mx-auto text-center py-10 border-red/30">
+          <p className="text-sm text-red mb-4">{error}</p>
+          <Button variant="secondary" size="sm" onClick={() => void refresh()}>
+            Retry
+          </Button>
+        </Card>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}

@@ -5,7 +5,9 @@ import {
   type PerpsInstrument,
   type PlacePerpsOrderRequest,
 } from '@polymarket/client';
-import type { Market, PlaceOrderRequest } from '@polyperp/shared';
+import type { Market, PlaceOrderRequest, Wallet } from '@polyperp/shared';
+import { calcInitialMargin } from '@polyperp/shared';
+import { TradingError } from '@/lib/trading-errors';
 
 /** Round to instrument decimal places (Polymarket docs: price/quantity use instrument decimals). */
 export function formatPerpsDecimal(value: number, decimals: number): string {
@@ -44,6 +46,7 @@ export function buildPlaceOrderRequest(
   market: Market,
   order: PlaceOrderRequest,
   book: PerpsBook | null,
+  clientOrderId?: string,
 ): PlacePerpsOrderRequest | import('@polymarket/client').PlacePerpsOrderWithTpSlRequest {
   const instrumentId = market.instrumentId!;
   const priceDecimals = market.priceDecimals ?? 2;
@@ -51,7 +54,7 @@ export function buildPlaceOrderRequest(
   const side = order.side === 'buy' ? OrderSide.BUY : OrderSide.SELL;
   const quantity = formatPerpsDecimal(order.size, qDecimals);
   const reduceOnly = order.reduceOnly ?? false;
-  const clientOrderId = newClientOrderId();
+  const cloid = clientOrderId ?? newClientOrderId();
 
   if (order.type === 'market') {
     return attachTpSl({
@@ -60,7 +63,7 @@ export function buildPlaceOrderRequest(
       quantity,
       timeInForce: PerpsTimeInForce.IOC,
       reduceOnly,
-      clientOrderId,
+      clientOrderId: cloid,
     }, order, priceDecimals);
   }
 
@@ -76,7 +79,7 @@ export function buildPlaceOrderRequest(
       quantity,
       timeInForce: PerpsTimeInForce.FOK,
       reduceOnly,
-      clientOrderId,
+      clientOrderId: cloid,
     }, order, priceDecimals);
   }
 
@@ -88,7 +91,7 @@ export function buildPlaceOrderRequest(
       quantity,
       timeInForce: PerpsTimeInForce.IOC,
       reduceOnly,
-      clientOrderId,
+      clientOrderId: cloid,
     }, order, priceDecimals);
   }
 
@@ -100,7 +103,7 @@ export function buildPlaceOrderRequest(
     timeInForce: PerpsTimeInForce.GTC,
     postOnly: order.postOnly ?? false,
     reduceOnly,
-    clientOrderId,
+    clientOrderId: cloid,
   }, order, priceDecimals);
 }
 
@@ -134,12 +137,45 @@ export function orderStatusMessage(status: string, filledQty: number, totalQty: 
 }
 
 export function validateOrderSize(size: number, instrument: Pick<PerpsInstrument, 'quantityDecimals' | 'minNotional'> | Market, price: number) {
-  if (size <= 0) throw new Error('Enter a valid size');
+  if (size <= 0) throw new TradingError('Enter a valid size', 'VALIDATION');
   const minNotional = 'minNotional' in instrument && instrument.minNotional
     ? parseFloat(String(instrument.minNotional))
     : (instrument as Market).minOrderSize * price;
   const notional = size * price;
   if (notional < minNotional) {
-    throw new Error(`Minimum notional is ${minNotional} pUSD`);
+    throw new TradingError(`Minimum notional is $${minNotional.toFixed(2)}`, 'VALIDATION');
+  }
+}
+
+/** Pre-flight checks before order hits the CLOB session. */
+export function validateOrderPreTrade(
+  order: PlaceOrderRequest,
+  market: Market,
+  wallet: Wallet | null,
+  refPrice: number,
+) {
+  validateOrderSize(order.size, market, refPrice);
+
+  if (order.leverage > market.maxLeverage) {
+    throw new TradingError(`Max leverage for ${market.symbol} is ${market.maxLeverage}x`, 'VALIDATION');
+  }
+
+  if (order.postOnly && (order.type === 'market' || order.timeInForce !== 'GTC')) {
+    throw new TradingError('Post-only applies to GTC limit orders', 'VALIDATION');
+  }
+
+  if (order.type === 'limit' && order.price != null && order.price <= 0) {
+    throw new TradingError('Enter a valid limit price', 'VALIDATION');
+  }
+
+  if (!order.reduceOnly && wallet) {
+    const notional = order.size * refPrice;
+    const required = calcInitialMargin(notional, order.leverage);
+    if (required > wallet.availableBalance) {
+      throw new TradingError(
+        `Insufficient margin — need $${required.toFixed(2)}, available $${wallet.availableBalance.toFixed(2)}`,
+        'INSUFFICIENT_MARGIN',
+      );
+    }
   }
 }

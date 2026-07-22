@@ -2,7 +2,7 @@ import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, F
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { getPublicClient, requireSession, getActiveSession, getSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
-import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderSize } from '@/lib/polymarket/orders';
+import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
   perpsBookToOrderBook,
@@ -21,8 +21,42 @@ import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
 import { withRetry } from '@/lib/retry';
 import { logAudit } from '@/lib/audit-log';
+import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
+import { useStore } from '@/lib/store';
+import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 
 let marketsCache: Market[] = [];
+let marketsCacheAt = 0;
+let marketsInflight: Promise<Market[]> | null = null;
+const MARKETS_CACHE_MS = 10_000;
+
+async function loadMarkets(force = false): Promise<Market[]> {
+  const now = Date.now();
+  if (!force && marketsCache.length > 0 && now - marketsCacheAt < MARKETS_CACHE_MS) {
+    return marketsCache;
+  }
+  if (marketsInflight) return marketsInflight;
+
+  marketsInflight = (async () => {
+    const client = getPublicClient();
+    const [instruments, tickers] = await Promise.all([
+      client.fetchPerpsInstruments(),
+      client.fetchPerpsTickers(),
+    ]);
+    const tickerById = new Map(tickers.map((t) => [t.instrumentId, t]));
+    marketsCache = instruments.map((inst) =>
+      instrumentToMarket(inst, tickerById.get(inst.id)),
+    );
+    marketsCacheAt = Date.now();
+    return marketsCache;
+  })();
+
+  try {
+    return await marketsInflight;
+  } finally {
+    marketsInflight = null;
+  }
+}
 
 function localHeaders(token?: string) {
   const h: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -38,19 +72,6 @@ async function localReq<T>(path: string, opts: RequestInit = {}, token?: string)
     throw new Error(typeof err === 'string' ? err : JSON.stringify(err));
   }
   return res.json();
-}
-
-async function loadMarkets(): Promise<Market[]> {
-  const client = getPublicClient();
-  const [instruments, tickers] = await Promise.all([
-    client.fetchPerpsInstruments(),
-    client.fetchPerpsTickers(),
-  ]);
-  const tickerById = new Map(tickers.map((t) => [t.instrumentId, t]));
-  marketsCache = instruments.map((inst) =>
-    instrumentToMarket(inst, tickerById.get(inst.id)),
-  );
-  return marketsCache;
 }
 
 function marketById(id: string): Market {
@@ -161,7 +182,7 @@ export const api = {
 
   getHealth: async () => {
     if (USE_LOCAL_API) return localReq<{ status: string; markets: number; insuranceFund: number; restingOrders: number }>('/health');
-    const markets = await loadMarkets();
+    const markets = marketsCache.length > 0 ? marketsCache : await loadMarkets();
     return { status: 'ok', markets: markets.length, insuranceFund: 0, restingOrders: 0 };
   },
 
@@ -195,20 +216,27 @@ export const api = {
     return trades.slice(0, 50);
   },
 
-  getCandles: async (id: string) => {
+  getCandles: async (id: string, interval: '15m' | '1h' | '4h' | '1d' = '1h') => {
     if (USE_LOCAL_API) return localReq<Candle[]>(`/markets/${id}/candles`);
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketById(id);
+    const intervalMap = {
+      '15m': PerpsKlineInterval.FifteenMinutes,
+      '1h': PerpsKlineInterval.OneHour,
+      '4h': PerpsKlineInterval.FourHours,
+      '1d': PerpsKlineInterval.OneDay,
+    } as const;
+    const limit = interval === '15m' ? 96 : interval === '1h' ? 48 : interval === '4h' ? 42 : 30;
     const pages = getPublicClient().listPerpsCandles({
       instrumentId: market.instrumentId!,
-      interval: PerpsKlineInterval.OneHour,
+      interval: intervalMap[interval],
     });
     const candles: Candle[] = [];
     for await (const page of pages) {
       candles.push(...page.items.map(perpsCandleToCandle));
-      if (candles.length >= 48) break;
+      if (candles.length >= limit) break;
     }
-    return candles.sort((a, b) => a.time - b.time).slice(-48);
+    return candles.sort((a, b) => a.time - b.time).slice(-limit);
   },
 
   getBalance: async (_token: string) => {
@@ -286,70 +314,136 @@ export const api = {
 
   placeOrder: async (_token: string, order: PlaceOrderRequest) => {
     const session = requireSession();
-    if (marketsCache.length === 0) await loadMarkets();
-    const market = marketById(order.marketId);
-
-    const refPrice = order.type === 'limit' && order.price ? order.price : market.markPrice;
-    validateOrderSize(order.size, market, refPrice);
-
-    if (order.postOnly && order.type === 'market') {
-      throw new Error('Post-only applies to GTC limit orders only');
-    }
-
-    if (order.leverage > 1) {
-      await session.updateLeverage({
-        instrumentId: market.instrumentId!,
-        leverage: order.leverage,
-        crossMargin: order.marginMode === 'cross',
-      });
-    }
-
-    let book = null;
+    let clientOrderId: string | null = null;
+    let fingerprint: string | null = null;
     try {
-      book = await getPublicClient().fetchPerpsBook({
-        instrumentId: market.instrumentId!,
-        depth: 10 as const,
-      });
-    } catch {
-      /* optional price reference */
-    }
+      if (marketsCache.length === 0) await loadMarkets(true);
+      const market = marketById(order.marketId);
 
-    const request = buildPlaceOrderRequest(market, order, book);
-    const hasTpSl = (order.takeProfitPrice != null && order.takeProfitPrice > 0)
-      || (order.stopLossPrice != null && order.stopLossPrice > 0);
-    const { order: perpsOrder } = hasTpSl
-      ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
-      : await session.placeOrder(request as PlacePerpsOrderRequest);
-    const mapped = perpsOrderToOrder(perpsOrder, order.marketId);
-    logAudit(
-      'order.place',
-      `${order.side} ${order.size} ${order.marketId} @ ${order.type}`,
-      { wallet: _token, ok: true },
-    );
-    return {
-      order: mapped,
-      fills: [] as Fill[],
-      trades: [] as Trade[],
-      message: orderStatusMessage(String(perpsOrder.status), mapped.filledSize, mapped.size),
-    };
+      if (order.postOnly && order.type === 'market') {
+        throw new TradingError('Post-only applies to GTC limit orders only', 'VALIDATION');
+      }
+
+      let book = null;
+      try {
+        book = await withRetry(
+          () => getPublicClient().fetchPerpsBook({
+            instrumentId: market.instrumentId!,
+            depth: 10 as const,
+          }),
+          { retries: 2, baseDelayMs: 400 },
+        );
+      } catch {
+        /* optional — market orders fall back to mark */
+      }
+
+      const refPrice = order.type === 'limit' && order.price
+        ? order.price
+        : parseFloat(aggressiveLimitPrice(order.side, book, market.markPrice, market.priceDecimals ?? 2));
+
+      const portfolio = await session.fetchPortfolio();
+      const wallet = portfolioToWallet(portfolio);
+      validateOrderPreTrade(order, market, wallet, refPrice);
+
+      fingerprint = orderFingerprint(order);
+      clientOrderId = reserveClientOrderId(fingerprint);
+
+      const optimisticOrder: Order = {
+        id: `pending-${clientOrderId}`,
+        userId: _token,
+        marketId: order.marketId,
+        side: order.side,
+        type: order.type,
+        price: refPrice,
+        size: order.size,
+        filledSize: 0,
+        leverage: order.leverage,
+        marginMode: order.marginMode,
+        timeInForce: order.timeInForce ?? 'GTC',
+        postOnly: order.postOnly ?? false,
+        reduceOnly: order.reduceOnly ?? false,
+        status: 'pending',
+        clientOrderId,
+        sequence: 0,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      useStore.getState().addPendingOrder(optimisticOrder);
+
+      if (order.leverage > 1) {
+        await session.updateLeverage({
+          instrumentId: market.instrumentId!,
+          leverage: order.leverage,
+          crossMargin: order.marginMode === 'cross',
+        });
+      }
+
+      const request = buildPlaceOrderRequest(market, order, book, clientOrderId);
+      const hasTpSl = (order.takeProfitPrice != null && order.takeProfitPrice > 0)
+        || (order.stopLossPrice != null && order.stopLossPrice > 0);
+      const { order: perpsOrder } = hasTpSl
+        ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
+        : await session.placeOrder(request as PlacePerpsOrderRequest);
+      const mapped = perpsOrderToOrder(perpsOrder, order.marketId);
+      releaseClientOrderId(fingerprint);
+      useStore.getState().reconcilePendingOrder(clientOrderId, mapped);
+      logAudit(
+        'order.place',
+        `${order.side} ${order.size} ${market.symbol} @ ${order.type}`,
+        { wallet: _token, ok: true },
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('perpsx:orders'));
+      }
+      return {
+        order: mapped,
+        fills: [] as Fill[],
+        trades: [] as Trade[],
+        message: orderStatusMessage(String(perpsOrder.status), mapped.filledSize, mapped.size),
+      };
+    } catch (err) {
+      const normalized = normalizeTradingError(err);
+      logAudit('order.place', normalized.message, { wallet: _token, ok: false });
+      if (clientOrderId) useStore.getState().removePendingOrder(clientOrderId);
+      if (fingerprint) releaseClientOrderId(fingerprint);
+      throw normalized;
+    }
   },
 
   cancelOrder: async (_token: string, orderId: string) => {
     const session = requireSession();
-    await session.cancelOrder({ orderId: Number(orderId) as never });
-    logAudit('order.cancel', `order ${orderId}`, { wallet: _token });
+    try {
+      await session.cancelOrder({ orderId: Number(orderId) as never });
+      logAudit('order.cancel', `order ${orderId}`, { wallet: _token, ok: true });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('perpsx:orders'));
+      }
+    } catch (err) {
+      const normalized = normalizeTradingError(err);
+      logAudit('order.cancel', normalized.message, { wallet: _token, ok: false });
+      throw normalized;
+    }
   },
 
   cancelAllOrders: async (_token: string, marketId?: string) => {
     const session = requireSession();
-    if (marketId) {
-      if (marketsCache.length === 0) await loadMarkets();
-      const market = marketById(marketId);
-      await session.cancelAllOrders({ instrumentId: market.instrumentId! });
-    } else {
-      await session.cancelAllOrders();
+    try {
+      if (marketId) {
+        if (marketsCache.length === 0) await loadMarkets();
+        const market = marketById(marketId);
+        await session.cancelAllOrders({ instrumentId: market.instrumentId! });
+      } else {
+        await session.cancelAllOrders();
+      }
+      logAudit('order.cancel_all', marketId ? `market ${marketId}` : 'all markets', { wallet: _token, ok: true });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('perpsx:orders'));
+      }
+    } catch (err) {
+      const normalized = normalizeTradingError(err);
+      logAudit('order.cancel_all', normalized.message, { wallet: _token, ok: false });
+      throw normalized;
     }
-    logAudit('order.cancel_all', marketId ? `market ${marketId}` : 'all markets', { wallet: _token });
   },
 
   placePositionTpSl: async (

@@ -1,19 +1,31 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
-import { PriceChart } from '@/components/price-chart';
+import { PriceChart, type ChartInterval } from '@/components/price-chart';
 import { OrderBookPanel, TradesPanel } from '@/components/orderbook';
+import { MarketOverviewBar } from '@/components/market-overview-bar';
+import { MarketOverviewPanel } from '@/components/market-overview-panel';
+import { MarketSwitcher } from '@/components/market-switcher';
 import { TradePanel } from '@/components/trade-panel';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
 import { PositionsTable } from '@/components/positions-table';
-import { Card, Stat } from '@/components/ui/card';
+import { Card, PanelTabs } from '@/components/ui/card';
+import { useDisplaySettings } from '@/hooks/use-display-settings';
+import { fmtPct, fmtPrice } from '@/lib/format-market';
+import { saveSettings, loadSettings } from '@/lib/settings-store';
+import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
+
 import type { Candle } from '@polyperp/shared';
+
+const DEPTH_POLL_MS = 30_000;
+const CANDLE_POLL_MS = 60_000;
 
 export default function TradePage() {
   const params = useParams();
@@ -23,23 +35,35 @@ export default function TradePage() {
     markets,
     selectedMarket,
     orderBook,
+    bookUpdatedAt,
     recentTrades,
     recentFills,
     positions,
+    depthFeedLive,
     selectMarket,
-    refreshMarkets,
+    refreshMarketDepth,
     refreshPositions,
     refreshFills,
     token,
+    setOrderPrefill,
   } = useStore();
+  const { compact, chartInterval: savedInterval } = useDisplaySettings();
   const [candles, setCandles] = useState<Candle[]>([]);
+  const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
   const [bottomPanel, setBottomPanel] = useState<'orders' | 'positions' | 'fills'>('positions');
-  const [sidePanel, setSidePanel] = useState<'book' | 'trades'>('book');
+  const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
 
+  const marketsLoaded = markets.length > 0;
   const market = selectedMarket ?? resolveMarketFromRoute(markets, marketId);
-  const marketPositions = positions.filter((p) => p.marketId === (market?.id ?? marketId));
 
-  useEffect(() => { refreshMarkets(); }, [refreshMarkets]);
+  useTradeHotkeys(!!market);
+  const marketPositions = positions.filter((p) => p.marketId === (market?.id ?? marketId));
+  const marketFills = recentFills.filter((f) => f.marketId === marketId);
+
+  useEffect(() => {
+    setChartInterval(savedInterval);
+  }, [savedInterval]);
+
   useEffect(() => {
     const m = resolveMarketFromRoute(markets, marketId);
     if (m && m.id !== marketId) {
@@ -48,10 +72,32 @@ export default function TradePage() {
     }
     if (m) selectMarket(m);
   }, [marketId, markets, selectMarket, router]);
-  useEffect(() => {
+
+  const loadCandles = useCallback(async () => {
     const m = resolveMarketFromRoute(markets, marketId);
-    if (m) api.getCandles(m.id).then(setCandles);
-  }, [marketId, markets]);
+    if (!m) return;
+    try {
+      const next = await api.getCandles(m.id, chartInterval);
+      setCandles(next);
+    } catch {
+      /* keep last snapshot */
+    }
+  }, [marketId, markets, chartInterval]);
+
+  useEffect(() => {
+    void loadCandles();
+    const interval = setInterval(() => void loadCandles(), CANDLE_POLL_MS);
+    return () => clearInterval(interval);
+  }, [loadCandles]);
+
+  useEffect(() => {
+    if (!marketId || depthFeedLive) return;
+    const tick = () => { void refreshMarketDepth(marketId); };
+    tick();
+    const interval = setInterval(tick, DEPTH_POLL_MS);
+    return () => clearInterval(interval);
+  }, [marketId, refreshMarketDepth, depthFeedLive]);
+
   useEffect(() => {
     if (!token) return;
     refreshPositions();
@@ -59,62 +105,119 @@ export default function TradePage() {
     const interval = setInterval(() => {
       refreshPositions();
       refreshFills();
-    }, 3000);
+    }, 15_000);
     return () => clearInterval(interval);
   }, [token, refreshPositions, refreshFills]);
 
-  if (!market) {
-    return <div className="flex items-center justify-center min-h-[60vh] text-text-muted">Loading market...</div>;
+  const handleIntervalChange = (interval: ChartInterval) => {
+    setChartInterval(interval);
+    const s = loadSettings(token);
+    saveSettings({ ...s, trading: { ...s.trading, chartInterval: interval } }, token);
+  };
+
+  const handleBookPrice = (price: number, side: 'buy' | 'sell') => {
+    setOrderPrefill({ price, side });
+    if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  if (!market && marketsLoaded) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 px-4 text-center">
+        <p className="text-lg font-medium">Market not found</p>
+        <p className="text-sm text-text-muted max-w-sm">Unknown market &quot;{marketId}&quot;</p>
+        <Link href="/markets" className="inline-flex items-center justify-center px-6 py-3 text-base font-medium rounded-full bg-surface-2 text-white border border-border hover:border-border-hover transition-all">
+          Markets
+        </Link>
+      </div>
+    );
   }
 
+  if (!market) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+      </div>
+    );
+  }
+
+  const gap = compact ? 'gap-2' : 'gap-3';
+
   return (
-    <div className="max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4">
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 sm:gap-6 mb-4">
-        <div>
-          <h1 className="text-lg sm:text-xl font-semibold">{market.symbol}</h1>
-          <p className="text-xs text-text-muted">{market.name}</p>
-        </div>
-        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-3 sm:gap-6 text-sm">
-          <Stat label="Mark" value={`$${market.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-          <Stat label="24h" value={`${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(2)}%`} positive={market.change24h >= 0} />
-          <Stat label="Funding" value={`${(market.fundingRate * 100).toFixed(4)}%`} positive={market.fundingRate < 0} />
-          <Stat label="Index" value={`$${market.indexPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-          <Stat label="OI" value={`$${(market.openInterest / 1e6).toFixed(1)}M`} />
+    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-6', compact && 'text-[13px]')}>
+      {/* Header — compact on mobile */}
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <MarketSwitcher market={market} />
+        <div className="text-right shrink-0">
+          <p className="text-lg sm:text-2xl font-semibold tabular-nums tracking-tight">${fmtPrice(market.markPrice)}</p>
+          <p className={clsx('text-[11px] sm:text-xs tabular-nums font-medium', market.change24h >= 0 ? 'text-green' : 'text-red')}>
+            {fmtPct(market.change24h)} 24h
+          </p>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-3 sm:gap-4">
-        <Card className="xl:col-span-7 overflow-hidden order-1" padding={false}>
-          <PriceChart candles={candles} symbol={market.symbol} />
+      <MarketOverviewBar market={market} />
+
+      {/*
+        Mobile: scroll stack (Trade → Chart → Book) — no hide/show tabs (prevents chart blink).
+        Desktop: 12-col grid with sticky trade panel.
+      */}
+      <div className={clsx('flex flex-col xl:grid xl:grid-cols-12 mt-3', gap)}>
+        {/* Trade — first on mobile, sticky right on desktop */}
+        <div className="order-1 xl:order-3 xl:col-span-3 xl:sticky xl:top-[calc(3.5rem+0.5rem)] xl:self-start">
+          <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
+        </div>
+
+        {/* Chart — fixed height on mobile so layout stays stable */}
+        <Card
+          className="order-2 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-xl h-[260px] sm:h-[320px] xl:h-[440px] shrink-0"
+          padding={false}
+        >
+          <PriceChart
+            candles={candles}
+            symbol={market.symbol}
+            interval={chartInterval}
+            onIntervalChange={handleIntervalChange}
+          />
         </Card>
 
-        <Card className="xl:col-span-2 h-[320px] sm:h-[420px] flex flex-col order-3 xl:order-2" padding={false}>
-          <div className="flex border-b border-border">
-            {(['book', 'trades'] as const).map((p) => (
-              <button key={p} onClick={() => setSidePanel(p)} className={clsx('flex-1 py-2.5 text-xs font-medium transition-colors', sidePanel === p ? 'text-white border-b-2 border-white' : 'text-text-muted')}>
-                {p === 'book' ? 'Book' : 'Trades'}
-              </button>
-            ))}
+        {/* Book / flow — fixed height on mobile */}
+        <Card
+          className="order-3 xl:order-2 xl:col-span-3 flex flex-col terminal-panel !rounded-xl h-[300px] sm:h-[360px] xl:h-[440px] min-h-0 shrink-0"
+          padding={false}
+        >
+          <PanelTabs
+            tabs={[
+              { id: 'overview', label: 'Overview' },
+              { id: 'book', label: 'Book' },
+              { id: 'flow', label: 'Flow' },
+            ]}
+            active={sidePanel}
+            onChange={(id) => setSidePanel(id as typeof sidePanel)}
+          />
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            {sidePanel === 'overview' && <MarketOverviewPanel market={market} candles={candles} />}
+            {sidePanel === 'book' && <OrderBookPanel book={orderBook} onPriceClick={handleBookPrice} updatedAt={bookUpdatedAt} live={depthFeedLive} />}
+            {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} />}
           </div>
-          {sidePanel === 'book' ? <OrderBookPanel book={orderBook} /> : <TradesPanel trades={recentTrades} />}
         </Card>
-
-        <div className="xl:col-span-3 order-2 xl:order-3">
-          <TradePanel market={market} />
-        </div>
       </div>
 
-      <Card className="mt-3 sm:mt-4" padding={false}>
-        <div className="flex border-b border-border overflow-x-auto">
-          {(['positions', 'orders', 'fills'] as const).map((p) => (
-            <button key={p} onClick={() => setBottomPanel(p)} className={clsx('px-4 py-2.5 text-xs font-medium transition-colors capitalize whitespace-nowrap', bottomPanel === p ? 'text-white border-b-2 border-white' : 'text-text-muted')}>
-              {p === 'positions' ? `Positions (${marketPositions.length})` : p === 'orders' ? 'Orders' : `Fills (${recentFills.length})`}
-            </button>
-          ))}
-        </div>
-        {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} />}
+      {/* Bottom panel */}
+      <Card className={clsx('mt-3 terminal-panel !rounded-xl', compact && 'text-xs')} padding={false}>
+        <PanelTabs
+          tabs={[
+            { id: 'positions', label: `Positions (${marketPositions.length})` },
+            { id: 'orders', label: 'Orders' },
+            { id: 'fills', label: `Fills (${marketFills.length})` },
+          ]}
+          active={bottomPanel}
+          onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
+        />
+        {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} embedded />}
         {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
-        {bottomPanel === 'fills' && <FillsPanel fills={recentFills.filter((f) => f.marketId === marketId)} />}
+        {bottomPanel === 'fills' && <FillsPanel fills={marketFills} />}
       </Card>
     </div>
   );

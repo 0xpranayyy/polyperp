@@ -6,30 +6,11 @@ import { ChevronDown } from 'lucide-react';
 import { Reveal } from './reveal';
 
 const FAQ = [
-  {
-    q: 'How do I sign in?',
-    a: 'Connect a wallet with Privy on Polygon mainnet. The app opens a Polymarket Perps session via the official SDK — proxy credentials are stored locally for trading.',
-  },
-  {
-    q: 'What collateral is used?',
-    a: 'Polymarket Perps uses pUSD on Polygon (chainId 137). Deposit at least 10 pUSD from the Wallet page.',
-  },
-  {
-    q: 'What markets are available?',
-    a: 'Live instruments from api.perpetuals.polymarket.com — crypto (BTC-USD, ETH-USD, SOL-USD), indices, equities, and commodities.',
-  },
-  {
-    q: 'How does funding work?',
-    a: `Funding rates come from Polymarket Perps mainnet. Rates and next funding time are shown per market from live tickers.`,
-  },
-  {
-    q: 'What API is used?',
-    a: 'Production Polymarket Perps REST (api.perpetuals.polymarket.com) and WebSocket (ws.perpetuals.polymarket.com). Set NEXT_PUBLIC_USE_LOCAL_API=true only for local dev.',
-  },
-  {
-    q: 'What happens on liquidation?',
-    a: 'Liquidations are handled by Polymarket Perps on mainnet according to their margin and risk engine.',
-  },
+  { q: 'How do I connect?', a: 'Use Connect in the header. Your wallet opens a trading session automatically.' },
+  { q: 'What collateral?', a: 'pUSD on Polygon. Minimum deposit is 10 pUSD from Wallet.' },
+  { q: 'What markets?', a: 'Crypto, indices, equities, and commodities.' },
+  { q: 'Funding?', a: 'Rates and countdown are shown on each market. Settled every 8 hours.' },
+  { q: 'Liquidation?', a: 'Positions are liquidated when margin falls below maintenance.' },
 ];
 
 export function LandingFaq() {
@@ -40,12 +21,7 @@ export function LandingFaq() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-16 sm:py-24 md:py-32">
         <div className="grid lg:grid-cols-[1fr_1.2fr] gap-10 sm:gap-16">
           <Reveal>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-3 sm:mb-4">
-              FAQ
-            </h2>
-            <p className="text-sm sm:text-base text-text-muted leading-relaxed max-w-md">
-              How the app handles auth, margin, funding, and the API.
-            </p>
+            <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">FAQ</h2>
           </Reveal>
 
           <div className="space-y-2">

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useWalletClient } from 'wagmi';
 import {
   getSessionMeta,
   onSessionMetaChange,
@@ -10,6 +9,7 @@ import {
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { pushToast } from '@/lib/toast-store';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 
 export type TradingSessionState = {
   connected: boolean;
@@ -17,14 +17,15 @@ export type TradingSessionState = {
   nearExpiry: boolean;
   expiresAt: number | null;
   proxy: string | null;
-  /** True when session is usable for place/cancel/deposit */
   canTrade: boolean;
   renewing: boolean;
+  walletReady: boolean;
+  walletLoading: boolean;
   renew: () => Promise<boolean>;
 };
 
 export function useTradingSession(): TradingSessionState {
-  const { data: walletClient } = useWalletClient();
+  const { walletClient, walletReady, walletLoading, address } = usePolymarketWalletClient();
   const [meta, setMeta] = useState(() => getSessionMeta());
   const [renewing, setRenewing] = useState(false);
 
@@ -40,15 +41,20 @@ export function useTradingSession(): TradingSessionState {
   }, []);
 
   const renew = useCallback(async () => {
-    if (!walletClient) {
-      pushToast('Connect wallet to renew session', 'error');
+    if (!walletReady || !walletClient) {
+      pushToast(
+        walletLoading
+          ? 'Wallet still connecting — try again in a moment'
+          : 'Connect wallet to renew session',
+        'error',
+      );
       return false;
     }
     setRenewing(true);
     try {
       const session = await renewPolymarketSession(walletClient);
-      const address = walletClient.account?.address;
-      if (address) setStoredCredentials(session.credentials, address);
+      const walletAddress = address ?? walletClient.account?.address;
+      if (walletAddress) setStoredCredentials(session.credentials, walletAddress);
       setMeta(getSessionMeta());
       pushToast('Perps session renewed', 'success');
       return true;
@@ -59,12 +65,14 @@ export function useTradingSession(): TradingSessionState {
     } finally {
       setRenewing(false);
     }
-  }, [walletClient]);
+  }, [walletClient, walletReady, walletLoading, address]);
 
   return {
     ...meta,
     canTrade: meta.connected && !meta.expired,
     renewing,
+    walletReady,
+    walletLoading,
     renew,
   };
 }

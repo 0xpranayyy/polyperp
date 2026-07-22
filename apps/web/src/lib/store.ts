@@ -13,10 +13,15 @@ interface AppState {
   positions: Position[];
   selectedMarket: Market | null;
   orderBook: OrderBook | null;
+  bookUpdatedAt: number | null;
   recentTrades: Trade[];
   recentFills: Fill[];
+  pendingOrders: Order[];
+  depthFeedLive: boolean;
   commandOpen: boolean;
+  orderPrefill: { price: number; side: 'buy' | 'sell' } | null;
   setCommandOpen: (open: boolean) => void;
+  setOrderPrefill: (prefill: { price: number; side: 'buy' | 'sell' } | null) => void;
   signup: (email: string, password: string, displayName: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   loginWithWallet: (result: { user: UserProfile; token: string }) => Promise<void>;
@@ -27,8 +32,15 @@ interface AppState {
   refreshPositions: () => Promise<void>;
   refreshFills: () => Promise<void>;
   selectMarket: (market: Market) => Promise<void>;
+  refreshMarketDepth: (marketId: string) => Promise<void>;
   updateMarket: (market: Market) => void;
+  mergeMarkets: (markets: Market[]) => void;
+  setMarkets: (markets: Market[]) => void;
   setOrderBook: (book: OrderBook) => void;
+  setDepthFeedLive: (live: boolean) => void;
+  addPendingOrder: (order: Order) => void;
+  reconcilePendingOrder: (clientOrderId: string, order: Order) => void;
+  removePendingOrder: (clientOrderId: string) => void;
   addTrade: (trade: Trade) => void;
   addFill: (fill: Fill) => void;
   updateOrder: (order: Order) => void;
@@ -44,10 +56,15 @@ export const useStore = create<AppState>()(
       positions: [],
       selectedMarket: null,
       orderBook: null,
+      bookUpdatedAt: null,
       recentTrades: [],
       recentFills: [],
+      pendingOrders: [],
+      depthFeedLive: false,
       commandOpen: false,
+      orderPrefill: null,
       setCommandOpen: (open) => set({ commandOpen: open }),
+      setOrderPrefill: (prefill) => set({ orderPrefill: prefill }),
 
       signup: async (email, password, displayName) => {
         const { user, token } = await api.signup({ email, password, displayName });
@@ -91,39 +108,163 @@ export const useStore = create<AppState>()(
       refreshWallet: async () => {
         const { token } = get();
         if (!token) return;
-        const wallet = await api.getBalance(token);
-        set({ wallet });
+        try {
+          const wallet = await api.getBalance(token);
+          set({ wallet });
+        } catch {
+          /* session may not be ready yet */
+        }
       },
 
       refreshPositions: async () => {
         const { token } = get();
         if (!token) return;
-        const positions = await api.getPositions(token);
-        set({ positions });
+        try {
+          if (get().markets.length === 0) {
+            const markets = await api.getMarkets();
+            set({ markets });
+          }
+          const positions = await api.getPositions(token);
+          set({ positions });
+        } catch {
+          /* session may not be ready yet */
+        }
       },
 
       refreshFills: async () => {
         const { token } = get();
         if (!token) return;
-        const fills = await api.getFills(token);
-        set({ recentFills: fills });
+        try {
+          const fills = await api.getFills(token);
+          set({ recentFills: fills });
+        } catch {
+          /* session may not be ready yet */
+        }
       },
 
       selectMarket: async (market) => {
         set({ selectedMarket: market });
-        const [orderBook, trades] = await Promise.all([api.getOrderBook(market.id), api.getTrades(market.id)]);
-        set({ orderBook, recentTrades: trades });
+        await get().refreshMarketDepth(market.id);
       },
 
-      updateMarket: (market) => set((s) => ({
-        markets: s.markets.map((m) => (m.id === market.id ? market : m)),
-        selectedMarket: s.selectedMarket?.id === market.id ? market : s.selectedMarket,
+      refreshMarketDepth: async (marketId) => {
+        const { selectedMarket } = get();
+        if (selectedMarket?.id !== marketId) return;
+        try {
+          const [orderBook, trades] = await Promise.all([
+            api.getOrderBook(marketId),
+            api.getTrades(marketId),
+          ]);
+          if (get().selectedMarket?.id === marketId) {
+            const prev = get().orderBook;
+            if (prev && orderBook.sequence <= prev.sequence) return;
+            set({ orderBook, recentTrades: trades, bookUpdatedAt: Date.now() });
+          }
+        } catch {
+          /* keep last snapshot on transient errors */
+        }
+      },
+
+      updateMarket: (market) => set((s) => {
+        const idx = s.markets.findIndex((m) => m.id === market.id);
+        if (idx === -1) {
+          return {
+            markets: [...s.markets, market],
+            selectedMarket: s.selectedMarket,
+          };
+        }
+        const prev = s.markets[idx]!;
+        if (
+          prev.markPrice === market.markPrice
+          && prev.indexPrice === market.indexPrice
+          && prev.perpPrice === market.perpPrice
+          && prev.openInterest === market.openInterest
+          &&           prev.fundingRate === market.fundingRate
+          && prev.change24h === market.change24h
+          && prev.volume24h === market.volume24h
+          && prev.nextFundingTime === market.nextFundingTime
+        ) {
+          return s;
+        }
+        const markets = s.markets.slice();
+        markets[idx] = market;
+        return {
+          markets,
+          selectedMarket: s.selectedMarket?.id === market.id ? market : s.selectedMarket,
+        };
+      }),
+
+      mergeMarkets: (incoming) => set((s) => {
+        if (incoming.length === 0) return s;
+        if (s.markets.length === 0) {
+          return { markets: incoming, selectedMarket: s.selectedMarket };
+        }
+        const byId = new Map(s.markets.map((m) => [m.id, m]));
+        let changed = false;
+        for (const m of incoming) {
+          const prev = byId.get(m.id);
+          if (!prev) {
+            byId.set(m.id, m);
+            changed = true;
+            continue;
+          }
+          if (
+            prev.markPrice === m.markPrice
+            && prev.indexPrice === m.indexPrice
+            && prev.perpPrice === m.perpPrice
+            && prev.openInterest === m.openInterest
+            && prev.fundingRate === m.fundingRate
+            && prev.change24h === m.change24h
+            && prev.volume24h === m.volume24h
+            && prev.nextFundingTime === m.nextFundingTime
+          ) {
+            continue;
+          }
+          byId.set(m.id, m);
+          changed = true;
+        }
+        if (!changed) return s;
+        const markets = s.markets.map((m) => byId.get(m.id) ?? m);
+        for (const m of incoming) {
+          if (!s.markets.some((x) => x.id === m.id)) markets.push(m);
+        }
+        const selected = s.selectedMarket
+          ? byId.get(s.selectedMarket.id) ?? s.selectedMarket
+          : s.selectedMarket;
+        return { markets, selectedMarket: selected };
+      }),
+
+      setMarkets: (markets) => set({ markets }),
+
+      setOrderBook: (book) => set({ orderBook: book, bookUpdatedAt: Date.now() }),
+      setDepthFeedLive: (live) => set({ depthFeedLive: live }),
+
+      addPendingOrder: (order) => set((s) => ({
+        pendingOrders: [
+          order,
+          ...s.pendingOrders.filter((o) => o.clientOrderId !== order.clientOrderId),
+        ],
       })),
 
-      setOrderBook: (book) => set({ orderBook: book }),
+      reconcilePendingOrder: (clientOrderId, order) => set((s) => ({
+        pendingOrders: s.pendingOrders.filter((o) => o.clientOrderId !== clientOrderId),
+      })),
+
+      removePendingOrder: (clientOrderId) => set((s) => ({
+        pendingOrders: s.pendingOrders.filter((o) => o.clientOrderId !== clientOrderId),
+      })),
+
       addTrade: (trade) => set((s) => ({ recentTrades: [trade, ...s.recentTrades].slice(0, 50) })),
       addFill: (fill) => set((s) => ({ recentFills: [fill, ...s.recentFills].slice(0, 50) })),
-      updateOrder: () => {},
+      updateOrder: (order) => set((s) => {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('perpsx:orders', { detail: order }));
+        }
+        if (!order.clientOrderId) return s;
+        return {
+          pendingOrders: s.pendingOrders.filter((o) => o.clientOrderId !== order.clientOrderId),
+        };
+      }),
     }),
     { name: 'polyperp', partialize: (s) => ({ token: s.token, user: s.user }) },
   ),

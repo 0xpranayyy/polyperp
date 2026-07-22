@@ -2,7 +2,6 @@
 
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ArrowRight } from 'lucide-react';
 import type { Market, Candle } from '@polyperp/shared';
 import { Button } from '@/components/ui/button';
 import { Reveal } from './reveal';
@@ -42,7 +41,6 @@ export function MarketsPreview({
             <Link href="/markets" className="shrink-0">
               <Button variant="secondary" className="group w-full sm:w-auto">
                 All markets
-                <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
               </Button>
             </Link>
           </div>

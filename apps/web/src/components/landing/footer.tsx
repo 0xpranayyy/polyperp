@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { BRAND } from '@/lib/brand';
+import { BrandMark } from '@/components/brand/logo';
 
 const LINKS = {
   Product: [
@@ -22,14 +24,9 @@ export function LandingFooter() {
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <div className="grid grid-cols-2 md:grid-cols-[1.5fr_1fr_1fr] gap-8 sm:gap-12 mb-10 sm:mb-16">
           <div className="col-span-2 md:col-span-1">
-            <Link href="/" className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-full bg-white flex items-center justify-center">
-                <span className="text-black text-xs font-bold">X</span>
-              </div>
-              <span className="font-semibold tracking-tight">PerpsX</span>
-            </Link>
+            <BrandMark size="md" className="mb-5" />
             <p className="text-sm text-text-muted leading-relaxed max-w-xs">
-              Polymarket Perps on Polygon mainnet — live crypto, equity, index, and commodity perpetuals.
+              {BRAND.description}
             </p>
           </div>
 
@@ -59,7 +56,7 @@ export function LandingFooter() {
           <div className="flex flex-wrap gap-4 text-xs text-text-dim">
             <Link href="/legal/terms" className="hover:text-white">Terms</Link>
             <Link href="/legal/privacy" className="hover:text-white">Privacy</Link>
-            <span>Perpetual futures involve risk of loss.</span>
+            <span>Trading involves risk of loss.</span>
           </div>
         </div>
       </div>

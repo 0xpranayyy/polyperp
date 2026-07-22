@@ -1,5 +1,9 @@
+const path = require('path');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Monorepo: trace files from workspace root (hoisted next / shared package)
+  outputFileTracingRoot: path.join(__dirname, '../..'),
   transpilePackages: ['@polyperp/shared', '@polymarket/client'],
   webpack: (config) => {
     config.externals.push('pino-pretty', 'lokijs', 'encoding');

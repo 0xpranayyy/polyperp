@@ -56,5 +56,8 @@ export function saveSettings(settings: UserSettings, wallet?: string | null): Us
     STORAGE_KEY,
     JSON.stringify({ wallet: wallet?.toLowerCase() ?? null, settings: merged }),
   );
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('perpsx:settings'));
+  }
   return merged;
 }

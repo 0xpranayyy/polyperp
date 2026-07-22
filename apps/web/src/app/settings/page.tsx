@@ -1,205 +1,389 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
+import Link from 'next/link';
+import { ChevronDown, User } from 'lucide-react';
+import { useAccount } from 'wagmi';
 import { useStore } from '@/lib/store';
-import { api } from '@/lib/api';
+import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui/button';
-import { Card, Tabs } from '@/components/ui/card';
+import { Card, PanelTabs, Tabs } from '@/components/ui/card';
 import type { UserSettings } from '@polyperp/shared';
-import { getFeatureFlags, APP_ENV } from '@/lib/feature-flags';
+import { getFeatureFlags } from '@/lib/feature-flags';
 import {
   listAccounts,
-  setAccountLabel,
   setAccountRole,
-  removeAccount,
-  type AccountProfile,
+  getAccountRole,
   type AccountRole,
 } from '@/lib/accounts';
 import { listAudit, clearAudit, logAudit, type AuditEntry } from '@/lib/audit-log';
 import { ensureNotificationPermission } from '@/lib/browser-notify';
 import { pushToast } from '@/lib/toast-store';
 import { downloadCsv } from '@/lib/csv';
+import { WalletConnectButton } from '@/components/wallet-connect-button';
+
+function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="py-4 first:pt-0 last:pb-0 border-b border-border last:border-0">
+      <h2 className="text-[10px] uppercase tracking-wider text-text-dim mb-3">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function SettingToggle({
+  label,
+  desc,
+  checked,
+  onChange,
+}: {
+  label: string;
+  desc?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-2.5">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        {desc && <p className="text-xs text-text-dim mt-0.5">{desc}</p>}
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        onClick={() => onChange(!checked)}
+        className={clsx(
+          'relative w-11 h-6 rounded-full transition-colors shrink-0 focus-ring',
+          checked ? 'bg-brand' : 'bg-surface-3',
+        )}
+      >
+        <span
+          className={clsx(
+            'absolute top-0.5 left-0.5 w-5 h-5 rounded-full transition-transform shadow-sm',
+            checked ? 'translate-x-5 bg-black' : 'translate-x-0 bg-text-muted',
+          )}
+        />
+      </button>
+    </div>
+  );
+}
+
+const CHART_INTERVALS = [
+  { id: '15m', label: '15m' },
+  { id: '1h', label: '1H' },
+  { id: '4h', label: '4H' },
+  { id: '1d', label: '1D' },
+] as const;
 
 export default function SettingsPage() {
-  const router = useRouter();
   const { token, user } = useStore();
-  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const { address } = useAccount();
+  const [settings, setSettings] = useState<UserSettings>(() =>
+    typeof window !== 'undefined' ? loadSettings(token) : DEFAULT_SETTINGS,
+  );
   const [tab, setTab] = useState('trading');
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [accounts, setAccounts] = useState<AccountProfile[]>([]);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [auditOpen, setAuditOpen] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const flags = getFeatureFlags();
 
   useEffect(() => {
-    if (!token) { router.push('/auth/login'); return; }
-    api.getSettings(token).then(setSettings);
-    setAccounts(listAccounts());
+    setSettings(loadSettings(token));
     setAudit(listAudit(token));
-  }, [token, router]);
+  }, [token]);
 
-  const save = async () => {
-    if (!token || !settings) return;
-    setSaving(true);
-    await api.updateSettings(token, settings);
-    logAudit('settings.update', 'Saved preferences', { wallet: token });
-    setAudit(listAudit(token));
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const persist = useCallback((updater: UserSettings | ((prev: UserSettings) => UserSettings)) => {
+    setSettings((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      saveSettings(next, token);
+      logAudit('settings.update', 'Updated preferences', { wallet: token });
+      setAudit(listAudit(token));
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 1500);
+      return next;
+    });
+  }, [token]);
+
+  const patch = useCallback((partial: Partial<UserSettings>) => {
+    persist((prev) => ({ ...prev, ...partial }));
+  }, [persist]);
+
+  const patchTrading = useCallback((partial: Partial<UserSettings['trading']>) => {
+    persist((prev) => ({ ...prev, trading: { ...prev.trading, ...partial } }));
+  }, [persist]);
+
+  const patchNotifications = useCallback((partial: Partial<UserSettings['notifications']>) => {
+    persist((prev) => ({ ...prev, notifications: { ...prev.notifications, ...partial } }));
+  }, [persist]);
+
+  const patchDisplay = useCallback((partial: Partial<UserSettings['display']>) => {
+    persist((prev) => ({ ...prev, display: { ...prev.display, ...partial } }));
+  }, [persist]);
+
+  const resetDefaults = () => {
+    persist(DEFAULT_SETTINGS);
+    pushToast('Reset to defaults', 'success');
   };
 
-  if (!settings) return <div className="p-8 text-text-muted">Loading...</div>;
-
-  const Toggle = ({ label, desc, checked, onChange }: { label: string; desc: string; checked: boolean; onChange: (v: boolean) => void }) => (
-    <label className="flex items-center justify-between py-3 border-b border-border last:border-0 cursor-pointer">
-      <div>
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-text-dim mt-0.5">{desc}</p>
-      </div>
-      <button type="button" onClick={() => onChange(!checked)} className={`w-10 h-6 rounded-full transition-colors ${checked ? 'bg-white' : 'bg-surface-3'}`}>
-        <div className={`w-4 h-4 rounded-full transition-transform mx-1 ${checked ? 'translate-x-4 bg-black' : 'bg-text-muted'}`} />
-      </button>
-    </label>
-  );
+  const walletRole = address ? getAccountRole(address) : 'trader';
+  const accounts = listAccounts();
 
   const tabs = [
     { id: 'trading', label: 'Trading' },
-    { id: 'notifications', label: 'Notifications' },
+    { id: 'alerts', label: 'Alerts' },
     { id: 'display', label: 'Display' },
-    ...(flags.multiAccount ? [{ id: 'accounts', label: 'Accounts' }] : []),
-    ...(flags.auditTrail ? [{ id: 'audit', label: 'Audit' }] : []),
+    ...(token && flags.multiAccount ? [{ id: 'wallet', label: 'Wallet' }] : []),
   ];
 
   return (
-    <div className="max-w-[640px] mx-auto px-4 py-8 animate-fade-in pb-24 md:pb-8">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-[640px] mx-auto px-4 py-6 sm:py-8 pb-24 md:pb-8">
+      <div className="flex items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-semibold">Settings</h1>
-          <p className="text-[10px] uppercase tracking-wider text-text-dim mt-1">Env · {APP_ENV}{flags.staging ? ' (staging)' : ''}</p>
+          <p className={clsx('text-xs mt-1 transition-opacity', savedFlash ? 'text-green opacity-100' : 'text-transparent')}>
+            Saved
+          </p>
         </div>
-        <Button onClick={() => void save()} disabled={saving} size="sm">{saved ? 'Saved!' : saving ? 'Saving...' : 'Save'}</Button>
+        <Button variant="ghost" size="sm" onClick={resetDefaults}>
+          Reset
+        </Button>
       </div>
 
-      <Tabs tabs={tabs} active={tab} onChange={setTab} />
+      {!token ? (
+        <Card className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-medium">Not connected</p>
+            <p className="text-xs text-text-dim mt-0.5">Preferences save locally. Connect for wallet roles.</p>
+          </div>
+          <WalletConnectButton />
+        </Card>
+      ) : user && (
+        <Link
+          href="/profile"
+          className="mb-4 flex items-center gap-3 p-3 rounded-xl border border-border bg-surface hover:bg-surface-2 transition-colors"
+        >
+          <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center text-[10px] font-bold shrink-0">
+            {user.displayName.slice(0, 2).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium truncate">{user.displayName}</p>
+            <p className="text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>
+          </div>
+          <User size={16} className="text-text-dim shrink-0" />
+        </Link>
+      )}
 
-      <Card className="mt-4">
-        {tab === 'trading' && (
-          <div>
-            <div className="mb-4">
-              <label className="text-xs text-text-dim">Default leverage</label>
-              <input type="range" min={1} max={20} value={settings.defaultLeverage} onChange={(e) => setSettings({ ...settings, defaultLeverage: Number(e.target.value) })} className="w-full mt-2" />
-              <p className="text-sm text-right tabular-nums">{settings.defaultLeverage}x</p>
-            </div>
-            <Tabs tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]} active={settings.defaultMarginMode} onChange={(m) => setSettings({ ...settings, defaultMarginMode: m as 'isolated' | 'cross' })} />
-            <Toggle label="Confirm orders" desc="Show confirmation before placing orders" checked={settings.trading.confirmOrders} onChange={(v) => setSettings({ ...settings, trading: { ...settings.trading, confirmOrders: v } })} />
-            <Toggle label="Show PnL in header" desc="Display unrealized PnL in navigation" checked={settings.trading.showPnlInHeader} onChange={(v) => setSettings({ ...settings, trading: { ...settings.trading, showPnlInHeader: v } })} />
-          </div>
-        )}
-        {tab === 'notifications' && (
-          <div>
-            <Toggle label="Price alerts" desc="Notify when price targets are hit" checked={settings.notifications.priceAlerts} onChange={(v) => setSettings({ ...settings, notifications: { ...settings.notifications, priceAlerts: v } })} />
-            <Toggle label="Liquidation warnings" desc="Alert when approaching liquidation" checked={settings.notifications.liquidationWarnings} onChange={(v) => setSettings({ ...settings, notifications: { ...settings.notifications, liquidationWarnings: v } })} />
-            <Toggle label="Fill notifications" desc="Notify on order fills" checked={settings.notifications.fillNotifications} onChange={(v) => setSettings({ ...settings, notifications: { ...settings.notifications, fillNotifications: v } })} />
-            <Toggle label="Funding reminders" desc="Remind before funding payments" checked={settings.notifications.fundingReminders} onChange={(v) => setSettings({ ...settings, notifications: { ...settings.notifications, fundingReminders: v } })} />
-            {flags.browserNotifications && (
-              <div className="pt-4">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={async () => {
-                    const ok = await ensureNotificationPermission();
-                    pushToast(ok ? 'Browser notifications enabled' : 'Permission denied or unavailable', ok ? 'success' : 'error');
-                  }}
-                >
-                  Enable browser notifications
-                </Button>
-              </div>
-            )}
-          </div>
-        )}
-        {tab === 'display' && (
-          <div>
-            <Toggle label="Compact mode" desc="Reduce spacing in tables and panels" checked={settings.display.compactMode} onChange={(v) => setSettings({ ...settings, display: { ...settings.display, compactMode: v } })} />
-            <Toggle label="Funding overlay on chart" desc="Show funding rate on price chart" checked={settings.display.showFundingOverlay} onChange={(v) => setSettings({ ...settings, display: { ...settings.display, showFundingOverlay: v } })} />
-          </div>
-        )}
-        {tab === 'accounts' && flags.multiAccount && (
-          <div className="space-y-3">
-            <p className="text-xs text-text-dim mb-2">
-              Local profiles for wallets used on this device. <strong className="text-text-muted">Viewer</strong> blocks placing orders; <strong className="text-text-muted">Trader</strong> is full access.
-              Current: {user?.walletAddress?.slice(0, 10)}…
-            </p>
-            {accounts.length === 0 ? (
-              <p className="text-sm text-text-muted py-6 text-center">Connect a wallet to create a profile</p>
-            ) : accounts.map((a) => (
-              <div key={a.address} className="flex flex-col sm:flex-row sm:items-center gap-2 py-3 border-b border-border last:border-0">
-                <div className="flex-1 min-w-0">
+      <Card padding={false} className="overflow-hidden">
+        <PanelTabs tabs={tabs} active={tab} onChange={setTab} />
+
+        <div className="px-4 pb-4">
+          {tab === 'trading' && (
+            <>
+              <SettingSection title="Defaults">
+                <div className="mb-4">
+                  <div className="flex justify-between text-sm mb-2">
+                    <span className="text-text-muted">Leverage</span>
+                    <span className="font-medium tabular-nums">{settings.defaultLeverage}x</span>
+                  </div>
                   <input
-                    className="w-full bg-surface-2 border border-border rounded-lg px-2 py-1.5 text-sm"
-                    value={a.label}
-                    onChange={(e) => {
-                      setAccountLabel(a.address, e.target.value);
-                      setAccounts(listAccounts());
-                    }}
+                    type="range"
+                    min={1}
+                    max={20}
+                    value={settings.defaultLeverage}
+                    onChange={(e) => patch({ defaultLeverage: Number(e.target.value) })}
+                    aria-label="Default leverage"
+                    className="w-full"
                   />
-                  <p className="text-[10px] text-text-dim font-mono mt-1 truncate">{a.address}</p>
                 </div>
-                <select
-                  className="bg-surface-2 border border-border rounded-lg px-2 py-1.5 text-sm"
-                  value={a.role}
-                  onChange={(e) => {
-                    setAccountRole(a.address, e.target.value as AccountRole);
-                    setAccounts(listAccounts());
-                  }}
-                >
-                  <option value="trader">Trader</option>
-                  <option value="viewer">Viewer</option>
-                </select>
-                <Button variant="ghost" size="sm" onClick={() => { removeAccount(a.address); setAccounts(listAccounts()); }}>Remove</Button>
-              </div>
-            ))}
-          </div>
-        )}
-        {tab === 'audit' && flags.auditTrail && (
-          <div>
-            <div className="flex justify-between items-center mb-3">
-              <p className="text-xs text-text-dim">Local action log (this browser)</p>
-              <div className="flex gap-2">
+                <div>
+                  <p className="text-xs text-text-dim mb-2">Margin mode</p>
+                  <Tabs
+                    tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]}
+                    active={settings.defaultMarginMode}
+                    onChange={(m) => patch({ defaultMarginMode: m as 'isolated' | 'cross' })}
+                  />
+                </div>
+              </SettingSection>
+
+              <SettingSection title="Orders">
+                <SettingToggle
+                  label="Confirm before submit"
+                  desc="Review order details in a dialog"
+                  checked={settings.trading.confirmOrders}
+                  onChange={(v) => patchTrading({ confirmOrders: v })}
+                />
+              </SettingSection>
+            </>
+          )}
+
+          {tab === 'alerts' && (
+            <SettingSection title="Notifications">
+              <SettingToggle
+                label="Price alerts"
+                checked={settings.notifications.priceAlerts}
+                onChange={(v) => patchNotifications({ priceAlerts: v })}
+              />
+              <SettingToggle
+                label="Liquidation warnings"
+                checked={settings.notifications.liquidationWarnings}
+                onChange={(v) => patchNotifications({ liquidationWarnings: v })}
+              />
+              <SettingToggle
+                label="Fill notifications"
+                checked={settings.notifications.fillNotifications}
+                onChange={(v) => patchNotifications({ fillNotifications: v })}
+              />
+              <SettingToggle
+                label="Funding reminders"
+                checked={settings.notifications.fundingReminders}
+                onChange={(v) => patchNotifications({ fundingReminders: v })}
+              />
+              {flags.browserNotifications && (
+                <div className="pt-3 mt-2 border-t border-border">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="w-full sm:w-auto"
+                    onClick={async () => {
+                      const ok = await ensureNotificationPermission();
+                      pushToast(
+                        ok ? 'Notifications enabled' : 'Permission denied',
+                        ok ? 'success' : 'error',
+                      );
+                    }}
+                  >
+                    Enable browser notifications
+                  </Button>
+                </div>
+              )}
+            </SettingSection>
+          )}
+
+          {tab === 'display' && (
+            <>
+              <SettingSection title="Layout">
+                <SettingToggle
+                  label="Compact mode"
+                  desc="Tighter spacing on the trade page"
+                  checked={settings.display.compactMode}
+                  onChange={(v) => patchDisplay({ compactMode: v })}
+                />
+                <SettingToggle
+                  label="PnL in header"
+                  desc="Show unrealized PnL when connected"
+                  checked={settings.trading.showPnlInHeader}
+                  onChange={(v) => patchTrading({ showPnlInHeader: v })}
+                />
+              </SettingSection>
+
+              <SettingSection title="Chart">
+                <p className="text-xs text-text-dim mb-2">Default interval</p>
+                <Tabs
+                  tabs={[...CHART_INTERVALS]}
+                  active={
+                    CHART_INTERVALS.some((c) => c.id === settings.trading.chartInterval)
+                      ? settings.trading.chartInterval
+                      : '1h'
+                  }
+                  onChange={(id) => patchTrading({ chartInterval: id })}
+                />
+              </SettingSection>
+            </>
+          )}
+
+          {tab === 'wallet' && token && flags.multiAccount && address && (
+            <SettingSection title="Account role">
+              <p className="text-xs text-text-dim mb-3">
+                Viewer cannot place orders. Trader has full access.
+              </p>
+              <Tabs
+                tabs={[{ id: 'trader', label: 'Trader' }, { id: 'viewer', label: 'Viewer' }]}
+                active={walletRole}
+                onChange={(role) => {
+                  setAccountRole(address, role as AccountRole);
+                  pushToast(`Role set to ${role}`, 'success');
+                }}
+              />
+              {accounts.length > 1 && (
+                <div className="mt-4 pt-4 border-t border-border">
+                  <p className="text-[10px] uppercase tracking-wider text-text-dim mb-2">Recent wallets</p>
+                  <div className="space-y-2">
+                    {accounts.slice(0, 5).map((a) => (
+                      <div key={a.address} className="flex items-center justify-between gap-2 text-xs py-1.5">
+                        <div className="min-w-0">
+                          <p className="font-medium truncate">{a.label}</p>
+                          <p className="text-text-dim font-mono truncate">{a.address.slice(0, 10)}…</p>
+                        </div>
+                        <span className="text-text-dim capitalize shrink-0">{a.role}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </SettingSection>
+          )}
+        </div>
+      </Card>
+
+      {flags.auditTrail && (
+        <Card className="mt-4" padding={false}>
+          <button
+            type="button"
+            onClick={() => setAuditOpen(!auditOpen)}
+            className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium hover:bg-surface-2/50 transition-colors"
+          >
+            Activity log
+            <ChevronDown size={16} className={clsx('text-text-dim transition-transform', auditOpen && 'rotate-180')} />
+          </button>
+          {auditOpen && (
+            <div className="px-4 pb-4 border-t border-border">
+              <div className="flex justify-end gap-2 py-3">
                 {flags.csvExport && audit.length > 0 && (
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => downloadCsv(
-                      `perpsx-audit-${new Date().toISOString().slice(0, 10)}.csv`,
-                      ['ts', 'action', 'detail', 'ok'],
-                      audit.map((e) => [e.ts, e.action, e.detail, e.ok]),
+                      `perpsx-activity-${new Date().toISOString().slice(0, 10)}.csv`,
+                      ['time', 'action', 'detail'],
+                      audit.map((e) => [new Date(e.ts).toISOString(), e.action, e.detail]),
                     )}
                   >
                     Export
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => { clearAudit(token); setAudit([]); }}>Clear</Button>
+                {audit.length > 0 && (
+                  <Button variant="ghost" size="sm" onClick={() => { clearAudit(token); setAudit([]); }}>
+                    Clear
+                  </Button>
+                )}
+              </div>
+              <div className="max-h-64 overflow-y-auto rounded-xl border border-border divide-y divide-border">
+                {audit.length === 0 ? (
+                  <p className="text-sm text-text-muted py-8 text-center">No activity</p>
+                ) : audit.map((e) => (
+                  <div key={e.id} className="px-3 py-2.5 flex justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <p className={clsx('font-medium', e.ok ? 'text-white' : 'text-red')}>{e.action}</p>
+                      {e.detail && <p className="text-text-dim mt-0.5 truncate">{e.detail}</p>}
+                    </div>
+                    <p className="text-text-dim shrink-0 tabular-nums">
+                      {new Date(e.ts).toLocaleDateString()}
+                    </p>
+                  </div>
+                ))}
               </div>
             </div>
-            <div className="max-h-96 overflow-y-auto divide-y divide-border">
-              {audit.length === 0 ? (
-                <p className="text-sm text-text-muted py-8 text-center">No actions logged yet</p>
-              ) : audit.map((e) => (
-                <div key={e.id} className="py-2.5 flex justify-between gap-3 text-xs">
-                  <div>
-                    <p className={clsx('font-medium', e.ok ? 'text-white' : 'text-red')}>{e.action}</p>
-                    <p className="text-text-dim mt-0.5">{e.detail}</p>
-                  </div>
-                  <p className="text-text-dim shrink-0 tabular-nums">{new Date(e.ts).toLocaleString()}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
+      )}
+
+      <div className="mt-8 flex flex-wrap gap-4 text-xs text-text-dim">
+        <Link href="/legal/terms" className="hover:text-white transition-colors">Terms</Link>
+        <Link href="/legal/privacy" className="hover:text-white transition-colors">Privacy</Link>
+      </div>
     </div>
   );
 }

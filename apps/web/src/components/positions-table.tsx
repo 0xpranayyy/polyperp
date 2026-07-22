@@ -10,7 +10,7 @@ import { Button } from './ui/button';
 import { Badge, Input } from './ui/card';
 import { liqDistancePct, isNearLiquidation } from '@/lib/risk';
 
-export function PositionsTable({ positions }: { positions: Position[] }) {
+export function PositionsTable({ positions, embedded = false }: { positions: Position[]; embedded?: boolean }) {
   const { token, refreshWallet, refreshPositions } = useStore();
   const [tpslFor, setTpslFor] = useState<string | null>(null);
   const [tp, setTp] = useState('');
@@ -77,15 +77,16 @@ export function PositionsTable({ positions }: { positions: Position[] }) {
 
   if (positions.length === 0) {
     return (
-      <div className="text-center py-16 text-text-muted">
-        <p className="text-sm">No open positions</p>
-        <p className="text-xs mt-1 text-text-dim">Start trading to see positions here</p>
+      <div className="text-center py-12 text-text-muted">
+        <p className="text-sm text-text-muted">No positions</p>
       </div>
     );
   }
 
+  const wrapperClass = embedded ? '' : 'border border-border rounded-2xl overflow-hidden';
+
   return (
-    <div className="border border-border rounded-2xl overflow-hidden">
+    <div className={wrapperClass}>
       <div className="hidden md:grid grid-cols-9 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">
         <span className="col-span-2">Market</span>
         <span>Side</span>
@@ -98,7 +99,62 @@ export function PositionsTable({ positions }: { positions: Position[] }) {
       </div>
       {positions.map((p) => (
         <div key={p.id} className="border-b border-border last:border-0">
-          <div className="grid grid-cols-2 md:grid-cols-9 gap-2 md:gap-0 px-4 py-3.5 items-center hover:bg-surface-2/50">
+          {/* Mobile card */}
+          <div className="md:hidden px-4 py-3 space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">{p.symbol}</p>
+                <p className="text-xs text-text-muted">{p.leverage}x · {p.marginMode}</p>
+              </div>
+              <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
+            </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+              <div>
+                <p className="text-text-dim">Size</p>
+                <p className="tabular-nums font-medium">{p.size.toFixed(4)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-text-dim">Entry</p>
+                <p className="tabular-nums">${p.entryPrice.toFixed(2)}</p>
+              </div>
+              <div>
+                <p className="text-text-dim">Mark</p>
+                <p className="tabular-nums">${p.markPrice.toFixed(2)}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-text-dim">PnL</p>
+                <p className={clsx('tabular-nums font-medium', p.unrealizedPnl >= 0 ? 'text-green' : 'text-red')}>
+                  {p.unrealizedPnl >= 0 ? '+' : ''}${p.unrealizedPnl.toFixed(2)}
+                </p>
+              </div>
+              {p.liquidationPrice > 0 && (
+                <div className="col-span-2">
+                  <p className="text-text-dim">Liq price</p>
+                  <p className="tabular-nums text-text-muted">
+                    ${p.liquidationPrice.toFixed(2)}
+                    {(() => {
+                      const d = liqDistancePct(p.markPrice, p.liquidationPrice, p.side);
+                      if (d == null) return null;
+                      const warn = isNearLiquidation(p.markPrice, p.liquidationPrice, p.side);
+                      return (
+                        <span className={clsx('ml-2 text-[10px]', warn ? 'text-red' : 'text-text-dim')}>
+                          {(d * 100).toFixed(1)}% away
+                        </span>
+                      );
+                    })()}
+                  </p>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-1.5 flex-wrap">
+              <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
+              <Button variant="ghost" size="sm" onClick={() => void partialClose(p, 0.5)}>50%</Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleClose(p.id)}>Close</Button>
+            </div>
+          </div>
+
+          {/* Desktop row */}
+          <div className="hidden md:grid grid-cols-9 gap-0 px-4 py-3.5 items-center hover:bg-surface-2/50">
             <div className="col-span-2">
               <p className="text-sm font-medium">{p.symbol}</p>
               <p className="text-xs text-text-muted">{p.leverage}x · {p.marginMode}</p>
@@ -127,18 +183,13 @@ export function PositionsTable({ positions }: { positions: Position[] }) {
             <span className={clsx('text-right text-sm tabular-nums font-medium', p.unrealizedPnl >= 0 ? 'text-green' : 'text-red')}>
               {p.unrealizedPnl >= 0 ? '+' : ''}${p.unrealizedPnl.toFixed(2)}
             </span>
-            <div className="col-span-2 md:col-span-1 flex md:justify-end gap-1.5 flex-wrap">
-              <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>
-                TP/SL
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => void partialClose(p, 0.5)}>
-                50%
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => void handleClose(p.id)}>
-                Close
-              </Button>
+            <div className="flex justify-end gap-1.5 flex-wrap">
+              <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
+              <Button variant="ghost" size="sm" onClick={() => void partialClose(p, 0.5)}>50%</Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleClose(p.id)}>Close</Button>
             </div>
           </div>
+
           {tpslFor === p.id && (
             <div className="px-4 pb-4 flex flex-col sm:flex-row gap-2 sm:items-end bg-surface/50">
               <div className="flex-1 grid grid-cols-2 gap-2">

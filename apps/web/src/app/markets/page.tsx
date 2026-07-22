@@ -1,38 +1,26 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useStore } from '@/lib/store';
 import { MarketList } from '@/components/market-list';
 import type { AssetClass } from '@polyperp/shared';
-import { Button } from '@/components/ui/button';
 
 export default function MarketsPage() {
-  const { markets, refreshMarkets, token, user } = useStore();
+  const markets = useStore((s) => s.markets);
   const [tab, setTab] = useState<AssetClass | 'all'>('all');
+  const [loaded, setLoaded] = useState(markets.length > 0);
 
   useEffect(() => {
-    refreshMarkets();
-    const interval = setInterval(refreshMarkets, 3000);
-    return () => clearInterval(interval);
-  }, [refreshMarkets]);
+    if (markets.length > 0) setLoaded(true);
+  }, [markets.length]);
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 py-8 animate-fade-in">
-      <div className="mb-10">
-        <h1 className="text-3xl font-semibold tracking-tight mb-2">
-          {token && user ? `Welcome, ${user.displayName}` : 'Markets'}
-        </h1>
-        <p className="text-text-muted text-sm max-w-lg">
-          Trade perpetual futures on crypto, stocks, indices, and commodities — 24/7 with up to 20x leverage.
-        </p>
-        {!token && (
-          <div className="flex gap-3 mt-6">
-            <Link href="/auth/login"><Button>Connect Wallet</Button></Link>
-          </div>
-        )}
-      </div>
+    <div className="max-w-[1200px] mx-auto px-4 py-8">
+      <h1 className="text-2xl font-semibold tracking-tight mb-6">Markets</h1>
       <MarketList markets={markets} activeTab={tab} onTabChange={setTab} />
+      {!loaded && (
+        <p className="text-sm text-text-muted mt-6">Loading…</p>
+      )}
     </div>
   );
 }

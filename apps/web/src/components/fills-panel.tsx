@@ -5,7 +5,7 @@ import type { Fill } from '@polyperp/shared';
 
 export function FillsPanel({ fills }: { fills: Fill[] }) {
   if (fills.length === 0) {
-    return <div className="px-4 py-6 text-center text-xs text-text-muted">No fills yet</div>;
+    return <div className="px-4 py-6 text-center text-xs text-text-muted">No fills</div>;
   }
 
   return (

@@ -22,7 +22,7 @@ export function ToastHost() {
           )}
         >
           <p className="flex-1 leading-snug">{t.message}</p>
-          <button type="button" onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100 shrink-0">
+          <button type="button" aria-label="Dismiss notification" onClick={() => dismiss(t.id)} className="opacity-60 hover:opacity-100 shrink-0">
             <X size={14} />
           </button>
         </div>

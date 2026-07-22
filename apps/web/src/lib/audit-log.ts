@@ -3,6 +3,7 @@
 export type AuditAction =
   | 'session.open'
   | 'session.renew'
+  | 'session.auto_renew'
   | 'session.close'
   | 'order.place'
   | 'order.cancel'

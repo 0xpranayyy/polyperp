@@ -9,15 +9,25 @@ import { notifyBrowser } from '@/lib/browser-notify';
 import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
 
-/** Reconcile local state from Polymarket session events (docs: order, fill, portfolio). */
+/** Reconcile local state from Polymarket session events (order, fill, portfolio). */
 export function PolymarketSessionSync() {
-  const { token, markets, refreshWallet, refreshPositions, refreshFills } = useStore();
+  const { token, markets, refreshWallet, refreshPositions, refreshFills, updateOrder } = useStore();
 
   useEffect(() => {
     if (!token || !getActiveSession()) return undefined;
 
     return onSessionEvent((event) => {
       try {
+        if (event.type === 'resync') {
+          void refreshWallet();
+          void refreshPositions();
+          void refreshFills();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('perpsx:orders'));
+          }
+          return;
+        }
+
         if (event.type === 'portfolio') {
           const portfolio = event.payload;
           useStore.setState({
@@ -37,15 +47,15 @@ export function PolymarketSessionSync() {
                 recentFills: [mapped, ...s.recentFills.filter((f) => f.id !== mapped.id)].slice(0, 100),
               }));
               const sym = market?.symbol ?? String(fill.instrumentId);
-            pushToast(
-              `Fill · ${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
-              'success',
-            );
-            notifyBrowser(
-              'PerpsX fill',
-              `${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
-              token,
-            );
+              pushToast(
+                `Fill · ${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
+                'success',
+              );
+              notifyBrowser(
+                'PerpsX fill',
+                `${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
+                token,
+              );
             }
           });
           void refreshWallet();
@@ -54,9 +64,9 @@ export function PolymarketSessionSync() {
         }
 
         if (event.type === 'order') {
-          const order = event.payload;
-          const market = markets.find((m) => m.instrumentId === order.instrumentId);
-          perpsOrderToOrder(order, market?.id ?? String(order.instrumentId));
+          const market = markets.find((m) => m.instrumentId === event.payload.instrumentId);
+          const mapped = perpsOrderToOrder(event.payload, market?.id ?? String(event.payload.instrumentId));
+          updateOrder(mapped);
           void refreshWallet();
           void refreshPositions();
           void refreshFills();
@@ -65,7 +75,7 @@ export function PolymarketSessionSync() {
         captureException(err, { source: 'session-event', type: event.type });
       }
     });
-  }, [token, markets, refreshWallet, refreshPositions, refreshFills]);
+  }, [token, markets, refreshWallet, refreshPositions, refreshFills, updateOrder]);
 
   return null;
 }

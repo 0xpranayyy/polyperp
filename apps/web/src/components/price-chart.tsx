@@ -1,73 +1,174 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
-import { createChart, ColorType, CrosshairMode, IChartApi, UTCTimestamp } from 'lightweight-charts';
+import { useEffect, useRef, useState } from 'react';
+import clsx from 'clsx';
+import {
+  createChart,
+  ColorType,
+  CrosshairMode,
+  type IChartApi,
+  type ISeriesApi,
+  type CandlestickData,
+  type UTCTimestamp,
+} from 'lightweight-charts';
 import type { Candle } from '@polyperp/shared';
 
-export function PriceChart({ candles, symbol }: { candles: Candle[]; symbol: string }) {
+const CHART_GREEN = '#00e676';
+const CHART_RED = '#ff5252';
+
+const INTERVALS = [
+  { id: '15m', label: '15m' },
+  { id: '1h', label: '1H' },
+  { id: '4h', label: '4H' },
+  { id: '1d', label: '1D' },
+] as const;
+
+export type ChartInterval = (typeof INTERVALS)[number]['id'];
+
+function toChartCandles(candles: Candle[]): CandlestickData<UTCTimestamp>[] {
+  return candles.map((c) => ({
+    time: Math.floor(c.time / 1000) as UTCTimestamp,
+    open: c.open,
+    high: c.high,
+    low: c.low,
+    close: c.close,
+  }));
+}
+
+export function PriceChart({
+  candles,
+  symbol,
+  interval,
+  onIntervalChange,
+}: {
+  candles: Candle[];
+  symbol: string;
+  interval: ChartInterval;
+  onIntervalChange: (interval: ChartInterval) => void;
+  compact?: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+  const fitNextRef = useRef(true);
+  const [hasData, setHasData] = useState(false);
 
+  // Mount chart once per symbol — resize via ResizeObserver only (no remount blink)
   useEffect(() => {
-    if (!containerRef.current) return;
+    const el = containerRef.current;
+    if (!el) return;
 
-    const chart = createChart(containerRef.current, {
+    fitNextRef.current = true;
+    setHasData(false);
+
+    const chart = createChart(el, {
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
-        textColor: '#888',
+        textColor: '#666',
+        fontSize: 11,
       },
       grid: {
-        vertLines: { color: '#1a1a1a' },
-        horzLines: { color: '#1a1a1a' },
+        vertLines: { color: '#141414' },
+        horzLines: { color: '#141414' },
       },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: '#333', labelBackgroundColor: '#1a1a1a' },
+        horzLine: { color: '#333', labelBackgroundColor: '#1a1a1a' },
+      },
       rightPriceScale: { borderColor: '#1a1a1a' },
-      timeScale: { borderColor: '#1a1a1a', timeVisible: true },
-      width: containerRef.current.clientWidth,
-      height: 380,
+      timeScale: { borderColor: '#1a1a1a', timeVisible: true, secondsVisible: false },
+      width: el.clientWidth,
+      height: el.clientHeight || 320,
     });
 
     const series = chart.addCandlestickSeries({
-      upColor: '#00ff88',
-      downColor: '#ff4466',
-      borderUpColor: '#00ff88',
-      borderDownColor: '#ff4466',
-      wickUpColor: '#00ff88',
-      wickDownColor: '#ff4466',
+      upColor: CHART_GREEN,
+      downColor: CHART_RED,
+      borderUpColor: CHART_GREEN,
+      borderDownColor: CHART_RED,
+      wickUpColor: CHART_GREEN,
+      wickDownColor: CHART_RED,
     });
 
-    series.setData(
-      candles.map((c) => ({
-        time: Math.floor(c.time / 1000) as UTCTimestamp,
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-      })),
-    );
-
-    chart.timeScale().fitContent();
     chartRef.current = chart;
+    seriesRef.current = series;
 
-    const resize = () => {
-      if (containerRef.current) {
-        chart.applyOptions({ width: containerRef.current.clientWidth });
-      }
-    };
-    window.addEventListener('resize', resize);
+    const ro = new ResizeObserver(() => {
+      if (!chartRef.current || !el) return;
+      chartRef.current.applyOptions({
+        width: el.clientWidth,
+        height: el.clientHeight,
+      });
+    });
+    ro.observe(el);
 
     return () => {
-      window.removeEventListener('resize', resize);
+      ro.disconnect();
       chart.remove();
+      chartRef.current = null;
+      seriesRef.current = null;
     };
-  }, [candles, symbol]);
+  }, [symbol]);
+
+  useEffect(() => {
+    fitNextRef.current = true;
+  }, [interval]);
+
+  useEffect(() => {
+    const series = seriesRef.current;
+    const chart = chartRef.current;
+    if (!series || !chart || candles.length === 0) return;
+
+    series.setData(toChartCandles(candles));
+    setHasData(true);
+
+    if (fitNextRef.current) {
+      chart.timeScale().fitContent();
+      fitNextRef.current = false;
+    }
+  }, [candles]);
+
+  const last = candles[candles.length - 1];
+  const prev = candles[candles.length - 2];
+  const change = last && prev ? last.close - prev.close : 0;
+  const showLoader = !hasData && candles.length === 0;
 
   return (
-    <div className="relative">
-      <div className="absolute top-3 left-3 z-10">
-        <span className="text-sm font-medium text-white">{symbol}</span>
+    <div className="flex flex-col h-full min-h-0">
+      <div className="terminal-panel-header shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-medium text-white truncate">{symbol}</span>
+          {last && (
+            <span className={clsx('text-[10px] tabular-nums', change >= 0 ? 'text-green' : 'text-red')}>
+              {change >= 0 ? '+' : ''}{change.toFixed(2)}
+            </span>
+          )}
+        </div>
+        <div className="flex gap-0.5 p-0.5 bg-surface-3 rounded-lg border border-border shrink-0">
+          {INTERVALS.map((iv) => (
+            <button
+              key={iv.id}
+              type="button"
+              onClick={() => onIntervalChange(iv.id)}
+              className={clsx(
+                'px-2 py-0.5 rounded-md text-[10px] font-medium',
+                interval === iv.id ? 'bg-white text-black' : 'text-text-muted hover:text-white',
+              )}
+            >
+              {iv.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <div ref={containerRef} className="w-full" />
+      <div className="relative flex-1 min-h-0">
+        {showLoader && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
+            <div className="w-6 h-6 rounded-full border-2 border-border border-t-white animate-spin" />
+          </div>
+        )}
+        <div ref={containerRef} className="absolute inset-0" />
+      </div>
     </div>
   );
 }

@@ -29,10 +29,13 @@ export function MobileNav() {
               key={href}
               href={href}
               className={clsx(
-                'flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px]',
+                'relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] transition-colors',
                 active ? 'text-white' : 'text-text-dim',
               )}
             >
+              {active && (
+                <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-brand" />
+              )}
               <Icon size={18} strokeWidth={active ? 2.25 : 1.75} />
               {label}
             </Link>

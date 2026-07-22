@@ -27,6 +27,8 @@ export interface Market {
   nextFundingTime: string;
   change24h: number;
   volume24h: number;
+  /** 24h session open price for live change recalculation */
+  openPrice24h?: number;
   openInterest: number;
   takerDelayMs: number;
   /** Polymarket instrument id (mainnet) */
@@ -67,6 +69,8 @@ export interface Order {
   status: OrderStatus;
   signature?: string;
   sequence: number;
+  /** Polymarket client order id for idempotency / optimistic UI */
+  clientOrderId?: string;
   createdAt: string;
   updatedAt: string;
 }

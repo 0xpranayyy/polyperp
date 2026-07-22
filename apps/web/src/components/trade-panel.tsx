@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { useAccount } from 'wagmi';
 import type { Market, TimeInForce } from '@polyperp/shared';
@@ -10,14 +10,39 @@ import { api } from '@/lib/api';
 import { useTradingSession } from '@/hooks/use-trading-session';
 import { getAccountRole } from '@/lib/accounts';
 import { getFeatureFlags } from '@/lib/feature-flags';
+import { fmtPrice } from '@/lib/format-market';
 import { Button } from './ui/button';
 import { Card, Input, Tabs } from './ui/card';
+import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
+import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
 
-export function TradePanel({ market }: { market: Market }) {
+type AmountMode = 'usd' | 'size';
+
+function qtyDecimals(market: Market) {
+  return market.quantityDecimals ?? 4;
+}
+
+function sizeFromUsd(usd: number, price: number, market: Market) {
+  if (price <= 0 || usd <= 0) return '';
+  const raw = usd / price;
+  const min = market.minOrderSize;
+  const sized = raw < min && usd > 0 ? min : raw;
+  return sized.toFixed(qtyDecimals(market));
+}
+
+export function TradePanel({
+  market,
+  compact,
+  onSwitchBottomPanel,
+}: {
+  market: Market;
+  compact?: boolean;
+  onSwitchBottomPanel?: (panel: 'orders' | 'positions' | 'fills') => void;
+}) {
   const { isConnected, address } = useAccount();
-  const { token, wallet, refreshWallet, refreshPositions, refreshFills } = useStore();
-  const { canTrade, expired, nearExpiry, renewing, renew } = useTradingSession();
+  const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills } = useStore();
+  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading } = useTradingSession();
   const role = getAccountRole(address);
   const flags = getFeatureFlags();
   const viewerBlocked = role === 'viewer';
@@ -28,15 +53,21 @@ export function TradePanel({ market }: { market: Market }) {
   const [timeInForce, setTimeInForce] = useState<TimeInForce>('GTC');
   const [postOnly, setPostOnly] = useState(false);
   const [reduceOnly, setReduceOnly] = useState(false);
+  const [amountMode, setAmountMode] = useState<AmountMode>('usd');
   const [size, setSize] = useState('');
+  const [usdAmount, setUsdAmount] = useState('');
   const [price, setPrice] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [lastFill, setLastFill] = useState<string | null>(null);
   const [confirmOrders, setConfirmOrders] = useState(true);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [useTpSl, setUseTpSl] = useState(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
   const [stopLossPrice, setStopLossPrice] = useState('');
+  const confirmOpenRef = useRef(false);
+  const handleSubmitRef = useRef<() => void>(() => {});
+  confirmOpenRef.current = confirmOpen;
 
   useEffect(() => {
     if (!token) return;
@@ -47,8 +78,16 @@ export function TradePanel({ market }: { market: Market }) {
     });
   }, [token]);
 
-  const sizeNum = parseFloat(size) || 0;
+  useEffect(() => {
+    if (!orderPrefill) return;
+    setOrderType('limit');
+    setSide(orderPrefill.side);
+    setPrice(String(orderPrefill.price));
+    setOrderPrefill(null);
+  }, [orderPrefill, setOrderPrefill]);
+
   const priceNum = orderType === 'limit' ? parseFloat(price) || market.markPrice : market.markPrice;
+  const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
   const margin = calcInitialMargin(notional, leverage);
   const positionSide = side === 'buy' ? 'long' : 'short';
@@ -56,20 +95,38 @@ export function TradePanel({ market }: { market: Market }) {
     ? calcLiquidationPrice(positionSide, priceNum, leverage, market.maintenanceMarginPct)
     : 0;
 
-  const handleSubmit = async () => {
-    if (!isConnected || !token) { setError('Connect wallet to trade'); return; }
-    if (viewerBlocked) { setError('Account role is Viewer — switch to Trader in Settings'); return; }
-    if (!canTrade) { setError('Session expired — renew to trade'); return; }
-    if (sizeNum <= 0) { setError('Enter a valid size'); return; }
-
-    if (confirmOrders) {
-      const tpSl = useTpSl && (takeProfitPrice || stopLossPrice)
-        ? `\nTP: ${takeProfitPrice || '—'} · SL: ${stopLossPrice || '—'}`
-        : '';
-      const summary = `${side === 'buy' ? 'Long' : 'Short'} ${sizeNum} ${market.symbol} @ ${orderType === 'limit' ? `$${priceNum}` : 'market'} (${leverage}x)${tpSl}`;
-      if (!window.confirm(`Confirm order:\n${summary}`)) return;
+  const setFromUsd = (val: string) => {
+    setUsdAmount(val);
+    const usd = parseFloat(val);
+    if (!val || Number.isNaN(usd)) {
+      setSize('');
+      return;
     }
+    setSize(sizeFromUsd(usd, priceNum, market));
+  };
 
+  const setFromSize = (val: string) => {
+    setSize(val);
+    const s = parseFloat(val);
+    if (!val || Number.isNaN(s)) {
+      setUsdAmount('');
+      return;
+    }
+    setUsdAmount((s * priceNum).toFixed(2));
+  };
+
+  const applyNotionalBudget = (budgetUsd: number) => {
+    setAmountMode('usd');
+    setUsdAmount(budgetUsd.toFixed(2));
+    setSize(sizeFromUsd(budgetUsd, priceNum, market));
+  };
+
+  const clearAmounts = () => {
+    setSize('');
+    setUsdAmount('');
+  };
+
+  const submitOrder = async () => {
     setLoading(true);
     setError('');
     setLastFill(null);
@@ -89,9 +146,10 @@ export function TradePanel({ market }: { market: Market }) {
         ...(useTpSl && stopLossPrice ? { stopLossPrice: parseFloat(stopLossPrice) } : {}),
       } as const;
 
-      const result = await api.placeOrder(token, orderReq);
+      const result = await api.placeOrder(token!, orderReq);
       setLastFill(result.message ?? `Order ${result.order.status}`);
-      setSize('');
+      clearAmounts();
+      setConfirmOpen(false);
       await refreshWallet();
       await refreshPositions();
       await refreshFills();
@@ -102,131 +160,276 @@ export function TradePanel({ market }: { market: Market }) {
     }
   };
 
+  const handleSubmit = () => {
+    if (loading) return;
+    if (!isConnected || !token) { setError('Connect wallet'); return; }
+    if (viewerBlocked) { setError('Viewer role — change in Settings'); return; }
+    if (!canTrade) { setError('Renew session to trade'); return; }
+    if (sizeNum <= 0) { setError('Enter a valid amount'); return; }
+    if (sizeNum < market.minOrderSize) {
+      setError(`Min size ${market.minOrderSize}`);
+      return;
+    }
+    if (!reduceOnly && wallet && margin > wallet.availableBalance) {
+      setError(`Insufficient margin — need $${margin.toFixed(2)}`);
+      return;
+    }
+    if (leverage > market.maxLeverage) {
+      setError(`Max leverage is ${market.maxLeverage}x`);
+      return;
+    }
+    if (confirmOrders) {
+      setConfirmOpen(true);
+      return;
+    }
+    void submitOrder();
+  };
+
+  handleSubmitRef.current = handleSubmit;
+
+  useEffect(() => {
+    registerTradeActions({
+      submit: () => { handleSubmitRef.current(); },
+      cancelConfirm: () => setConfirmOpen(false),
+      setSide,
+      setOrderType,
+      applySizePct: (pct) => {
+        if (!wallet || wallet.availableBalance <= 0) return;
+        applyNotionalBudget(wallet.availableBalance * leverage * pct);
+      },
+      cancelAll: () => {
+        window.dispatchEvent(new CustomEvent('perpsx:cancel-all'));
+      },
+      switchBottomPanel: onSwitchBottomPanel,
+      isConfirmOpen: () => confirmOpenRef.current,
+      isInputFocused: () => {
+        const el = document.activeElement;
+        return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
+      },
+    });
+    return () => unregisterTradeActions([
+      'submit', 'cancelConfirm', 'setSide', 'setOrderType', 'applySizePct',
+      'cancelAll', 'switchBottomPanel', 'isConfirmOpen', 'isInputFocused',
+    ]);
+  }, [wallet, leverage, onSwitchBottomPanel]);
+
+  // Keep USD in sync when price changes (limit order price edits)
+  useEffect(() => {
+    if (!size || amountMode !== 'size') return;
+    const s = parseFloat(size);
+    if (!Number.isNaN(s) && s > 0) setUsdAmount((s * priceNum).toFixed(2));
+  }, [priceNum, amountMode, size]);
+
   return (
-    <Card className="flex flex-col gap-4">
-      <div className="flex gap-2">
-        <Button variant={side === 'buy' ? 'long' : 'ghost'} className={clsx('flex-1', side === 'buy' && 'ring-1 ring-green/50')} onClick={() => setSide('buy')}>Long</Button>
-        <Button variant={side === 'sell' ? 'short' : 'ghost'} className={clsx('flex-1', side === 'sell' && 'ring-1 ring-red/50')} onClick={() => setSide('sell')}>Short</Button>
-      </div>
-
-      <Tabs tabs={[{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }]} active={orderType} onChange={(id) => setOrderType(id as 'market' | 'limit')} />
-
-      <div>
-        <div className="flex justify-between text-xs text-text-muted mb-2">
-          <span>Leverage</span>
-          <span className="text-white font-medium">{leverage}x</span>
+    <>
+      <Card className={clsx('flex flex-col', compact ? 'gap-3 p-3' : 'gap-4')}>
+        <div className="flex gap-2">
+          <Button variant={side === 'buy' ? 'long' : 'ghost'} className={clsx('flex-1', side === 'buy' && 'ring-1 ring-green/50')} onClick={() => setSide('buy')}>Long</Button>
+          <Button variant={side === 'sell' ? 'short' : 'ghost'} className={clsx('flex-1', side === 'sell' && 'ring-1 ring-red/50')} onClick={() => setSide('sell')}>Short</Button>
         </div>
-        <input type="range" min={1} max={market.maxLeverage} value={leverage} onChange={(e) => setLeverage(Number(e.target.value))} className="w-full" />
-      </div>
 
-      <Tabs tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]} active={marginMode} onChange={(id) => setMarginMode(id as 'isolated' | 'cross')} />
+        <Tabs tabs={[{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }]} active={orderType} onChange={(id) => setOrderType(id as 'market' | 'limit')} />
 
-      {orderType === 'limit' && (
-        <>
-          <Input label="Limit Price" type="number" placeholder={market.markPrice.toFixed(2)} value={price} onChange={(e) => setPrice(e.target.value)} />
-          <Tabs tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
-          <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
-            <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="rounded" />
-            Post Only (maker)
-          </label>
-        </>
-      )}
-
-      <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
-        <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="rounded" />
-        Reduce only
-      </label>
-
-      <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
-        <input type="checkbox" checked={useTpSl} onChange={(e) => setUseTpSl(e.target.checked)} className="rounded" />
-        Attach TP / SL
-      </label>
-      {useTpSl && (
-        <div className="grid grid-cols-2 gap-2">
-          <Input label="Take profit" type="number" placeholder="Trigger price" value={takeProfitPrice} onChange={(e) => setTakeProfitPrice(e.target.value)} />
-          <Input label="Stop loss" type="number" placeholder="Trigger price" value={stopLossPrice} onChange={(e) => setStopLossPrice(e.target.value)} />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <div className="flex justify-between text-xs text-text-muted mb-1.5">
+              <span>Leverage</span>
+              <span className="text-white font-medium tabular-nums">{leverage}x</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={market.maxLeverage}
+              value={leverage}
+              onChange={(e) => setLeverage(Number(e.target.value))}
+              aria-label="Leverage"
+              className="w-full"
+            />
+          </div>
+          <div className="flex flex-col justify-end">
+            <Tabs tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]} active={marginMode} onChange={(id) => setMarginMode(id as 'isolated' | 'cross')} />
+          </div>
         </div>
-      )}
 
-      <Input label="Size" type="number" placeholder={`Min ${market.minOrderSize}`} value={size} onChange={(e) => setSize(e.target.value)} />
-      {flags.advancedOrders && wallet && wallet.availableBalance > 0 && (
-        <div className="flex gap-1.5">
-          {[0.25, 0.5, 0.75, 1].map((pct) => (
-            <button
-              key={pct}
-              type="button"
-              className="flex-1 text-[10px] py-1 rounded-lg border border-border text-text-dim hover:text-white hover:border-border-hover"
-              onClick={() => {
-                const notionalBudget = wallet.availableBalance * leverage * pct;
-                const qty = notionalBudget / Math.max(priceNum, 1e-8);
-                const decimals = market.quantityDecimals ?? 4;
-                setSize(qty.toFixed(decimals));
-              }}
-            >
-              {pct === 1 ? 'Max' : `${pct * 100}%`}
-            </button>
-          ))}
-        </div>
-      )}
+        {orderType === 'limit' && (
+          <div className="space-y-3 p-3 rounded-xl bg-surface-2/50 border border-border">
+            <Input label="Limit price" type="number" placeholder={market.markPrice.toFixed(2)} value={price} onChange={(e) => setPrice(e.target.value)} />
+            <Tabs tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
+            <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
+              <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="rounded accent-white" />
+              Post only
+            </label>
+          </div>
+        )}
 
-      <div className="space-y-2 py-2 border-t border-border text-xs">
-        <Row label="Index Price" value={`$${market.indexPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-        <Row label="Mark Price" value={`$${market.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-        <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-        <Row label="Margin Required" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-        <Row label="Est. Liq. Price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
-        <Row label="Funding / 8h" value={`${(market.fundingRate * 100).toFixed(4)}%`} negative={market.fundingRate > 0} positive={market.fundingRate < 0} />
-        {market.takerDelayMs > 0 && <Row label="Taker Delay" value={`${market.takerDelayMs}ms`} />}
-      </div>
-
-      {error && <p className="text-xs text-red">{error}</p>}
-      {lastFill && <p className="text-xs text-green">{lastFill}</p>}
-
-      {!isConnected ? (
+        {/* Amount: USD or contracts */}
         <div className="space-y-2">
-          <WalletConnectButton />
-          <p className="text-xs text-text-dim text-center">Connect wallet to trade on Polymarket mainnet</p>
-        </div>
-      ) : viewerBlocked ? (
-        <div className="space-y-2">
-          <p className="text-xs text-amber-400 text-center">Viewer role — trading disabled. Change role in Settings → Accounts.</p>
-          <Button variant="secondary" size="lg" className="w-full" onClick={() => { window.location.href = '/settings'; }}>
-            Open settings
-          </Button>
-        </div>
-      ) : expired || !canTrade ? (
-        <div className="space-y-2">
-          <p className="text-xs text-amber-400 text-center">Perps session expired. Renew to place orders.</p>
-          <Button variant="secondary" size="lg" className="w-full" disabled={renewing} onClick={() => void renew()}>
-            {renewing ? 'Renewing…' : 'Renew session'}
-          </Button>
-        </div>
-      ) : (
-        <>
-          {nearExpiry && (
-            <button
-              type="button"
-              onClick={() => void renew()}
-              disabled={renewing}
-              className="text-[10px] text-amber-400 text-center w-full hover:underline disabled:opacity-50"
-            >
-              {renewing ? 'Renewing session…' : 'Session expiring soon — renew now'}
-            </button>
+          <div className="flex items-center justify-between gap-2">
+            <Tabs
+              tabs={[
+                { id: 'usd', label: 'USD' },
+                { id: 'size', label: 'Size' },
+              ]}
+              active={amountMode}
+              onChange={(id) => setAmountMode(id as AmountMode)}
+            />
+            {sizeNum > 0 && (
+              <span className="text-[10px] text-text-dim tabular-nums shrink-0">
+                {amountMode === 'usd'
+                  ? `${sizeNum.toFixed(qtyDecimals(market))} ${market.symbol}`
+                  : `$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
+              </span>
+            )}
+          </div>
+
+          {amountMode === 'usd' ? (
+            <Input
+              label="Amount (USD)"
+              type="number"
+              inputMode="decimal"
+              placeholder="1000"
+              value={usdAmount}
+              onChange={(e) => setFromUsd(e.target.value)}
+            />
+          ) : (
+            <Input
+              label={`Size (${market.symbol})`}
+              type="number"
+              inputMode="decimal"
+              placeholder={`Min ${market.minOrderSize}`}
+              value={size}
+              onChange={(e) => setFromSize(e.target.value)}
+            />
           )}
-          <Button variant={side === 'buy' ? 'primary' : 'danger'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
-            {loading ? 'Submitting…' : `${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
-          </Button>
-        </>
-      )}
-    </Card>
+
+          <p className="text-[10px] text-text-dim tabular-nums px-0.5">
+            ≈ {sizeNum > 0 ? `${sizeNum.toFixed(qtyDecimals(market))} @ $${fmtPrice(priceNum)}` : '—'}
+            {sizeNum > 0 && ` · $${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional`}
+          </p>
+        </div>
+
+        {flags.advancedOrders && wallet && wallet.availableBalance > 0 && (
+          <div className="flex gap-1.5">
+            {[0.25, 0.5, 0.75, 1].map((pct) => (
+              <button
+                key={pct}
+                type="button"
+                className="flex-1 text-[10px] py-1.5 rounded-lg border border-border text-text-dim hover:text-white hover:border-border-hover"
+                onClick={() => applyNotionalBudget(wallet.availableBalance * leverage * pct)}
+              >
+                {pct === 1 ? 'Max' : `${pct * 100}%`}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
+          <label className="flex items-center gap-2 text-text-muted cursor-pointer">
+            <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="rounded accent-white" />
+            Reduce only
+          </label>
+          <label className="flex items-center gap-2 text-text-muted cursor-pointer">
+            <input type="checkbox" checked={useTpSl} onChange={(e) => setUseTpSl(e.target.checked)} className="rounded accent-white" />
+            TP / SL
+          </label>
+        </div>
+
+        {useTpSl && (
+          <div className="grid grid-cols-2 gap-2">
+            <Input label="Take profit" type="number" value={takeProfitPrice} onChange={(e) => setTakeProfitPrice(e.target.value)} />
+            <Input label="Stop loss" type="number" value={stopLossPrice} onChange={(e) => setStopLossPrice(e.target.value)} />
+          </div>
+        )}
+
+        <div className="space-y-1.5 py-2.5 px-3 rounded-xl bg-surface-2/40 border border-border text-xs">
+          <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
+          <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
+          <Row label="Liq. price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
+        </div>
+
+        {error && <p className="text-xs text-red">{error}</p>}
+        {lastFill && <p className="text-xs text-green">{lastFill}</p>}
+
+        {!isConnected ? (
+          <div className="flex justify-center pt-1">
+            <WalletConnectButton />
+          </div>
+        ) : viewerBlocked ? (
+          <div className="space-y-2">
+            <p className="text-xs text-amber-400 text-center">Viewer — see Settings</p>
+            <Button variant="secondary" size="lg" className="w-full" onClick={() => { window.location.href = '/settings'; }}>
+              Settings
+            </Button>
+          </div>
+        ) : !canTrade ? (
+          <div className="space-y-2">
+            <p className="text-xs text-amber-400 text-center">
+              {expired ? 'Session expired' : walletLoading ? 'Wallet…' : 'Renew to trade'}
+            </p>
+            <Button variant="secondary" size="lg" className="w-full" disabled={renewing || walletLoading || !walletReady} onClick={() => void renew()}>
+              {renewing ? 'Renewing…' : walletLoading ? 'Waiting…' : 'Renew'}
+            </Button>
+          </div>
+        ) : (
+          <>
+            {nearExpiry && (
+              <button type="button" onClick={() => void renew()} disabled={renewing} className="text-[10px] text-amber-400 text-center w-full hover:underline disabled:opacity-50">
+                {renewing ? 'Renewing…' : 'Renew session'}
+              </button>
+            )}
+            <Button variant={side === 'buy' ? 'primary' : 'danger'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
+              {loading ? 'Submitting…' : `${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
+            </Button>
+            <p className="text-[10px] text-text-dim text-center">Press ? for keyboard shortcuts</p>
+          </>
+        )}
+      </Card>
+
+      <Dialog
+        open={confirmOpen}
+        onClose={() => !loading && setConfirmOpen(false)}
+        title="Confirm order"
+        footer={
+          <DialogActions
+            onCancel={() => setConfirmOpen(false)}
+            onConfirm={() => void submitOrder()}
+            confirmLabel={`${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
+            loading={loading}
+            confirmVariant={side === 'buy' ? 'primary' : 'danger'}
+          />
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm text-text-muted">Side</span>
+            <span className={clsx('text-sm font-medium capitalize', side === 'buy' ? 'text-green' : 'text-red')}>
+              {side === 'buy' ? 'Long' : 'Short'}
+            </span>
+          </div>
+          <Row label="Market" value={market.symbol} />
+          <Row label="Type" value={orderType} />
+          <Row label="Price" value={orderType === 'limit' ? `$${fmtPrice(priceNum)}` : 'Market'} />
+          <Row label="Size" value={`${sizeNum.toFixed(qtyDecimals(market))} ${market.symbol}`} />
+          <Row label="Notional" value={`$${notional.toFixed(2)}`} />
+          <Row label="Leverage" value={`${leverage}x`} />
+          <Row label="Margin" value={`$${margin.toFixed(2)}`} />
+          {useTpSl && (takeProfitPrice || stopLossPrice) && (
+            <>
+              {takeProfitPrice && <Row label="Take profit" value={`$${takeProfitPrice}`} positive />}
+              {stopLossPrice && <Row label="Stop loss" value={`$${stopLossPrice}`} warn />}
+            </>
+          )}
+        </div>
+      </Dialog>
+    </>
   );
 }
 
-function Row({ label, value, warn, positive, negative }: { label: string; value: string; warn?: boolean; positive?: boolean; negative?: boolean }) {
+function Row({ label, value, warn, positive }: { label: string; value: string; warn?: boolean; positive?: boolean }) {
   return (
-    <div className="flex justify-between">
+    <div className="flex justify-between gap-3">
       <span className="text-text-muted">{label}</span>
-      <span className={clsx('tabular-nums font-medium', warn && 'text-red', positive && 'text-green', negative && 'text-red', !warn && !positive && !negative && 'text-white')}>{value}</span>
+      <span className={clsx('tabular-nums font-medium text-right', warn && 'text-red', positive && 'text-green', !warn && !positive && 'text-white')}>{value}</span>
     </div>
   );
 }

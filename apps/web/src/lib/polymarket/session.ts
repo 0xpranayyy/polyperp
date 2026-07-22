@@ -135,7 +135,7 @@ export async function openPolymarketSession(
   });
 
   const stored = resume ?? loadStoredCredentials(address);
-  const usable = stored && stored.expiresAt > Date.now() + SESSION_RENEW_BUFFER_MS
+  const usable = stored && stored.expiresAt > Date.now()
     ? stored
     : null;
 

@@ -14,6 +14,18 @@ export function CommandPalette() {
     if (commandOpen) refreshMarkets();
   }, [commandOpen, refreshMarkets]);
 
+  useEffect(() => {
+    if (!commandOpen) {
+      setQuery('');
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCommandOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [commandOpen, setCommandOpen]);
+
   if (!commandOpen) return null;
 
   const filtered = markets.filter(
@@ -28,8 +40,11 @@ export function CommandPalette() {
       onClick={() => setCommandOpen(false)}
     >
       <div
-        className="w-full max-w-lg bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-lg mx-4 bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Search markets"
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <Search size={16} className="text-text-muted shrink-0" />
@@ -37,7 +52,7 @@ export function CommandPalette() {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search markets..."
+            placeholder="Search markets"
             className="flex-1 bg-transparent text-sm text-white placeholder:text-text-dim focus:outline-none"
           />
           <kbd className="px-1.5 py-0.5 rounded bg-surface-2 text-xs text-text-dim">ESC</kbd>
@@ -49,20 +64,21 @@ export function CommandPalette() {
             filtered.map((m) => (
               <button
                 key={m.id}
+                type="button"
                 onClick={() => {
                   setCommandOpen(false);
                   router.push(`/trade/${m.id}`);
                 }}
                 className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-surface-2 transition-colors text-left"
               >
-                <div className="flex items-center gap-3">
-                  <TrendingUp size={14} className="text-text-muted" />
-                  <div>
-                    <p className="text-sm font-medium">{m.symbol}</p>
-                    <p className="text-xs text-text-muted">{m.name}</p>
+                <div className="flex items-center gap-3 min-w-0">
+                  <TrendingUp size={14} className="text-text-muted shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{m.symbol}</p>
+                    <p className="text-xs text-text-muted truncate">{m.name}</p>
                   </div>
                 </div>
-                <span className="text-sm tabular-nums text-text-muted">
+                <span className="text-sm tabular-nums text-text-muted shrink-0 ml-2">
                   ${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                 </span>
               </button>

@@ -7,9 +7,10 @@ import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from './ui/button';
+import { ConnectPrompt } from './connect-prompt';
 
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
-  const { token, refreshWallet } = useStore();
+  const { token, refreshWallet, pendingOrders } = useStore();
   const [orders, setOrders] = useState<Order[]>([]);
   const [cancellingAll, setCancellingAll] = useState(false);
 
@@ -19,24 +20,16 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
     setOrders(marketId ? all.filter((o) => o.marketId === marketId) : all);
   }, [token, marketId]);
 
+  const visiblePending = (marketId
+    ? pendingOrders.filter((o) => o.marketId === marketId)
+    : pendingOrders
+  ).filter((p) => !orders.some((o) => o.clientOrderId && o.clientOrderId === p.clientOrderId));
+
+  const displayOrders = [...visiblePending, ...orders];
+
   useEffect(() => { load(); }, [load]);
-  useEffect(() => {
-    const interval = setInterval(load, 3000);
-    return () => clearInterval(interval);
-  }, [load]);
 
-  const handleCancel = async (orderId: string) => {
-    if (!token) return;
-    try {
-      await api.cancelOrder(token, orderId);
-      await load();
-      await refreshWallet();
-    } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Cancel failed', 'error');
-    }
-  };
-
-  const handleCancelAll = async () => {
+  const handleCancelAll = useCallback(async () => {
     if (!token || orders.length === 0) return;
     if (!window.confirm(`Cancel all ${orders.length} open order${orders.length === 1 ? '' : 's'}?`)) return;
     setCancellingAll(true);
@@ -50,13 +43,46 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
     } finally {
       setCancellingAll(false);
     }
+  }, [token, marketId, orders.length, load, refreshWallet]);
+
+  useEffect(() => {
+    const interval = setInterval(load, 15_000);
+    const onOrders = () => { void load(); };
+    window.addEventListener('perpsx:orders', onOrders);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('perpsx:orders', onOrders);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    const onCancelAll = () => { void handleCancelAll(); };
+    window.addEventListener('perpsx:cancel-all', onCancelAll);
+    return () => window.removeEventListener('perpsx:cancel-all', onCancelAll);
+  }, [handleCancelAll]);
+
+  const handleCancel = async (orderId: string) => {
+    if (!token) return;
+    try {
+      await api.cancelOrder(token, orderId);
+      await load();
+      await refreshWallet();
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : 'Cancel failed', 'error');
+    }
   };
 
-  if (!token) return null;
-
-  if (orders.length === 0) {
+  if (!token) {
     return (
-      <div className="px-4 py-6 text-center text-xs text-text-muted">
+      <div className="px-4 py-10 text-center">
+        <ConnectPrompt />
+      </div>
+    );
+  }
+
+  if (displayOrders.length === 0) {
+    return (
+      <div className="px-4 py-10 text-center text-sm text-text-muted">
         No open orders
       </div>
     );
@@ -65,26 +91,37 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   return (
     <div>
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-[10px] uppercase tracking-wider text-text-dim">{orders.length} open</span>
-        <Button variant="ghost" size="sm" disabled={cancellingAll} onClick={() => void handleCancelAll()}>
+        <span className="text-[10px] uppercase tracking-wider text-text-dim">{displayOrders.length} open</span>
+        <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
           {cancellingAll ? 'Cancelling…' : 'Cancel all'}
         </Button>
       </div>
       <div className="divide-y divide-border">
-        {orders.map((o) => (
-          <div key={o.id} className="flex items-center justify-between px-4 py-2.5 text-xs hover:bg-surface-2/50">
-            <div className="flex items-center gap-3">
-              <span className={clsx('font-medium uppercase', o.side === 'buy' ? 'text-green' : 'text-red')}>
-                {o.side}
-              </span>
-              <span className="text-text-muted">{o.type}</span>
-              <span className="tabular-nums">${o.price.toFixed(2)}</span>
-              <span className="tabular-nums text-text-muted">{o.filledSize}/{o.size}</span>
-              <span className="text-text-dim">{o.timeInForce}</span>
+        {displayOrders.map((o) => (
+          <div key={o.id} className="px-4 py-3 hover:bg-surface-2/50">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className={clsx('text-xs font-medium uppercase', o.side === 'buy' ? 'text-green' : 'text-red')}>
+                    {o.side}
+                  </span>
+                  <span className="text-xs text-text-muted capitalize">{o.type}</span>
+                  <span className="text-xs text-text-dim">{o.timeInForce}</span>
+                  {o.status === 'pending' && (
+                    <span className="text-[10px] uppercase tracking-wider text-amber-400">Pending</span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">
+                  <span>${o.price.toFixed(2)}</span>
+                  <span className="text-text-muted">{o.filledSize}/{o.size}</span>
+                </div>
+              </div>
+              {o.status !== 'pending' && (
+                <Button variant="ghost" size="sm" className="shrink-0" onClick={() => void handleCancel(o.id)}>
+                  Cancel
+                </Button>
+              )}
             </div>
-            <Button variant="ghost" size="sm" onClick={() => void handleCancel(o.id)}>
-              Cancel
-            </Button>
           </div>
         ))}
       </div>

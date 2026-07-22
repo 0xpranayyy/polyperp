@@ -1,27 +1,44 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { Market } from '@polyperp/shared';
 import { getPublicClient } from '@/lib/polymarket/session';
 import { instrumentToMarket } from '@/lib/polymarket/adapters';
 import { useStore } from '@/lib/store';
 import { captureException } from '@/lib/observability';
-import clsx from 'clsx';
 
-type FeedMode = 'ws' | 'poll' | 'offline';
-
-const BASE_POLL_MS = 3000;
-const MAX_POLL_MS = 30000;
+const BASE_POLL_MS = 8000;
+const MAX_POLL_MS = 60000;
+const UI_FLUSH_MS = 500;
 
 export function WebSocketProvider({ children }: { children: React.ReactNode }) {
-  const updateMarket = useStore((s) => s.updateMarket);
-  const [mode, setMode] = useState<FeedMode>('poll');
-  const [backoffMs, setBackoffMs] = useState(BASE_POLL_MS);
+  const mergeMarkets = useStore((s) => s.mergeMarkets);
+  const setMarkets = useStore((s) => s.setMarkets);
+  const [offline, setOffline] = useState(false);
+  const [retrySec, setRetrySec] = useState(0);
 
   useEffect(() => {
     const ac = new AbortController();
     let pollTimer: ReturnType<typeof setTimeout> | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
     let delay = BASE_POLL_MS;
     let usingWs = false;
+    const pending = new Map<string, Market>();
+
+    const flushPending = () => {
+      flushTimer = null;
+      if (pending.size === 0) return;
+      const batch = [...pending.values()];
+      pending.clear();
+      mergeMarkets(batch);
+    };
+
+    const queueMarkets = (markets: Market[]) => {
+      for (const m of markets) pending.set(m.id, m);
+      if (!flushTimer) {
+        flushTimer = setTimeout(flushPending, UI_FLUSH_MS);
+      }
+    };
 
     const ingestTickers = async () => {
       const client = getPublicClient();
@@ -30,15 +47,21 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         client.fetchPerpsInstruments(),
       ]);
       const instById = new Map(instruments.map((i) => [i.id, i]));
-      const known = useStore.getState().markets;
-      for (const t of tickers) {
-        const inst = instById.get(t.instrumentId);
-        if (!inst) continue;
-        const market = instrumentToMarket(inst, t);
-        if (known.length === 0 || known.some((m) => m.id === market.id)) {
-          updateMarket(market);
-        }
+      const next = tickers
+        .map((t) => {
+          const inst = instById.get(t.instrumentId);
+          return inst ? instrumentToMarket(inst, t) : null;
+        })
+        .filter((m): m is Market => m != null);
+
+      if (next.length === 0) return;
+
+      const current = useStore.getState().markets;
+      if (current.length === 0) {
+        setMarkets(next);
+        return;
       }
+      queueMarkets(next);
     };
 
     const schedulePoll = () => {
@@ -47,14 +70,14 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         try {
           await ingestTickers();
           delay = BASE_POLL_MS;
-          setBackoffMs(BASE_POLL_MS);
-          setMode('poll');
+          setOffline(false);
+          setRetrySec(0);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           const rateLimited = /429|rate.?limit/i.test(msg);
           delay = Math.min(MAX_POLL_MS, Math.max(delay, BASE_POLL_MS) * (rateLimited ? 3 : 2));
-          setBackoffMs(delay);
-          setMode('offline');
+          setOffline(true);
+          setRetrySec(Math.ceil(delay / 1000));
           if (!rateLimited) captureException(err, { source: 'market-poll' });
         }
         schedulePoll();
@@ -67,9 +90,13 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         const handle = await client.subscribe([{ topic: 'perps.tickers' as const }]);
         if (ac.signal.aborted) return;
         usingWs = true;
-        setMode('ws');
-        // Seed once via REST
-        try { await ingestTickers(); } catch { /* */ }
+        setOffline(false);
+        setRetrySec(0);
+        try {
+          await ingestTickers();
+        } catch {
+          /* REST seed optional when WS is live */
+        }
 
         for await (const event of handle) {
           if (ac.signal.aborted) break;
@@ -89,9 +116,11 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
           const p = ev.payload;
           const existing = useStore.getState().markets.find((m) => m.instrumentId === p.instrumentId);
           if (!existing) continue;
-          updateMarket({
+          const mark = parseFloat(String(p.markPrice));
+          const open = existing.openPrice24h ?? existing.markPrice;
+          queueMarkets([{
             ...existing,
-            markPrice: parseFloat(String(p.markPrice)),
+            markPrice: mark,
             indexPrice: parseFloat(String(p.indexPrice)),
             perpPrice: parseFloat(String(p.lastPrice ?? p.markPrice)),
             openInterest: p.openInterest != null ? parseFloat(String(p.openInterest)) : existing.openInterest,
@@ -99,12 +128,16 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
             nextFundingTime: p.nextFunding
               ? new Date(Number(p.nextFunding)).toISOString()
               : existing.nextFundingTime,
-          });
+            change24h: open > 0 ? ((mark - open) / open) * 100 : existing.change24h,
+          }]);
         }
       } catch {
         usingWs = false;
-        setMode('poll');
-        try { await ingestTickers(); } catch { /* */ }
+        try {
+          await ingestTickers();
+        } catch {
+          /* poll loop will retry */
+        }
         schedulePoll();
       }
     };
@@ -114,23 +147,20 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     return () => {
       ac.abort();
       if (pollTimer) clearTimeout(pollTimer);
+      if (flushTimer) clearTimeout(flushTimer);
+      pending.clear();
     };
-  }, [updateMarket]);
+  }, [mergeMarkets, setMarkets]);
 
   return (
     <>
-      {(mode === 'offline' || (mode === 'poll' && backoffMs > BASE_POLL_MS)) && (
+      {offline && (
         <div
-          className={clsx(
-            'text-center text-[10px] uppercase tracking-wider py-1.5 border-b',
-            mode === 'offline'
-              ? 'bg-amber-500/10 border-amber-500/20 text-amber-400'
-              : 'bg-surface-2 border-border text-text-dim',
-          )}
+          role="status"
+          aria-live="polite"
+          className="text-center text-[10px] uppercase tracking-wider py-1.5 border-b bg-amber-500/10 border-amber-500/20 text-amber-400"
         >
-          {mode === 'offline'
-            ? `Market feed reconnecting · retry in ${(backoffMs / 1000).toFixed(0)}s`
-            : `Polling backed off · ${(backoffMs / 1000).toFixed(0)}s`}
+          Market feed reconnecting · retry in {retrySec}s
         </div>
       )}
       {children}

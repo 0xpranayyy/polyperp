@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import * as Sentry from '@sentry/nextjs';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { BrandIcon } from '@/components/brand/logo';
 
 export default function Error({
   error,
@@ -18,6 +19,7 @@ export default function Error({
 
   return (
     <div className="min-h-[60vh] flex flex-col items-center justify-center px-4 text-center">
+      <BrandIcon size="md" className="mb-5 opacity-95" />
       <p className="text-[10px] uppercase tracking-[0.2em] text-text-dim mb-3">Something went wrong</p>
       <h1 className="text-2xl font-semibold mb-2">PerpsX hit an error</h1>
       <p className="text-sm text-text-muted max-w-md mb-6">

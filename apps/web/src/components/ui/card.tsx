@@ -22,19 +22,47 @@ export function Card({
   );
 }
 
-export function Stat({ label, value, sub, positive }: {
+export function Stat({ label, value, sub, positive, className }: {
+  label: string;
+  value: string;
+  sub?: string;
+  positive?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={clsx('min-w-0', className)}>
+      <p className="text-xs text-text-muted mb-0.5 truncate">{label}</p>
+      <p className={clsx(
+        'text-sm font-medium tabular-nums truncate',
+        positive === true && 'text-green',
+        positive === false && 'text-red',
+      )}>
+        {value}
+      </p>
+      {sub && <p className="text-xs text-text-dim mt-0.5 truncate">{sub}</p>}
+    </div>
+  );
+}
+
+export function StatRow({ label, value, sub, positive }: {
   label: string;
   value: string;
   sub?: string;
   positive?: boolean;
 }) {
   return (
-    <div>
-      <p className="text-xs text-text-muted mb-0.5">{label}</p>
-      <p className={clsx('text-sm font-medium tabular-nums', positive === true && 'text-green', positive === false && 'text-red')}>
+    <div className="flex items-start justify-between gap-3 py-2.5 min-w-0">
+      <div className="min-w-0 shrink">
+        <p className="text-[11px] leading-tight text-text-muted">{label}</p>
+        {sub && <p className="text-[10px] leading-tight text-text-dim mt-0.5">{sub}</p>}
+      </div>
+      <p className={clsx(
+        'text-xs font-medium tabular-nums text-right shrink-0',
+        positive === true && 'text-green',
+        positive === false && 'text-red',
+      )}>
         {value}
       </p>
-      {sub && <p className="text-xs text-text-dim mt-0.5">{sub}</p>}
     </div>
   );
 }
@@ -68,7 +96,7 @@ export function Input({
       {label && <label className="text-xs text-text-muted mb-1.5 block">{label}</label>}
       <input
         {...props}
-        className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-text-dim focus:outline-none focus:border-border-hover transition-colors"
+        className="w-full bg-surface-2 border border-border rounded-xl px-3 py-2.5 text-sm text-white placeholder:text-text-dim focus:outline-none focus:border-brand/50 focus:ring-1 focus:ring-brand/20 transition-colors"
       />
     </div>
   );
@@ -84,16 +112,54 @@ export function Tabs({
   onChange: (id: string) => void;
 }) {
   return (
-    <div className="flex gap-1 p-1 bg-surface-2 rounded-full border border-border">
+    <div className="flex gap-1 p-1 bg-surface-2 rounded-full border border-border" role="tablist">
       {tabs.map((tab) => (
         <button
           key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={active === tab.id}
           onClick={() => onChange(tab.id)}
           className={clsx(
             'px-4 py-1.5 rounded-full text-sm font-medium transition-all',
             active === tab.id
               ? 'bg-white text-black'
               : 'text-text-muted hover:text-white',
+          )}
+        >
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PanelTabs({
+  tabs,
+  active,
+  onChange,
+  className,
+}: {
+  tabs: { id: string; label: string }[];
+  active: string;
+  onChange: (id: string) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      className={clsx('flex border-b border-border shrink-0 overflow-x-auto', className)}
+    >
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          type="button"
+          role="tab"
+          aria-selected={active === tab.id}
+          onClick={() => onChange(tab.id)}
+          className={clsx(
+            'flex-1 min-w-[4.5rem] py-2.5 px-2 text-xs font-medium transition-colors whitespace-nowrap',
+            active === tab.id ? 'text-white border-b-2 border-brand' : 'text-text-muted hover:text-white',
           )}
         >
           {tab.label}

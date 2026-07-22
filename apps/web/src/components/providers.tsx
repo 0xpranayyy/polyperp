@@ -8,8 +8,16 @@ import { http } from 'wagmi';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
 import { LiquidationWatcher } from '@/components/liquidation-watcher';
+import { SessionRenewTimer } from '@/components/session-renew-timer';
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const rpc = process.env.NEXT_PUBLIC_RPC_URL ?? 'https://polygon-rpc.com';
 
@@ -46,6 +54,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         <WagmiProvider config={wagmiConfig}>
           <WalletAuthSync />
           <PolymarketSessionSync />
+          <SessionRenewTimer />
           <LiquidationWatcher />
           {children}
         </WagmiProvider>

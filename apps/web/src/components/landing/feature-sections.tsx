@@ -4,27 +4,23 @@ import Link from 'next/link';
 import clsx from 'clsx';
 import { ArrowRight } from 'lucide-react';
 import type { Market, OrderBook } from '@polyperp/shared';
-import { POLYMARKET_API_URL, POLYMARKET_WS_URL } from '@/lib/config';
 import { Button } from '@/components/ui/button';
 import { Reveal } from './reveal';
 
 const FEATURES = [
   {
-    title: 'Central limit order book',
-    description:
-      'Limit and market orders with GTC, IOC, FOK, and post-only. Price-time priority matching with tick size and min order size enforced per market.',
+    title: 'Order book',
+    description: 'Limit and market orders with GTC, IOC, FOK, and post-only.',
     visual: 'orderbook' as const,
   },
   {
-    title: 'Polymarket Perps API',
-    description:
-      'Production REST at api.perpetuals.polymarket.com and WebSocket at ws.perpetuals.polymarket.com. Proxy credentials for trading; public endpoints for market data.',
-    visual: 'api' as const,
+    title: 'Live data',
+    description: 'Mark prices, funding, depth, and fills update in real time.',
+    visual: 'data' as const,
   },
   {
-    title: 'Margin, funding, and liquidations',
-    description:
-      'Cross and isolated margin on Polygon mainnet. Live funding rates from Polymarket. Real positions, fills, and portfolio state.',
+    title: 'Margin & funding',
+    description: 'Cross and isolated margin with live funding rates.',
     visual: 'vault' as const,
   },
 ];
@@ -45,7 +41,7 @@ function OrderbookVisual({ market, orderbook }: { market: Market; orderbook?: Or
         <span className="text-xs tabular-nums">${fmtPrice(market.markPrice)}</span>
       </div>
       {asks.length === 0 && bids.length === 0 ? (
-        <p className="text-xs text-text-dim py-8 text-center">No resting orders</p>
+        <p className="text-xs text-text-dim py-8 text-center">No liquidity</p>
       ) : (
         <div className="space-y-0.5">
           {asks.map((level) => (
@@ -69,19 +65,28 @@ function OrderbookVisual({ market, orderbook }: { market: Market; orderbook?: Or
   );
 }
 
-function ApiVisual() {
-  const endpoints = [
-    `GET ${POLYMARKET_API_URL}/v1/info/instruments`,
-    `GET ${POLYMARKET_API_URL}/v1/info/book`,
-    `WS  ${POLYMARKET_WS_URL}`,
+function DataVisual({ market }: { market?: Market }) {
+  const rows = [
+    { label: 'Mark price', value: market ? `$${fmtPrice(market.markPrice)}` : '—' },
+    { label: 'Index price', value: market ? `$${fmtPrice(market.indexPrice)}` : '—' },
+    { label: 'Funding rate', value: market ? `${(market.fundingRate * 100).toFixed(4)}%` : '—' },
+    { label: '24h change', value: market ? `${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(2)}%` : '—' },
   ];
 
   return (
-    <div className="glass gradient-border rounded-2xl p-4 sm:p-5 w-full max-w-md mx-auto font-mono text-[10px] sm:text-xs">
-      {endpoints.map((line) => (
-        <p key={line} className="text-text-muted py-1 border-b border-border/40 last:border-0 break-all">
-          {line}
-        </p>
+    <div className="glass gradient-border rounded-2xl p-4 sm:p-5 w-full max-w-md mx-auto animate-tilt-hover">
+      <div className="flex items-center justify-between mb-4">
+        <span className="text-xs text-text-dim">Live feed</span>
+        <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-green">
+          <span className="w-1.5 h-1.5 rounded-full bg-green animate-pulse" />
+          Streaming
+        </span>
+      </div>
+      {rows.map((row) => (
+        <div key={row.label} className="flex items-center justify-between py-2.5 border-b border-border/40 last:border-0">
+          <span className="text-xs text-text-muted">{row.label}</span>
+          <span className="text-xs tabular-nums font-medium">{row.value}</span>
+        </div>
       ))}
     </div>
   );
@@ -100,7 +105,7 @@ function VaultVisual({ insuranceFund, restingOrders }: { insuranceFund: number; 
           <span className="text-sm font-medium tabular-nums">{restingOrders}</span>
         </div>
         <div className="flex justify-between items-center py-2">
-          <span className="text-xs text-text-muted">Collateral asset</span>
+          <span className="text-xs text-text-muted">Collateral</span>
           <span className="text-sm font-medium">pUSD</span>
         </div>
       </div>
@@ -148,7 +153,7 @@ export function FeatureSections({
                   {feature.visual === 'orderbook' && market && (
                     <OrderbookVisual market={market} orderbook={orderbook} />
                   )}
-                  {feature.visual === 'api' && <ApiVisual />}
+                  {feature.visual === 'data' && <DataVisual market={market} />}
                   {feature.visual === 'vault' && (
                     <VaultVisual insuranceFund={insuranceFund} restingOrders={restingOrders} />
                   )}

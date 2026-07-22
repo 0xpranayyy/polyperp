@@ -43,3 +43,5 @@ contracts/artifacts/
 
 # Sentry / Next
 .sentryclirc
+.vercel
+.env*

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useAccount, useDisconnect, useWalletClient } from 'wagmi';
+import { useDisconnect } from 'wagmi';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { useStore } from '@/lib/store';
@@ -16,21 +16,23 @@ import {
 import { captureException } from '@/lib/observability';
 import { upsertAccount } from '@/lib/accounts';
 import { logAudit } from '@/lib/audit-log';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 export function WalletAuthSync() {
-  const { address, isConnected } = useAccount();
-  const { data: walletClient } = useWalletClient();
+  const { address, isConnected, walletClient, walletReady, privyReady } = usePolymarketWalletClient();
   const { disconnect } = useDisconnect();
   const { token, user, loginWithWallet, logout } = useStore();
   const signing = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
-  const { ready: privyReady } = usePrivy();
+  const { ready: privyAuthReady } = usePrivy();
 
   useEffect(() => {
-    if (!privyReady) return;
+    if (!privyReady || !privyAuthReady) return;
 
-    if (!isConnected || !address || !walletClient) {
+    // Only log out when the wallet is actually disconnected — not while the client is loading
+    if (!isConnected || !address) {
       if (token) {
         void closePolymarketSession();
         setStoredCredentials(null);
@@ -39,12 +41,13 @@ export function WalletAuthSync() {
       return;
     }
 
+    if (!walletReady || !walletClient) return;
+
     const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
     const meta = getSessionMeta();
     const needsRenew = sameWallet && (meta.expired || meta.nearExpiry);
-    const needsReopen = sameWallet && !meta.connected && !meta.expired;
 
-    if (sameWallet && !needsRenew && !needsReopen) return;
+    if (sameWallet && meta.connected && !meta.expired && !meta.nearExpiry) return;
     if (signing.current) return;
 
     (async () => {
@@ -55,7 +58,11 @@ export function WalletAuthSync() {
           : await openPolymarketSession(walletClient, getStoredCredentials(address) ?? undefined);
         setStoredCredentials(session.credentials, address);
         upsertAccount(address);
-        logAudit(needsRenew ? 'session.renew' : 'session.open', `Session ${needsRenew ? 'renewed' : 'opened'}`, { wallet: address });
+        logAudit(
+          needsRenew ? 'session.renew' : 'session.open',
+          `Session ${needsRenew ? 'renewed' : 'opened'}`,
+          { wallet: address },
+        );
 
         await loginWithWallet({
           user: {
@@ -72,18 +79,32 @@ export function WalletAuthSync() {
           token: address,
         });
 
-        if (!needsRenew && !needsReopen && !pathname.startsWith('/onboarding') && !pathname.startsWith('/wallet')) {
-          router.push('/markets');
+        if (!needsRenew && (pathname === '/' || pathname.startsWith('/auth'))) {
+          router.push(DEFAULT_TRADE_HREF);
         }
       } catch (err) {
         console.error('Polymarket session failed:', err);
         captureException(err, { source: 'wallet-auth-sync' });
-        if (!needsRenew && !needsReopen) disconnect();
+        if (!sameWallet) disconnect();
       } finally {
         signing.current = false;
       }
     })();
-  }, [isConnected, address, walletClient, token, user, disconnect, loginWithWallet, logout, router, pathname, privyReady]);
+  }, [
+    isConnected,
+    address,
+    walletClient,
+    walletReady,
+    token,
+    user,
+    disconnect,
+    loginWithWallet,
+    logout,
+    router,
+    pathname,
+    privyReady,
+    privyAuthReady,
+  ]);
 
   return null;
 }
