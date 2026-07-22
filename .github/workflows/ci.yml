@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typecheck-build:
+    name: Typecheck & build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Build shared
+        run: npm run build -w @polyperp/shared
+
+      - name: Typecheck API
+        run: npm run typecheck -w @polyperp/api
+
+      - name: Typecheck web
+        run: npm run typecheck -w @polyperp/web
+        env:
+          NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder
+
+      - name: Build web
+        run: npm run build -w @polyperp/web
+        env:
+          NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder
+          NEXT_PUBLIC_RPC_URL: https://polygon-rpc.com
+
+  smoke-mainnet:
+    name: Mainnet smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: typecheck-build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Smoke Polymarket Perps public API
+        run: npm run smoke:mainnet

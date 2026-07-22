@@ -1,0 +1,44 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import clsx from 'clsx';
+import { LayoutGrid, TrendingUp, Wallet, History, PieChart } from 'lucide-react';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
+
+const links = [
+  { href: '/markets', label: 'Markets', icon: LayoutGrid },
+  { href: DEFAULT_TRADE_HREF, label: 'Trade', icon: TrendingUp },
+  { href: '/portfolio', label: 'Portfolio', icon: PieChart },
+  { href: '/history', label: 'History', icon: History },
+  { href: '/wallet', label: 'Wallet', icon: Wallet },
+];
+
+export function MobileNav() {
+  const pathname = usePathname();
+  const isAuth = pathname.startsWith('/auth') || pathname.startsWith('/onboarding');
+  if (isAuth) return null;
+
+  return (
+    <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border/80 bg-bg/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">
+      <div className="flex items-stretch justify-around h-14">
+        {links.map(({ href, label, icon: Icon }) => {
+          const active = pathname === href || (href !== '/markets' && pathname.startsWith(href.split('/')[1] ? `/${href.split('/')[1]}` : href));
+          return (
+            <Link
+              key={href}
+              href={href}
+              className={clsx(
+                'flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px]',
+                active ? 'text-white' : 'text-text-dim',
+              )}
+            >
+              <Icon size={18} strokeWidth={active ? 2.25 : 1.75} />
+              {label}
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

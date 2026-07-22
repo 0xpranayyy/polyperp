@@ -1,0 +1,506 @@
+import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
+import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
+import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
+import { getPublicClient, requireSession, getActiveSession, getSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
+import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderSize } from '@/lib/polymarket/orders';
+import {
+  instrumentToMarket,
+  perpsBookToOrderBook,
+  perpsCandleToCandle,
+  perpsFillToFill,
+  perpsOrderToOrder,
+  perpsTradeToTrade,
+  perpsDepositToLedgerEntry,
+  perpsWithdrawalToLedgerEntry,
+  perpsFundingPaymentToFundingPayment,
+  portfolioToPositions,
+  portfolioToWallet,
+} from '@/lib/polymarket/adapters';
+import { USE_LOCAL_API, API_URL } from '@/lib/config';
+import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
+import { loadSettings, saveSettings } from '@/lib/settings-store';
+import { withRetry } from '@/lib/retry';
+import { logAudit } from '@/lib/audit-log';
+
+let marketsCache: Market[] = [];
+
+function localHeaders(token?: string) {
+  const h: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (token) h.Authorization = `Bearer ${token}`;
+  return h;
+}
+
+async function localReq<T>(path: string, opts: RequestInit = {}, token?: string): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers: { ...localHeaders(token), ...(opts.headers as Record<string, string>) } });
+  if (!res.ok) {
+    let err = res.statusText;
+    try { const j = await res.json(); err = j.error ?? err; } catch { /* */ }
+    throw new Error(typeof err === 'string' ? err : JSON.stringify(err));
+  }
+  return res.json();
+}
+
+async function loadMarkets(): Promise<Market[]> {
+  const client = getPublicClient();
+  const [instruments, tickers] = await Promise.all([
+    client.fetchPerpsInstruments(),
+    client.fetchPerpsTickers(),
+  ]);
+  const tickerById = new Map(tickers.map((t) => [t.instrumentId, t]));
+  marketsCache = instruments.map((inst) =>
+    instrumentToMarket(inst, tickerById.get(inst.id)),
+  );
+  return marketsCache;
+}
+
+function marketById(id: string): Market {
+  const resolved = resolveMarketFromRoute(marketsCache, id);
+  if (resolved) return resolved;
+  throw new Error(`Market ${id} not found`);
+}
+
+export { orderStatusMessage };
+
+export const api = {
+  getNonce: async (_address: string) => ({ nonce: 'polymarket', message: 'Polymarket session' }),
+
+  walletAuth: async (data: { address: string }) => ({
+    user: {
+      id: data.address,
+      email: `${data.address.toLowerCase()}@wallet.polyperp`,
+      displayName: `${data.address.slice(0, 6)}…${data.address.slice(-4)}`,
+      walletAddress: data.address,
+      proxyWalletAddress: data.address,
+      kycTier: 0 as const,
+      region: 'unspecified',
+      onboardingComplete: true,
+      createdAt: new Date().toISOString(),
+    } satisfies UserProfile,
+    token: data.address,
+    isNew: false,
+  }),
+
+  signup: async (_data: SignupRequest) => {
+    throw new Error('Email signup is not available on Polymarket mainnet. Connect your wallet.');
+  },
+
+  login: async (_data: LoginRequest) => {
+    throw new Error('Email login is not available on Polymarket mainnet. Connect your wallet.');
+  },
+
+  getMe: async (token: string) => api.walletAuth({ address: token }).then((r) => r.user),
+
+  updateProfile: async (token: string, data: { displayName?: string; bio?: string; region?: string }) => {
+    const user = await api.getMe(token);
+    return { ...user, ...data };
+  },
+
+  completeOnboarding: async (token: string, _kycTier?: number) => api.getMe(token),
+
+  getSettings: async (token: string): Promise<UserSettings> => loadSettings(token),
+
+  updateSettings: async (token: string, settings: Partial<UserSettings>): Promise<UserSettings> => {
+    const current = loadSettings(token);
+    const next = {
+      ...current,
+      ...settings,
+      notifications: { ...current.notifications, ...settings.notifications },
+      trading: { ...current.trading, ...settings.trading },
+      display: { ...current.display, ...settings.display },
+    };
+    return saveSettings(next, token);
+  },
+
+  getPortfolioStats: async (token: string) => {
+    const session = requireSession();
+    const portfolio = await session.fetchPortfolio();
+    let volume7d = 0;
+    let makerShare7d = 0;
+    try {
+      const stats = await session.fetchStats();
+      volume7d = parseFloat(String(stats.volume7d ?? 0));
+      makerShare7d = parseFloat(String(stats.accountMakerShare7d ?? 0));
+    } catch {
+      /* optional */
+    }
+
+    const fills = await api.getFills(token);
+    const totalFees = fills.reduce((s, f) => s + (f.fee || 0), 0);
+    const totalTrades = fills.length;
+    // Rough win rate: fills where side matches subsequent mark move unavailable — use fee-adjusted notional proxy:
+    // count fills with positive realized approximation unavailable; use maker ratio as secondary signal.
+    // For UI: winRate = share of fills that are maker (proxy) if no closed-pnl API; else from PnL points if present.
+    let wins = 0;
+    let scored = 0;
+    for (const f of fills) {
+      // Without closed-trade PnL we approximate "constructive" fills as makers (rebate/lower cost)
+      scored += 1;
+      if (f.isMaker) wins += 1;
+    }
+    const winRate = scored > 0 ? wins / scored : 0;
+
+    return {
+      balance: parseFloat(String(portfolio.margin.totalAccountValue)),
+      available: parseFloat(String(portfolio.withdrawable)),
+      marginUsed: parseFloat(String(portfolio.margin.totalInitialMargin)),
+      unrealizedPnl: portfolio.positions.reduce((s, p) => s + parseFloat(String(p.unrealizedPnl)), 0),
+      totalFees,
+      openPositions: portfolio.positions.length,
+      totalTrades,
+      winRate,
+      volume7d,
+      makerShare7d,
+    };
+  },
+
+  getMarkets: async (assetClass?: string) => {
+    if (USE_LOCAL_API) return localReq<Market[]>(assetClass ? `/markets?assetClass=${assetClass}` : '/markets');
+    const markets = await loadMarkets();
+    return assetClass ? markets.filter((m) => m.assetClass === assetClass) : markets;
+  },
+
+  getHealth: async () => {
+    if (USE_LOCAL_API) return localReq<{ status: string; markets: number; insuranceFund: number; restingOrders: number }>('/health');
+    const markets = await loadMarkets();
+    return { status: 'ok', markets: markets.length, insuranceFund: 0, restingOrders: 0 };
+  },
+
+  getMarket: async (id: string) => {
+    if (USE_LOCAL_API) return localReq<Market>(`/markets/${id}`);
+    if (marketsCache.length === 0) await loadMarkets();
+    return marketById(id);
+  },
+
+  getOrderBook: async (id: string) => {
+    if (USE_LOCAL_API) return localReq<OrderBook>(`/markets/${id}/orderbook`);
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(id);
+    const book = await getPublicClient().fetchPerpsBook({
+      instrumentId: market.instrumentId!,
+      depth: 100 as const,
+    });
+    return perpsBookToOrderBook(id, book);
+  },
+
+  getTrades: async (id: string) => {
+    if (USE_LOCAL_API) return localReq<Trade[]>(`/markets/${id}/trades`);
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(id);
+    const pages = getPublicClient().listPerpsTrades({ instrumentId: market.instrumentId! });
+    const trades: Trade[] = [];
+    for await (const page of pages) {
+      trades.push(...page.items.map((t) => perpsTradeToTrade(t, id)));
+      if (trades.length >= 50) break;
+    }
+    return trades.slice(0, 50);
+  },
+
+  getCandles: async (id: string) => {
+    if (USE_LOCAL_API) return localReq<Candle[]>(`/markets/${id}/candles`);
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(id);
+    const pages = getPublicClient().listPerpsCandles({
+      instrumentId: market.instrumentId!,
+      interval: PerpsKlineInterval.OneHour,
+    });
+    const candles: Candle[] = [];
+    for await (const page of pages) {
+      candles.push(...page.items.map(perpsCandleToCandle));
+      if (candles.length >= 48) break;
+    }
+    return candles.sort((a, b) => a.time - b.time).slice(-48);
+  },
+
+  getBalance: async (_token: string) => {
+    const session = requireSession();
+    const portfolio = await session.fetchPortfolio();
+    return portfolioToWallet(portfolio);
+  },
+
+  getPositions: async (_token: string) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const portfolio = await session.fetchPortfolio();
+    return portfolioToPositions(portfolio, marketsCache);
+  },
+
+  getOpenOrders: async (_token: string) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const orders = await session.fetchOpenOrders();
+    return orders.map((o) => {
+      const market = marketsCache.find((m) => m.instrumentId === o.instrumentId);
+      return perpsOrderToOrder(o, market?.id ?? String(o.instrumentId));
+    });
+  },
+
+  getOrders: async (_token: string) => api.getOpenOrders(_token),
+
+  getFills: async (_token: string) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const fills: Fill[] = [];
+    for await (const page of session.listFills()) {
+      for (const f of page.items) {
+        const market = marketsCache.find((m) => m.instrumentId === f.instrumentId);
+        fills.push(perpsFillToFill(f, market?.id ?? String(f.instrumentId)));
+      }
+      if (fills.length >= 100) break;
+    }
+    return fills.slice(0, 100);
+  },
+
+  getLedger: async (_token: string): Promise<LedgerEntry[]> => {
+    const session = requireSession();
+    const entries: LedgerEntry[] = [];
+    for await (const page of session.listDeposits()) {
+      for (const d of page.items) entries.push(perpsDepositToLedgerEntry(d));
+    }
+    for await (const page of session.listWithdrawals()) {
+      for (const w of page.items) entries.push(perpsWithdrawalToLedgerEntry(w));
+    }
+    return entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  },
+
+  getFundingPayments: async (_token: string): Promise<FundingPayment[]> => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const payments: FundingPayment[] = [];
+    for await (const page of session.listFundingPayments()) {
+      for (const p of page.items) {
+        const market = marketsCache.find((m) => m.instrumentId === p.instrumentId);
+        payments.push(perpsFundingPaymentToFundingPayment(p, market?.id ?? String(p.instrumentId)));
+      }
+      if (payments.length >= 100) break;
+    }
+    return payments.slice(0, 100);
+  },
+
+  getHistory: async (token: string) => {
+    const [fills, funding] = await Promise.all([
+      api.getFills(token),
+      api.getFundingPayments(token),
+    ]);
+    return { fills, funding };
+  },
+
+  placeOrder: async (_token: string, order: PlaceOrderRequest) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(order.marketId);
+
+    const refPrice = order.type === 'limit' && order.price ? order.price : market.markPrice;
+    validateOrderSize(order.size, market, refPrice);
+
+    if (order.postOnly && order.type === 'market') {
+      throw new Error('Post-only applies to GTC limit orders only');
+    }
+
+    if (order.leverage > 1) {
+      await session.updateLeverage({
+        instrumentId: market.instrumentId!,
+        leverage: order.leverage,
+        crossMargin: order.marginMode === 'cross',
+      });
+    }
+
+    let book = null;
+    try {
+      book = await getPublicClient().fetchPerpsBook({
+        instrumentId: market.instrumentId!,
+        depth: 10 as const,
+      });
+    } catch {
+      /* optional price reference */
+    }
+
+    const request = buildPlaceOrderRequest(market, order, book);
+    const hasTpSl = (order.takeProfitPrice != null && order.takeProfitPrice > 0)
+      || (order.stopLossPrice != null && order.stopLossPrice > 0);
+    const { order: perpsOrder } = hasTpSl
+      ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
+      : await session.placeOrder(request as PlacePerpsOrderRequest);
+    const mapped = perpsOrderToOrder(perpsOrder, order.marketId);
+    logAudit(
+      'order.place',
+      `${order.side} ${order.size} ${order.marketId} @ ${order.type}`,
+      { wallet: _token, ok: true },
+    );
+    return {
+      order: mapped,
+      fills: [] as Fill[],
+      trades: [] as Trade[],
+      message: orderStatusMessage(String(perpsOrder.status), mapped.filledSize, mapped.size),
+    };
+  },
+
+  cancelOrder: async (_token: string, orderId: string) => {
+    const session = requireSession();
+    await session.cancelOrder({ orderId: Number(orderId) as never });
+    logAudit('order.cancel', `order ${orderId}`, { wallet: _token });
+  },
+
+  cancelAllOrders: async (_token: string, marketId?: string) => {
+    const session = requireSession();
+    if (marketId) {
+      if (marketsCache.length === 0) await loadMarkets();
+      const market = marketById(marketId);
+      await session.cancelAllOrders({ instrumentId: market.instrumentId! });
+    } else {
+      await session.cancelAllOrders();
+    }
+    logAudit('order.cancel_all', marketId ? `market ${marketId}` : 'all markets', { wallet: _token });
+  },
+
+  placePositionTpSl: async (
+    _token: string,
+    opts: { marketId: string; takeProfitPrice?: number; stopLossPrice?: number },
+  ) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(opts.marketId);
+    const priceDecimals = market.priceDecimals ?? 2;
+    const tp = opts.takeProfitPrice != null && opts.takeProfitPrice > 0
+      ? { triggerPrice: formatPerpsDecimal(opts.takeProfitPrice, priceDecimals) }
+      : undefined;
+    const sl = opts.stopLossPrice != null && opts.stopLossPrice > 0
+      ? { triggerPrice: formatPerpsDecimal(opts.stopLossPrice, priceDecimals) }
+      : undefined;
+    if (!tp && !sl) throw new Error('Enter a take-profit and/or stop-loss price');
+
+    if (tp && sl) {
+      await session.placePositionTpSl({
+        instrumentId: market.instrumentId!,
+        takeProfit: tp,
+        stopLoss: sl,
+      });
+    } else if (tp) {
+      await session.placePositionTpSl({
+        instrumentId: market.instrumentId!,
+        takeProfit: tp,
+      });
+    } else {
+      await session.placePositionTpSl({
+        instrumentId: market.instrumentId!,
+        stopLoss: sl!,
+      });
+    }
+  },
+
+  closePosition: async (token: string, positionId: string) => {
+    const positions = await api.getPositions(token);
+    const pos = positions.find((p) => p.id === positionId);
+    if (!pos) throw new Error('Position not found');
+    const side = pos.side === 'long' ? 'sell' : 'buy';
+    return api.placeOrder(token, {
+      marketId: pos.marketId,
+      side,
+      type: 'market',
+      size: pos.size,
+      leverage: pos.leverage,
+      marginMode: pos.marginMode,
+      reduceOnly: true,
+    });
+  },
+
+  deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+    const client = getSecureClient();
+    if (!client) throw new Error('Connect wallet first');
+
+    try {
+      await withRetry(
+        async () => {
+          onProgress?.('Setting up approvals…');
+          await ensureTradingApprovals();
+        },
+        { retries: 2, onRetry: (n) => onProgress?.(`Retrying approvals (${n})…`) },
+      );
+
+      const before = await api.getBalance(_token);
+      const baseUnits = BigInt(Math.round(amount * 1e6));
+      onProgress?.('Submitting deposit transaction…');
+      const deposit = await withRetry(
+        () => client.depositToPerps({
+          amount: baseUnits,
+          metadata: 'PerpsX deposit',
+        }),
+        { retries: 2, onRetry: (n) => onProgress?.(`Retrying deposit submit (${n})…`) },
+      );
+      onProgress?.('Waiting for on-chain confirmation…');
+      await deposit.wait();
+      onProgress?.('Crediting account…');
+
+      const deadline = Date.now() + 120_000;
+      let lastWallet = before;
+      while (Date.now() < deadline) {
+        lastWallet = await api.getBalance(_token);
+        if (lastWallet.balancePusd >= before.balancePusd + amount * 0.95) {
+          onProgress?.('Deposit credited');
+          logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
+          return lastWallet;
+        }
+        const pending = (await api.getLedger(_token)).some(
+          (e) => e.type === 'deposit' && e.status === 'pending',
+        );
+        onProgress?.(pending ? 'Confirming deposit…' : 'Waiting for account credit…');
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      logAudit('deposit', `+${amount} pUSD submitted — credit pending`, { wallet: _token, ok: true });
+      onProgress?.('On-chain confirmed — balance credit still pending. Check ledger.');
+      return lastWallet;
+    } catch (err) {
+      logAudit('deposit', err instanceof Error ? err.message : 'Deposit failed', { wallet: _token, ok: false });
+      throw err;
+    }
+  },
+
+  depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
+
+  withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+    const client = getSecureClient();
+    if (!client) throw new Error('Connect wallet first');
+    const before = await api.getBalance(_token);
+    if (amount > before.availableBalance) {
+      throw new Error(`Insufficient withdrawable balance ($${before.availableBalance.toFixed(2)})`);
+    }
+    const baseUnits = BigInt(Math.round(amount * 1e6));
+    try {
+      onProgress?.('Submitting withdrawal…');
+      await withRetry(
+        () => client.withdrawFromPerps({ amount: baseUnits }),
+        { retries: 2, onRetry: (n) => onProgress?.(`Retrying withdraw (${n})…`) },
+      );
+      onProgress?.('Waiting for withdrawal to settle…');
+      const deadline = Date.now() + 90_000;
+      while (Date.now() < deadline) {
+        const wallet = await api.getBalance(_token);
+        const ledger = await api.getLedger(_token);
+        const pendingWd = ledger.some((e) => e.type === 'withdraw' && (e.status === 'pending' || e.status === 'submitted'));
+        if (wallet.availableBalance <= before.availableBalance - amount * 0.95 && !pendingWd) {
+          onProgress?.('Withdrawal settled');
+          logAudit('withdraw', `-${amount} pUSD`, { wallet: _token, ok: true });
+          return wallet;
+        }
+        onProgress?.(pendingWd ? 'Withdrawal pending confirmation…' : 'Refreshing balances…');
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+      logAudit('withdraw', `-${amount} pUSD submitted — settlement pending`, { wallet: _token, ok: true });
+      onProgress?.('Submitted — check ledger for status');
+      return api.getBalance(_token);
+    } catch (err) {
+      logAudit('withdraw', err instanceof Error ? err.message : 'Withdraw failed', { wallet: _token, ok: false });
+      throw err;
+    }
+  },
+
+  getAlgoBots: async (_token: string): Promise<AlgoBot[]> => [],
+  createAlgoBot: async (_token: string, _bot: { name: string; type: string; marketId: string; config: Record<string, unknown> }): Promise<AlgoBot> => {
+    throw new Error('Algo bots not available on Polymarket mainnet');
+  },
+  deleteAlgoBot: async (_token: string, _id: string) => { throw new Error('Algo bots not available on Polymarket mainnet'); },
+  setBotStatus: async (_token: string, _id: string, _status: 'active' | 'paused' | 'stopped'): Promise<AlgoBot> => {
+    throw new Error('Algo bots not available on Polymarket mainnet');
+  },
+};
+
+export { getActiveSession };

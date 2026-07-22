@@ -1,0 +1,37 @@
+{
+  "name": "@polyperp/web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@polymarket/client": "^0.1.0-beta.18",
+    "@polyperp/shared": "*",
+    "@privy-io/react-auth": "^2.12.2",
+    "@privy-io/wagmi": "^1.0.3",
+    "@sentry/nextjs": "^10.67.0",
+    "@tanstack/react-query": "^5.64.2",
+    "clsx": "^2.1.1",
+    "lightweight-charts": "^4.2.2",
+    "lucide-react": "^0.469.0",
+    "next": "^15.1.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "server-only": "^0.0.1",
+    "viem": "^2.22.12",
+    "wagmi": "^2.14.11",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.10.7",
+    "@types/react": "^19.0.7",
+    "@types/react-dom": "^19.0.3",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.3"
+  }
+}

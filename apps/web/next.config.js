@@ -1,0 +1,34 @@
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  transpilePackages: ['@polyperp/shared', '@polymarket/client'],
+  webpack: (config) => {
+    config.externals.push('pino-pretty', 'lokijs', 'encoding');
+    config.resolve.fallback = {
+      ...config.resolve.fallback,
+      '@react-native-async-storage/async-storage': false,
+      '@x402/evm/upto/client': false,
+      '@x402/evm/exact/client': false,
+      '@x402/core/client': false,
+      '@x402/svm/exact/client': false,
+      '@x402/evm': false,
+    };
+    return config;
+  },
+};
+
+module.exports = nextConfig;
+
+// Optional Sentry wrapping — only when DSN is set (avoids build noise in local/dev)
+try {
+  if (process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { withSentryConfig } = require('@sentry/nextjs');
+    module.exports = withSentryConfig(nextConfig, {
+      silent: true,
+      widenClientFileUpload: true,
+      disableLogger: true,
+    });
+  }
+} catch {
+  module.exports = nextConfig;
+}

@@ -1,0 +1,182 @@
+'use client';
+
+import {
+  createPublicClient,
+  type PerpsCredentials,
+  type PerpsSession,
+  type SecureClient,
+} from '@polymarket/client';
+import { signerFrom } from '@polymarket/client/viem';
+import type { WalletClient } from 'viem';
+import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
+import { clearStoredCredentials, loadStoredCredentials, saveStoredCredentials } from '@/lib/polymarket/credentials';
+
+const SESSION_LABEL = 'polyperp-web';
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Renew when less than this remains before expiry */
+export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
+
+let publicClient: ReturnType<typeof createPublicClient> | null = null;
+let secureClient: SecureClient | null = null;
+let activeSession: PerpsSession | null = null;
+let sessionListenerAbort: AbortController | null = null;
+const sessionHandlers = new Set<(event: PerpsSessionEvent) => void>();
+const metaListeners = new Set<() => void>();
+
+/**
+ * Relayer API keys must stay server-side (POLYMARKET_RELAYER_*).
+ * Browser clients open sessions without embedding secrets; deposits use the
+ * connected wallet (user pays gas). See /api/relayer/status for gasless flag.
+ */
+export function getPublicClient() {
+  if (!publicClient) {
+    publicClient = createPublicClient();
+  }
+  return publicClient;
+}
+
+export function getStoredCredentials(wallet?: string) {
+  if (wallet) return loadStoredCredentials(wallet);
+  return activeSession?.credentials ?? null;
+}
+
+export function setStoredCredentials(creds: PerpsCredentials | null, wallet?: string) {
+  if (creds && wallet) saveStoredCredentials(wallet, creds);
+  if (!creds) clearStoredCredentials();
+}
+
+export function getActiveSession() {
+  return activeSession;
+}
+
+export function getSessionMeta() {
+  const creds = activeSession?.credentials;
+  const expiresAt = creds?.expiresAt ?? null;
+  const expired = !!activeSession && expiresAt != null && expiresAt <= Date.now();
+  const nearExpiry = !!activeSession && !expired && expiresAt != null
+    && expiresAt - Date.now() <= SESSION_RENEW_BUFFER_MS;
+  return {
+    connected: !!activeSession && !expired,
+    expired,
+    nearExpiry,
+    expiresAt,
+    proxy: creds?.proxy ?? null,
+  };
+}
+
+export function onSessionMetaChange(listener: () => void) {
+  metaListeners.add(listener);
+  return () => { metaListeners.delete(listener); };
+}
+
+function notifySessionMeta() {
+  for (const l of metaListeners) {
+    try { l(); } catch { /* */ }
+  }
+}
+
+export function isSessionExpired(): boolean {
+  return getSessionMeta().expired;
+}
+
+/** Session usable for trading (open and not expired). */
+export function requireSession(): PerpsSession {
+  if (!activeSession) throw new Error('Connect wallet to open a Polymarket Perps session');
+  if (isSessionExpired()) {
+    throw new Error('Perps session expired — renew session to continue trading');
+  }
+  return activeSession;
+}
+
+export function onSessionEvent(handler: (event: PerpsSessionEvent) => void) {
+  sessionHandlers.add(handler);
+  return () => { sessionHandlers.delete(handler); };
+}
+
+async function runSessionEventLoop(session: PerpsSession, signal: AbortSignal) {
+  try {
+    await session.connect();
+  } catch {
+    /* WS reconnect handled by SDK */
+  }
+
+  try {
+    for await (const event of session) {
+      if (signal.aborted) break;
+      for (const handler of sessionHandlers) {
+        try { handler(event); } catch { /* */ }
+      }
+    }
+  } catch {
+    if (!signal.aborted) {
+      /* listener ended — session may reconnect on next open */
+    }
+  }
+}
+
+function startSessionListener(session: PerpsSession) {
+  sessionListenerAbort?.abort();
+  sessionListenerAbort = new AbortController();
+  void runSessionEventLoop(session, sessionListenerAbort.signal);
+}
+
+export async function openPolymarketSession(
+  walletClient: WalletClient,
+  resume?: PerpsCredentials | null,
+): Promise<PerpsSession> {
+  const { createSecureClient } = await import('@polymarket/client');
+  const address = walletClient.account?.address;
+  if (!address) throw new Error('Wallet address unavailable');
+
+  const signer = signerFrom(walletClient);
+  secureClient = await createSecureClient({
+    wallet: address,
+    signer,
+  });
+
+  const stored = resume ?? loadStoredCredentials(address);
+  const usable = stored && stored.expiresAt > Date.now() + SESSION_RENEW_BUFFER_MS
+    ? stored
+    : null;
+
+  activeSession = await secureClient.openPerpsSession(
+    usable
+      ? { credentials: usable }
+      : { expiresIn: SESSION_TTL_MS, label: SESSION_LABEL },
+  );
+
+  saveStoredCredentials(address, activeSession.credentials);
+  startSessionListener(activeSession);
+  notifySessionMeta();
+  return activeSession;
+}
+
+/** Force a new session (wallet may prompt to sign). Clears expired/near-expiry credentials. */
+export async function renewPolymarketSession(walletClient: WalletClient): Promise<PerpsSession> {
+  const address = walletClient.account?.address;
+  if (!address) throw new Error('Wallet address unavailable');
+  clearStoredCredentials();
+  await closePolymarketSession();
+  return openPolymarketSession(walletClient, null);
+}
+
+export async function closePolymarketSession() {
+  sessionListenerAbort?.abort();
+  sessionListenerAbort = null;
+  if (activeSession) {
+    try { await activeSession.close(); } catch { /* */ }
+  }
+  activeSession = null;
+  secureClient = null;
+  notifySessionMeta();
+}
+
+export function getSecureClient() {
+  return secureClient;
+}
+
+export async function ensureTradingApprovals() {
+  const client = secureClient;
+  if (!client) throw new Error('Connect wallet first');
+  await client.setupTradingApprovals();
+}
