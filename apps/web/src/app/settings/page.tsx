@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
-import { ChevronDown, User } from 'lucide-react';
+import { ChevronDown, User, Wallet } from 'lucide-react';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
@@ -25,8 +25,8 @@ import { WalletConnectButton } from '@/components/wallet-connect-button';
 
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="py-4 first:pt-0 last:pb-0 border-b border-border last:border-0">
-      <h2 className="text-[10px] uppercase tracking-wider text-text-dim mb-3">{title}</h2>
+    <section className="py-5 first:pt-0 last:pb-0 border-b border-border last:border-0">
+      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-3.5">{title}</h2>
       {children}
     </section>
   );
@@ -153,10 +153,15 @@ export default function SettingsPage() {
       </div>
 
       {!token ? (
-        <Card className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Not connected</p>
-            <p className="text-xs text-text-dim mt-0.5">Preferences save locally. Connect for wallet roles.</p>
+        <Card className="mb-4 gradient-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center shrink-0">
+              <Wallet size={16} className="text-text-dim" />
+            </div>
+            <div>
+              <p className="text-sm font-medium">Not connected</p>
+              <p className="text-xs text-text-dim mt-0.5">Preferences save locally. Connect for wallet roles.</p>
+            </div>
           </div>
           <WalletConnectButton />
         </Card>
@@ -197,6 +202,10 @@ export default function SettingsPage() {
                     aria-label="Default leverage"
                     className="w-full"
                   />
+                  <div className="flex justify-between text-[10px] text-text-dim mt-1">
+                    <span>1x</span>
+                    <span>20x</span>
+                  </div>
                 </div>
                 <div>
                   <p className="text-xs text-text-dim mb-2">Margin mode</p>
@@ -309,7 +318,7 @@ export default function SettingsPage() {
               />
               {accounts.length > 1 && (
                 <div className="mt-4 pt-4 border-t border-border">
-                  <p className="text-[10px] uppercase tracking-wider text-text-dim mb-2">Recent wallets</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Recent wallets</p>
                   <div className="space-y-2">
                     {accounts.slice(0, 5).map((a) => (
                       <div key={a.address} className="flex items-center justify-between gap-2 text-xs py-1.5">
