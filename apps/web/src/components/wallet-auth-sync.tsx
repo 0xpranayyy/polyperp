@@ -16,6 +16,7 @@ import {
 import { captureException } from '@/lib/observability';
 import { upsertAccount } from '@/lib/accounts';
 import { logAudit } from '@/lib/audit-log';
+import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
@@ -85,6 +86,10 @@ export function WalletAuthSync() {
       } catch (err) {
         console.error('Polymarket session failed:', err);
         captureException(err, { source: 'wallet-auth-sync' });
+        pushToast(
+          err instanceof Error ? err.message : 'Could not open Polymarket Perps session',
+          'error',
+        );
         if (!sameWallet) disconnect();
       } finally {
         signing.current = false;
