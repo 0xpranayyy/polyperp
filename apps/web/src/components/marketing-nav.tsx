@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { Menu, X } from 'lucide-react';
-import { BrandMark } from '@/components/brand/logo';
+import { NavBrandMark } from '@/components/brand/logo';
 import { WalletConnectButton } from './wallet-connect-button';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { isMarketingRoute } from '@/lib/app-shell';
@@ -44,8 +44,7 @@ export function MarketingNav() {
         )}
       >
         <div className="flex items-center justify-between gap-3 px-3 sm:px-5 h-12 sm:h-[3.25rem]">
-          <BrandMark size="sm" showWordmark={false} className="sm:hidden" />
-          <BrandMark size="md" className="hidden sm:flex" />
+          <NavBrandMark />
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Marketing">
             {ANCHOR_LINKS.map(({ hash, label }) => (

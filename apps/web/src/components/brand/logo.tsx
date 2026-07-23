@@ -47,6 +47,30 @@ export function BrandWordmark({ size = 'md', className }: BrandWordmarkProps) {
   );
 }
 
+/** Responsive nav lockup — icon only on mobile, icon + wordmark from sm up. */
+export function NavBrandMark({ className }: { className?: string }) {
+  return (
+    <Link
+      href="/"
+      aria-label={`${BRAND.name} home`}
+      className={clsx(
+        'inline-flex shrink-0 items-center gap-2.5 sm:gap-3 transition-opacity hover:opacity-90',
+        className,
+      )}
+    >
+      <Image
+        src={BRAND.assets.icon}
+        alt=""
+        width={512}
+        height={512}
+        aria-hidden
+        className="shrink-0 h-9 w-9 sm:h-10 sm:w-10 rounded-[22%]"
+      />
+      <BrandWordmark size="md" className="hidden sm:inline" />
+    </Link>
+  );
+}
+
 type BrandMarkProps = {
   size?: BrandSize;
   href?: string | null;
