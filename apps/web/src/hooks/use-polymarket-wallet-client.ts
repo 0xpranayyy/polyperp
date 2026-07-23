@@ -8,9 +8,12 @@ import { polygon } from 'viem/chains';
 
 /** Wagmi + Privy wallet client for Polymarket session signing */
 export function usePolymarketWalletClient() {
-  const { address, isConnected, isConnecting } = useAccount();
-  const { authenticated, ready: privyReady } = usePrivy();
+  const { address: wagmiAddress, isConnecting } = useAccount();
+  const { authenticated, ready: privyReady, user } = usePrivy();
   const { wallets } = useWallets();
+  const privyAddress = user?.wallet?.address as `0x${string}` | undefined;
+  const address = wagmiAddress ?? privyAddress;
+  const isConnected = authenticated && !!address;
   const { data: wagmiClient, isLoading: wagmiClientLoading } = useWalletClient({
     account: address,
   });
@@ -64,7 +67,8 @@ export function usePolymarketWalletClient() {
 
   return {
     address,
-    isConnected: isConnected && authenticated,
+    isConnected,
+    authenticated,
     walletClient,
     walletReady,
     walletLoading,

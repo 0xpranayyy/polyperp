@@ -3,12 +3,23 @@
 import { ConnectPrompt } from '@/components/connect-prompt';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { usePrivy } from '@privy-io/react-auth';
+import { useStore } from '@/lib/store';
 import type { useAccountData } from '@/hooks/use-account-data';
 
 type AccountState = Pick<
   ReturnType<typeof useAccountData>,
   'token' | 'loading' | 'error' | 'canTrade' | 'expired' | 'renewing' | 'renew' | 'walletReady' | 'walletLoading' | 'refresh'
 >;
+
+function SessionSpinner({ message }: { message: string }) {
+  return (
+    <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
+      <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+      <p className="text-sm text-text-muted">{message}</p>
+    </div>
+  );
+}
 
 export function AccountPageGate({
   state,
@@ -18,8 +29,35 @@ export function AccountPageGate({
   children: React.ReactNode;
 }) {
   const { token, loading, error, canTrade, expired, renewing, renew, walletReady, walletLoading, refresh } = state;
+  const hasHydrated = useStore((s) => s._hasHydrated);
+  const sessionSyncing = useStore((s) => s.sessionSyncing);
+  const { authenticated, ready: privyReady } = usePrivy();
+
+  if (!hasHydrated || !privyReady) {
+    return <SessionSpinner message="Loading account…" />;
+  }
 
   if (!token) {
+    if (authenticated) {
+      if (walletLoading || !walletReady || sessionSyncing) {
+        return (
+          <SessionSpinner message={walletLoading ? 'Preparing wallet…' : 'Opening Perps session…'} />
+        );
+      }
+      return (
+        <div className="max-w-[1200px] mx-auto px-4 py-8">
+          <Card className="max-w-md mx-auto text-center py-10">
+            <h2 className="text-lg font-semibold mb-2">Session not ready</h2>
+            <p className="text-sm text-text-muted mb-6">
+              Your wallet is connected, but the Polymarket Perps session could not be opened. Approve the wallet signature prompt or retry.
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
+              Retry
+            </Button>
+          </Card>
+        </div>
+      );
+    }
     return (
       <div className="max-w-[1200px] mx-auto px-4 py-8">
         <ConnectPrompt />
@@ -28,12 +66,7 @@ export function AccountPageGate({
   }
 
   if (walletLoading || (!canTrade && !expired && !walletReady)) {
-    return (
-      <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
-        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
-        <p className="text-sm text-text-muted">Connecting wallet session…</p>
-      </div>
-    );
+    return <SessionSpinner message="Connecting wallet session…" />;
   }
 
   if (expired || !canTrade) {
@@ -51,12 +84,7 @@ export function AccountPageGate({
   }
 
   if (loading && !error) {
-    return (
-      <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
-        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
-        <p className="text-sm text-text-muted">Loading account…</p>
-      </div>
-    );
+    return <SessionSpinner message="Loading account…" />;
   }
 
   if (error) {
