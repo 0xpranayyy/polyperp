@@ -70,7 +70,7 @@ function DataVisual({ market }: { market?: Market }) {
     { label: 'Mark price', value: market ? `$${fmtPrice(market.markPrice)}` : '—' },
     { label: 'Index price', value: market ? `$${fmtPrice(market.indexPrice)}` : '—' },
     { label: 'Funding rate', value: market ? `${(market.fundingRate * 100).toFixed(4)}%` : '—' },
-    { label: '24h change', value: market ? `${market.change24h >= 0 ? '+' : ''}${market.change24h.toFixed(2)}%` : '—' },
+    { label: '24h change', value: market ? `${(market.change24h ?? 0) >= 0 ? '+' : ''}${(market.change24h ?? 0).toFixed(2)}%` : '—' },
   ];
 
   return (
@@ -132,10 +132,10 @@ export function FeatureSections({
         return (
           <div key={feature.title} className="relative border-t border-border/60 overflow-hidden">
             <div className="absolute inset-0 dot-grid opacity-[0.12]" />
-            <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-16 sm:py-24 md:py-32">
-              <div className="grid lg:grid-cols-2 gap-10 sm:gap-16 lg:gap-20 items-center">
-                <Reveal className={clsx(reversed && 'lg:order-2')}>
-                  <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold leading-[1.08] tracking-tight mb-4 sm:mb-6">
+            <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-12 sm:py-24 md:py-32">
+              <div className="grid lg:grid-cols-2 gap-8 sm:gap-16 lg:gap-20 items-center">
+                <Reveal className={clsx(reversed && 'lg:order-2')} instant={i === 0}>
+                  <h2 className="text-xl sm:text-3xl md:text-4xl font-semibold leading-[1.12] tracking-tight mb-3 sm:mb-6">
                     {feature.title}
                   </h2>
                   <p className="text-text-muted text-base sm:text-lg leading-relaxed max-w-lg">

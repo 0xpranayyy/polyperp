@@ -17,16 +17,21 @@ export function Reveal({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(instant);
+  const lockedRef = useRef(instant);
 
   useEffect(() => {
-    if (instant) return;
+    if (instant || lockedRef.current) return;
     const el = ref.current;
     if (!el) return;
     const obs = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) setVisible(true);
+        if (entry.isIntersecting) {
+          lockedRef.current = true;
+          setVisible(true);
+          obs.disconnect();
+        }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.08, rootMargin: '0px 0px -24px 0px' },
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -36,11 +41,11 @@ export function Reveal({
     <div
       ref={ref}
       className={clsx(
-        'transition-all duration-[900ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10',
+        instant ? '' : 'transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        visible ? 'opacity-100 translate-y-0' : instant ? '' : 'opacity-0 translate-y-6',
         className,
       )}
-      style={{ transitionDelay: `${delay}ms` }}
+      style={instant ? undefined : { transitionDelay: `${delay}ms` }}
     >
       {children}
     </div>

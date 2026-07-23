@@ -20,7 +20,7 @@ const LINKS = {
 
 export function LandingFooter() {
   return (
-    <footer className="border-t border-border/60 bg-surface/30">
+    <footer className="border-t border-border/60 bg-surface/30 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-12 sm:py-16">
         <div className="grid grid-cols-2 md:grid-cols-[1.5fr_1fr_1fr] gap-8 sm:gap-12 mb-10 sm:mb-16">
           <div className="col-span-2 md:col-span-1">

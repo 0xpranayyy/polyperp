@@ -33,8 +33,8 @@ export function MarketsPreview({
         <Reveal>
           <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 sm:gap-6 mb-8 sm:mb-12">
             <div>
-              <p className="text-[10px] uppercase tracking-[0.25em] text-text-dim mb-3 sm:mb-4">Markets</p>
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">
+              <p className="landing-section-label mb-3 sm:mb-4">Markets</p>
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.03em]">
                 Live prices
               </h2>
             </div>
@@ -47,16 +47,18 @@ export function MarketsPreview({
         </Reveal>
 
         <div className="grid lg:grid-cols-3 gap-3 sm:gap-4">
-          {featured && (
+          {featured && (() => {
+            const ch = featured.change24h ?? 0;
+            return (
             <Reveal className="lg:col-span-2 lg:row-span-2">
               <Link
                 href={`/trade/${featured.id}`}
-                className="block relative glass gradient-border rounded-2xl p-5 sm:p-8 h-full min-h-[300px] hover:bg-white/[0.03] transition-all duration-500 group overflow-hidden"
+                className="block relative glass gradient-border rounded-2xl p-4 sm:p-8 h-full min-h-[260px] sm:min-h-[300px] hover:bg-white/[0.03] transition-colors duration-500 group overflow-hidden"
               >
                 <div
                   className={clsx(
                     'absolute inset-0 opacity-40 group-hover:opacity-60 transition-opacity',
-                    featured.change24h >= 0
+                    ch >= 0
                       ? 'bg-gradient-to-br from-green/10 via-transparent to-transparent'
                       : 'bg-gradient-to-br from-red/10 via-transparent to-transparent',
                   )}
@@ -75,14 +77,14 @@ export function MarketsPreview({
                     <span
                       className={clsx(
                         'text-xs sm:text-sm font-medium tabular-nums px-2.5 py-1 rounded-full',
-                        featured.change24h >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
+                        ch >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
                       )}
                     >
-                      {featured.change24h >= 0 ? '+' : ''}
-                      {featured.change24h.toFixed(2)}%
+                      {ch >= 0 ? '+' : ''}
+                      {ch.toFixed(2)}%
                     </span>
                   </div>
-                  <p className="text-3xl sm:text-5xl font-semibold tabular-nums tracking-tight mb-1">
+                  <p className="text-2xl sm:text-5xl font-semibold tabular-nums tracking-tight mb-1">
                     ${featured.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                   </p>
                   <p className="text-xs sm:text-sm text-text-dim mb-4">
@@ -99,11 +101,14 @@ export function MarketsPreview({
                 </div>
               </Link>
             </Reveal>
-          )}
+            );
+          })()}
 
           <div className="lg:contents">
             <div className="flex lg:grid lg:col-span-1 lg:grid-cols-1 gap-3 sm:gap-4 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 snap-x snap-mandatory scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-              {rest.map((m, i) => (
+              {rest.map((m, i) => {
+                const ch = m.change24h ?? 0;
+                return (
                 <Reveal key={m.id} delay={(i + 1) * 60} className="snap-start shrink-0 w-[260px] sm:w-[280px] lg:w-auto">
                   <Link
                     href={`/trade/${m.id}`}
@@ -122,11 +127,11 @@ export function MarketsPreview({
                       <span
                         className={clsx(
                           'text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-full',
-                          m.change24h >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
+                          ch >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
                         )}
                       >
-                        {m.change24h >= 0 ? '+' : ''}
-                        {m.change24h.toFixed(2)}%
+                        {ch >= 0 ? '+' : ''}
+                        {ch.toFixed(2)}%
                       </span>
                     </div>
                     <p className="text-xl font-semibold tabular-nums mb-2">
@@ -142,7 +147,8 @@ export function MarketsPreview({
                     </p>
                   </Link>
                 </Reveal>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>
