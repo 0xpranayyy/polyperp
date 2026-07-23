@@ -1,6 +1,7 @@
 import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
+import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { getPublicClient, requireSession, getActiveSession, getSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
 import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
@@ -172,6 +173,18 @@ export const api = {
       volume7d,
       makerShare7d,
     };
+  },
+
+  getEquityHistory: async (_token: string, interval: PerpsPnlInterval, days: number): Promise<{ timestamp: number; equity: number }[]> => {
+    const session = requireSession();
+    const start = Date.now() - days * 24 * 60 * 60 * 1000;
+    const points: { timestamp: number; equity: number }[] = [];
+    for await (const page of session.listEquityHistory({ interval, start })) {
+      for (const p of page.items) {
+        points.push({ timestamp: p.timestamp, equity: parseFloat(String(p.equity)) });
+      }
+    }
+    return points.sort((a, b) => a.timestamp - b.timestamp);
   },
 
   getMarkets: async (assetClass?: string) => {

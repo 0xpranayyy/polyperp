@@ -1,16 +1,24 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
+import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { PositionsTable } from '@/components/positions-table';
+import { EquityChart, rangeToQuery, type EquityRange } from '@/components/equity-chart';
 import { Card, Stat } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+
+const INTERVAL_MAP: Record<ReturnType<typeof rangeToQuery>['interval'], PerpsPnlInterval> = {
+  '1h': PerpsPnlInterval.OneHour,
+  '4h': PerpsPnlInterval.FourHours,
+  '1d': PerpsPnlInterval.OneDay,
+};
 
 function fmtUsd(n: number) {
   return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -20,6 +28,9 @@ export default function PortfolioPage() {
   const account = useAccountData(15_000);
   const { wallet, positions, fills } = account;
   const [stats, setStats] = useState<Awaited<ReturnType<typeof api.getPortfolioStats>> | null>(null);
+  const [equityRange, setEquityRange] = useState<EquityRange>('7d');
+  const [equityPoints, setEquityPoints] = useState<{ timestamp: number; equity: number }[]>([]);
+  const [equityLoading, setEquityLoading] = useState(true);
 
   useEffect(() => {
     if (!account.token || !account.canTrade) return;
@@ -27,6 +38,28 @@ export default function PortfolioPage() {
       .then(setStats)
       .catch(() => setStats(null));
   }, [account.token, account.canTrade, fills.length, positions.length]);
+
+  const loadEquity = useCallback(async (range: EquityRange) => {
+    if (!account.token || !account.canTrade) return;
+    setEquityLoading(true);
+    try {
+      const { days, interval } = rangeToQuery(range);
+      const points = await api.getEquityHistory(account.token, INTERVAL_MAP[interval], days);
+      setEquityPoints(points);
+    } catch {
+      setEquityPoints([]);
+    } finally {
+      setEquityLoading(false);
+    }
+  }, [account.token, account.canTrade]);
+
+  useEffect(() => {
+    void loadEquity(equityRange);
+  }, [equityRange, loadEquity]);
+
+  const handleRangeChange = (range: EquityRange) => {
+    setEquityRange(range);
+  };
 
   const totalPnl = positions.reduce((s, p) => s + p.unrealizedPnl, 0);
 
@@ -62,6 +95,15 @@ export default function PortfolioPage() {
             <Card><Stat label="Open positions" value={String(stats.openPositions)} /></Card>
           </div>
         )}
+
+        <Card className="mb-8 h-[280px] !rounded-xl" padding={false}>
+          <EquityChart
+            points={equityPoints}
+            loading={equityLoading}
+            range={equityRange}
+            onRangeChange={handleRangeChange}
+          />
+        </Card>
 
         <h2 className="text-lg font-medium mb-4">Positions</h2>
         <PositionsTable positions={positions} />
