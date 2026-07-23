@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import { Menu, X } from 'lucide-react';
 import { BrandMark } from '@/components/brand/logo';
 import { WalletConnectButton } from './wallet-connect-button';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { isMarketingRoute } from '@/lib/app-shell';
 
 const ANCHOR_LINKS = [
@@ -56,6 +57,12 @@ export function MarketingNav() {
                 {label}
               </Link>
             ))}
+            <Link
+              href="/markets"
+              className="px-3.5 py-1.5 rounded-full text-[13px] font-medium text-text-muted hover:text-white hover:bg-white/[0.05] transition-colors duration-300"
+            >
+              Markets
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -86,6 +93,18 @@ export function MarketingNav() {
                 {label}
               </Link>
             ))}
+            <Link
+              href="/markets"
+              className="px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors"
+            >
+              Markets
+            </Link>
+            <Link
+              href={DEFAULT_TRADE_HREF}
+              className="px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors"
+            >
+              Trade
+            </Link>
             <div className="pt-2">
               <WalletConnectButton variant="primary" label="Get started" className="w-full min-h-[44px]" />
             </div>

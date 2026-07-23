@@ -109,8 +109,12 @@ export const useStore = create<AppState>()(
       },
 
       refreshMarkets: async () => {
-        const markets = await api.getMarkets();
-        set({ markets });
+        try {
+          const markets = await api.getMarkets();
+          set({ markets });
+        } catch (err) {
+          console.error('[refreshMarkets]', err);
+        }
       },
 
       refreshWallet: async () => {
