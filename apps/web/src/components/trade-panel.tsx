@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useAccount } from 'wagmi';
 import type { Market, TimeInForce } from '@polyperp/shared';
 import { calcInitialMargin, calcLiquidationPrice } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { useTradingSession } from '@/hooks/use-trading-session';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { getAccountRole } from '@/lib/accounts';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { fmtPrice } from '@/lib/format-market';
@@ -40,8 +40,8 @@ export function TradePanel({
   compact?: boolean;
   onSwitchBottomPanel?: (panel: 'orders' | 'positions' | 'fills') => void;
 }) {
-  const { isConnected, address } = useAccount();
-  const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills } = useStore();
+  const { address, authenticated } = usePolymarketWalletClient();
+  const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing } = useStore();
   const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading } = useTradingSession();
   const role = getAccountRole(address);
   const flags = getFeatureFlags();
@@ -162,7 +162,7 @@ export function TradePanel({
 
   const handleSubmit = () => {
     if (loading) return;
-    if (!isConnected || !token) { setError('Connect wallet'); return; }
+    if (!authenticated || !token) { setError('Connect wallet'); return; }
     if (viewerBlocked) { setError('Viewer role — change in Settings'); return; }
     if (!canTrade) { setError('Renew session to trade'); return; }
     if (sizeNum <= 0) { setError('Enter a valid amount'); return; }
@@ -350,10 +350,14 @@ export function TradePanel({
         {error && <p className="text-xs text-red">{error}</p>}
         {lastFill && <p className="text-xs text-green">{lastFill}</p>}
 
-        {!isConnected ? (
+        {!authenticated ? (
           <div className="flex justify-center pt-1">
             <WalletConnectButton />
           </div>
+        ) : sessionSyncing || walletLoading || !walletReady || !token ? (
+          <Button variant="secondary" size="lg" className="w-full" disabled>
+            {sessionSyncing || walletLoading ? 'Opening session…' : 'Preparing wallet…'}
+          </Button>
         ) : viewerBlocked ? (
           <div className="space-y-2">
             <p className="text-xs text-amber-400 text-center">Viewer — see Settings</p>
