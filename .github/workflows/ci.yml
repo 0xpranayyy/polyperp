@@ -28,6 +28,9 @@ jobs:
       - name: Build shared
         run: npm run build -w @polyperp/shared
 
+      - name: Test shared
+        run: npm run test -w @polyperp/shared
+
       - name: Typecheck API
         run: npm run typecheck -w @polyperp/api
 
