@@ -10,6 +10,7 @@ import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import { clearStoredCredentials, loadStoredCredentials, saveStoredCredentials } from '@/lib/polymarket/credentials';
+import { isGaslessEnabled, remoteRelayerAuth } from '@/lib/polymarket/relayer-auth';
 
 const SESSION_LABEL = 'polyperp-web';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,9 +25,9 @@ const sessionHandlers = new Set<(event: PerpsSessionEvent) => void>();
 const metaListeners = new Set<() => void>();
 
 /**
- * Relayer API keys must stay server-side (POLYMARKET_RELAYER_*).
- * Browser clients open sessions without embedding secrets; deposits use the
- * connected wallet (user pays gas). See /api/relayer/status for gasless flag.
+ * Relayer API keys stay server-side (POLYMARKET_RELAYER_*). When configured,
+ * the SDK fetches relayer headers from /api/relayer/authorize for gasless
+ * approvals and deposits. Otherwise the user pays Polygon gas.
  */
 export function getPublicClient() {
   if (!publicClient) {
@@ -120,19 +121,41 @@ function startSessionListener(session: PerpsSession) {
   void runSessionEventLoop(session, sessionListenerAbort.signal);
 }
 
+export function getSecureClient() {
+  return secureClient;
+}
+
+/** Secure client required for deposits, withdrawals, and approvals. */
+export function requireSecureClient(): SecureClient {
+  if (!secureClient) {
+    throw new Error('Connect wallet and wait for your Perps session before funding');
+  }
+  return secureClient;
+}
+
+async function secureClientOptions(walletClient: WalletClient) {
+  const address = walletClient.account?.address;
+  if (!address) throw new Error('Wallet address unavailable');
+
+  const signer = signerFrom(walletClient);
+  const gasless = await isGaslessEnabled();
+
+  return {
+    wallet: address,
+    signer,
+    ...(gasless ? { apiKey: remoteRelayerAuth() } : {}),
+  };
+}
+
 export async function openPolymarketSession(
   walletClient: WalletClient,
   resume?: PerpsCredentials | null,
 ): Promise<PerpsSession> {
   const { createSecureClient } = await import('@polymarket/client');
+
+  secureClient = await createSecureClient(await secureClientOptions(walletClient));
   const address = walletClient.account?.address;
   if (!address) throw new Error('Wallet address unavailable');
-
-  const signer = signerFrom(walletClient);
-  secureClient = await createSecureClient({
-    wallet: address,
-    signer,
-  });
 
   const stored = resume ?? loadStoredCredentials(address);
   const usable = stored && stored.expiresAt > Date.now()
@@ -171,12 +194,7 @@ export async function closePolymarketSession() {
   notifySessionMeta();
 }
 
-export function getSecureClient() {
-  return secureClient;
-}
-
 export async function ensureTradingApprovals() {
-  const client = secureClient;
-  if (!client) throw new Error('Connect wallet first');
+  const client = requireSecureClient();
   await client.setupTradingApprovals();
 }
