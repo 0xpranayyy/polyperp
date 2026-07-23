@@ -18,7 +18,7 @@ export function useAccountData(pollMs = 0) {
     refreshMarkets,
     markets,
   } = useStore();
-  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading } = useTradingSession();
+  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed } = useTradingSession();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +82,7 @@ export function useAccountData(pollMs = 0) {
     renew,
     walletReady,
     walletLoading,
+    walletFailed,
     refresh,
   };
 }

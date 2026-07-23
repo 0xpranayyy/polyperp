@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { ChevronDown, User } from 'lucide-react';
-import { useAccount } from 'wagmi';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui/button';
@@ -80,7 +80,7 @@ const CHART_INTERVALS = [
 
 export default function SettingsPage() {
   const { token, user } = useStore();
-  const { address } = useAccount();
+  const { address } = usePolymarketWalletClient();
   const [settings, setSettings] = useState<UserSettings>(() =>
     typeof window !== 'undefined' ? loadSettings(token) : DEFAULT_SETTINGS,
   );

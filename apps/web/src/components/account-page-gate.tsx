@@ -9,7 +9,7 @@ import type { useAccountData } from '@/hooks/use-account-data';
 
 type AccountState = Pick<
   ReturnType<typeof useAccountData>,
-  'token' | 'loading' | 'error' | 'canTrade' | 'expired' | 'renewing' | 'renew' | 'walletReady' | 'walletLoading' | 'refresh'
+  'token' | 'loading' | 'error' | 'canTrade' | 'expired' | 'renewing' | 'renew' | 'walletReady' | 'walletLoading' | 'walletFailed' | 'refresh'
 >;
 
 function SessionSpinner({ message }: { message: string }) {
@@ -28,7 +28,7 @@ export function AccountPageGate({
   state: AccountState;
   children: React.ReactNode;
 }) {
-  const { token, loading, error, canTrade, expired, renewing, renew, walletReady, walletLoading, refresh } = state;
+  const { token, loading, error, canTrade, expired, renewing, renew, walletReady, walletLoading, walletFailed, refresh } = state;
   const hasHydrated = useStore((s) => s._hasHydrated);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
   const { authenticated, ready: privyReady } = usePrivy();
@@ -39,6 +39,21 @@ export function AccountPageGate({
 
   if (!token) {
     if (authenticated) {
+      if (walletFailed) {
+        return (
+          <div className="max-w-[1200px] mx-auto px-4 py-8">
+            <Card className="max-w-md mx-auto text-center py-10">
+              <h2 className="text-lg font-semibold mb-2">Wallet not responding</h2>
+              <p className="text-sm text-text-muted mb-6">
+                Your wallet is connected, but PerpsX couldn&apos;t get a signer from it. Check your wallet app for a pending prompt, then retry.
+              </p>
+              <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
+                Retry
+              </Button>
+            </Card>
+          </div>
+        );
+      }
       if (walletLoading || !walletReady || sessionSyncing) {
         return (
           <SessionSpinner message={walletLoading ? 'Preparing wallet…' : 'Opening Perps session…'} />
@@ -61,6 +76,22 @@ export function AccountPageGate({
     return (
       <div className="max-w-[1200px] mx-auto px-4 py-8">
         <ConnectPrompt />
+      </div>
+    );
+  }
+
+  if (walletFailed) {
+    return (
+      <div className="max-w-[1200px] mx-auto px-4 py-8">
+        <Card className="max-w-md mx-auto text-center py-10">
+          <h2 className="text-lg font-semibold mb-2">Wallet not responding</h2>
+          <p className="text-sm text-text-muted mb-6">
+            PerpsX couldn&apos;t get a signer from your wallet. Check your wallet app for a pending prompt, then retry.
+          </p>
+          <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
+            Retry
+          </Button>
+        </Card>
       </div>
     );
   }

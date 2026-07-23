@@ -21,11 +21,12 @@ export type TradingSessionState = {
   renewing: boolean;
   walletReady: boolean;
   walletLoading: boolean;
+  walletFailed: boolean;
   renew: () => Promise<boolean>;
 };
 
 export function useTradingSession(): TradingSessionState {
-  const { walletClient, walletReady, walletLoading, address } = usePolymarketWalletClient();
+  const { walletClient, walletReady, walletLoading, walletFailed, address } = usePolymarketWalletClient();
   const [meta, setMeta] = useState(() => getSessionMeta());
   const [renewing, setRenewing] = useState(false);
 
@@ -73,6 +74,7 @@ export function useTradingSession(): TradingSessionState {
     renewing,
     walletReady,
     walletLoading,
+    walletFailed,
     renew,
   };
 }

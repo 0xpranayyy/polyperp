@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { useAccount, useDisconnect } from 'wagmi';
+import { usePrivy } from '@privy-io/react-auth';
 import { LayoutGrid, TrendingUp, Wallet, Settings, User, Command, LogOut, ChevronDown, PieChart, History, Search } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
@@ -25,8 +25,7 @@ const nav = [
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
-  const { isConnected } = useAccount();
-  const { disconnect } = useDisconnect();
+  const { authenticated, logout: privyLogout } = usePrivy();
   const token = useStore((s) => s.token);
   const user = useStore((s) => s.user);
   const wallet = useStore((s) => s.wallet);
@@ -69,7 +68,7 @@ export function Header() {
 
   const handleLogout = () => {
     logout();
-    if (isConnected) disconnect();
+    if (authenticated) void privyLogout();
     setMenuOpen(false);
     router.push('/');
   };

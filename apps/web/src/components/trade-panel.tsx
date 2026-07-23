@@ -42,7 +42,7 @@ export function TradePanel({
 }) {
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing } = useStore();
-  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading } = useTradingSession();
+  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed } = useTradingSession();
   const role = getAccountRole(address);
   const flags = getFeatureFlags();
   const viewerBlocked = role === 'viewer';
@@ -353,6 +353,13 @@ export function TradePanel({
         {!authenticated ? (
           <div className="flex justify-center pt-1">
             <WalletConnectButton />
+          </div>
+        ) : walletFailed ? (
+          <div className="space-y-2">
+            <p className="text-xs text-amber-400 text-center">Wallet not responding</p>
+            <Button variant="secondary" size="lg" className="w-full" onClick={() => window.location.reload()}>
+              Retry
+            </Button>
           </div>
         ) : sessionSyncing || walletLoading || !walletReady || !token ? (
           <Button variant="secondary" size="lg" className="w-full" disabled>

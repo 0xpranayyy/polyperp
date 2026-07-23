@@ -1,77 +1,99 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useAccount, useWalletClient } from 'wagmi';
+import { useEffect, useRef, useState } from 'react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { createWalletClient, custom, type WalletClient } from 'viem';
 import { polygon } from 'viem/chains';
 
-/** Wagmi + Privy wallet client for Polymarket session signing */
+/** How long to wait for Privy's wallet client before treating it as failed instead of spinning forever. */
+const WALLET_CLIENT_TIMEOUT_MS = 8_000;
+
+/** Privy-only wallet client for Polymarket session signing. */
 export function usePolymarketWalletClient() {
-  const { address: wagmiAddress, isConnecting } = useAccount();
   const { authenticated, ready: privyReady, user } = usePrivy();
   const { wallets } = useWallets();
-  const privyAddress = user?.wallet?.address as `0x${string}` | undefined;
-  const address = wagmiAddress ?? privyAddress;
+  const address = user?.wallet?.address as `0x${string}` | undefined;
   const isConnected = authenticated && !!address;
-  const { data: wagmiClient, isLoading: wagmiClientLoading } = useWalletClient({
-    account: address,
-  });
-  const [privyClient, setPrivyClient] = useState<WalletClient | null>(null);
-  const [privyLoading, setPrivyLoading] = useState(false);
+
+  const [walletClient, setWalletClient] = useState<WalletClient | null>(null);
+  const [building, setBuilding] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const walletsRef = useRef(wallets);
+  walletsRef.current = wallets;
 
   useEffect(() => {
     let cancelled = false;
+    setFailed(false);
 
-    async function buildPrivyClient() {
-      if (wagmiClient || !address || !authenticated) {
-        setPrivyClient(null);
-        setPrivyLoading(false);
-        return;
+    if (!authenticated || !address) {
+      setWalletClient(null);
+      setBuilding(false);
+      return;
+    }
+
+    setBuilding(true);
+    const timer = setTimeout(() => {
+      if (!cancelled) {
+        setBuilding(false);
+        setFailed(true);
       }
+    }, WALLET_CLIENT_TIMEOUT_MS);
 
-      const wallet =
-        wallets.find((w) => w.address.toLowerCase() === address.toLowerCase())
-        ?? wallets[0];
-
+    (async () => {
+      // Wallets can take a beat to populate right after login — poll briefly instead of failing immediately.
+      let wallet = walletsRef.current.find((w) => w.address.toLowerCase() === address.toLowerCase());
+      const deadline = Date.now() + WALLET_CLIENT_TIMEOUT_MS;
+      while (!wallet && !cancelled && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 250));
+        wallet = walletsRef.current.find((w) => w.address.toLowerCase() === address.toLowerCase());
+      }
+      if (cancelled) return;
       if (!wallet) {
-        setPrivyClient(null);
-        setPrivyLoading(false);
+        clearTimeout(timer);
+        setBuilding(false);
+        setFailed(true);
         return;
       }
 
-      setPrivyLoading(true);
       try {
         const provider = await wallet.getEthereumProvider();
+        if (cancelled) return;
         const client = createWalletClient({
           account: address,
           chain: polygon,
           transport: custom(provider),
         });
-        if (!cancelled) setPrivyClient(client);
+        clearTimeout(timer);
+        setWalletClient(client);
+        setBuilding(false);
+        setFailed(false);
       } catch {
-        if (!cancelled) setPrivyClient(null);
-      } finally {
-        if (!cancelled) setPrivyLoading(false);
+        if (cancelled) return;
+        clearTimeout(timer);
+        setWalletClient(null);
+        setBuilding(false);
+        setFailed(true);
       }
-    }
+    })();
 
-    void buildPrivyClient();
-    return () => { cancelled = true; };
-  }, [wagmiClient, address, authenticated, wallets]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [authenticated, address]);
 
-  const walletClient = wagmiClient ?? privyClient ?? undefined;
   const walletReady = !!walletClient;
-  const walletLoading = isConnecting || wagmiClientLoading || privyLoading
-    || (isConnected && authenticated && !walletClient && privyReady);
+  const walletLoading = building;
 
   return {
     address,
     isConnected,
     authenticated,
-    walletClient,
+    walletClient: walletClient ?? undefined,
     walletReady,
     walletLoading,
+    /** Wallet is connected but a signer could not be built within the timeout — show a retry, not a spinner. */
+    walletFailed: failed,
     privyReady,
   };
 }
