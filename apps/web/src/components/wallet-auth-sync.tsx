@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { useDisconnect } from 'wagmi';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { useStore } from '@/lib/store';
@@ -21,9 +20,8 @@ import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client'
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 export function WalletAuthSync() {
-  const { address, isConnected, walletClient, walletReady, privyReady } = usePolymarketWalletClient();
-  const { disconnect } = useDisconnect();
-  const { token, user, loginWithWallet, logout } = useStore();
+  const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
+  const { token, user, loginWithWallet, logout, setSessionSyncing } = useStore();
   const signing = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -32,8 +30,7 @@ export function WalletAuthSync() {
   useEffect(() => {
     if (!privyReady || !privyAuthReady) return;
 
-    // Only log out when the wallet is actually disconnected — not while the client is loading
-    if (!isConnected || !address) {
+    if (!authenticated) {
       if (token) {
         void closePolymarketSession();
         setStoredCredentials(null);
@@ -41,6 +38,8 @@ export function WalletAuthSync() {
       }
       return;
     }
+
+    if (!address) return;
 
     if (!walletReady || !walletClient) return;
 
@@ -53,6 +52,7 @@ export function WalletAuthSync() {
 
     (async () => {
       signing.current = true;
+      setSessionSyncing(true);
       try {
         const session = needsRenew
           ? await renewPolymarketSession(walletClient)
@@ -90,21 +90,21 @@ export function WalletAuthSync() {
           err instanceof Error ? err.message : 'Could not open Polymarket Perps session',
           'error',
         );
-        if (!sameWallet) disconnect();
       } finally {
         signing.current = false;
+        setSessionSyncing(false);
       }
     })();
   }, [
-    isConnected,
+    authenticated,
     address,
     walletClient,
     walletReady,
     token,
     user,
-    disconnect,
     loginWithWallet,
     logout,
+    setSessionSyncing,
     router,
     pathname,
     privyReady,

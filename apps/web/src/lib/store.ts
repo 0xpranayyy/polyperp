@@ -8,6 +8,10 @@ import { api } from './api';
 interface AppState {
   token: string | null;
   user: UserProfile | null;
+  _hasHydrated: boolean;
+  setHasHydrated: () => void;
+  sessionSyncing: boolean;
+  setSessionSyncing: (syncing: boolean) => void;
   wallet: Wallet | null;
   markets: Market[];
   positions: Position[];
@@ -51,6 +55,10 @@ export const useStore = create<AppState>()(
     (set, get) => ({
       token: null,
       user: null,
+      _hasHydrated: false,
+      setHasHydrated: () => set({ _hasHydrated: true }),
+      sessionSyncing: false,
+      setSessionSyncing: (syncing) => set({ sessionSyncing: syncing }),
       wallet: null,
       markets: [],
       positions: [],
@@ -266,6 +274,10 @@ export const useStore = create<AppState>()(
         };
       }),
     }),
-    { name: 'polyperp', partialize: (s) => ({ token: s.token, user: s.user }) },
+    { name: 'polyperp', partialize: (s) => ({ token: s.token, user: s.user }),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated();
+      },
+    },
   ),
 );
