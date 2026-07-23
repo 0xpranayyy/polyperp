@@ -1,0 +1,42 @@
+'use client';
+
+import clsx from 'clsx';
+import { useNavMode } from '@/hooks/use-nav-mode';
+import { MarketingNav } from './marketing-nav';
+import { FloatingNav } from './floating-nav';
+import { MobileNav } from './mobile-nav';
+import { CommandPalette } from './command-palette';
+
+export function SiteChrome() {
+  const mode = useNavMode();
+
+  if (mode === 'hidden') return null;
+
+  if (mode === 'marketing') {
+    return <MarketingNav />;
+  }
+
+  return (
+    <>
+      <FloatingNav />
+      <MobileNav />
+      <CommandPalette />
+    </>
+  );
+}
+
+export function MainShell({ children }: { children: React.ReactNode }) {
+  const mode = useNavMode();
+
+  return (
+    <main
+      className={clsx(
+        'min-h-screen',
+        mode === 'hidden' ? 'pt-0 pb-0' : 'pt-[calc(5rem+20px)]',
+        mode === 'app' ? 'pb-16 md:pb-0' : 'pb-0',
+      )}
+    >
+      {children}
+    </main>
+  );
+}

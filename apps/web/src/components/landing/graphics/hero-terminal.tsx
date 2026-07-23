@@ -61,13 +61,13 @@ export const HeroTerminal = memo(function HeroTerminal({
   }, [orderbook]);
 
   return (
-    <div className={clsx('relative w-full max-w-[560px] mx-auto lg:mx-0 lg:ml-auto', className)}>
+    <div className={clsx('relative w-full', className)}>
       {!compact && (
-        <div className="absolute -inset-8 rounded-[2rem] blur-3xl opacity-50 bg-brand/[0.08] pointer-events-none" />
+        <div className="absolute -inset-8 rounded-[2rem] blur-3xl opacity-50 bg-brand/[0.08] pointer-events-none hidden lg:block" />
       )}
       <div className={clsx(
-        'relative glass gradient-border rounded-2xl overflow-hidden',
-        !compact && 'shadow-[0_24px_80px_-24px_rgba(201,255,51,0.15),0_0_60px_-15px_rgba(255,255,255,0.1)] md:animate-tilt-hover',
+        'relative rounded-2xl overflow-hidden h-full',
+        compact ? 'border border-border/60 bg-surface/80' : 'glass gradient-border shadow-[0_24px_80px_-24px_rgba(201,255,51,0.15)] md:animate-tilt-hover',
       )}>
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/40 to-transparent pointer-events-none" />
         <div className="flex items-center justify-between px-4 py-3 border-b border-border/60 bg-surface/90 backdrop-blur-md">

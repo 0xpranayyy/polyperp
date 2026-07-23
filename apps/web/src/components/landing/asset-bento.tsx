@@ -49,9 +49,9 @@ export function AssetBento({
   return (
     <section className="relative border-t border-border/60 overflow-hidden">
       <div className="absolute inset-0 dot-grid opacity-[0.12]" />
-      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-20 md:py-28">
-        <Reveal>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.03em] mb-10 sm:mb-14">
+      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
+        <Reveal instant>
+          <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] mb-8 sm:mb-12 text-center sm:text-left">
             Asset classes
           </h2>
         </Reveal>
@@ -69,12 +69,11 @@ export function AssetBento({
                 <Link
                   href="/markets"
                   className={clsx(
-                    'group relative block rounded-xl sm:rounded-2xl border border-border/60 overflow-hidden h-full min-h-[160px] sm:min-h-[220px] transition-colors duration-300 hover:bg-white/[0.02]',
+                    'group relative block landing-panel overflow-hidden h-full min-h-[160px] sm:min-h-[200px] transition-colors hover:border-brand/20',
                     style.border,
                   )}
                 >
-                  <div className={clsx('absolute inset-0 bg-gradient-to-br opacity-80', style.gradient)} />
-                  <div className="absolute inset-0 bg-surface/70 backdrop-blur-sm" />
+                  <div className={clsx('absolute inset-0 bg-gradient-to-br opacity-60', style.gradient)} />
                   <div className="relative p-4 sm:p-5 flex flex-col h-full">
                     <div className="flex items-start justify-between mb-2">
                       <p className={clsx('text-base sm:text-lg font-semibold', style.accent)}>

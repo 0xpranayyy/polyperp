@@ -17,17 +17,19 @@ export function LandingFaq() {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <section className="relative border-t border-border/60">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-16 sm:py-24 md:py-32">
-        <div className="grid lg:grid-cols-[1fr_1.2fr] gap-10 sm:gap-16">
-          <Reveal>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight">FAQ</h2>
-          </Reveal>
+    <section id="faq" className="landing-section relative border-t border-border/40">
+      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
+        <Reveal instant>
+          <p className="landing-section-label mb-3 text-center sm:text-left">FAQ</p>
+          <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] text-center sm:text-left mb-8 sm:mb-10">
+            Common questions
+          </h2>
+        </Reveal>
 
-          <div className="space-y-2">
+        <div className="max-w-2xl mx-auto sm:mx-0 sm:max-w-none grid lg:grid-cols-1 gap-2">
             {FAQ.map((item, i) => (
               <Reveal key={item.q} delay={i * 50}>
-                <div className="border border-border/60 rounded-xl overflow-hidden bg-surface/40 hover:border-border-hover transition-colors">
+                <div className="landing-panel overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setOpen(open === i ? null : i)}
@@ -53,7 +55,6 @@ export function LandingFaq() {
                 </div>
               </Reveal>
             ))}
-          </div>
         </div>
       </div>
     </section>

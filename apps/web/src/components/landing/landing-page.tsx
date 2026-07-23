@@ -11,15 +11,11 @@ import { useInView } from '@/hooks/use-in-view';
 import { useIsMobile, usePageVisible } from '@/hooks/use-media-query';
 import { LandingHero } from './hero';
 import { LandingTicker } from './ticker';
-import { HowItWorks } from './how-it-works';
+import { FeaturesShowcase } from './features-showcase';
 import { LandingFooter } from './footer';
 import { Reveal } from './reveal';
 import { findFeaturedMarket } from '@/lib/polymarket/adapters';
 
-const FeatureSections = dynamic(
-  () => import('./feature-sections').then((m) => ({ default: m.FeatureSections })),
-  { loading: () => <SectionSkeleton rows={3} /> },
-);
 const AssetBento = dynamic(
   () => import('./asset-bento').then((m) => ({ default: m.AssetBento })),
   { loading: () => <SectionSkeleton rows={1} tall /> },
@@ -65,36 +61,34 @@ function LiveStats({ markets }: { markets: ReturnType<typeof useStableMarkets> }
     const oi = compactUsd(totalOI);
 
     return [
-      { label: '24h volume', value: vol.text, ready: vol.ready },
-      { label: 'Open interest', value: oi.text, ready: oi.ready },
-      { label: 'Markets', value: markets.length > 0 ? String(markets.length) : '—', ready: markets.length > 0 },
-      { label: 'Max leverage', value: maxLeverage > 0 ? `${maxLeverage}x` : '—', ready: maxLeverage > 0 },
+      { label: '24h volume', value: vol.text, ready: vol.ready, hint: 'Across all markets' },
+      { label: 'Open interest', value: oi.text, ready: oi.ready, hint: 'Notional USD' },
+      { label: 'Markets', value: markets.length > 0 ? String(markets.length) : '—', ready: markets.length > 0, hint: 'Live on Polygon' },
+      { label: 'Max leverage', value: maxLeverage > 0 ? `${maxLeverage}x` : '—', ready: maxLeverage > 0, hint: 'Per position' },
     ];
   }, [markets]);
 
   return (
-    <section className="landing-section relative border-b border-border/60 overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-r from-brand/[0.05] via-transparent to-green/[0.04]" />
-      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-10 sm:py-20">
-        <p className="landing-section-label text-center mb-6 sm:mb-8">Platform stats</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
-          {stats.map((stat) => (
-            <div
-              key={stat.label}
-              className="glass gradient-border rounded-xl sm:rounded-2xl px-3 sm:px-6 py-4 sm:py-7 h-full relative overflow-hidden"
-            >
-              <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-brand/30 to-transparent" />
-              <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.12em] sm:tracking-[0.15em] text-text-dim mb-1.5 sm:mb-2">
-                {stat.label}
-              </p>
-              <p
-                className={`text-xl sm:text-3xl md:text-4xl font-semibold tabular-nums tracking-tight ${
-                  stat.ready ? 'opacity-100' : 'opacity-40'
-                }`}
-              >
-                {stat.value}
-              </p>
-            </div>
+    <section className="landing-section relative border-y border-border/40 overflow-hidden">
+      <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-10 sm:py-14">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3">
+          {stats.map((stat, i) => (
+            <Reveal key={stat.label} delay={i * 60} instant={i < 2}>
+              <div className="landing-panel landing-panel-interactive landing-stat-card px-4 sm:px-6 py-4 sm:py-6 group/stat">
+                <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.15em] text-text-dim mb-1.5 sm:mb-2">
+                  {stat.label}
+                </p>
+                <p
+                  className={`text-xl sm:text-3xl font-semibold tabular-nums tracking-tight transition-all duration-500 group-hover/stat:scale-[1.02] origin-left ${stat.ready ? 'animate-stat-pop' : 'opacity-40'}`}
+                  style={{ animationDelay: `${i * 80}ms` }}
+                >
+                  {stat.value}
+                </p>
+                <p className="text-[10px] text-text-dim mt-1.5 opacity-0 group-hover/stat:opacity-100 md:group-focus-within/stat:opacity-100 transition-opacity duration-300 hidden sm:block">
+                  {stat.hint}
+                </p>
+              </div>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -104,34 +98,27 @@ function LiveStats({ markets }: { markets: ReturnType<typeof useStableMarkets> }
 
 function CtaBanner() {
   return (
-    <section className="landing-section relative border-t border-border/60 overflow-hidden">
-      <div className="absolute inset-0 dot-grid opacity-[0.08] md:opacity-[0.1]" />
-      <div className="hidden md:block absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(700px,90vw)] h-[280px] bg-brand/[0.08] blur-[120px] rounded-full" />
-      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-32">
+    <section className="landing-section relative overflow-hidden">
+      <div className="absolute inset-0 dot-grid-fine opacity-[0.2]" />
+      <div className="absolute inset-0 landing-spotlight opacity-60" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[min(100%,480px)] h-[240px] bg-brand/[0.06] blur-[80px] rounded-full pointer-events-none" />
+
+      <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-28 text-center">
         <Reveal instant>
-          <div className="relative mx-auto max-w-3xl rounded-2xl sm:rounded-3xl border border-white/[0.08] bg-gradient-to-b from-white/[0.06] to-white/[0.02] px-5 sm:px-12 py-10 sm:py-16 text-center overflow-hidden">
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/50 to-transparent" />
-            <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-[-0.03em] mb-3 sm:mb-4">
-              Ready when you are
-            </h2>
-            <p className="text-text-muted text-sm sm:text-lg max-w-md mx-auto mb-6 sm:mb-8 leading-relaxed">
-              Open the terminal, pick a market, connect only when you trade.
-            </p>
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3">
-              <Link
-                href={DEFAULT_TRADE_HREF}
-                className="w-full sm:w-auto inline-flex items-center justify-center min-h-[48px] px-8 py-3.5 text-base font-medium rounded-full bg-brand text-black hover:bg-brand/90 transition-colors shadow-[0_0_40px_-8px_rgba(201,255,51,0.5)]"
-              >
-                Open terminal
-              </Link>
-              <Link
-                href="/markets"
-                className="w-full sm:w-auto inline-flex items-center justify-center min-h-[48px] px-8 py-3.5 text-base font-medium rounded-full glass gradient-border hover:bg-white/[0.05] transition-colors"
-              >
-                All markets
-              </Link>
-            </div>
-          </div>
+          <p className="landing-section-label mb-4">Ready?</p>
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-[-0.03em] mb-4 max-w-2xl mx-auto leading-[1.1]">
+            Start trading in minutes
+          </h2>
+          <p className="text-text-muted text-sm sm:text-lg max-w-md mx-auto mb-8 leading-relaxed">
+            Connect your wallet, fund with pUSD, and open your first perpetual position.
+          </p>
+          <Link
+            href={DEFAULT_TRADE_HREF}
+            className="group btn-primary-shine inline-flex items-center justify-center gap-2 min-h-[48px] px-10 text-sm sm:text-base font-medium rounded-full bg-white text-black hover:bg-neutral-100 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
+          >
+            Open terminal
+            <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
+          </Link>
         </Reveal>
       </div>
     </section>
@@ -172,7 +159,6 @@ export function LandingPage() {
   const markets = useStableMarkets();
   const [bentoRef, bentoInView] = useInView('200px');
   const [orderbook, setOrderbook] = useState<OrderBook | null>(null);
-  const [health, setHealth] = useState({ insuranceFund: 0, restingOrders: 0 });
   const [candlesByMarket, setCandlesByMarket] = useState<Record<string, Candle[]>>({});
 
   const featured = useMemo(() => findFeaturedMarket(markets), [markets]);
@@ -192,9 +178,6 @@ export function LandingPage() {
       api.getOrderBook(featuredId)
         .then((book) => { if (!cancelled) setOrderbook(book); })
         .catch(() => { if (!cancelled) setOrderbook(null); });
-      api.getHealth()
-        .then((h) => { if (!cancelled) setHealth(h); })
-        .catch(() => {});
     };
 
     loadAux();
@@ -230,22 +213,16 @@ export function LandingPage() {
   const hasMarkets = markets.length > 0;
 
   return (
-    <div className="overflow-x-hidden pb-2 md:pb-0">
+    <div className="overflow-x-hidden pb-2 md:pb-0 bg-bg">
       <LandingHero markets={markets} orderbook={orderbook} candles={btcCandles} />
       {hasMarkets && <LandingTicker markets={markets} />}
       {hasMarkets && <LiveStats markets={markets} />}
-      <HowItWorks />
+      <FeaturesShowcase />
       {hasMarkets && (
         <div ref={bentoRef} className="landing-section">
           <AssetBento markets={markets} candlesByMarket={candlesByMarket} />
         </div>
       )}
-      <FeatureSections
-        market={featured}
-        orderbook={orderbook}
-        insuranceFund={health.insuranceFund}
-        restingOrders={health.restingOrders}
-      />
       {hasMarkets && <MarketsPreview markets={markets} candlesByMarket={candlesByMarket} />}
       <LandingFaq />
       <CtaBanner />
