@@ -45,17 +45,22 @@ async function loadMarkets(force = false): Promise<Market[]> {
   if (marketsInflight) return marketsInflight;
 
   marketsInflight = (async () => {
-    const client = getPublicClient();
-    const [instruments, tickers] = await Promise.all([
-      client.fetchPerpsInstruments(),
-      client.fetchPerpsTickers(),
-    ]);
-    const tickerById = new Map(tickers.map((t) => [t.instrumentId, t]));
-    marketsCache = instruments.map((inst) =>
-      instrumentToMarket(inst, tickerById.get(inst.id)),
-    );
-    marketsCacheAt = Date.now();
-    return marketsCache;
+    try {
+      const client = getPublicClient();
+      const [instruments, tickers] = await Promise.all([
+        client.fetchPerpsInstruments(),
+        client.fetchPerpsTickers(),
+      ]);
+      const tickerById = new Map(tickers.map((t) => [t.instrumentId, t]));
+      marketsCache = instruments.map((inst) =>
+        instrumentToMarket(inst, tickerById.get(inst.id)),
+      );
+      marketsCacheAt = Date.now();
+      return marketsCache;
+    } catch (err) {
+      console.error('[loadMarkets]', err);
+      throw err;
+    }
   })();
 
   try {

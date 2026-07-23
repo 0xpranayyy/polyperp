@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import type { Market, OrderBook, Candle } from '@polyperp/shared';
 import { SETTLEMENT_ASSET } from '@polyperp/shared';
 import { findFeaturedMarket } from '@/lib/polymarket/adapters';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { useIsMobile } from '@/hooks/use-media-query';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import { HeroBentoGrid } from './graphics/hero-bento-grid';
@@ -45,6 +46,7 @@ export function LandingHero({
   }, []);
 
   const maxLeverage = markets.length ? Math.max(...markets.map((m) => m.maxLeverage ?? 0)) : 20;
+  const tradeHref = activeMarket ? `/trade/${activeMarket.id}` : DEFAULT_TRADE_HREF;
   const change = activeMarket?.change24h ?? 0;
   const up = change >= 0;
 
@@ -109,10 +111,10 @@ export function LandingHero({
               className="group btn-primary-shine min-h-[48px] px-8 sm:px-10 text-sm sm:text-base w-full sm:w-auto max-w-xs"
             />
             <Link
-              href="/markets"
+              href={tradeHref}
               className="inline-flex items-center justify-center min-h-[44px] px-6 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted hover:text-white hover:border-white/[0.22] hover:bg-white/[0.04] transition-all duration-300 w-full sm:w-auto max-w-xs"
             >
-              Browse markets
+              View terminal
             </Link>
           </div>
 
@@ -139,12 +141,18 @@ export function LandingHero({
         )}
 
         {markets.length === 0 && (
-          <div className="mt-12 flex flex-col items-center gap-3 hero-stagger-item">
+          <div className="mt-12 flex flex-col items-center gap-4 hero-stagger-item max-w-sm mx-auto">
             <div className="relative w-10 h-10">
               <div className="absolute inset-0 rounded-full border-2 border-brand/20" />
               <div className="absolute inset-0 rounded-full border-2 border-brand border-t-transparent animate-spin" />
             </div>
-            <p className="text-sm text-text-dim">Loading markets…</p>
+            <p className="text-sm text-text-dim">Connecting to Polymarket markets…</p>
+            <Link
+              href={DEFAULT_TRADE_HREF}
+              className="text-sm text-brand hover:underline"
+            >
+              Open terminal anyway →
+            </Link>
           </div>
         )}
 

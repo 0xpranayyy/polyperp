@@ -1,7 +1,10 @@
 'use client';
 
 import clsx from 'clsx';
+import Link from 'next/link';
 import { usePrivy } from '@privy-io/react-auth';
+import { useStore } from '@/lib/store';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 type WalletConnectButtonProps = {
   /** Primary white pill — use for marketing CTAs */
@@ -16,15 +19,46 @@ export function WalletConnectButton({
   className,
 }: WalletConnectButtonProps) {
   const { ready, authenticated, login, logout, user } = usePrivy();
+  const token = useStore((s) => s.token);
+  const sessionSyncing = useStore((s) => s.sessionSyncing);
+
+  const primaryClass =
+    variant === 'primary'
+      ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-neutral-200 active:scale-[0.98]'
+      : 'px-4 py-2 bg-white text-black hover:bg-neutral-200';
 
   if (!ready) {
     return (
-      <div
+      <button
+        type="button"
+        disabled
+        aria-busy="true"
         className={clsx(
-          'inline-flex items-center justify-center min-w-[5.5rem] h-9 rounded-full bg-surface-2 border border-border animate-pulse',
+          'inline-flex items-center justify-center text-sm font-medium rounded-full opacity-70 cursor-wait',
+          primaryClass,
           className,
         )}
-      />
+      >
+        {label}
+      </button>
+    );
+  }
+
+  if (sessionSyncing || (authenticated && !token)) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-busy="true"
+        className={clsx(
+          'inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted cursor-wait',
+          variant === 'primary' ? 'min-h-[48px] px-8' : 'px-4 py-2',
+          className,
+        )}
+      >
+        <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+        Opening session…
+      </button>
     );
   }
 
@@ -32,17 +66,30 @@ export function WalletConnectButton({
     return (
       <button
         type="button"
-        onClick={login}
+        onClick={() => void login()}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
-          variant === 'primary'
-            ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-neutral-200 active:scale-[0.98]'
-            : 'px-4 py-2 bg-white text-black hover:bg-neutral-200',
+          primaryClass,
           className,
         )}
       >
         {label}
       </button>
+    );
+  }
+
+  if (token) {
+    return (
+      <Link
+        href={DEFAULT_TRADE_HREF}
+        className={clsx(
+          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
+          primaryClass,
+          className,
+        )}
+      >
+        Open terminal
+      </Link>
     );
   }
 
@@ -52,7 +99,7 @@ export function WalletConnectButton({
   return (
     <button
       type="button"
-      onClick={logout}
+      onClick={() => logout()}
       className={clsx(
         'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-2 border border-border text-sm font-medium hover:border-border-hover transition-all',
         className,
