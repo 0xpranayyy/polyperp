@@ -29,7 +29,7 @@ export function MobileNav() {
               key={href}
               href={href}
               className={clsx(
-                'relative flex flex-1 flex-col items-center justify-center gap-0.5 text-[10px] transition-colors',
+                'relative flex flex-1 flex-col items-center justify-center gap-0.5 text-xs',
                 active ? 'text-white' : 'text-text-dim',
               )}
             >

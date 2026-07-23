@@ -26,7 +26,11 @@ html, body {
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 ::selection { background: #C9FF3340; }
@@ -269,5 +273,14 @@ input[type="range"] { accent-color: white; }
   .skeleton {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Reduce motion churn on small screens (hero blink / layout jank) */
+@media (max-width: 640px) {
+  .animate-aurora-a,
+  .animate-aurora-b,
+  .animate-aurora-c {
+    animation: none !important;
   }
 }

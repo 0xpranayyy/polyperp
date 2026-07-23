@@ -7,15 +7,19 @@ export function Reveal({
   children,
   className,
   delay = 0,
+  instant = false,
 }: {
   children: ReactNode;
   className?: string;
   delay?: number;
+  /** Skip scroll fade-in — use for above-the-fold hero content */
+  instant?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(instant);
 
   useEffect(() => {
+    if (instant) return;
     const el = ref.current;
     if (!el) return;
     const obs = new IntersectionObserver(
@@ -26,7 +30,7 @@ export function Reveal({
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [instant]);
 
   return (
     <div

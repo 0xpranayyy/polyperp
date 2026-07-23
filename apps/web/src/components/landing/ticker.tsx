@@ -7,7 +7,7 @@ import type { Market } from '@polyperp/shared';
 
 export const LandingTicker = memo(function LandingTicker({ markets }: { markets: Market[] }) {
   if (markets.length === 0) return null;
-  const items = [...markets, ...markets];
+  const items = [...markets, ...markets].filter(Boolean);
 
   return (
     <div className="group relative border-y border-border/60 bg-surface/40 backdrop-blur-sm overflow-hidden">
