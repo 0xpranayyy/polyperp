@@ -51,7 +51,7 @@ export function AssetBento({
       <div className="absolute inset-0 dot-grid opacity-[0.12]" />
       <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-20 md:py-28">
         <Reveal>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-tight mb-10 sm:mb-14">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.03em] mb-10 sm:mb-14">
             Asset classes
           </h2>
         </Reveal>
@@ -69,7 +69,7 @@ export function AssetBento({
                 <Link
                   href="/markets"
                   className={clsx(
-                    'group relative block rounded-2xl border border-border/60 overflow-hidden h-full min-h-[180px] sm:min-h-[220px] transition-all duration-500 hover:scale-[1.02]',
+                    'group relative block rounded-xl sm:rounded-2xl border border-border/60 overflow-hidden h-full min-h-[160px] sm:min-h-[220px] transition-colors duration-300 hover:bg-white/[0.02]',
                     style.border,
                   )}
                 >

@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import clsx from 'clsx';
 import type { Candle } from '@polyperp/shared';
 
@@ -41,19 +42,21 @@ export function PriceSparkline({
 }) {
   const width = 400;
   const data = buildPath(candles, width, height);
+  const lastGood = useRef<NonNullable<ReturnType<typeof buildPath>> | null>(null);
+  if (data) lastGood.current = data;
+  const show = data ?? lastGood.current;
 
-  if (!data) {
+  if (!show) {
     return (
       <div
-        className={clsx('flex items-center justify-center text-[10px] text-text-dim', className)}
+        className={clsx('rounded-lg bg-white/[0.02] animate-pulse', className)}
         style={{ height }}
-      >
-        No candle history
-      </div>
+        aria-hidden
+      />
     );
   }
 
-  const color = data.up ? '#00e676' : '#ff5252';
+  const color = show.up ? '#00e676' : '#ff5252';
 
   return (
     <svg
@@ -88,9 +91,9 @@ export function PriceSparkline({
             strokeOpacity="0.05"
           />
         ))}
-      <path d={data.area} fill={`url(#${id}-fill)`} />
+      <path d={show.area} fill={`url(#${id}-fill)`} />
       <path
-        d={data.line}
+        d={show.line}
         fill="none"
         stroke={color}
         strokeWidth="2"
@@ -99,7 +102,7 @@ export function PriceSparkline({
         filter={`url(#${id}-glow)`}
         vectorEffect="non-scaling-stroke"
       />
-      <circle cx={data.last.x} cy={data.last.y} r="3" fill={color} />
+      <circle cx={show.last.x} cy={show.last.y} r="3" fill={color} />
     </svg>
   );
 }
