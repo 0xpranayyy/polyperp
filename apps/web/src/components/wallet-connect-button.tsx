@@ -72,10 +72,6 @@ export function WalletConnectButton({
     );
   }
 
-  if (!ready) {
-    return null;
-  }
-
   if (sessionSyncing || (authenticated && !token)) {
     return (
       <button
