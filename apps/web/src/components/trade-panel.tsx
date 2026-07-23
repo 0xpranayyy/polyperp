@@ -163,8 +163,8 @@ export function TradePanel({
   const handleSubmit = () => {
     if (loading) return;
     if (!authenticated || !token) { setError('Connect wallet'); return; }
+    if (!canTrade) { setError('Renew your Perps session to trade'); return; }
     if (viewerBlocked) { setError('Viewer role — change in Settings'); return; }
-    if (!canTrade) { setError('Renew session to trade'); return; }
     if (sizeNum <= 0) { setError('Enter a valid amount'); return; }
     if (sizeNum < market.minOrderSize) {
       setError(`Min size ${market.minOrderSize}`);

@@ -2,7 +2,7 @@ import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, F
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
-import { getPublicClient, requireSession, getActiveSession, getSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
+import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
 import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -25,6 +25,12 @@ import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
+import {
+  normalizeFundingError,
+  pusdToBaseUnits,
+  validateDepositAmount,
+  validateWithdrawAmount,
+} from '@/lib/polymarket/funding';
 
 let marketsCache: Market[] = [];
 let marketsCacheAt = 0;
@@ -511,31 +517,33 @@ export const api = {
   },
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
-    const client = getSecureClient();
-    if (!client) throw new Error('Connect wallet first');
+    requireSession();
+    const client = requireSecureClient();
 
     try {
+      validateDepositAmount(amount);
+
       await withRetry(
         async () => {
-          onProgress?.('Setting up approvals…');
+          onProgress?.('Setting up pUSD approvals…');
           await ensureTradingApprovals();
         },
         { retries: 2, onRetry: (n) => onProgress?.(`Retrying approvals (${n})…`) },
       );
 
       const before = await api.getBalance(_token);
-      const baseUnits = BigInt(Math.round(amount * 1e6));
-      onProgress?.('Submitting deposit transaction…');
+      const baseUnits = pusdToBaseUnits(amount);
+      onProgress?.('Submitting deposit to Perps…');
       const deposit = await withRetry(
         () => client.depositToPerps({
           amount: baseUnits,
           metadata: 'PerpsX deposit',
         }),
-        { retries: 2, onRetry: (n) => onProgress?.(`Retrying deposit submit (${n})…`) },
+        { retries: 2, onRetry: (n) => onProgress?.(`Retrying deposit (${n})…`) },
       );
       onProgress?.('Waiting for on-chain confirmation…');
       await deposit.wait();
-      onProgress?.('Crediting account…');
+      onProgress?.('Crediting Perps account…');
 
       const deadline = Date.now() + 120_000;
       let lastWallet = before;
@@ -547,42 +555,46 @@ export const api = {
           return lastWallet;
         }
         const pending = (await api.getLedger(_token)).some(
-          (e) => e.type === 'deposit' && e.status === 'pending',
+          (e) => e.type === 'deposit' && (e.status === 'pending' || e.status === 'submitted'),
         );
         onProgress?.(pending ? 'Confirming deposit…' : 'Waiting for account credit…');
         await new Promise((r) => setTimeout(r, 3000));
       }
       logAudit('deposit', `+${amount} pUSD submitted — credit pending`, { wallet: _token, ok: true });
-      onProgress?.('On-chain confirmed — balance credit still pending. Check ledger.');
+      onProgress?.('On-chain confirmed — Perps balance credit still pending. Check activity below.');
       return lastWallet;
     } catch (err) {
-      logAudit('deposit', err instanceof Error ? err.message : 'Deposit failed', { wallet: _token, ok: false });
-      throw err;
+      const normalized = normalizeFundingError(err);
+      logAudit('deposit', normalized.message, { wallet: _token, ok: false });
+      throw normalized;
     }
   },
 
   depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
 
   withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
-    const client = getSecureClient();
-    if (!client) throw new Error('Connect wallet first');
+    requireSession();
+    const client = requireSecureClient();
     const before = await api.getBalance(_token);
-    if (amount > before.availableBalance) {
-      throw new Error(`Insufficient withdrawable balance ($${before.availableBalance.toFixed(2)})`);
-    }
-    const baseUnits = BigInt(Math.round(amount * 1e6));
+
     try {
+      validateWithdrawAmount(amount, before.availableBalance);
+      const baseUnits = pusdToBaseUnits(amount);
+
       onProgress?.('Submitting withdrawal…');
       await withRetry(
         () => client.withdrawFromPerps({ amount: baseUnits }),
         { retries: 2, onRetry: (n) => onProgress?.(`Retrying withdraw (${n})…`) },
       );
       onProgress?.('Waiting for withdrawal to settle…');
+
       const deadline = Date.now() + 90_000;
       while (Date.now() < deadline) {
         const wallet = await api.getBalance(_token);
         const ledger = await api.getLedger(_token);
-        const pendingWd = ledger.some((e) => e.type === 'withdraw' && (e.status === 'pending' || e.status === 'submitted'));
+        const pendingWd = ledger.some(
+          (e) => e.type === 'withdraw' && (e.status === 'pending' || e.status === 'submitted'),
+        );
         if (wallet.availableBalance <= before.availableBalance - amount * 0.95 && !pendingWd) {
           onProgress?.('Withdrawal settled');
           logAudit('withdraw', `-${amount} pUSD`, { wallet: _token, ok: true });
@@ -592,11 +604,12 @@ export const api = {
         await new Promise((r) => setTimeout(r, 3000));
       }
       logAudit('withdraw', `-${amount} pUSD submitted — settlement pending`, { wallet: _token, ok: true });
-      onProgress?.('Submitted — check ledger for status');
+      onProgress?.('Submitted — check activity for status');
       return api.getBalance(_token);
     } catch (err) {
-      logAudit('withdraw', err instanceof Error ? err.message : 'Withdraw failed', { wallet: _token, ok: false });
-      throw err;
+      const normalized = normalizeFundingError(err);
+      logAudit('withdraw', normalized.message, { wallet: _token, ok: false });
+      throw normalized;
     }
   },
 

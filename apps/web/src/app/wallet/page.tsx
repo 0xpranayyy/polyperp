@@ -10,9 +10,9 @@ import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { Button } from '@/components/ui/button';
 import { Card, Stat, Input, Badge } from '@/components/ui/card';
+import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
+import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
-
-const MIN_DEPOSIT = 10;
 
 function fmtUsd(n: number | undefined) {
   return `$${(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -26,7 +26,7 @@ function statusBadge(status?: LedgerEntry['status']) {
 
 export default function WalletPage() {
   const account = useAccountData(15_000);
-  const { wallet, refresh } = account;
+  const { wallet, refresh, canTrade, token } = account;
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [depositAmt, setDepositAmt] = useState('100');
   const [withdrawAmt, setWithdrawAmt] = useState('50');
@@ -35,8 +35,15 @@ export default function WalletPage() {
   const [lastError, setLastError] = useState<string | null>(null);
   const [retryAction, setRetryAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
+  const [gasless, setGasless] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
+
+  const fundingReady = !!token && canTrade;
+
+  useEffect(() => {
+    void isGaslessEnabled().then(setGasless);
+  }, []);
 
   const loadLedger = useCallback(async () => {
     if (!account.token || !account.canTrade) return;
@@ -72,10 +79,13 @@ export default function WalletPage() {
   }, [account.token, account.canTrade, ledger, loadLedger, refresh]);
 
   const handleDeposit = async () => {
-    if (!account.token) return;
+    if (!account.token || !fundingReady) {
+      pushToast('Wait for your Perps session before depositing', 'error');
+      return;
+    }
     const amount = parseFloat(depositAmt);
-    if (!(amount >= MIN_DEPOSIT)) {
-      pushToast(`Minimum deposit is ${MIN_DEPOSIT} pUSD`, 'error');
+    if (!(amount >= MIN_DEPOSIT_PUSD)) {
+      pushToast(`Minimum deposit is ${MIN_DEPOSIT_PUSD} pUSD`, 'error');
       return;
     }
     setLoading(true);
@@ -87,7 +97,7 @@ export default function WalletPage() {
       await refresh();
       await loadLedger();
       setStatus('Deposit complete');
-      pushToast('Deposit submitted', 'success');
+      pushToast('Deposit credited to Perps', 'success');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Deposit failed';
       setLastError(msg);
@@ -99,7 +109,10 @@ export default function WalletPage() {
   };
 
   const handleWithdraw = async () => {
-    if (!account.token) return;
+    if (!account.token || !fundingReady) {
+      pushToast('Wait for your Perps session before withdrawing', 'error');
+      return;
+    }
     const amount = parseFloat(withdrawAmt);
     if (!(amount > 0)) {
       pushToast('Enter a valid withdraw amount', 'error');
@@ -136,7 +149,17 @@ export default function WalletPage() {
   return (
     <AccountPageGate state={account}>
       <div className="max-w-[800px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
-        <h1 className="text-2xl font-semibold mb-8">Wallet</h1>
+        <div className="flex items-start justify-between gap-4 mb-8">
+          <div>
+            <h1 className="text-2xl font-semibold">Wallet</h1>
+            <p className="text-sm text-text-muted mt-1">
+              Deposit pUSD collateral to trade Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.
+            </p>
+          </div>
+          {gasless && (
+            <Badge variant="default">Gasless</Badge>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-8">
           <Card className="gradient-border"><Stat label="Account value" value={fmtUsd(wallet?.balancePusd)} sub="pUSD" /></Card>
@@ -144,12 +167,23 @@ export default function WalletPage() {
           <Card><Stat label="In margin" value={fmtUsd(wallet?.marginUsed)} /></Card>
         </div>
 
+        {!fundingReady && (
+          <Card className="mb-6 border-amber-500/30 bg-amber-500/5">
+            <p className="text-sm text-amber-300">
+              Your Perps session is still opening. Deposit and withdraw unlock once the session is active.
+            </p>
+          </Card>
+        )}
+
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
           <Card>
-            <h3 className="text-sm font-medium mb-4">Deposit</h3>
+            <h3 className="text-sm font-medium mb-4">Deposit to Perps</h3>
             <Input label="Amount (pUSD)" type="number" value={depositAmt} onChange={(e) => setDepositAmt(e.target.value)} />
-            <p className="text-xs text-text-dim mt-2">Min {MIN_DEPOSIT} pUSD</p>
-            <Button className="w-full mt-4" disabled={loading} onClick={() => void handleDeposit()}>
+            <p className="text-xs text-text-dim mt-2">
+              Min {MIN_DEPOSIT_PUSD} pUSD · requires pUSD in your Polymarket wallet
+              {gasless ? ' · gasless via relayer' : ' · you pay Polygon gas'}
+            </p>
+            <Button className="w-full mt-4" disabled={loading || !fundingReady} onClick={() => void handleDeposit()}>
               {loading && retryAction !== 'withdraw' ? (status ?? 'Depositing…') : 'Deposit'}
             </Button>
           </Card>
@@ -157,7 +191,7 @@ export default function WalletPage() {
             <h3 className="text-sm font-medium mb-4">Withdraw</h3>
             <Input label="Amount (pUSD)" type="number" value={withdrawAmt} onChange={(e) => setWithdrawAmt(e.target.value)} />
             <p className="text-xs text-text-dim mt-2">Max withdrawable {fmtUsd(wallet?.availableBalance)}</p>
-            <Button variant="secondary" className="w-full mt-4" disabled={loading} onClick={() => void handleWithdraw()}>
+            <Button variant="secondary" className="w-full mt-4" disabled={loading || !fundingReady} onClick={() => void handleWithdraw()}>
               {loading && retryAction === 'withdraw' ? (status ?? 'Withdrawing…') : 'Withdraw'}
             </Button>
           </Card>
@@ -170,7 +204,7 @@ export default function WalletPage() {
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={loading}
+                disabled={loading || !fundingReady}
                 onClick={() => void (retryAction === 'deposit' ? handleDeposit() : handleWithdraw())}
               >
                 Retry {retryAction}
@@ -187,7 +221,7 @@ export default function WalletPage() {
           <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium">Activity</h3>
             <div className="flex items-center gap-2">
-              {ledger.some((e) => e.status === 'pending') && (
+              {ledger.some((e) => e.status === 'pending' || e.status === 'submitted') && (
                 <span className="text-[10px] text-amber-400 uppercase tracking-wider">Pending</span>
               )}
               {flags.csvExport && ledger.length > 0 && (
