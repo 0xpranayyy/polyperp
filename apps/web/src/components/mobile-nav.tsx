@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import { LayoutGrid, TrendingUp, Wallet, History, PieChart } from 'lucide-react';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { useNavMode } from '@/hooks/use-nav-mode';
 
 const links = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
@@ -16,8 +17,8 @@ const links = [
 
 export function MobileNav() {
   const pathname = usePathname();
-  const isAuth = pathname.startsWith('/auth') || pathname.startsWith('/onboarding');
-  if (isAuth) return null;
+  const mode = useNavMode();
+  if (mode !== 'app') return null;
 
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-border/80 bg-bg/90 backdrop-blur-xl pb-[env(safe-area-inset-bottom)]">

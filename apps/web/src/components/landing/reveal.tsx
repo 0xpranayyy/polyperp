@@ -41,8 +41,8 @@ export function Reveal({
     <div
       ref={ref}
       className={clsx(
-        instant ? '' : 'transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
-        visible ? 'opacity-100 translate-y-0' : instant ? '' : 'opacity-0 translate-y-6',
+        instant ? '' : 'transition-[opacity,transform,filter] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]',
+        visible ? 'opacity-100 translate-y-0 blur-0' : instant ? '' : 'opacity-0 translate-y-8 blur-[6px]',
         className,
       )}
       style={instant ? undefined : { transitionDelay: `${delay}ms` }}

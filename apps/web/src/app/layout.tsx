@@ -2,10 +2,9 @@ import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { Web3Providers } from '@/components/providers';
-import { Header } from '@/components/header';
+import { SiteChrome, MainShell } from '@/components/site-chrome';
 import { WebSocketProvider } from '@/components/ws-provider';
 import { MarketDepthProvider } from '@/components/market-depth-provider';
-import { MobileNav } from '@/components/mobile-nav';
 import { ToastHost } from '@/components/toast-host';
 import { StagingBanner } from '@/components/staging-banner';
 import { MarketsBootstrap } from '@/components/markets-bootstrap';
@@ -80,9 +79,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <MarketDepthProvider>
             <StagingBanner />
             <MarketsBootstrap />
-            <Header />
-            <main className="min-h-[calc(100vh-3.5rem)] pb-16 md:pb-0">{children}</main>
-            <MobileNav />
+            <SiteChrome />
+            <MainShell>{children}</MainShell>
             <ToastHost />
             </MarketDepthProvider>
           </WebSocketProvider>

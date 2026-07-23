@@ -29,22 +29,20 @@ export function MarketsPreview({
       <div className="absolute inset-0 dot-grid opacity-[0.12]" />
       <div className="absolute top-0 right-0 w-[500px] h-[400px] bg-green/[0.03] blur-[120px] rounded-full pointer-events-none" />
 
-      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-16 sm:py-24 md:py-32">
-        <Reveal>
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 sm:gap-6 mb-8 sm:mb-12">
-            <div>
-              <p className="landing-section-label mb-3 sm:mb-4">Markets</p>
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold tracking-[-0.03em]">
-                Live prices
-              </h2>
-            </div>
-            <Link href="/markets" className="shrink-0">
-              <Button variant="secondary" className="group w-full sm:w-auto">
-                All markets
-              </Button>
-            </Link>
+      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-10">
+          <div className="text-center sm:text-left">
+            <p className="landing-section-label mb-3">Markets</p>
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em]">
+              Live prices
+            </h2>
           </div>
-        </Reveal>
+          <Link href="/markets" className="shrink-0 w-full sm:w-auto">
+            <Button variant="secondary" className="w-full sm:w-auto min-h-[44px]">
+              All markets
+            </Button>
+          </Link>
+        </div>
 
         <div className="grid lg:grid-cols-3 gap-3 sm:gap-4">
           {featured && (() => {
@@ -53,7 +51,7 @@ export function MarketsPreview({
             <Reveal className="lg:col-span-2 lg:row-span-2">
               <Link
                 href={`/trade/${featured.id}`}
-                className="block relative glass gradient-border rounded-2xl p-4 sm:p-8 h-full min-h-[260px] sm:min-h-[300px] hover:bg-white/[0.03] transition-colors duration-500 group overflow-hidden"
+                className="block relative landing-panel p-4 sm:p-8 h-full min-h-[260px] sm:min-h-[300px] hover:border-brand/20 transition-colors group overflow-hidden"
               >
                 <div
                   className={clsx(
@@ -112,7 +110,7 @@ export function MarketsPreview({
                 <Reveal key={m.id} delay={(i + 1) * 60} className="snap-start shrink-0 w-[260px] sm:w-[280px] lg:w-auto">
                   <Link
                     href={`/trade/${m.id}`}
-                    className="block glass gradient-border rounded-2xl p-4 sm:p-5 h-full hover:bg-white/[0.03] hover:scale-[1.02] transition-all duration-300 group overflow-hidden"
+                    className="block landing-panel p-4 sm:p-5 h-full hover:border-brand/20 transition-colors group overflow-hidden"
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-center gap-2.5">
