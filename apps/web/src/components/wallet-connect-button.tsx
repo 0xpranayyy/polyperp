@@ -2,9 +2,12 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+
+const PRIVY_READY_TIMEOUT_MS = 4000;
 
 type WalletConnectButtonProps = {
   /** Primary white pill — use for marketing CTAs */
@@ -21,13 +24,23 @@ export function WalletConnectButton({
   const { ready, authenticated, login, logout, user } = usePrivy();
   const token = useStore((s) => s.token);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
+  const [privyTimedOut, setPrivyTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (ready) {
+      setPrivyTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setPrivyTimedOut(true), PRIVY_READY_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   const primaryClass =
     variant === 'primary'
       ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-neutral-200 active:scale-[0.98]'
       : 'px-4 py-2 bg-white text-black hover:bg-neutral-200';
 
-  if (!ready) {
+  if (!ready && !privyTimedOut) {
     return (
       <button
         type="button"
@@ -42,6 +55,25 @@ export function WalletConnectButton({
         {label}
       </button>
     );
+  }
+
+  if (!ready && privyTimedOut) {
+    return (
+      <Link
+        href={DEFAULT_TRADE_HREF}
+        className={clsx(
+          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
+          primaryClass,
+          className,
+        )}
+      >
+        Open terminal
+      </Link>
+    );
+  }
+
+  if (!ready) {
+    return null;
   }
 
   if (sessionSyncing || (authenticated && !token)) {
