@@ -56,6 +56,10 @@ export function usePolymarketWalletClient() {
       }
 
       try {
+        if (wallet.chainId !== `eip155:${polygon.id}`) {
+          await wallet.switchChain(polygon.id);
+        }
+        if (cancelled) return;
         const provider = await wallet.getEthereumProvider();
         if (cancelled) return;
         const client = createWalletClient({
