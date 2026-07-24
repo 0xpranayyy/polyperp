@@ -97,7 +97,6 @@ Copy `apps/web/.env.local.example` → `apps/web/.env.local`.
 | Variable | Exposure | Purpose |
 |---|---|---|
 | `NEXT_PUBLIC_PRIVY_APP_ID` | Client | Privy wallet login |
-| `NEXT_PUBLIC_RPC_URL` | Client | Polygon JSON-RPC |
 | `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` | Optional | Error reporting |
 | `NEXT_PUBLIC_STAGING` | Optional | Staging banner |
 | `NEXT_PUBLIC_FF_*` | Optional | Feature flags (advanced orders, multi-account, audit, CSV, notifications) |
