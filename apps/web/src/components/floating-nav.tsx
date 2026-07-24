@@ -24,7 +24,7 @@ import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { WalletConnectButton } from './wallet-connect-button';
 import { SessionIndicator } from './session-indicator';
-import { BrandMark } from '@/components/brand/logo';
+import { NavBrandMark } from '@/components/brand/logo';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 
 const NAV_LINKS = [
@@ -124,9 +124,8 @@ export function FloatingNav() {
           )}
         >
           <div className="flex items-center justify-between gap-3 px-3 sm:px-5 h-12 sm:h-[3.25rem]">
-            <div className="flex items-center gap-2 sm:gap-3 min-w-0 shrink-0">
-              <BrandMark size="sm" showWordmark={false} className="sm:hidden" />
-              <BrandMark size="md" className="hidden sm:flex" />
+            <div className="flex items-center min-w-0 shrink-0">
+              <NavBrandMark />
             </div>
 
             <nav className="hidden lg:flex items-center justify-center gap-0.5 flex-1 px-4" aria-label="Main">
