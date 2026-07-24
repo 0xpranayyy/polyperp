@@ -10,7 +10,6 @@ import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import { clearStoredCredentials, loadStoredCredentials, saveStoredCredentials } from '@/lib/polymarket/credentials';
-import { isGaslessEnabled, remoteRelayerAuth } from '@/lib/polymarket/relayer-auth';
 
 const SESSION_LABEL = 'polyperp-web';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -133,18 +132,18 @@ export function requireSecureClient(): SecureClient {
   return secureClient;
 }
 
-async function secureClientOptions(walletClient: WalletClient) {
+function secureClientOptions(walletClient: WalletClient) {
   const address = walletClient.account?.address;
   if (!address) throw new Error('Wallet address unavailable');
 
   const signer = signerFrom(walletClient);
-  const gasless = await isGaslessEnabled();
 
-  return {
-    wallet: address,
-    signer,
-    ...(gasless ? { apiKey: remoteRelayerAuth() } : {}),
-  };
+  // Deliberately no `apiKey` here. Attaching a relayer/builder apiKey to this
+  // client threads its authorize() headers into every request this client
+  // makes, including the WS session handshake — it broke the trading session
+  // entirely when tried earlier. Gasless needs its own client scoped to
+  // deposit/withdraw only, never this one.
+  return { wallet: address, signer };
 }
 
 export async function openPolymarketSession(
@@ -153,7 +152,7 @@ export async function openPolymarketSession(
 ): Promise<PerpsSession> {
   const { createSecureClient } = await import('@polymarket/client');
 
-  secureClient = await createSecureClient(await secureClientOptions(walletClient));
+  secureClient = await createSecureClient(secureClientOptions(walletClient));
   const address = walletClient.account?.address;
   if (!address) throw new Error('Wallet address unavailable');
 

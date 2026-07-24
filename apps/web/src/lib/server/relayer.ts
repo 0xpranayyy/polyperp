@@ -1,17 +1,14 @@
 import 'server-only';
 
 /**
- * Relayer credentials for gasless Polymarket txs.
- * Server-only — never import from client components or expose via NEXT_PUBLIC_*.
- * Create keys at polymarket.com → Settings → API Keys.
+ * Gasless is disabled: the only client we had for it (remoteRelayerAuth,
+ * removed from relayer-auth.ts) required exposing the relayer secret to the
+ * browser via an API route — it was returning the raw key to any
+ * unauthenticated caller. There is no safe way to hand a relayer credential
+ * to the browser; Polymarket's own docs say never to put a Relayer API Key
+ * in client-side code. Keep returning false until a proper server-side
+ * transaction relay exists.
  */
-export function getRelayerCredentials(): { key: string; address: string } | null {
-  const key = process.env.POLYMARKET_RELAYER_KEY?.trim();
-  const address = process.env.POLYMARKET_RELAYER_ADDRESS?.trim();
-  if (!key || !address) return null;
-  return { key, address };
-}
-
 export function isGaslessConfigured(): boolean {
-  return getRelayerCredentials() !== null;
+  return false;
 }

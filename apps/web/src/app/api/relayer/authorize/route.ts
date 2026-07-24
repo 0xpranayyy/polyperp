@@ -1,18 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getRelayerCredentials } from '@/lib/server/relayer';
 
 /**
- * Returns relayer headers for gasless wallet/deposit txs.
- * Keys stay server-side; the browser SDK calls this when authorizing relayer requests.
+ * Disabled: this previously returned the raw relayer secret key to any
+ * unauthenticated caller (curl the route, get the key). There is no safe way
+ * to hand a relayer credential to the browser — Polymarket's own docs say
+ * never to put a Relayer API Key in client-side code. Gasless deposits need
+ * a server-side transaction relay instead, not a "give the browser the key"
+ * pattern. Until that's built, this route stays disabled.
  */
 export async function GET() {
-  const creds = getRelayerCredentials();
-  if (!creds) {
-    return NextResponse.json({ error: 'Gasless relayer not configured' }, { status: 503 });
-  }
-
-  return NextResponse.json({
-    RELAYER_API_KEY: creds.key,
-    RELAYER_API_KEY_ADDRESS: creds.address,
-  });
+  return NextResponse.json({ error: 'Gasless relayer not available' }, { status: 503 });
 }
