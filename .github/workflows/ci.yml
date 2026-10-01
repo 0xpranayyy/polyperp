@@ -37,12 +37,12 @@ jobs:
       - name: Typecheck web
         run: npm run typecheck -w @polyperp/web
         env:
-          NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder
+          NEXT_PUBLIC_PRIVY_APP_ID: clpispdty00ycl0fpooq1abcd
 
       - name: Build web
         run: npm run build -w @polyperp/web
         env:
-          NEXT_PUBLIC_PRIVY_APP_ID: ci-placeholder
+          NEXT_PUBLIC_PRIVY_APP_ID: clpispdty00ycl0fpooq1abcd
           NEXT_PUBLIC_RPC_URL: https://polygon-rpc.com
 
   smoke-mainnet:
