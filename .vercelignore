@@ -1,0 +1,18 @@
+# Vercel builds remotely, so none of this needs uploading. Without this file the
+# CLI uploads apps/web/.next — around 900 MB — which made `vercel deploy` take
+# the better part of an hour.
+.next
+**/.next
+node_modules
+**/node_modules
+dist
+**/dist
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Local-only
+.vercel
+.git
+coverage
+**/coverage
+.DS_Store
