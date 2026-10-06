@@ -75,14 +75,14 @@ export function MarketSwitcher({ market }: { market: Market }) {
           <p className="text-sm font-semibold truncate">{market.symbol}</p>
           <p className="text-[10px] text-text-dim truncate capitalize">{market.name}</p>
         </div>
-        <ChevronDown size={14} className={clsx('text-text-muted shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown aria-hidden="true" size={14} className={clsx('text-text-muted shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && (
         <div className="absolute left-0 top-full mt-2 w-[min(100vw-2rem,22rem)] z-50 rounded-2xl border border-border bg-surface-2 shadow-2xl overflow-hidden animate-fade-in">
           <div className="p-2 border-b border-border">
             <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-surface border border-border">
-              <Search size={14} className="text-text-dim shrink-0" />
+              <Search aria-hidden="true" size={14} className="text-text-dim shrink-0" />
               <input
                 autoFocus
                 value={query}

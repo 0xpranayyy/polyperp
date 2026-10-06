@@ -74,6 +74,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className="dark">
       <body className={inter.className}>
+        {/*
+          Both navs are position:fixed and render before <main>, so without this
+          a keyboard user tabs through the entire navigation on every page before
+          reaching content.
+        */}
+        <a href="#main" className="skip-link">Skip to main content</a>
         <Web3Providers>
           <WebSocketProvider>
             <MarketDepthProvider>

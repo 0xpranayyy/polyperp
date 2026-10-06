@@ -154,7 +154,7 @@ export function FloatingNav() {
                 aria-label="Search markets"
                 className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-full border border-white/[0.08] text-text-muted text-xs hover:text-white hover:border-white/[0.14] hover:bg-white/[0.04] transition-all duration-300"
               >
-                <Search size={14} />
+                <Search aria-hidden="true" size={14} />
                 <span className="hidden xl:inline">Search</span>
                 <kbd className="hidden xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-[10px] text-text-dim">⌘K</kbd>
               </button>
@@ -167,7 +167,7 @@ export function FloatingNav() {
                   pathname === '/settings' && 'text-white bg-white/[0.08]',
                 )}
               >
-                <Settings size={15} />
+                <Settings aria-hidden="true" size={15} />
               </Link>
 
               {token && wallet && (
@@ -206,7 +206,7 @@ export function FloatingNav() {
                     <div className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-[10px] font-bold">
                       {initials}
                     </div>
-                    <ChevronDown size={14} className="text-text-muted" />
+                    <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
                   </button>
                   {menuOpen && (
                     <div
@@ -222,7 +222,7 @@ export function FloatingNav() {
                         onClick={() => setMenuOpen(false)}
                         className="flex items-center gap-2 px-3 py-2 text-sm text-text-muted hover:text-white hover:bg-white/[0.04]"
                       >
-                        <User size={14} />
+                        <User aria-hidden="true" size={14} />
                         Profile
                       </Link>
                       <button
@@ -230,7 +230,7 @@ export function FloatingNav() {
                         onClick={handleLogout}
                         className="flex items-center gap-2 px-3 py-2 text-sm text-red w-full hover:bg-white/[0.04]"
                       >
-                        <LogOut size={14} />
+                        <LogOut aria-hidden="true" size={14} />
                         Disconnect
                       </button>
                     </div>
@@ -252,7 +252,7 @@ export function FloatingNav() {
                 onClick={() => setMobileNavOpen(!mobileNavOpen)}
                 className="lg:hidden flex items-center justify-center w-9 h-9 rounded-full border border-white/[0.08] text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors"
               >
-                {mobileNavOpen ? <X size={18} /> : <Menu size={18} />}
+                {mobileNavOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
               </button>
             </div>
           </div>

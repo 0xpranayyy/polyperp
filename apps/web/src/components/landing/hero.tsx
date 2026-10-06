@@ -158,7 +158,7 @@ export function LandingHero({
 
         {markets.length > 0 && (
           <div className="hidden sm:flex justify-center mt-8 pb-2 animate-bounce-subtle" aria-hidden>
-            <ChevronDown size={20} className="text-text-dim" />
+            <ChevronDown aria-hidden="true" size={20} className="text-text-dim" />
           </div>
         )}
       </div>

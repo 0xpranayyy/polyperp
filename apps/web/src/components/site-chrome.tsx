@@ -30,8 +30,10 @@ export function MainShell({ children }: { children: React.ReactNode }) {
 
   return (
     <main
+      id="main"
+      tabIndex={-1}
       className={clsx(
-        'min-h-screen',
+        'min-h-screen outline-none',
         mode === 'hidden' ? 'pt-0 pb-0' : 'pt-[calc(5rem+20px)]',
         mode === 'app' ? 'pb-16 md:pb-0' : 'pb-0',
       )}

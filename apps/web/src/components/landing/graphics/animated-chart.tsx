@@ -20,6 +20,7 @@ export function AnimatedChart({
 
   return (
     <svg
+      aria-hidden="true"
       viewBox="0 0 400 100"
       className={clsx('w-full', className)}
       style={{ height }}

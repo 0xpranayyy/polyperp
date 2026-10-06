@@ -79,7 +79,7 @@ export function AssetBento({
                       <p className={clsx('text-base sm:text-lg font-semibold', style.accent)}>
                         {CLASS_LABEL[assetClass]}
                       </p>
-                      <ArrowUpRight
+                      <ArrowUpRight aria-hidden="true"
                         size={16}
                         className="text-text-dim group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
                       />

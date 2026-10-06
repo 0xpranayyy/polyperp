@@ -1,6 +1,7 @@
 export function MeshBackground({ className = '' }: { className?: string }) {
   return (
     <svg
+      aria-hidden="true"
       className={`absolute inset-0 w-full h-full pointer-events-none ${className}`}
       xmlns="http://www.w3.org/2000/svg"
       preserveAspectRatio="xMidYMid slice"

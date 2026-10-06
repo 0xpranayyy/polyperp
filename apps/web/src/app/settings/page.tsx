@@ -156,7 +156,7 @@ export default function SettingsPage() {
         <Card className="mb-4 gradient-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center shrink-0">
-              <Wallet size={16} className="text-text-dim" />
+              <Wallet aria-hidden="true" size={16} className="text-text-dim" />
             </div>
             <div>
               <p className="text-sm font-medium">Not connected</p>
@@ -177,7 +177,7 @@ export default function SettingsPage() {
             <p className="text-sm font-medium truncate">{user.displayName}</p>
             <p className="text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>
           </div>
-          <User size={16} className="text-text-dim shrink-0" />
+          <User aria-hidden="true" size={16} className="text-text-dim shrink-0" />
         </Link>
       )}
 
@@ -345,7 +345,7 @@ export default function SettingsPage() {
             className="w-full flex items-center justify-between px-4 py-3 text-sm font-medium hover:bg-surface-2/50 transition-colors"
           >
             Activity log
-            <ChevronDown size={16} className={clsx('text-text-dim transition-transform', auditOpen && 'rotate-180')} />
+            <ChevronDown aria-hidden="true" size={16} className={clsx('text-text-dim transition-transform', auditOpen && 'rotate-180')} />
           </button>
           {auditOpen && (
             <div className="px-4 pb-4 border-t border-border">

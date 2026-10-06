@@ -127,7 +127,7 @@ export default function OnboardingPage() {
                 disabled={step === 1 && (!acknowledged || !acceptedTerms)}
                 onClick={() => setStep(step + 1)}
               >
-                Continue <ArrowRight size={16} />
+                Continue <ArrowRight aria-hidden="true" size={16} />
               </Button>
             ) : (
               <Button className="flex-1" disabled={loading} onClick={finish}>

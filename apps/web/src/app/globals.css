@@ -505,6 +505,31 @@ input[type="range"] { accent-color: white; }
   outline-offset: 2px;
 }
 
+/*
+  Skip link: visually hidden until focused, then pinned to the top-left. Uses
+  clip-path rather than display:none so it stays focusable.
+*/
+.skip-link {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: var(--color-brand);
+  color: var(--color-bg);
+  font-size: 0.875rem;
+  font-weight: 500;
+  border-bottom-right-radius: 0.75rem;
+  transform: translateY(-110%);
+  transition: transform 150ms ease-out;
+}
+
+.skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--color-text);
+  outline-offset: -4px;
+}
+
 .chart-up { color: var(--color-green); }
 .chart-down { color: var(--color-red); }
 

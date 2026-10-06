@@ -66,7 +66,7 @@ export function Dialog({
             aria-label="Close"
             className="p-1.5 rounded-full text-text-muted hover:text-white hover:bg-surface-2 transition-colors"
           >
-            <X size={16} />
+            <X aria-hidden="true" size={16} />
           </button>
         </div>
         <div className="px-4 py-4 overflow-y-auto">{children}</div>

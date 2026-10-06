@@ -50,7 +50,7 @@ export default function ProfilePage() {
         <ConnectPrompt />
         <p className="text-center mt-2">
           <Link href="/settings" className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-white">
-            <Settings size={14} />
+            <Settings aria-hidden="true" size={14} />
             Settings
           </Link>
         </p>
@@ -73,7 +73,7 @@ export default function ProfilePage() {
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Profile</h1>
         <Link href="/settings" className="text-sm text-text-muted hover:text-white inline-flex items-center gap-1.5">
-          <Settings size={14} />
+ aria-hidden="true"          <Settings size={14} />
           Settings
         </Link>
       </div>
@@ -120,7 +120,7 @@ export default function ProfilePage() {
               <p className="text-sm font-mono truncate">{value}</p>
             </div>
             <button type="button" onClick={() => copy(value, label)} className="p-2 rounded-full hover:bg-surface-2 text-text-muted shrink-0" aria-label={`Copy ${label}`}>
-              {copied === label ? <Check size={14} className="text-green" /> : <Copy size={14} />}
+              {copied === label ? <Check aria-hidden="true" size={14} className="text-green" /> : <Copy aria-hidden="true" size={14} />}
             </button>
           </div>
         ))}

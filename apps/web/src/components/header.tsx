@@ -102,8 +102,8 @@ export function Header() {
               aria-label="Search markets"
               className="flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:gap-2 sm:px-3 sm:py-1.5 rounded-full border border-border/80 text-text-muted text-sm hover:border-border-hover hover:text-white transition-all"
             >
-              <Search size={16} className="sm:hidden" />
-              <Command size={14} className="hidden sm:block" />
+              <Search aria-hidden="true" size={16} className="sm:hidden" />
+              <Command aria-hidden="true" size={14} className="hidden sm:block" />
               <span className="hidden sm:inline">Search</span>
               <kbd className="hidden lg:inline ml-1 px-1.5 py-0.5 rounded-md bg-surface-2 text-[10px] text-text-dim">⌘K</kbd>
             </button>
@@ -116,7 +116,7 @@ export function Header() {
                 pathname === '/settings' && 'text-white border-border-hover bg-surface-2',
               )}
             >
-              <Settings size={16} />
+              <Settings aria-hidden="true" size={16} />
             </Link>
 
             {token && user && (
@@ -128,7 +128,7 @@ export function Header() {
                   pathname === '/profile' && 'text-white border-border-hover bg-surface-2',
                 )}
               >
-                <User size={16} />
+                <User aria-hidden="true" size={16} />
               </Link>
             )}
 
@@ -161,7 +161,7 @@ export function Header() {
                   className="flex items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-surface-2 transition-colors"
                 >
                   <div className="w-7 h-7 rounded-full bg-surface-3 border border-border flex items-center justify-center text-[10px] font-bold">{initials}</div>
-                  <ChevronDown size={14} className="text-text-muted" />
+                  <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
                 </button>
                 {menuOpen && (
                   <div role="menu" className="absolute right-0 top-full mt-2 w-48 py-1 bg-surface-2 border border-border rounded-2xl shadow-2xl animate-fade-in z-50">
@@ -183,7 +183,7 @@ export function Header() {
                       </Link>
                     ))}
                     <button type="button" onClick={handleLogout} className="flex items-center gap-2 px-3 py-2 text-sm text-red w-full hover:bg-surface-3 transition-colors">
-                      <LogOut size={14} />Disconnect
+                      <LogOut aria-hidden="true" size={14} />Disconnect
                     </button>
                   </div>
                 )}

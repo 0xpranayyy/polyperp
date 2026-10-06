@@ -144,7 +144,7 @@ export function FeatureSections({
                   <Link href="/markets" className="inline-block mt-6 sm:mt-8">
                     <Button variant="secondary" className="group">
                       Markets
-                      <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />
+                      <ArrowRight aria-hidden="true" size={14} className="group-hover:translate-x-0.5 transition-transform" />
                     </Button>
                   </Link>
                 </Reveal>
