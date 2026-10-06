@@ -45,3 +45,6 @@ contracts/artifacts/
 .sentryclirc
 .vercel
 .env*
+
+# Vercel CLI
+.vercel
