@@ -55,12 +55,19 @@ export function getSessionMeta() {
   const expired = !!activeSession && expiresAt != null && expiresAt <= Date.now();
   const nearExpiry = !!activeSession && !expired && expiresAt != null
     && expiresAt - Date.now() <= SESSION_RENEW_BUFFER_MS;
+  const identity = secureClient?.account ?? null;
   return {
     connected: !!activeSession && !expired,
     expired,
     nearExpiry,
     expiresAt,
     proxy: creds?.proxy ?? null,
+    /** Polymarket account (funder) wallet this session trades as. */
+    accountWallet: identity?.wallet ?? null,
+    /** EOA that signs for the account. */
+    signer: identity?.signer ?? null,
+    /** Deposit Wallet / Safe / Proxy / EOA, as a plain string. */
+    walletType: identity ? String(identity.walletType) : null,
   };
 }
 

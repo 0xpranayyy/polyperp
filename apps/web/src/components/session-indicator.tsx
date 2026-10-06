@@ -5,6 +5,22 @@ import clsx from 'clsx';
 import { useStore } from '@/lib/store';
 import { useTradingSession } from '@/hooks/use-trading-session';
 
+/** 0x1234…cdef */
+function shortAddress(addr: string) {
+  return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+}
+
+/** Human label for the SDK's wallet classification. */
+function walletTypeLabel(type: string | null) {
+  switch (String(type).toUpperCase()) {
+    case 'DEPOSIT_WALLET': return 'Deposit Wallet';
+    case 'SAFE': return 'Poly Safe';
+    case 'PROXY': return 'Poly Proxy';
+    case 'EOA': return 'EOA';
+    default: return type ?? '';
+  }
+}
+
 function fmtExpiry(ms: number) {
   const diff = ms - Date.now();
   if (diff <= 0) return 'Expired';
@@ -18,7 +34,10 @@ function fmtExpiry(ms: number) {
 
 export function SessionIndicator({ compact = false }: { compact?: boolean }) {
   const { token } = useStore();
-  const { connected, expired, nearExpiry, expiresAt, renewing, renew, proxy, walletReady, walletLoading } = useTradingSession();
+  const {
+    connected, expired, nearExpiry, expiresAt, renewing, renew, proxy,
+    walletReady, walletLoading, accountWallet, signer, walletType,
+  } = useTradingSession();
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => setMounted(true), []);
@@ -28,6 +47,16 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
   const needsAction = expired || nearExpiry || !connected;
   const ok = connected && !nearExpiry;
 
+  // The Polymarket account this session trades as. Shown so a user can confirm
+  // it matches the account they hold on polymarket.com before funding it.
+  const accountTitle = accountWallet
+    ? [
+        `Polymarket account ${accountWallet}${walletType ? ` (${walletTypeLabel(walletType)})` : ''}`,
+        signer ? `Signer ${signer}` : null,
+        proxy ? `Session proxy ${proxy}` : null,
+      ].filter(Boolean).join('\n')
+    : (proxy ? `Session proxy ${proxy}` : undefined);
+
   if (compact) {
     return (
       <div className="flex items-center gap-1">
@@ -36,7 +65,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
             'flex items-center gap-1.5 px-2 py-1 rounded-full border text-[10px] uppercase tracking-wider',
             ok ? 'border-green/30 bg-green/5 text-green' : 'border-amber-500/30 bg-amber-500/5 text-amber-400',
           )}
-          title={proxy ? `Proxy ${proxy}` : undefined}
+          title={accountTitle}
         >
           <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', ok ? 'bg-green' : 'bg-amber-400')} />
           <span className="hidden sm:inline">
@@ -64,7 +93,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
           'flex items-center gap-2 px-2.5 py-1 rounded-full border text-[10px] uppercase tracking-wider',
           ok ? 'border-green/30 bg-green/5 text-green' : 'border-amber-500/30 bg-amber-500/5 text-amber-400',
         )}
-        title={proxy ? `Proxy ${proxy}` : undefined}
+        title={accountTitle}
       >
         <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', ok ? 'bg-green' : 'bg-amber-400')} />
         {expired || !connected
@@ -73,6 +102,15 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
             ? `Expiring · ${fmtExpiry(expiresAt!)}`
             : `Session · ${fmtExpiry(expiresAt!)}`}
       </div>
+      {accountWallet && (
+        <div
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border bg-surface-2/40 text-[10px] uppercase tracking-wider text-muted"
+          title={accountTitle}
+        >
+          <span className="text-text-2">{shortAddress(accountWallet)}</span>
+          {walletType && <span className="opacity-60">{walletTypeLabel(walletType)}</span>}
+        </div>
+      )}
       {needsAction && (
         <button
           type="button"

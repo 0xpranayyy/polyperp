@@ -17,6 +17,12 @@ export type TradingSessionState = {
   nearExpiry: boolean;
   expiresAt: number | null;
   proxy: string | null;
+  /** Polymarket account (funder) wallet this session trades as. */
+  accountWallet: string | null;
+  /** EOA that signs for that account. */
+  signer: string | null;
+  /** Deposit Wallet / Safe / Proxy / EOA classification. */
+  walletType: string | null;
   canTrade: boolean;
   renewing: boolean;
   walletReady: boolean;
