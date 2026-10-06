@@ -156,7 +156,9 @@ function secureClientOptions(walletClient: WalletClient, accountWallet?: string)
   // deposits would fund the wrong wallet.
   //
   // `accountWallet` is only set when the user explicitly picks a different
-  // Polymarket wallet they control (Deposit Wallet, Poly Safe, or Poly Proxy).
+  // Polymarket wallet they control (Deposit Wallet, Poly Safe, or Poly Proxy),
+  // or when the Deposit Wallet turns out not to exist yet — see
+  // resolveAccountWallet below.
   //
   // Deliberately no `apiKey` here. Attaching a relayer/builder apiKey to this
   // client threads its authorize() headers into every request this client
@@ -164,6 +166,12 @@ function secureClientOptions(walletClient: WalletClient, accountWallet?: string)
   // entirely when tried earlier. Gasless needs its own client scoped to
   // deposit/withdraw only, never this one.
   return accountWallet ? { wallet: accountWallet, signer } : { signer };
+}
+
+/** The SDK's message when it wants to deploy a Deposit Wallet and cannot. */
+function needsWalletDeployment(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /deposit wallet deployment requires|relayer api key|builder api key/i.test(msg);
 }
 
 /**
@@ -182,25 +190,60 @@ export async function openPolymarketSession(
 ): Promise<PerpsSession> {
   const { createSecureClient } = await import('@polymarket/client');
 
-  if (!walletClient.account?.address) throw new Error('Wallet address unavailable');
+  const signerAddress = walletClient.account?.address;
+  if (!signerAddress) throw new Error('Wallet address unavailable');
 
-  secureClient = await createSecureClient(secureClientOptions(walletClient, accountWallet));
+  /**
+   * Open against the Polymarket Deposit Wallet, falling back to the signer's
+   * own EOA when that wallet does not exist yet.
+   *
+   * Omitting `wallet` resolves the signer's deterministic Deposit Wallet, which
+   * is what we want for anyone who already has a Polymarket account. For a new
+   * signer that wallet is only an address — nothing is deployed on chain, and
+   * deploying it goes through the relayer, which needs a Relayer or Builder API
+   * key on the client.
+   *
+   * We cannot attach one. `apiKey` lives on the shared client options, so it
+   * would also be applied to the Perps WebSocket handshake — and browsers
+   * cannot set custom headers on a WebSocket upgrade, which breaks the trading
+   * session outright. That is the failure this used to hit.
+   *
+   * So a signer with no Deposit Wallet trades as its own EOA, which needs no
+   * deployment and can be funded immediately. Anyone with an existing
+   * Polymarket account still gets that account, because theirs is deployed.
+   */
+  const openWith = async (wallet: string | undefined, allowResume: boolean) => {
+    const client = await createSecureClient(secureClientOptions(walletClient, wallet));
+    const resolved = client.account.wallet;
+    // Caller-supplied credentials belong to the wallet we were asked to open.
+    // On the fallback they would be another account's, so they are dropped.
+    const existing = (allowResume ? resume : null) ?? loadStoredCredentials(resolved);
+    const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
+    const session = await client.openPerpsSession(
+      reusable
+        ? { credentials: reusable }
+        : { expiresIn: SESSION_TTL_MS, label: SESSION_LABEL },
+    );
+    return { client, session, resolved };
+  };
+
+  let opened: Awaited<ReturnType<typeof openWith>>;
+  try {
+    opened = await openWith(accountWallet, true);
+  } catch (err) {
+    // Only retried for this one cause, only when we picked the wallet
+    // ourselves, and only once.
+    if (accountWallet || !needsWalletDeployment(err)) throw err;
+    opened = await openWith(signerAddress, false);
+  }
+
+  secureClient = opened.client;
+  activeSession = opened.session;
 
   // Credentials belong to the resolved Polymarket ACCOUNT wallet, not the
   // signer: one signer can control several Polymarket wallets, and keying on
   // the signer would hand one account's credentials to another.
-  const resolvedWallet = secureClient.account.wallet;
-
-  const stored = resume ?? loadStoredCredentials(resolvedWallet);
-  const usable = stored && stored.expiresAt > Date.now() ? stored : null;
-
-  activeSession = await secureClient.openPerpsSession(
-    usable
-      ? { credentials: usable }
-      : { expiresIn: SESSION_TTL_MS, label: SESSION_LABEL },
-  );
-
-  saveStoredCredentials(resolvedWallet, activeSession.credentials);
+  saveStoredCredentials(opened.resolved, activeSession.credentials);
   startSessionListener(activeSession);
   notifySessionMeta();
   return activeSession;
