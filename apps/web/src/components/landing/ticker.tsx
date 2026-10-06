@@ -30,7 +30,7 @@ function TickerItem({ m, divider }: { m: Market; divider?: boolean }) {
       </span>
       <span
         className={clsx(
-          'text-[10px] sm:text-xs tabular-nums font-medium px-2 py-0.5 rounded-md border transition-colors duration-300',
+          'text-micro sm:text-xs tabular-nums font-medium px-2 py-0.5 rounded-md border transition-colors duration-300',
           up ? 'text-green bg-green/10 border-green/20' : 'text-red bg-red/10 border-red/20',
         )}
       >
@@ -53,7 +53,7 @@ export const LandingTicker = memo(function LandingTicker({ markets }: { markets:
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green opacity-50" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green" />
           </span>
-          <span className="text-[10px] uppercase tracking-[0.2em] text-text-dim font-medium">Live markets</span>
+          <span className="text-micro uppercase tracking-eyebrow text-text-dim font-medium">Live markets</span>
         </div>
         <div className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory py-2.5 scroll-smooth">
           {markets.map((m) => (
@@ -71,7 +71,7 @@ export const LandingTicker = memo(function LandingTicker({ markets }: { markets:
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green opacity-40" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green" />
           </span>
-          <span className="text-[10px] uppercase tracking-[0.18em] text-text-dim">Live</span>
+          <span className="text-micro uppercase tracking-eyebrow text-text-dim">Live</span>
         </div>
         <div className="flex animate-marquee group-hover:[animation-play-state:paused] whitespace-nowrap py-3.5 pl-20">
           {doubled.map((m, i) => (

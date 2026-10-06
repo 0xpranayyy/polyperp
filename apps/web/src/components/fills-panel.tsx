@@ -1,11 +1,12 @@
 'use client';
 
 import clsx from 'clsx';
+import { EmptyState } from '@/components/ui';
 import type { Fill } from '@polyperp/shared';
 
 export function FillsPanel({ fills }: { fills: Fill[] }) {
   if (fills.length === 0) {
-    return <div className="px-4 py-6 text-center text-xs text-text-muted">No fills</div>;
+    return <EmptyState title="No fills yet" description="Completed orders will appear here." />;
   }
 
   return (

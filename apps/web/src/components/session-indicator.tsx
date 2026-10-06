@@ -62,7 +62,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
       <div className="flex items-center gap-1">
         <div
           className={clsx(
-            'flex items-center gap-1.5 px-2 py-1 rounded-full border text-[10px] uppercase tracking-wider',
+            'flex items-center gap-1.5 px-2 py-1 rounded-full border text-micro uppercase tracking-wider',
             ok ? 'border-green/30 bg-green/5 text-green' : 'border-amber-500/30 bg-amber-500/5 text-amber-400',
           )}
           title={accountTitle}
@@ -77,7 +77,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
             type="button"
             onClick={() => void renew()}
             disabled={renewing || walletLoading || !walletReady}
-            className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-[10px] uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
+            className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
           >
             {renewing ? '…' : 'Renew'}
           </button>
@@ -90,7 +90,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
     <div className="hidden sm:flex items-center gap-1.5">
       <div
         className={clsx(
-          'flex items-center gap-2 px-2.5 py-1 rounded-full border text-[10px] uppercase tracking-wider',
+          'flex items-center gap-2 px-2.5 py-1 rounded-full border text-micro uppercase tracking-wider',
           ok ? 'border-green/30 bg-green/5 text-green' : 'border-amber-500/30 bg-amber-500/5 text-amber-400',
         )}
         title={accountTitle}
@@ -104,7 +104,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
       </div>
       {accountWallet && (
         <div
-          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border bg-surface-2/40 text-[10px] uppercase tracking-wider text-muted"
+          className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-border bg-surface-2/40 text-micro uppercase tracking-wider text-muted"
           title={accountTitle}
         >
           <span className="text-text-2">{shortAddress(accountWallet)}</span>
@@ -116,7 +116,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
           type="button"
           onClick={() => void renew()}
           disabled={renewing || walletLoading || !walletReady}
-          className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-[10px] uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
+          className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
         >
           {renewing ? 'Renewing…' : walletLoading ? 'Wallet…' : 'Renew'}
         </button>

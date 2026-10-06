@@ -10,8 +10,8 @@ import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { PositionsTable } from '@/components/positions-table';
 import { EquityChart, rangeToQuery, type EquityRange } from '@/components/equity-chart';
-import { Card, Stat } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Card, Stat } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 const INTERVAL_MAP: Record<ReturnType<typeof rangeToQuery>['interval'], PerpsPnlInterval> = {
@@ -68,7 +68,7 @@ export default function PortfolioPage() {
       <div className="max-w-[1200px] mx-auto px-4 py-8 animate-fade-in">
         <div className="flex items-center justify-between mb-8">
           <h1 className="text-2xl font-semibold tracking-tight">Portfolio</h1>
-          <Link href={DEFAULT_TRADE_HREF}><Button size="sm">Trade</Button></Link>
+          <Link href={DEFAULT_TRADE_HREF}><Button size="sm">The Terminal</Button></Link>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">

@@ -1,8 +1,9 @@
 'use client';
 
+import { Spinner } from '@/components/ui';
 import { ConnectPrompt } from '@/components/connect-prompt';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import type { useAccountData } from '@/hooks/use-account-data';
@@ -15,7 +16,7 @@ type AccountState = Pick<
 function SessionSpinner({ message }: { message: string }) {
   return (
     <div className="max-w-[1200px] mx-auto px-4 py-16 flex flex-col items-center gap-4">
-      <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+      <Spinner size="lg" />
       <p className="text-sm text-text-muted">{message}</p>
     </div>
   );
@@ -56,7 +57,7 @@ export function AccountPageGate({
       }
       if (walletLoading || !walletReady || sessionSyncing) {
         return (
-          <SessionSpinner message={walletLoading ? 'Preparing wallet…' : 'Opening Perps session…'} />
+          <SessionSpinner message={walletLoading ? 'Preparing wallet…' : 'Opening trading session…'} />
         );
       }
       return (
@@ -64,7 +65,7 @@ export function AccountPageGate({
           <Card className="max-w-md mx-auto text-center py-10">
             <h2 className="text-lg font-semibold mb-2">Session not ready</h2>
             <p className="text-sm text-text-muted mb-6">
-              Your wallet is connected, but the Polymarket Perps session could not be opened. Approve the wallet signature prompt or retry.
+              Your wallet is connected, but the trading session could not be opened. Approve the wallet signature prompt or retry.
             </p>
             <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>
               Retry
@@ -105,7 +106,7 @@ export function AccountPageGate({
       <div className="max-w-[1200px] mx-auto px-4 py-8">
         <Card className="max-w-md mx-auto text-center py-10">
           <h2 className="text-lg font-semibold mb-2">Session expired</h2>
-          <p className="text-sm text-text-muted mb-6">Renew your Polymarket session to view account data.</p>
+          <p className="text-sm text-text-muted mb-6">Renew your trading session to view account data.</p>
           <Button disabled={renewing || !walletReady} onClick={() => void renew()}>
             {renewing ? 'Renewing…' : 'Renew session'}
           </Button>

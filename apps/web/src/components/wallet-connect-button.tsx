@@ -2,6 +2,7 @@
 
 import clsx from 'clsx';
 import Link from 'next/link';
+import { Spinner } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
@@ -37,8 +38,8 @@ export function WalletConnectButton({
 
   const primaryClass =
     variant === 'primary'
-      ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-neutral-200 active:scale-[0.98]'
-      : 'px-4 py-2 bg-white text-black hover:bg-neutral-200';
+      ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-white/90 active:scale-[0.98]'
+      : 'px-4 py-2 bg-white text-black hover:bg-white/90';
 
   if (!ready && !privyTimedOut) {
     return (
@@ -67,7 +68,7 @@ export function WalletConnectButton({
           className,
         )}
       >
-        Open terminal
+        Open The Terminal
       </Link>
     );
   }
@@ -84,7 +85,7 @@ export function WalletConnectButton({
           className,
         )}
       >
-        <span className="w-3.5 h-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" />
+        <Spinner size="sm" tone="current" />
         Opening session…
       </button>
     );
@@ -116,7 +117,7 @@ export function WalletConnectButton({
           className,
         )}
       >
-        Open terminal
+        Open The Terminal
       </Link>
     );
   }

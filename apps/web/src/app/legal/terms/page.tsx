@@ -1,57 +1,17 @@
-import Link from 'next/link';
-
+import type { Metadata } from 'next';
+import { LAST_UPDATED } from '../constants';
+import { LegalContents } from '../legal-contents';
+export const metadata: Metadata = { title: 'Terms of Use' };
 export default function TermsPage() {
-  return (
-    <div className="max-w-[720px] mx-auto px-4 py-12 prose-invert">
-      <p className="text-[10px] uppercase tracking-[0.2em] text-text-dim mb-3">Legal</p>
-      <h1 className="text-3xl font-semibold mb-2">Terms of Use</h1>
-      <p className="text-sm text-text-muted mb-8">Last updated: July 22, 2026</p>
-
-      <div className="space-y-6 text-sm text-text-muted leading-relaxed">
-        <section>
-          <h2 className="text-white text-base font-medium mb-2">1. Nature of the service</h2>
-          <p>
-            PerpsX is a frontend interface for trading perpetual futures via Polymarket Perps on Polygon mainnet.
-            PerpsX does not custody your funds, operate the matching engine, or act as a broker-dealer.
-            Orders, deposits, and withdrawals are executed through Polymarket&apos;s systems and your connected wallet.
-          </p>
-        </section>
-        <section>
-          <h2 className="text-white text-base font-medium mb-2">2. Risk disclosure</h2>
-          <p>
-            Leveraged perpetual futures are highly speculative. You can lose some or all of your deposited collateral.
-            Positions may be liquidated. Funding rates and market volatility can amplify losses. Past performance is not indicative of future results.
-          </p>
-        </section>
-        <section>
-          <h2 className="text-white text-base font-medium mb-2">3. Eligibility &amp; jurisdiction</h2>
-          <p>
-            You are solely responsible for complying with laws that apply to you.
-            PerpsX does not provide legal or tax advice and does not perform identity verification (KYC) on your behalf.
-            Access may be restricted in certain jurisdictions by you, Polymarket, or network providers.
-          </p>
-        </section>
-        <section>
-          <h2 className="text-white text-base font-medium mb-2">4. No warranties</h2>
-          <p>
-            The interface is provided &quot;as is&quot; without warranties of uptime, accuracy, or fitness for a particular purpose.
-            Market data may be delayed or incomplete. You trade at your own risk.
-          </p>
-        </section>
-        <section>
-          <h2 className="text-white text-base font-medium mb-2">5. Limitation of liability</h2>
-          <p>
-            To the maximum extent permitted by law, PerpsX and its contributors are not liable for trading losses,
-            smart-contract or protocol failures, wallet compromise, or third-party (including Polymarket) outages.
-          </p>
-        </section>
-      </div>
-
-      <p className="mt-10 text-sm">
-        <Link href="/legal/privacy" className="text-white underline underline-offset-4">Privacy Policy</Link>
-        {' · '}
-        <Link href="/" className="text-text-muted hover:text-white">Home</Link>
-      </p>
-    </div>
-  );
+  return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><p className="text-micro uppercase tracking-eyebrow text-text-dim mb-3">Legal</p><h1 className="text-3xl font-semibold text-white mb-2">Terms of Use</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
+      <LegalContents items={[{ id: 'acceptance', label: 'Acceptance' }, { id: 'service', label: 'Service' }, { id: 'risk', label: 'Risk' }, { id: 'eligibility', label: 'Eligibility and compliance' }, { id: 'prohibited', label: 'Prohibited use' }, { id: 'termination', label: 'Suspension and termination' }, { id: 'warranty', label: 'Service availability' }, { id: 'counsel', label: 'Terms requiring counsel review' }]} /><div className="space-y-7">
+    <section id="acceptance"><h2 className="text-white text-base font-medium mb-2">Acceptance</h2><p>By using PerpsX, you agree to these terms. If you do not agree, do not use the interface.</p></section>
+    <section id="service"><h2 className="text-white text-base font-medium mb-2">Service</h2><p>PerpsX is a non-custodial frontend for Polymarket Perps on Polygon. PerpsX does not custody assets, operate the matching engine, or execute trades on your behalf. Orders and transactions are submitted through Polymarket systems and your connected wallet.</p></section>
+    <section id="risk"><h2 className="text-white text-base font-medium mb-2">Risk</h2><p>Leveraged perpetual futures are highly speculative. You may lose all deposited collateral. Positions can be liquidated, funding and volatility affect returns, and blockchain transactions may be irreversible. See the <a className="underline text-white" href="/legal/risk">Risk Disclosure</a>.</p></section>
+    <section id="eligibility"><h2 className="text-white text-base font-medium mb-2">Eligibility and compliance</h2><p>You are responsible for determining whether your use complies with laws and third-party terms applicable to you. PerpsX does not provide legal, tax, or investment advice and does not perform identity verification on your behalf.</p></section>
+    <section id="prohibited"><h2 className="text-white text-base font-medium mb-2">Prohibited use</h2><p>Do not use PerpsX to violate law, interfere with the service, bypass security controls, submit malicious or deceptive transactions, or infringe another person’s rights.</p></section>
+    <section id="termination"><h2 className="text-white text-base font-medium mb-2">Suspension and termination</h2><p>Access may be changed or suspended to protect the service, comply with law, or respond to abuse. You may stop using PerpsX at any time. This does not reverse transactions already submitted.</p></section>
+    <section id="warranty"><h2 className="text-white text-base font-medium mb-2">Service availability</h2><p>The interface is provided as available. Market data may be delayed or incomplete, and the service may be interrupted. Verify transaction details in your wallet and with Polymarket before signing.</p></section>
+    <section id="counsel"><h2 className="text-white text-base font-medium mb-2">Terms requiring counsel review</h2><ul className="list-disc pl-5 space-y-1"><li>TODO(counsel): governing law and venue.</li><li>TODO(counsel): arbitration and dispute process.</li><li>TODO(counsel): indemnity.</li><li>TODO(counsel): liability allocation and any cap.</li></ul></section>
+  </div></article>;
 }

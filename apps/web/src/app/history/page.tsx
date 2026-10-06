@@ -9,8 +9,8 @@ import { downloadCsv } from '@/lib/csv';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
-import { Card, Tabs, Badge } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Card, Tabs, Badge, EmptyState } from '@/components/ui';
+import { Button } from '@/components/ui';
 
 export default function HistoryPage() {
   const account = useAccountData();
@@ -73,7 +73,7 @@ export default function HistoryPage() {
           ) : tab === 'fills' ? (
             <Card padding={false}>
               {fills.length === 0 ? (
-                <p className="px-4 py-12 text-sm text-text-muted text-center">No fills yet — open a trade to get started.</p>
+                <EmptyState title="No fills yet" description="Open The Terminal and place an order to get started." />
               ) : (
                 <div className="divide-y divide-border">
                   {fills.map((f) => (
@@ -98,7 +98,7 @@ export default function HistoryPage() {
           ) : (
             <Card padding={false}>
               {funding.length === 0 ? (
-                <p className="px-4 py-12 text-sm text-text-muted text-center">No funding payments yet.</p>
+                <EmptyState title="No funding payments yet" description="Funding transfers will appear after you hold an open position." />
               ) : (
                 <div className="divide-y divide-border">
                   {funding.map((p) => (

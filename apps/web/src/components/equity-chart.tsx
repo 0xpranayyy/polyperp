@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
@@ -137,7 +138,7 @@ export function EquityChart({
               type="button"
               onClick={() => onRangeChange(r.id)}
               className={clsx(
-                'px-2 py-0.5 rounded-md text-[10px] font-medium',
+                'px-2 py-0.5 rounded-md text-micro font-medium',
                 range === r.id ? 'bg-white text-black' : 'text-text-muted hover:text-white',
               )}
             >
@@ -149,12 +150,12 @@ export function EquityChart({
       <div className="relative flex-1 min-h-0">
         {loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
-            <div className="w-6 h-6 rounded-full border-2 border-border border-t-white animate-spin" />
+            <Spinner size="md" />
           </div>
         )}
         {showEmpty && (
           <div className="absolute inset-0 z-10 flex items-center justify-center">
-            <p className="text-xs text-text-dim">No equity history yet</p>
+            <p className="text-xs text-text-dim">No equity history yet — account value will chart after activity.</p>
           </div>
         )}
         <div ref={containerRef} className={clsx('absolute inset-0', !hasRendered && 'opacity-0')} />

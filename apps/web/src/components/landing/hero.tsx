@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Spinner } from '@/components/ui';
 import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import clsx from 'clsx';
@@ -59,7 +60,7 @@ export function LandingHero({
 
       <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 w-full text-center flex-1 flex flex-col">
         <div className="hero-stagger flex-1 flex flex-col justify-center">
-          <p className="hero-stagger-item inline-flex items-center gap-2 px-3.5 py-1.5 mb-5 sm:mb-7 rounded-full border border-white/[0.08] bg-white/[0.04] backdrop-blur-sm text-[10px] sm:text-[11px] uppercase tracking-[0.14em] text-text-muted mx-auto">
+          <p className="hero-stagger-item inline-flex items-center gap-2 px-3.5 py-1.5 mb-5 sm:mb-7 rounded-full border border-white/[0.08] bg-white/[0.04] backdrop-blur-sm text-micro sm:text-label uppercase tracking-[0.14em] text-text-muted mx-auto">
             <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand opacity-40" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-brand" />
@@ -92,7 +93,7 @@ export function LandingHero({
               >
                 {up ? '+' : ''}{change.toFixed(2)}%
               </span>
-              <span className="hidden sm:inline text-[10px] uppercase tracking-widest text-text-dim">
+              <span className="hidden sm:inline text-micro uppercase tracking-widest text-text-dim">
                 Mark price
               </span>
             </div>
@@ -100,7 +101,7 @@ export function LandingHero({
 
           <p className="hero-stagger-item mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-text-muted max-w-2xl mx-auto leading-relaxed px-1">
             Perpetual futures 24/7 — up to{' '}
-            <span className="text-white font-medium">{maxLeverage}x</span> leverage, live CLOB matching,
+            <span className="text-white font-medium">{maxLeverage}x</span> leverage, live order matching,
             and transparent funding on Polygon.
           </p>
 
@@ -114,7 +115,7 @@ export function LandingHero({
               href={tradeHref}
               className="inline-flex items-center justify-center min-h-[44px] px-6 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted hover:text-white hover:border-white/[0.22] hover:bg-white/[0.04] transition-all duration-300 w-full sm:w-auto max-w-xs"
             >
-              View terminal
+              View The Terminal
             </Link>
           </div>
 
@@ -144,14 +145,14 @@ export function LandingHero({
           <div className="mt-12 flex flex-col items-center gap-4 hero-stagger-item max-w-sm mx-auto">
             <div className="relative w-10 h-10">
               <div className="absolute inset-0 rounded-full border-2 border-brand/20" />
-              <div className="absolute inset-0 rounded-full border-2 border-brand border-t-transparent animate-spin" />
+              <Spinner size="lg" tone="brand" className="absolute inset-0" />
             </div>
             <p className="text-sm text-text-dim">Connecting to Polymarket markets…</p>
             <Link
               href={DEFAULT_TRADE_HREF}
               className="text-sm text-brand hover:underline"
             >
-              Open terminal anyway →
+              Open The Terminal anyway →
             </Link>
           </div>
         )}

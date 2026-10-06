@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
@@ -140,7 +141,7 @@ export function PriceChart({
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-medium text-white truncate">{symbol}</span>
           {last && (
-            <span className={clsx('text-[10px] tabular-nums', change >= 0 ? 'text-green' : 'text-red')}>
+            <span className={clsx('text-micro tabular-nums', change >= 0 ? 'text-green' : 'text-red')}>
               {change >= 0 ? '+' : ''}{change.toFixed(2)}
             </span>
           )}
@@ -152,7 +153,7 @@ export function PriceChart({
               type="button"
               onClick={() => onIntervalChange(iv.id)}
               className={clsx(
-                'px-2 py-0.5 rounded-md text-[10px] font-medium',
+                'px-2 py-0.5 rounded-md text-micro font-medium',
                 interval === iv.id ? 'bg-white text-black' : 'text-text-muted hover:text-white',
               )}
             >
@@ -164,7 +165,7 @@ export function PriceChart({
       <div className="relative flex-1 min-h-0">
         {showLoader && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
-            <div className="w-6 h-6 rounded-full border-2 border-border border-t-white animate-spin" />
+            <Spinner size="md" />
           </div>
         )}
         <div ref={containerRef} className="absolute inset-0" />

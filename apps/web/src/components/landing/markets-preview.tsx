@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import clsx from 'clsx';
 import type { Market, Candle } from '@polyperp/shared';
-import { Button } from '@/components/ui/button';
+import { Button } from '@/components/ui';
 import { Reveal } from './reveal';
 import { PriceSparkline } from './graphics/price-sparkline';
 
@@ -33,7 +33,7 @@ export function MarketsPreview({
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-10">
           <div className="text-center sm:text-left">
             <p className="landing-section-label mb-3">Markets</p>
-            <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em]">
+            <h2 className="text-2xl sm:text-4xl font-semibold tracking-display">
               Live prices
             </h2>
           </div>
@@ -114,17 +114,17 @@ export function MarketsPreview({
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-surface-2 border border-border flex items-center justify-center text-[10px] font-bold">
+                        <div className="w-9 h-9 rounded-xl bg-surface-2 border border-border flex items-center justify-center text-micro font-bold">
                           {m.symbol.slice(0, 2)}
                         </div>
                         <div>
                           <p className="text-sm font-medium">{m.symbol}</p>
-                          <p className="text-[10px] text-text-dim capitalize">{m.assetClass}</p>
+                          <p className="text-micro text-text-dim capitalize">{m.assetClass}</p>
                         </div>
                       </div>
                       <span
                         className={clsx(
-                          'text-[10px] font-medium tabular-nums px-1.5 py-0.5 rounded-full',
+                          'text-micro font-medium tabular-nums px-1.5 py-0.5 rounded-full',
                           ch >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
                         )}
                       >
@@ -140,7 +140,7 @@ export function MarketsPreview({
                       id={`card-${m.id}`}
                       height={44}
                     />
-                    <p className="text-[10px] text-text-dim mt-2">
+                    <p className="text-micro text-text-dim mt-2">
                       Vol {fmtVol(m.volume24h)} · Funding {(m.fundingRate * 100).toFixed(4)}%
                     </p>
                   </Link>

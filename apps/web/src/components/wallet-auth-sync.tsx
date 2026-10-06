@@ -87,7 +87,7 @@ export function WalletAuthSync() {
         console.error('Polymarket session failed:', err);
         captureException(err, { source: 'wallet-auth-sync' });
         pushToast(
-          err instanceof Error ? err.message : 'Could not open Polymarket Perps session',
+          err instanceof Error ? err.message : 'Could not open your trading session',
           'error',
         );
       } finally {

@@ -8,8 +8,8 @@ import { downloadCsv } from '@/lib/csv';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
-import { Button } from '@/components/ui/button';
-import { Card, Stat, Input, Badge } from '@/components/ui/card';
+import { Button } from '@/components/ui';
+import { Card, Stat, Input, Badge } from '@/components/ui';
 import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
@@ -80,7 +80,7 @@ export default function WalletPage() {
 
   const handleDeposit = async () => {
     if (!account.token || !fundingReady) {
-      pushToast('Wait for your Perps session before depositing', 'error');
+      pushToast('Wait for your trading session before depositing', 'error');
       return;
     }
     const amount = parseFloat(depositAmt);
@@ -110,7 +110,7 @@ export default function WalletPage() {
 
   const handleWithdraw = async () => {
     if (!account.token || !fundingReady) {
-      pushToast('Wait for your Perps session before withdrawing', 'error');
+      pushToast('Wait for your trading session before withdrawing', 'error');
       return;
     }
     const amount = parseFloat(withdrawAmt);
@@ -170,7 +170,7 @@ export default function WalletPage() {
         {!fundingReady && (
           <Card className="mb-6 border-amber-500/30 bg-amber-500/5">
             <p className="text-sm text-amber-300">
-              Your Perps session is still opening. Deposit and withdraw unlock once the session is active.
+              Your trading session is still opening. Deposit and withdraw unlock once the session is active.
             </p>
           </Card>
         )}
@@ -222,7 +222,7 @@ export default function WalletPage() {
             <h3 className="text-sm font-medium">Activity</h3>
             <div className="flex items-center gap-2">
               {ledger.some((e) => e.status === 'pending' || e.status === 'submitted') && (
-                <span className="text-[10px] text-amber-400 uppercase tracking-wider">Pending</span>
+                <span className="text-micro text-amber-400 uppercase tracking-wider">Pending</span>
               )}
               {flags.csvExport && ledger.length > 0 && (
                 <Button variant="ghost" size="sm" onClick={exportLedger}>Export CSV</Button>
@@ -233,7 +233,7 @@ export default function WalletPage() {
             {ledgerLoading ? (
               <p className="px-4 py-8 text-sm text-text-muted text-center">Loading activity…</p>
             ) : ledger.length === 0 ? (
-              <p className="px-4 py-8 text-sm text-text-muted text-center">No activity yet — deposit pUSD to start trading.</p>
+              <p className="px-4 py-8 text-sm text-text-muted text-center">No wallet activity yet — deposit pUSD to fund a position.</p>
             ) : ledger.map((entry) => (
               <div key={entry.id} className="flex items-center justify-between px-4 py-3 hover:bg-surface-2/50">
                 <div>

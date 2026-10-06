@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import type { Order } from '@polyperp/shared';
@@ -35,7 +36,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
     setCancellingAll(true);
     try {
       await api.cancelAllOrders(token, marketId);
-      pushToast('Cancel-all submitted', 'success');
+      pushToast('Cancel all submitted', 'success');
       await load();
       await refreshWallet();
     } catch (e) {
@@ -82,16 +83,14 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
 
   if (displayOrders.length === 0) {
     return (
-      <div className="px-4 py-10 text-center text-sm text-text-muted">
-        No open orders
-      </div>
+<EmptyState title="No open orders yet" description="Resting orders will appear here until they fill or are cancelled." />
     );
   }
 
   return (
     <div>
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-[10px] uppercase tracking-wider text-text-dim">{displayOrders.length} open</span>
+        <span className="text-micro uppercase tracking-wider text-text-dim">{displayOrders.length} open</span>
         <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
           {cancellingAll ? 'Cancelling…' : 'Cancel all'}
         </Button>
@@ -108,7 +107,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                   <span className="text-xs text-text-muted capitalize">{o.type}</span>
                   <span className="text-xs text-text-dim">{o.timeInForce}</span>
                   {o.status === 'pending' && (
-                    <span className="text-[10px] uppercase tracking-wider text-amber-400">Pending</span>
+                    <span className="text-micro uppercase tracking-wider text-amber-400">Pending</span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">

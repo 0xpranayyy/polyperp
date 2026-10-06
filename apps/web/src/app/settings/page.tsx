@@ -7,8 +7,8 @@ import { ChevronDown, User, Wallet } from 'lucide-react';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
-import { Button } from '@/components/ui/button';
-import { Card, PanelTabs, Tabs } from '@/components/ui/card';
+import { Button } from '@/components/ui';
+import { Card, PanelTabs, Tabs } from '@/components/ui';
 import type { UserSettings } from '@polyperp/shared';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import {
@@ -22,11 +22,13 @@ import { ensureNotificationPermission } from '@/lib/browser-notify';
 import { pushToast } from '@/lib/toast-store';
 import { downloadCsv } from '@/lib/csv';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
+import { getSentryConsent, setSentryConsent, clearPerpsxBrowserData } from '@/lib/privacy';
+import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
 
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="py-5 first:pt-0 last:pb-0 border-b border-border last:border-0">
-      <h2 className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-3.5">{title}</h2>
+      <h2 className="text-label font-semibold uppercase tracking-wider text-text-muted mb-3.5">{title}</h2>
       {children}
     </section>
   );
@@ -88,6 +90,8 @@ export default function SettingsPage() {
   const [savedFlash, setSavedFlash] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [sentryConsent, setSentryConsentState] = useState(false);
+  useEffect(() => setSentryConsentState(getSentryConsent()), []);
   const flags = getFeatureFlags();
 
   useEffect(() => {
@@ -135,6 +139,8 @@ export default function SettingsPage() {
     { id: 'trading', label: 'Trading' },
     { id: 'alerts', label: 'Alerts' },
     { id: 'display', label: 'Display' },
+    { id: 'shortcuts', label: 'Shortcuts' },
+    { id: 'privacy', label: 'Privacy' },
     ...(token && flags.multiAccount ? [{ id: 'wallet', label: 'Wallet' }] : []),
   ];
 
@@ -170,7 +176,7 @@ export default function SettingsPage() {
           href="/profile"
           className="mb-4 flex items-center gap-3 p-3 rounded-xl border border-border bg-surface hover:bg-surface-2 transition-colors"
         >
-          <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center text-[10px] font-bold shrink-0">
+          <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center text-micro font-bold shrink-0">
             {user.displayName.slice(0, 2).toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
@@ -202,7 +208,7 @@ export default function SettingsPage() {
                     aria-label="Default leverage"
                     className="w-full"
                   />
-                  <div className="flex justify-between text-[10px] text-text-dim mt-1">
+                  <div className="flex justify-between text-micro text-text-dim mt-1">
                     <span>1x</span>
                     <span>20x</span>
                   </div>
@@ -271,6 +277,50 @@ export default function SettingsPage() {
             </SettingSection>
           )}
 
+          {tab === 'shortcuts' && (
+            <div className="space-y-6 pt-4">
+              {SHORTCUT_GROUPS.map((group) => (
+                <section key={group.title}>
+                  <h2 className="text-xs font-semibold text-white mb-2">{group.title}{group.scope ? ` · ${group.scope}` : ''}</h2>
+                  <ul className="space-y-2">
+                    {group.shortcuts.map((shortcut) => (
+                      <li key={shortcut.description} className="flex items-center justify-between gap-4 text-xs">
+                        <span className="text-text-muted">{shortcut.description}</span>
+                        <span className="shrink-0 font-mono text-text-dim">{shortcut.keys.join(' / ')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </div>
+          )}
+
+          {tab === 'privacy' && (
+            <div className="pt-4 space-y-6">
+              <SettingSection title="Optional diagnostics">
+                <p className="text-xs leading-relaxed text-text-muted mb-3">Allow Sentry to receive scrubbed browser error reports to help diagnose failures. This is off until you opt in. No product analytics are used.</p>
+                <SettingToggle
+                  label="Share diagnostic error reports"
+                  desc="You can revoke this choice at any time."
+                  checked={sentryConsent}
+                  onChange={(accepted) => { setSentryConsent(accepted); setSentryConsentState(accepted); }}
+                />
+              </SettingSection>
+              <SettingSection title="Stored on this device">
+                <p className="text-xs leading-relaxed text-text-muted mb-3">PerpsX keeps preferences, account labels and roles, a capped audit log, app session state, Polymarket trading-session credentials, and temporary order identifiers in browser storage. Clearing this data signs you out and removes saved settings and local records.</p>
+                <Button variant="secondary" size="sm" onClick={() => {
+                  clearPerpsxBrowserData();
+                  setSentryConsentState(false);
+                  useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
+                  setAudit([]);
+                  setSettings(DEFAULT_SETTINGS);
+                  pushToast('PerpsX browser data cleared', 'success');
+                }}>Clear PerpsX data</Button>
+              </SettingSection>
+              <p className="text-xs text-text-dim">See the <Link href="/legal/privacy" className="underline hover:text-white">Privacy Policy</Link> and <Link href="/legal/cookies" className="underline hover:text-white">Cookie &amp; Storage Policy</Link>.</p>
+            </div>
+          )}
+
           {tab === 'display' && (
             <>
               <SettingSection title="Layout">
@@ -318,7 +368,7 @@ export default function SettingsPage() {
               />
               {accounts.length > 1 && (
                 <div className="mt-4 pt-4 border-t border-border">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Recent wallets</p>
+                  <p className="text-label font-semibold uppercase tracking-wider text-text-muted mb-2">Recent wallets</p>
                   <div className="space-y-2">
                     {accounts.slice(0, 5).map((a) => (
                       <div key={a.address} className="flex items-center justify-between gap-2 text-xs py-1.5">
@@ -371,7 +421,7 @@ export default function SettingsPage() {
               </div>
               <div className="max-h-64 overflow-y-auto rounded-xl border border-border divide-y divide-border">
                 {audit.length === 0 ? (
-                  <p className="text-sm text-text-muted py-8 text-center">No activity</p>
+                  <p className="text-sm text-text-muted py-8 text-center">No activity yet — account events will appear here.</p>
                 ) : audit.map((e) => (
                   <div key={e.id} className="px-3 py-2.5 flex justify-between gap-3 text-xs">
                     <div className="min-w-0">

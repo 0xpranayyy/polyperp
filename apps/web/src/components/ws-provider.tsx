@@ -158,7 +158,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="text-center text-[10px] uppercase tracking-wider py-1.5 border-b bg-amber-500/10 border-amber-500/20 text-amber-400"
+          className="text-center text-micro uppercase tracking-wider py-1.5 border-b bg-amber-500/10 border-amber-500/20 text-amber-400"
         >
           Market feed reconnecting · retry in {retrySec}s
         </div>

@@ -3,6 +3,7 @@
 import type { OrderBook, Trade } from '@polyperp/shared';
 import clsx from 'clsx';
 import { fmtPrice } from '@/lib/format-market';
+import { EmptyState } from '@/components/ui';
 
 function bookMid(book: OrderBook) {
   const bestBid = book.bids[0]?.price;
@@ -34,7 +35,7 @@ export function OrderBookPanel({
   }
 
   if (book.bids.length === 0 && book.asks.length === 0) {
-    return <div className="flex flex-1 items-center justify-center p-4 text-sm text-text-muted">No liquidity</div>;
+    return <EmptyState title="No liquidity yet" description="This market has no resting orders right now." />;
   }
 
   const maxSize = Math.max(
@@ -66,8 +67,8 @@ export function OrderBookPanel({
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span className="flex items-center gap-1.5">
           Price
-          {live && <span className="text-[9px] text-green normal-case font-sans">live</span>}
-          {stale && <span className="text-[9px] text-amber-400 normal-case font-sans">stale</span>}
+          {live && <span className="text-nano text-green normal-case font-sans">live</span>}
+          {stale && <span className="text-nano text-amber-400 normal-case font-sans">stale</span>}
         </span>
         <span className="text-right">Size</span>
         <span className="text-right">Total</span>
@@ -88,7 +89,7 @@ export function OrderBookPanel({
           <p className="text-sm font-medium text-white tabular-nums">
             {mid != null ? `$${fmtPrice(mid)}` : '—'}
           </p>
-          <p className="text-[10px] text-text-dim mt-0.5 tabular-nums">
+          <p className="text-micro text-text-dim mt-0.5 tabular-nums">
             Spread {spread != null ? `$${fmtPrice(spread)}` : '—'}
             {spreadPct != null ? ` · ${spreadPct.toFixed(3)}%` : ''}
           </p>
@@ -97,14 +98,14 @@ export function OrderBookPanel({
               <button
                 type="button"
                 onClick={() => onPriceClick(mid, 'buy')}
-                className="px-2 py-0.5 rounded-md text-[10px] bg-green/10 text-green border border-green/20 hover:bg-green/20 transition-colors"
+                className="px-2 py-0.5 rounded-md text-micro bg-green/10 text-green border border-green/20 hover:bg-green/20 transition-colors"
               >
                 Buy mid
               </button>
               <button
                 type="button"
                 onClick={() => onPriceClick(mid, 'sell')}
-                className="px-2 py-0.5 rounded-md text-[10px] bg-red/10 text-red border border-red/20 hover:bg-red/20 transition-colors"
+                className="px-2 py-0.5 rounded-md text-micro bg-red/10 text-red border border-red/20 hover:bg-red/20 transition-colors"
               >
                 Sell mid
               </button>

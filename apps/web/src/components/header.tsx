@@ -16,7 +16,7 @@ import { useDisplaySettings } from '@/hooks/use-display-settings';
 
 const nav = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
-  { href: DEFAULT_TRADE_HREF, label: 'Trade', icon: TrendingUp },
+  { href: DEFAULT_TRADE_HREF, label: 'The Terminal', icon: TrendingUp },
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
@@ -41,7 +41,6 @@ export function Header() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setCommandOpen(true); }
       if (e.key === 'Escape') setMenuOpen(false);
     };
     window.addEventListener('keydown', handler);
@@ -79,7 +78,7 @@ export function Header() {
         <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4 md:gap-8 min-w-0">
             <BrandMark size="md" />
-            <nav className="hidden md:flex items-center gap-0.5">
+            <nav aria-label="Primary" className="hidden md:flex items-center gap-0.5">
               {nav.map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} className={clsx(
                   'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all',
@@ -105,7 +104,7 @@ export function Header() {
               <Search aria-hidden="true" size={16} className="sm:hidden" />
               <Command aria-hidden="true" size={14} className="hidden sm:block" />
               <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden lg:inline ml-1 px-1.5 py-0.5 rounded-md bg-surface-2 text-[10px] text-text-dim">⌘K</kbd>
+              <kbd className="hidden lg:inline ml-1 px-1.5 py-0.5 rounded-md bg-surface-2 text-micro text-text-dim">⌘K</kbd>
             </button>
 
             <Link
@@ -142,7 +141,7 @@ export function Header() {
                     {unrealizedPnl >= 0 ? '+' : ''}${unrealizedPnl.toFixed(2)}
                   </span>
                 )}
-                <span className="text-[10px] text-text-dim uppercase tracking-wider">pUSD</span>
+                <span className="text-micro text-text-dim uppercase tracking-wider">pUSD</span>
                 <span className="text-sm font-medium tabular-nums">
                   ${wallet.availableBalance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
@@ -160,7 +159,7 @@ export function Header() {
                   onClick={() => setMenuOpen(!menuOpen)}
                   className="flex items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-surface-2 transition-colors"
                 >
-                  <div className="w-7 h-7 rounded-full bg-surface-3 border border-border flex items-center justify-center text-[10px] font-bold">{initials}</div>
+                  <div className="w-7 h-7 rounded-full bg-surface-3 border border-border flex items-center justify-center text-micro font-bold">{initials}</div>
                   <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
                 </button>
                 {menuOpen && (

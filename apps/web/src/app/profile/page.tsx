@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
@@ -7,8 +8,8 @@ import { Copy, Check, Settings } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { ConnectPrompt } from '@/components/connect-prompt';
-import { Button } from '@/components/ui/button';
-import { Card, Input } from '@/components/ui/card';
+import { Button } from '@/components/ui';
+import { Card, Input } from '@/components/ui';
 
 export default function ProfilePage() {
   const { token, user, refreshUser } = useStore();
@@ -61,7 +62,7 @@ export default function ProfilePage() {
   if (!user) {
     return (
       <div className="max-w-[800px] mx-auto px-4 py-16 flex flex-col items-center gap-3">
-        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+        <Spinner size="lg" />
       </div>
     );
   }
@@ -73,7 +74,7 @@ export default function ProfilePage() {
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Profile</h1>
         <Link href="/settings" className="text-sm text-text-muted hover:text-white inline-flex items-center gap-1.5">
- aria-hidden="true"          <Settings size={14} />
+ aria-hidden="true"          <Settings aria-hidden="true" size={14} />
           Settings
         </Link>
       </div>

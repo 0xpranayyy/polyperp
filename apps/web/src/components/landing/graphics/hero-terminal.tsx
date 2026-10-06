@@ -22,7 +22,7 @@ function OrderRow({
   side: 'bid' | 'ask';
 }) {
   return (
-    <div className="relative h-5 flex items-center justify-between px-2 text-[10px] tabular-nums">
+    <div className="relative h-5 flex items-center justify-between px-2 text-micro tabular-nums">
       <div
         className={clsx(
           'absolute right-0 top-0 bottom-0 rounded-r transition-[width] duration-700 ease-out',
@@ -79,12 +79,12 @@ export const HeroTerminal = memo(function HeroTerminal({
             </div>
             <span className="text-xs text-text-dim font-mono">{market.symbol}</span>
           </div>
-          <span className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-green">
+          <span className="flex items-center gap-1.5 text-micro uppercase tracking-wider text-green">
             <span className="w-1.5 h-1.5 rounded-full bg-green" />
             Live
           </span>
         </div>
-        <div className="absolute right-4 top-[4.5rem] text-[10px] text-text-dim tabular-nums pointer-events-none">
+        <div className="absolute right-4 top-[4.5rem] text-micro text-text-dim tabular-nums pointer-events-none">
           Funding {(market.fundingRate * 100).toFixed(4)}%
         </div>
 
@@ -117,7 +117,7 @@ export const HeroTerminal = memo(function HeroTerminal({
 
         {!compact && orderbook && (asks.length > 0 || bids.length > 0) && (
           <div className="px-4 pb-4 border-t border-border/60 pt-3 bg-surface/30">
-            <p className="text-[9px] text-text-dim uppercase tracking-wider mb-2">Order book</p>
+            <p className="text-nano text-text-dim uppercase tracking-wider mb-2">Order book</p>
             <div className="space-y-0.5">
               {asks.map((level) => (
                 <OrderRow

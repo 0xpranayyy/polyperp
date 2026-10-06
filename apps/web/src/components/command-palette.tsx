@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, TrendingUp } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { EmptyState } from '@/components/ui';
 
 export function CommandPalette() {
   const router = useRouter();
@@ -50,6 +51,8 @@ export function CommandPalette() {
           <Search aria-hidden="true" size={16} className="text-text-muted shrink-0" />
           <input
             autoFocus
+            type="search"
+            aria-label="Search markets"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search markets"
@@ -59,7 +62,7 @@ export function CommandPalette() {
         </div>
         <div className="max-h-72 overflow-y-auto py-2">
           {filtered.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-text-muted text-center">No markets found</p>
+            <EmptyState title="No markets found" description="Try a different market name or ticker." />
           ) : (
             filtered.map((m) => (
               <button

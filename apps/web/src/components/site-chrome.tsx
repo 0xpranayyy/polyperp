@@ -2,10 +2,15 @@
 
 import clsx from 'clsx';
 import { useNavMode } from '@/hooks/use-nav-mode';
+import { usePathname } from 'next/navigation';
+import { isMarketingRoute } from '@/lib/app-shell';
 import { MarketingNav } from './marketing-nav';
 import { FloatingNav } from './floating-nav';
 import { MobileNav } from './mobile-nav';
 import { CommandPalette } from './command-palette';
+import { ShortcutsOverlay } from './shortcuts-overlay';
+import { AppShortcuts } from './app-shortcuts';
+import { Footer } from './footer';
 
 export function SiteChrome() {
   const mode = useNavMode();
@@ -21,14 +26,18 @@ export function SiteChrome() {
       <FloatingNav />
       <MobileNav />
       <CommandPalette />
+      <ShortcutsOverlay />
+      <AppShortcuts />
     </>
   );
 }
 
 export function MainShell({ children }: { children: React.ReactNode }) {
   const mode = useNavMode();
+  const pathname = usePathname();
 
   return (
+    <>
     <main
       id="main"
       tabIndex={-1}
@@ -40,5 +49,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
     >
       {children}
     </main>
+    {mode !== 'hidden' && <Footer variant={isMarketingRoute(pathname) ? 'full' : 'minimal'} />}
+    </>
   );
 }

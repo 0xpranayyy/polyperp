@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Button } from '@/components/ui';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
@@ -29,7 +30,7 @@ import { useDisplaySettings } from '@/hooks/use-display-settings';
 
 const NAV_LINKS = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
-  { href: DEFAULT_TRADE_HREF, label: 'Trade', icon: TrendingUp },
+  { href: DEFAULT_TRADE_HREF, label: 'The Terminal', icon: TrendingUp },
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
@@ -70,10 +71,6 @@ export function FloatingNav() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        setCommandOpen(true);
-      }
       if (e.key === 'Escape') {
         setMenuOpen(false);
         setMobileNavOpen(false);
@@ -134,7 +131,7 @@ export function FloatingNav() {
                   key={href}
                   href={href}
                   className={clsx(
-                    'px-3.5 py-1.5 rounded-full text-[13px] font-medium transition-colors duration-300',
+                    'px-3.5 py-1.5 rounded-full text-data font-medium transition-colors duration-300',
                     navActive(pathname, href)
                       ? 'text-white bg-white/[0.08]'
                       : 'text-text-muted hover:text-white hover:bg-white/[0.05]',
@@ -156,7 +153,7 @@ export function FloatingNav() {
               >
                 <Search aria-hidden="true" size={14} />
                 <span className="hidden xl:inline">Search</span>
-                <kbd className="hidden xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-[10px] text-text-dim">⌘K</kbd>
+                <kbd className="hidden xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-micro text-text-dim">⌘K</kbd>
               </button>
 
               <Link
@@ -175,7 +172,7 @@ export function FloatingNav() {
                   {showPnlInHeader && positions.length > 0 && (
                     <span
                       className={clsx(
-                        'text-[11px] font-medium tabular-nums border-r border-white/[0.08] pr-2',
+                        'text-label font-medium tabular-nums border-r border-white/[0.08] pr-2',
                         unrealizedPnl >= 0 ? 'text-green' : 'text-red',
                       )}
                     >
@@ -203,7 +200,7 @@ export function FloatingNav() {
                     onClick={() => setMenuOpen(!menuOpen)}
                     className="flex items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-white/[0.06] transition-colors duration-300"
                   >
-                    <div className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-[10px] font-bold">
+                    <div className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-micro font-bold">
                       {initials}
                     </div>
                     <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
@@ -238,12 +235,9 @@ export function FloatingNav() {
                 </div>
               )}
 
-              <Link
-                href={DEFAULT_TRADE_HREF}
-                className="hidden sm:inline-flex items-center justify-center h-8 sm:h-9 px-4 sm:px-5 text-xs sm:text-sm font-medium rounded-full bg-white text-black hover:bg-neutral-200 transition-colors duration-300"
-              >
-                Trade
-              </Link>
+              <Button asChild size="sm" className="hidden sm:inline-flex !h-8 sm:!h-9 !px-4 sm:!px-5 text-xs sm:text-sm">
+                <Link href={DEFAULT_TRADE_HREF}>The Terminal</Link>
+              </Button>
 
               <button
                 type="button"
@@ -280,12 +274,9 @@ export function FloatingNav() {
                   <WalletConnectButton />
                 </div>
               )}
-              <Link
-                href={DEFAULT_TRADE_HREF}
-                className="col-span-2 mt-1 flex items-center justify-center h-10 rounded-full bg-white text-black text-sm font-medium"
-              >
-                Trade now
-              </Link>
+              <Button asChild size="md" className="col-span-2 mt-1 h-10">
+                <Link href={DEFAULT_TRADE_HREF}>Open The Terminal</Link>
+              </Button>
             </nav>
           )}
         </div>

@@ -10,7 +10,7 @@ const FEATURES = [
   {
     icon: BookOpen,
     title: 'Central limit order book',
-    description: 'Limit and market orders with GTC, IOC, FOK, and post-only execution.',
+    description: 'Market and limit orders, plus advanced order types for more control.',
     accent: 'group-hover:text-brand',
   },
   {
@@ -34,7 +34,7 @@ const FEATURES = [
   {
     icon: Globe,
     title: 'Multi-asset coverage',
-    description: 'Crypto, equities, indices, and commodities in one terminal.',
+    description: 'Crypto, equities, indices, and commodities in one Terminal.',
     accent: 'group-hover:text-amber-400',
   },
   {
@@ -74,11 +74,11 @@ export function FeaturesShowcase() {
       <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-28">
         <Reveal instant>
           <p className="landing-section-label text-center mb-4">Features</p>
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-[-0.03em] text-center max-w-3xl mx-auto leading-[1.1]">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-display text-center max-w-3xl mx-auto leading-[1.1]">
             Built for perpetual traders
           </h2>
           <p className="text-text-muted text-center max-w-xl mx-auto mt-4 mb-10 sm:mb-14 text-sm sm:text-base leading-relaxed">
-            Capital efficiency, transparent funding, and institutional-grade matching — on Polymarket Perps.
+            Capital efficiency and transparent hourly funding, powered by Polymarket Perps.
           </p>
         </Reveal>
 

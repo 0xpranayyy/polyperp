@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import clsx from 'clsx';
 import type { Market, AssetClass } from '@polyperp/shared';
-import { Badge } from './ui/card';
+import { EmptyState } from '@/components/ui';
+import { Badge } from '@/components/ui';
 import { fmtUsd } from '@/lib/format-market';
 
 const TABS: { id: AssetClass | 'all'; label: string }[] = [
@@ -48,9 +49,7 @@ export function MarketList({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="text-center py-16 border border-border rounded-2xl">
-        <p className="text-sm text-text-muted">No markets in this category</p>
-        </div>
+<div className="border border-border rounded-2xl"><EmptyState title="No markets in this category" description="Choose another asset category to browse available markets." /></div>
       ) : (
         <div className="border border-border rounded-2xl overflow-hidden">
           <div className="hidden sm:grid grid-cols-6 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">

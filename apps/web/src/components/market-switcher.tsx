@@ -1,5 +1,6 @@
 'use client';
 
+import { EmptyState } from '@/components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
@@ -68,12 +69,12 @@ export function MarketSwitcher({ market }: { market: Market }) {
         aria-haspopup="listbox"
         className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-xl border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
       >
-        <div className="w-8 h-8 rounded-lg bg-surface-3 border border-border flex items-center justify-center text-[10px] font-bold shrink-0">
+        <div className="w-8 h-8 rounded-lg bg-surface-3 border border-border flex items-center justify-center text-micro font-bold shrink-0">
           {market.symbol.slice(0, 2)}
         </div>
         <div className="min-w-0 text-left">
           <p className="text-sm font-semibold truncate">{market.symbol}</p>
-          <p className="text-[10px] text-text-dim truncate capitalize">{market.name}</p>
+          <p className="text-micro text-text-dim truncate capitalize">{market.name}</p>
         </div>
         <ChevronDown aria-hidden="true" size={14} className={clsx('text-text-muted shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
@@ -85,6 +86,8 @@ export function MarketSwitcher({ market }: { market: Market }) {
               <Search aria-hidden="true" size={14} className="text-text-dim shrink-0" />
               <input
                 autoFocus
+                type="search"
+                aria-label="Search markets"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search markets"
@@ -94,11 +97,11 @@ export function MarketSwitcher({ market }: { market: Market }) {
           </div>
           <div className="max-h-72 overflow-y-auto py-1">
             {filtered.length === 0 ? (
-              <p className="px-4 py-6 text-sm text-text-muted text-center">No markets</p>
+              <EmptyState title="No markets match" description="Try a different name or ticker." />
             ) : (
               [...grouped.entries()].map(([assetClass, list]) => (
                 <div key={assetClass}>
-                  <p className="px-3 py-1.5 text-[10px] uppercase tracking-wider text-text-dim">
+                  <p className="px-3 py-1.5 text-micro uppercase tracking-wider text-text-dim">
                     {CLASS_LABEL[assetClass]}
                   </p>
                   {list.map((m) => (
@@ -113,7 +116,7 @@ export function MarketSwitcher({ market }: { market: Market }) {
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-medium truncate">{m.symbol}</p>
-                        <p className="text-[10px] text-text-dim truncate">${fmtPrice(m.markPrice)}</p>
+                        <p className="text-micro text-text-dim truncate">${fmtPrice(m.markPrice)}</p>
                       </div>
                       <span
                         className={clsx(

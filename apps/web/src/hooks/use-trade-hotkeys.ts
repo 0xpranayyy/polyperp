@@ -3,7 +3,6 @@
 import { useEffect } from 'react';
 import { useStore } from '@/lib/store';
 import { getTradeActions } from '@/lib/trade-actions';
-import { pushToast } from '@/lib/toast-store';
 
 function isEditableTarget(el: EventTarget | null): boolean {
   if (!(el instanceof HTMLElement)) return false;
@@ -12,16 +11,16 @@ function isEditableTarget(el: EventTarget | null): boolean {
   return el.isContentEditable;
 }
 
-const HOTKEY_HELP = 'B/S side · M/L type · 1–4 size · Enter submit · Esc cancel · O/P/F panels';
-
 export function useTradeHotkeys(enabled = true) {
   const commandOpen = useStore((s) => s.commandOpen);
+  const shortcutsOpen = useStore((s) => s.shortcutsOpen);
 
   useEffect(() => {
     if (!enabled) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (commandOpen) return;
+      if (commandOpen || shortcutsOpen) return;
+      if (e.shiftKey && e.key !== 'Escape') return;
       const actions = getTradeActions();
       if (actions.isConfirmOpen?.()) {
         if (e.key === 'Escape') {
@@ -44,12 +43,6 @@ export function useTradeHotkeys(enabled = true) {
       }
 
       const key = e.key.toLowerCase();
-
-      if (key === '?') {
-        e.preventDefault();
-        pushToast(HOTKEY_HELP, 'info');
-        return;
-      }
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
@@ -112,5 +105,5 @@ export function useTradeHotkeys(enabled = true) {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, commandOpen]);
+  }, [enabled, commandOpen, shortcutsOpen]);
 }

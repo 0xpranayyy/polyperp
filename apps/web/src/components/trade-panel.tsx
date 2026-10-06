@@ -12,7 +12,7 @@ import { getAccountRole } from '@/lib/accounts';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { fmtPrice } from '@/lib/format-market';
 import { Button } from './ui/button';
-import { Card, Input, Tabs } from './ui/card';
+import { Card, Input, Tabs } from '@/components/ui';
 import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
@@ -163,7 +163,7 @@ export function TradePanel({
   const handleSubmit = () => {
     if (loading) return;
     if (!authenticated || !token) { setError('Connect wallet'); return; }
-    if (!canTrade) { setError('Renew your Perps session to trade'); return; }
+    if (!canTrade) { setError('Renew your trading session to trade'); return; }
     if (viewerBlocked) { setError('Viewer role — change in Settings'); return; }
     if (sizeNum <= 0) { setError('Enter a valid amount'); return; }
     if (sizeNum < market.minOrderSize) {
@@ -267,14 +267,14 @@ export function TradePanel({
           <div className="flex items-center justify-between gap-2">
             <Tabs
               tabs={[
-                { id: 'usd', label: 'USD' },
+                { id: 'usd', label: 'pUSD' },
                 { id: 'size', label: 'Size' },
               ]}
               active={amountMode}
               onChange={(id) => setAmountMode(id as AmountMode)}
             />
             {sizeNum > 0 && (
-              <span className="text-[10px] text-text-dim tabular-nums shrink-0">
+              <span className="text-micro text-text-dim tabular-nums shrink-0">
                 {amountMode === 'usd'
                   ? `${sizeNum.toFixed(qtyDecimals(market))} ${market.symbol}`
                   : `$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`}
@@ -284,7 +284,7 @@ export function TradePanel({
 
           {amountMode === 'usd' ? (
             <Input
-              label="Amount (USD)"
+              label="Amount (pUSD)"
               type="number"
               inputMode="decimal"
               placeholder="1000"
@@ -302,7 +302,7 @@ export function TradePanel({
             />
           )}
 
-          <p className="text-[10px] text-text-dim tabular-nums px-0.5">
+          <p className="text-micro text-text-dim tabular-nums px-0.5">
             ≈ {sizeNum > 0 ? `${sizeNum.toFixed(qtyDecimals(market))} @ $${fmtPrice(priceNum)}` : '—'}
             {sizeNum > 0 && ` · $${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional`}
           </p>
@@ -314,7 +314,7 @@ export function TradePanel({
               <button
                 key={pct}
                 type="button"
-                className="flex-1 text-[10px] py-1.5 rounded-lg border border-border text-text-dim hover:text-white hover:border-border-hover"
+                className="flex-1 text-micro py-1.5 rounded-lg border border-border text-text-dim hover:text-white hover:border-border-hover"
                 onClick={() => applyNotionalBudget(wallet.availableBalance * leverage * pct)}
               >
                 {pct === 1 ? 'Max' : `${pct * 100}%`}
@@ -344,7 +344,7 @@ export function TradePanel({
         <div className="space-y-1.5 py-2.5 px-3 rounded-xl bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-          <Row label="Liq. price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
+          <Row label="Liquidation price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
         </div>
 
         {error && <p className="text-xs text-red">{error}</p>}
@@ -384,14 +384,14 @@ export function TradePanel({
         ) : (
           <>
             {nearExpiry && (
-              <button type="button" onClick={() => void renew()} disabled={renewing} className="text-[10px] text-amber-400 text-center w-full hover:underline disabled:opacity-50">
+              <button type="button" onClick={() => void renew()} disabled={renewing} className="text-micro text-amber-400 text-center w-full hover:underline disabled:opacity-50">
                 {renewing ? 'Renewing…' : 'Renew session'}
               </button>
             )}
             <Button variant={side === 'buy' ? 'primary' : 'danger'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
               {loading ? 'Submitting…' : `${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
             </Button>
-            <p className="text-[10px] text-text-dim text-center">Press ? for keyboard shortcuts</p>
+            <p className="text-micro text-text-dim text-center">Press ? for keyboard shortcuts</p>
           </>
         )}
       </Card>

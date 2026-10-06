@@ -1,7 +1,7 @@
 'use client';
 
 import type { Market } from '@polyperp/shared';
-import { Stat } from '@/components/ui/card';
+import { Stat } from '@/components/ui';
 import { useFundingClock } from '@/hooks/use-funding-clock';
 import {
   fmtFundingRate,

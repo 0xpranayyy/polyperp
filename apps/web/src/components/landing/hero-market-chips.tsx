@@ -17,7 +17,7 @@ export function HeroMarketChips({
 
   return (
     <div className="mt-6 sm:mt-8 flex flex-col items-center gap-2.5">
-      <p className="text-[10px] uppercase tracking-[0.2em] text-text-dim">Tap a market</p>
+      <p className="text-micro uppercase tracking-eyebrow text-text-dim">Tap a market</p>
       <div className="flex flex-wrap justify-center gap-2 max-w-lg px-1">
         {chips.map((m) => {
           const active = m.id === activeId;
@@ -38,7 +38,7 @@ export function HeroMarketChips({
                 {m.symbol}
                 <span
                   className={clsx(
-                    'text-[10px] tabular-nums font-normal',
+                    'text-micro tabular-nums font-normal',
                     up ? 'text-green' : 'text-red',
                   )}
                 >

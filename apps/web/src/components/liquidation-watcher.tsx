@@ -29,7 +29,7 @@ export function LiquidationWatcher() {
           if (warned.current.has(p.id)) continue;
           warned.current.add(p.id);
           const dist = Math.abs(p.markPrice - p.liquidationPrice);
-          const msg = `Liq warning · ${p.symbol} ${p.side} — mark $${p.markPrice.toFixed(2)} · liq $${p.liquidationPrice.toFixed(2)} (Δ $${dist.toFixed(2)})`;
+          const msg = `Liquidation warning · ${p.symbol} ${p.side} — mark $${p.markPrice.toFixed(2)} · liq $${p.liquidationPrice.toFixed(2)} (distance $${dist.toFixed(2)})`;
           pushToast(msg, 'error');
           notifyBrowser('PerpsX liquidation warning', msg, token);
         }

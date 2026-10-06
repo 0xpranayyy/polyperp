@@ -51,14 +51,14 @@ export function MarketingNav() {
               <Link
                 key={hash}
                 href={anchorHref(pathname, hash)}
-                className="px-3.5 py-1.5 rounded-full text-[13px] font-medium text-text-muted hover:text-white hover:bg-white/[0.05] transition-colors duration-300"
+                className="px-3.5 py-1.5 rounded-full text-data font-medium text-text-muted hover:text-white hover:bg-white/[0.05] transition-colors duration-300"
               >
                 {label}
               </Link>
             ))}
             <Link
               href="/markets"
-              className="px-3.5 py-1.5 rounded-full text-[13px] font-medium text-text-muted hover:text-white hover:bg-white/[0.05] transition-colors duration-300"
+              className="px-3.5 py-1.5 rounded-full text-data font-medium text-text-muted hover:text-white hover:bg-white/[0.05] transition-colors duration-300"
             >
               Markets
             </Link>

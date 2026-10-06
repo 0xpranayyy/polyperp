@@ -51,7 +51,7 @@ export function AssetBento({
       <div className="absolute inset-0 dot-grid opacity-[0.12]" />
       <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
         <Reveal instant>
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-[-0.03em] mb-8 sm:mb-12 text-center sm:text-left">
+          <h2 className="text-2xl sm:text-4xl font-semibold tracking-display mb-8 sm:mb-12 text-center sm:text-left">
             Asset classes
           </h2>
         </Reveal>
@@ -84,7 +84,7 @@ export function AssetBento({
                         className="text-text-dim group-hover:text-white group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all"
                       />
                     </div>
-                    <p className="text-[10px] sm:text-xs text-text-muted mb-3 leading-relaxed">
+                    <p className="text-micro sm:text-xs text-text-muted mb-3 leading-relaxed">
                       {group.map((m) => m.symbol).join(', ')}
                     </p>
                     <div className="mt-auto pt-2">
@@ -94,7 +94,7 @@ export function AssetBento({
                         height={52}
                         className="opacity-80 group-hover:opacity-100 transition-opacity"
                       />
-                      <p className="text-[10px] text-text-dim mt-2 tabular-nums">
+                      <p className="text-micro text-text-dim mt-2 tabular-nums">
                         {group.length} markets · ${lead.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })} {lead.symbol}
                       </p>
                     </div>

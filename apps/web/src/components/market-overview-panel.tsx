@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import type { Candle, Market } from '@polyperp/shared';
-import { StatRow } from '@/components/ui/card';
+import { StatRow } from '@/components/ui';
 import { useFundingClock } from '@/hooks/use-funding-clock';
 import {
   fmtFundingRate,
@@ -61,7 +61,7 @@ export function MarketOverviewPanel({
         <StatRow label="Basis" value={`${spreadBps.toFixed(1)} bps`} sub={price(spread)} />
       </OverviewSection>
 
-      <p className="text-[10px] uppercase tracking-wider text-text-dim px-3 pt-4 pb-1">Specs</p>
+      <p className="text-micro uppercase tracking-wider text-text-dim px-3 pt-4 pb-1">Specs</p>
       <OverviewSection>
         <StatRow label="Max lev" value={`${market.maxLeverage}x`} />
         <StatRow label="Tick" value={String(market.tickSize)} />

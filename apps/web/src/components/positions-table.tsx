@@ -7,7 +7,7 @@ import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from './ui/button';
-import { Badge, Input } from './ui/card';
+import { Badge, EmptyState, Input } from '@/components/ui';
 import { liqDistancePct, isNearLiquidation } from '@/lib/risk';
 
 export function PositionsTable({ positions, embedded = false }: { positions: Position[]; embedded?: boolean }) {
@@ -44,7 +44,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
         takeProfitPrice: tp ? parseFloat(tp) : undefined,
         stopLossPrice: sl ? parseFloat(sl) : undefined,
       });
-      pushToast('TP/SL attached to position', 'success');
+      pushToast('TP / SL attached to position', 'success');
       setTpslFor(null);
       await refreshPositions();
     } catch (e) {
@@ -77,9 +77,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
 
   if (positions.length === 0) {
     return (
-      <div className="text-center py-12 text-text-muted">
-        <p className="text-sm text-text-muted">No positions</p>
-      </div>
+      <EmptyState title="No open positions yet" description="Filled orders appear here while you have exposure in a market." />
     );
   }
 
@@ -137,7 +135,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                       if (d == null) return null;
                       const warn = isNearLiquidation(p.markPrice, p.liquidationPrice, p.side);
                       return (
-                        <span className={clsx('ml-2 text-[10px]', warn ? 'text-red' : 'text-text-dim')}>
+                        <span className={clsx('ml-2 text-micro', warn ? 'text-red' : 'text-text-dim')}>
                           {(d * 100).toFixed(1)}% away
                         </span>
                       );
@@ -172,7 +170,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                     if (d == null) return null;
                     const warn = isNearLiquidation(p.markPrice, p.liquidationPrice, p.side);
                     return (
-                      <span className={clsx('block text-[10px]', warn ? 'text-red' : 'text-text-dim')}>
+                      <span className={clsx('block text-micro', warn ? 'text-red' : 'text-text-dim')}>
                         {(d * 100).toFixed(1)}% away
                       </span>
                     );

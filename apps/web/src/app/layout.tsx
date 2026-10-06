@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter } from 'next/font/google';
+import { Inter, JetBrains_Mono } from 'next/font/google';
 import './globals.css';
 import { Web3Providers } from '@/components/providers';
 import { SiteChrome, MainShell } from '@/components/site-chrome';
@@ -7,16 +7,15 @@ import { WebSocketProvider } from '@/components/ws-provider';
 import { MarketDepthProvider } from '@/components/market-depth-provider';
 import { ToastHost } from '@/components/toast-host';
 import { StagingBanner } from '@/components/staging-banner';
+import { StorageNotice } from '@/components/storage-notice';
 import { MarketsBootstrap } from '@/components/markets-bootstrap';
 import { APP_URL, BRAND } from '@/lib/brand';
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
+const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-terminal-mono' });
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: BRAND.colors.black },
-    { media: '(prefers-color-scheme: light)', color: BRAND.colors.black },
-  ],
+  themeColor: BRAND.colors.black,
   colorScheme: 'dark',
 };
 
@@ -72,8 +71,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className={inter.className}>
+    <html lang="en" className={`dark ${inter.variable} ${mono.variable}`} >
+      <body>
         {/*
           Both navs are position:fixed and render before <main>, so without this
           a keyboard user tabs through the entire navigation on every page before
@@ -88,6 +87,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SiteChrome />
             <MainShell>{children}</MainShell>
             <ToastHost />
+            <StorageNotice />
             </MarketDepthProvider>
           </WebSocketProvider>
         </Web3Providers>

@@ -23,8 +23,10 @@ interface AppState {
   pendingOrders: Order[];
   depthFeedLive: boolean;
   commandOpen: boolean;
+  shortcutsOpen: boolean;
   orderPrefill: { price: number; side: 'buy' | 'sell' } | null;
   setCommandOpen: (open: boolean) => void;
+  setShortcutsOpen: (open: boolean) => void;
   setOrderPrefill: (prefill: { price: number; side: 'buy' | 'sell' } | null) => void;
   signup: (email: string, password: string, displayName: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
@@ -70,8 +72,10 @@ export const useStore = create<AppState>()(
       pendingOrders: [],
       depthFeedLive: false,
       commandOpen: false,
+      shortcutsOpen: false,
       orderPrefill: null,
       setCommandOpen: (open) => set({ commandOpen: open }),
+      setShortcutsOpen: (open) => set({ shortcutsOpen: open }),
       setOrderPrefill: (prefill) => set({ orderPrefill: prefill }),
 
       signup: async (email, password, displayName) => {

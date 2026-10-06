@@ -1,5 +1,6 @@
 'use client';
 
+import { Spinner } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -16,7 +17,7 @@ import { TradePanel } from '@/components/trade-panel';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
 import { PositionsTable } from '@/components/positions-table';
-import { Card, PanelTabs } from '@/components/ui/card';
+import { Card, PanelTabs } from '@/components/ui';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 import { fmtPct, fmtPrice } from '@/lib/format-market';
 import { saveSettings, loadSettings } from '@/lib/settings-store';
@@ -137,7 +138,7 @@ export default function TradePage() {
   if (!market) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
-        <div className="w-8 h-8 rounded-full border-2 border-border border-t-white animate-spin" />
+        <Spinner size="lg" />
       </div>
     );
   }
@@ -145,13 +146,21 @@ export default function TradePage() {
   const gap = compact ? 'gap-2' : 'gap-3';
 
   return (
-    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-6', compact && 'text-[13px]')}>
+    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-6', compact && 'text-data')}>
+      {/*
+        The visible title is MarketSwitcher, a dropdown button, so the primary
+        screen in the app had no h1 at all. Screen-reader users landed on an
+        untitled page. Visually hidden because the market name is already
+        rendered in the switcher.
+      */}
+      <h1 className="sr-only">{market.symbol} perpetual futures — The Terminal</h1>
+
       {/* Header — compact on mobile */}
       <div className="flex items-center justify-between gap-3 mb-3">
         <MarketSwitcher market={market} />
         <div className="text-right shrink-0">
           <p className="text-lg sm:text-2xl font-semibold tabular-nums tracking-tight">${fmtPrice(market.markPrice)}</p>
-          <p className={clsx('text-[11px] sm:text-xs tabular-nums font-medium', market.change24h >= 0 ? 'text-green' : 'text-red')}>
+          <p className={clsx('text-label sm:text-xs tabular-nums font-medium', market.change24h >= 0 ? 'text-green' : 'text-red')}>
             {fmtPct(market.change24h)} 24h
           </p>
         </div>

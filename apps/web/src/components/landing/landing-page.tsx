@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { Button } from '@/components/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type { OrderBook, Candle, AssetClass } from '@polyperp/shared';
@@ -12,7 +13,8 @@ import { useIsMobile, usePageVisible } from '@/hooks/use-media-query';
 import { LandingHero } from './hero';
 import { LandingTicker } from './ticker';
 import { FeaturesShowcase } from './features-showcase';
-import { LandingFooter } from './footer';
+import { HowItWorks } from './how-it-works';
+import { Skeleton } from '@/components/ui';
 import { Reveal } from './reveal';
 import { findFeaturedMarket } from '@/lib/polymarket/adapters';
 
@@ -37,7 +39,7 @@ function SectionSkeleton({ rows = 2, tall = false }: { rows?: number; tall?: boo
     >
       <div className="space-y-4">
         {Array.from({ length: rows }).map((_, i) => (
-          <div key={i} className="h-24 sm:h-32 rounded-2xl bg-white/[0.03] animate-pulse" />
+          <Skeleton key={i} className="h-24 sm:h-32 rounded-2xl" />
         ))}
       </div>
     </div>
@@ -75,7 +77,7 @@ function LiveStats({ markets }: { markets: ReturnType<typeof useStableMarkets> }
           {stats.map((stat, i) => (
             <Reveal key={stat.label} delay={i * 60} instant={i < 2}>
               <div className="landing-panel landing-panel-interactive landing-stat-card px-4 sm:px-6 py-4 sm:py-6 group/stat">
-                <p className="text-[9px] sm:text-[10px] uppercase tracking-[0.15em] text-text-dim mb-1.5 sm:mb-2">
+                <p className="text-nano sm:text-micro uppercase tracking-[0.15em] text-text-dim mb-1.5 sm:mb-2">
                   {stat.label}
                 </p>
                 <p
@@ -84,7 +86,7 @@ function LiveStats({ markets }: { markets: ReturnType<typeof useStableMarkets> }
                 >
                   {stat.value}
                 </p>
-                <p className="text-[10px] text-text-dim mt-1.5 opacity-0 group-hover/stat:opacity-100 md:group-focus-within/stat:opacity-100 transition-opacity duration-300 hidden sm:block">
+                <p className="text-micro text-text-dim mt-1.5 opacity-0 group-hover/stat:opacity-100 md:group-focus-within/stat:opacity-100 transition-opacity duration-300 hidden sm:block">
                   {stat.hint}
                 </p>
               </div>
@@ -106,19 +108,18 @@ function CtaBanner() {
       <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-28 text-center">
         <Reveal instant>
           <p className="landing-section-label mb-4">Ready?</p>
-          <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-[-0.03em] mb-4 max-w-2xl mx-auto leading-[1.1]">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-display mb-4 max-w-2xl mx-auto leading-[1.1]">
             Start trading in minutes
           </h2>
           <p className="text-text-muted text-sm sm:text-lg max-w-md mx-auto mb-8 leading-relaxed">
             Connect your wallet, fund with pUSD, and open your first perpetual position.
           </p>
-          <Link
-            href={DEFAULT_TRADE_HREF}
-            className="group btn-primary-shine inline-flex items-center justify-center gap-2 min-h-[48px] px-10 text-sm sm:text-base font-medium rounded-full bg-white text-black hover:bg-neutral-100 hover:scale-[1.02] active:scale-[0.98] transition-all duration-300"
-          >
-            Open terminal
-            <span className="transition-transform duration-300 group-hover:translate-x-1">→</span>
-          </Link>
+          <Button asChild size="lg" className="group btn-primary-shine !px-10 !py-0 min-h-[48px] text-sm sm:text-base hover:scale-[1.02] active:scale-[0.98]">
+            <Link href={DEFAULT_TRADE_HREF}>
+              Open The Terminal
+              <span aria-hidden="true" className="transition-transform duration-300 group-hover:translate-x-1">→</span>
+            </Link>
+          </Button>
         </Reveal>
       </div>
     </section>
@@ -218,6 +219,7 @@ export function LandingPage() {
       {hasMarkets && <LandingTicker markets={markets} />}
       {hasMarkets && <LiveStats markets={markets} />}
       <FeaturesShowcase />
+      <HowItWorks />
       {hasMarkets && (
         <div ref={bentoRef} className="landing-section">
           <AssetBento markets={markets} candlesByMarket={candlesByMarket} />
@@ -226,7 +228,6 @@ export function LandingPage() {
       {hasMarkets && <MarketsPreview markets={markets} candlesByMarket={candlesByMarket} />}
       <LandingFaq />
       <CtaBanner />
-      <LandingFooter />
     </div>
   );
 }

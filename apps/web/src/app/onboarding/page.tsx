@@ -6,8 +6,8 @@ import clsx from 'clsx';
 import { Shield, TrendingUp, Wallet, CheckCircle2, ArrowRight } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui';
+import { Card } from '@/components/ui';
 import { BrandMark } from '@/components/brand/logo';
 
 const STEPS = [
@@ -63,7 +63,8 @@ export default function OnboardingPage() {
 
           {step === 0 && (
             <div className="space-y-4 text-left mt-6">
-              <p className="text-text-muted text-sm">Trade perpetual futures with up to 20x leverage.</p>
+              <p className="text-text-muted text-sm">Trade perpetual futures with up to 20x leverage in The Terminal.</p>
+              <p className="text-xs text-text-dim">Your wallet is the connected address. Your trading account is the identity used for Polymarket Perps.</p>
               <div className="grid grid-cols-3 gap-3">
                 {['Crypto', 'Stocks', 'Commodities'].map((l) => (
                   <div key={l} className="py-3 rounded-xl bg-surface-2 border border-border text-sm font-medium">{l}</div>
@@ -77,11 +78,11 @@ export default function OnboardingPage() {
               <p className="text-text-muted text-sm">Leveraged trading can result in loss of your deposit.</p>
               <ul className="space-y-2 text-sm text-text-muted">
                 <li className="flex gap-2"><span className="text-red">•</span> Positions can be liquidated</li>
-                <li className="flex gap-2"><span className="text-red">•</span> Funding rates affect PnL</li>
+                <li className="flex gap-2"><span className="text-red">•</span> Funding rates affect returns</li>
               </ul>
               <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-2 border border-border cursor-pointer">
                 <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-0.5" />
-                <span className="text-sm">I understand the risks of leveraged trading</span>
+                <span className="text-sm">I understand the risks of leveraged trading described in the <a href="/legal/risk" target="_blank" rel="noreferrer" className="underline text-white">Risk Disclosure</a></span>
               </label>
               <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-2 border border-border cursor-pointer">
                 <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} className="mt-0.5" />
@@ -90,6 +91,8 @@ export default function OnboardingPage() {
                   <a href="/legal/terms" target="_blank" rel="noreferrer" className="text-white underline">Terms</a>
                   {' '}and{' '}
                   <a href="/legal/privacy" target="_blank" rel="noreferrer" className="text-white underline">Privacy Policy</a>
+                  {' '}and{' '}
+                  <a href="/legal/cookies" target="_blank" rel="noreferrer" className="text-white underline">Cookie &amp; Storage Policy</a>
                 </span>
               </label>
             </div>
@@ -97,7 +100,7 @@ export default function OnboardingPage() {
 
           {step === 2 && (
             <div className="space-y-4 text-left mt-6">
-              <p className="text-text-muted text-sm">Deposit at least 10 pUSD from Wallet to fund your account.</p>
+              <p className="text-text-muted text-sm">Deposit at least 10 pUSD from Wallet to fund your trading account.</p>
               {user?.proxyWalletAddress && (
                 <div className="p-4 rounded-xl bg-surface-2 border border-border font-mono text-xs break-all">
                   <p className="text-text-dim mb-1">Trading address</p>

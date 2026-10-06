@@ -63,7 +63,7 @@ export function useTradingSession(): TradingSessionState {
       const walletAddress = address ?? walletClient.account?.address;
       if (walletAddress) setStoredCredentials(session.credentials, walletAddress);
       setMeta(getSessionMeta());
-      pushToast('Perps session renewed', 'success');
+      pushToast('Trading session renewed', 'success');
       return true;
     } catch (err) {
       captureException(err, { source: 'renew-session' });
