@@ -2,7 +2,6 @@
 
 import { useMemo } from 'react';
 import type { Candle, Market } from '@polyperp/shared';
-import { FUNDING_INTERVAL_HOURS } from '@polyperp/shared';
 import { StatRow } from '@/components/ui/card';
 import { useFundingClock } from '@/hooks/use-funding-clock';
 import {
@@ -48,7 +47,7 @@ export function MarketOverviewPanel({
         <StatRow label="Volume" value={fmtUsd(market.volume24h)} />
         <StatRow label="OI" value={fmtUsd(oiUsd)} />
         <StatRow
-          label={`Funding ${FUNDING_INTERVAL_HOURS}h`}
+          label={`Funding ${market.fundingIntervalHours ?? 1}h`}
           value={fmtFundingRate(market.fundingRate)}
           positive={market.fundingRate < 0}
         />

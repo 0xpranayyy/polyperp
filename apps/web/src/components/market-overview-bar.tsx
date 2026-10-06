@@ -1,7 +1,6 @@
 'use client';
 
 import type { Market } from '@polyperp/shared';
-import { FUNDING_INTERVAL_HOURS } from '@polyperp/shared';
 import { Stat } from '@/components/ui/card';
 import { useFundingClock } from '@/hooks/use-funding-clock';
 import {
@@ -30,7 +29,7 @@ export function MarketOverviewBar({ market }: { market: Market }) {
     { label: '24h Vol', value: fmtUsd(market.volume24h) },
     { label: 'OI', value: fmtUsd(oiUsd) },
     {
-      label: `Funding / ${FUNDING_INTERVAL_HOURS}h`,
+      label: `Funding / ${market.fundingIntervalHours ?? 1}h`,
       value: fmtFundingRate(market.fundingRate),
       positive: market.fundingRate < 0,
     },

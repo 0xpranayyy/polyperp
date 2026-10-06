@@ -1,4 +1,5 @@
 import { TradingError } from '@/lib/trading-errors';
+import { IndeterminateResultError } from '@/lib/retry';
 
 const MIN_DEPOSIT_PUSD = 10;
 
@@ -7,6 +8,9 @@ export { MIN_DEPOSIT_PUSD };
 /** User-facing deposit/withdraw errors aligned with Polymarket Perps funding docs. */
 export function normalizeFundingError(err: unknown): Error {
   if (err instanceof TradingError) return err;
+  // An indeterminate signed request must keep its own message: telling the user
+  // to "retry" here is exactly the wrong advice.
+  if (err instanceof IndeterminateResultError) return err;
   const msg = err instanceof Error ? err.message : String(err);
   const lower = msg.toLowerCase();
 

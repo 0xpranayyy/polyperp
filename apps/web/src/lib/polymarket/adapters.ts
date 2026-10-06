@@ -9,36 +9,77 @@ function mapCategory(c: string): AssetClass {
   return 'commodity';
 }
 
+/** Optional instrument fields that postdate the pinned SDK's schema. */
+type InstrumentExtras = {
+  closeOnly?: boolean;
+  settlement?: unknown;
+  displaySymbol?: string;
+};
+
+const num = (v: unknown, fallback = 0): number => {
+  const n = parseFloat(String(v));
+  return Number.isFinite(n) ? n : fallback;
+};
+
+/** `"1h"` → 1. Docs: every Perps instrument reports its own charge window. */
+export function parseFundingIntervalHours(interval: unknown): number {
+  const m = /^(\d+(?:\.\d+)?)h$/.exec(String(interval ?? ''));
+  const h = m ? parseFloat(m[1]) : NaN;
+  return Number.isFinite(h) && h > 0 ? h : 1;
+}
+
+/**
+ * Maintenance margin rate. Docs (/perps/learn-about-trading/margin):
+ * `MM = Notional × MMR` where `MMR = 0.5 / MaxLeverage`, flat per market and
+ * independent of position size, risk tier, and configured leverage.
+ */
+export function maintenanceMarginRate(maxLeverage: number): number {
+  return maxLeverage > 0 ? 0.5 / maxLeverage : 0;
+}
+
 export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker): Market {
   const id = String(inst.id);
-  const mark = ticker ? parseFloat(String(ticker.markPrice)) : 0;
-  const index = ticker ? parseFloat(String(ticker.indexPrice)) : mark;
-  const last = ticker ? parseFloat(String(ticker.lastPrice)) : mark;
-  const funding = ticker ? parseFloat(String(ticker.fundingRate)) : 0;
-  const oi = ticker ? parseFloat(String(ticker.openInterest)) : 0;
-  const open = ticker && 'openPrice' in ticker ? parseFloat(String((ticker as { openPrice?: string }).openPrice ?? mark)) : mark;
-  const vol = ticker && 'volume24h' in ticker ? parseFloat(String((ticker as { volume24h?: string }).volume24h ?? 0)) : 0;
+  const extras = inst as PerpsInstrument & InstrumentExtras;
+  const mark = ticker ? num(ticker.markPrice) : 0;
+  const index = ticker ? num(ticker.indexPrice, mark) : mark;
+  const last = ticker ? num(ticker.lastPrice, mark) : mark;
+  const funding = ticker ? num(ticker.fundingRate) : 0;
+  const oi = ticker ? num(ticker.openInterest) : 0;
+  const open = ticker && 'openPrice' in ticker ? num((ticker as { openPrice?: string }).openPrice, mark) : mark;
+  const vol = ticker && 'volume24h' in ticker ? num((ticker as { volume24h?: string }).volume24h) : 0;
   const change24h = open > 0 ? ((mark - open) / open) * 100 : 0;
-  const minSize = Math.pow(10, -inst.quantityDecimals);
+
+  const minNotional = num(inst.minNotional);
+  const tickSize = Math.pow(10, -inst.priceDecimals);
+  const stepSize = Math.pow(10, -inst.quantityDecimals);
+  // Smallest quantity that still clears min_notional at the current mark.
+  const minOrderSize = mark > 0 && minNotional > 0
+    ? Math.max(stepSize, Math.ceil((minNotional / mark) / stepSize) * stepSize)
+    : stepSize;
 
   return {
     id,
     instrumentId: inst.id,
     symbol: inst.symbol,
+    displaySymbol: extras.displaySymbol ?? undefined,
     name: inst.baseAsset,
     assetClass: mapCategory(String(inst.category)),
     maxLeverage: inst.maxLeverage,
-    maintenanceMarginPct: 0.05,
-    initialMarginPct: 0.1,
-    tickSize: Math.pow(10, -inst.priceDecimals),
-    minOrderSize: minSize,
+    maintenanceMarginPct: maintenanceMarginRate(inst.maxLeverage),
+    // IM is `Notional / configuredLeverage`, so there is no flat market rate.
+    // Reported at max leverage purely as a floor for display.
+    initialMarginPct: inst.maxLeverage > 0 ? 1 / inst.maxLeverage : 0,
+    tickSize,
+    minOrderSize,
     indexPrice: index,
     markPrice: mark,
     perpPrice: last,
     fundingRate: funding,
+    // No ticker value means "unknown", not "now" — a now fallback renders the
+    // funding clock as though settlement were due this instant.
     nextFundingTime: ticker?.nextFunding
       ? new Date(Number(ticker.nextFunding)).toISOString()
-      : new Date().toISOString(),
+      : '',
     change24h,
     volume24h: vol,
     openPrice24h: open,
@@ -46,6 +87,20 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
     takerDelayMs: 0,
     priceDecimals: inst.priceDecimals,
     quantityDecimals: inst.quantityDecimals,
+
+    fundingIntervalHours: parseFundingIntervalHours(inst.fundingInterval),
+    minNotional,
+    maxMarketNotional: num(inst.maxMarketNotional, Infinity),
+    maxLimitNotional: num(inst.maxLimitNotional, Infinity),
+    riskTiers: (inst.riskTiers ?? [])
+      .map((t) => ({ lowerBound: num(t.lowerBound), maxLeverage: t.maxLeverage }))
+      .sort((a, b) => a.lowerBound - b.lowerBound),
+    isolatedOnly: inst.isolatedOnly ?? false,
+    maxOrderCount: inst.maxOrderCount,
+    priceBounds: num(inst.priceBounds),
+    liquidationFee: num(inst.liquidationFee),
+    closeOnly: extras.closeOnly ?? false,
+    settled: extras.settlement != null,
   };
 }
 
@@ -91,18 +146,75 @@ export function perpsTradeToTrade(t: PerpsPublicTrade, marketId: string): Trade 
   };
 }
 
+/**
+ * Maps an exchange order status to our union. Unknown statuses resolve to
+ * `cancelled` rather than `open`: a status we do not recognise is far more
+ * likely to be a new terminal state than a new resting state, and showing a
+ * dead order as live on the book is the worse failure.
+ */
+export function mapOrderStatus(raw: string, filled: number, total: number): Order['status'] {
+  const partialOr = (fallback: Order['status']): Order['status'] =>
+    filled > 0 && filled < total ? 'partial' : fallback;
+
+  switch (raw) {
+    case 'filled':
+      return 'filled';
+    case 'partial':
+      return 'partial';
+
+    // Live on the book, or on its way there.
+    case 'accepted':
+    case 'open':
+      return partialOr('open');
+    // TP/SL legs waiting on their trigger are live orders from the user's view.
+    case 'untriggered':
+    case 'armed':
+    case 'triggered':
+      return partialOr('open');
+
+    // Terminal, user- or engine-initiated cancels.
+    case 'cancelled':
+    case 'canceled':
+    case 'auto_cancelled':
+    case 'ioc_no_fill':
+    case 'fok_unfilled':
+    case 'stp_cancelled':
+    case 'parent_cancelled':
+    case 'order_expired':
+    case 'expired':
+    case 'position_closed':
+    case 'position_flipped':
+      return partialOr('cancelled');
+    case 'ioc_expired':
+      return partialOr('cancelled');
+
+    // Terminal rejections.
+    case 'rejected':
+    case 'post_only_rejected':
+    case 'zero_quantity':
+    case 'duplicate_order':
+    case 'order_not_found':
+    case 'reduce_only_invalid':
+    case 'reduce_only_expired':
+    case 'reduce_only_invalid_at_trigger':
+      return 'rejected';
+
+    // Added 2026-09-27 for instrument delisting.
+    case 'instrument_close_only':
+      return 'close_only';
+    case 'instrument_settled':
+      return 'settled';
+
+    default:
+      return partialOr('cancelled');
+  }
+}
+
 export function perpsOrderToOrder(o: PerpsOrder, marketId: string): Order {
   const raw = String(o.status).toLowerCase();
   const filled = parseFloat(String(o.filledQuantity));
   const total = parseFloat(String(o.quantity));
-  let status: Order['status'] = 'open';
-  if (raw === 'filled') status = 'filled';
-  else if (raw === 'open') status = 'open';
-  else if (raw === 'cancelled' || raw === 'canceled' || raw === 'ioc_no_fill' || raw === 'stp_cancelled') status = 'cancelled';
-  else if (raw === 'rejected') status = 'rejected';
-  else if (raw === 'ioc_expired' && filled > 0 && filled < total) status = 'partial';
-  else if (raw === 'ioc_expired') status = 'cancelled';
-  else if (filled > 0 && filled < total) status = 'partial';
+  const status = mapOrderStatus(raw, filled, total);
 
   return {
     id: String(o.id),
@@ -126,19 +238,37 @@ export function perpsOrderToOrder(o: PerpsOrder, marketId: string): Order {
   };
 }
 
+const isBuySide = (side: unknown): boolean => {
+  const s = String(side).toLowerCase();
+  return s === 'buy' || s === 'long' || s === 'bid';
+};
+
 export function perpsFillToFill(f: PerpsAccountFill, marketId: string): Fill {
+  // `settlement` postdates the pinned SDK schema.
+  const extras = f as PerpsAccountFill & { settlement?: boolean };
+  const fee = num(f.fee);
+  const builderFee = num(f.builderFee);
   return {
-    id: `${f.orderId}-${f.timestamp}`,
+    // trade_id is unique per fill; order_id+timestamp collides when one order
+    // fills against several makers inside the same millisecond.
+    id: `${f.tradeId}`,
     tradeId: String(f.tradeId ?? ''),
     orderId: String(f.orderId),
     userId: '',
     marketId,
-    side: String(f.side).toLowerCase() === 'buy' || String(f.side).toLowerCase() === 'long' ? 'buy' : 'sell',
-    price: parseFloat(String(f.price)),
-    size: parseFloat(String(f.quantity)),
-    fee: parseFloat(String(f.fee ?? 0)),
-    isMaker: 'liquidityRole' in f ? String((f as { liquidityRole?: string }).liquidityRole).toLowerCase() === 'maker' : !('taker' in f && (f as { taker?: boolean }).taker),
+    side: isBuySide(f.side) ? 'buy' : 'sell',
+    price: num(f.price),
+    size: num(f.quantity),
+    fee,
+    builderFee,
+    totalFee: f.totalFee != null ? num(f.totalFee) : fee + builderFee,
+    isMaker: !f.taker,
     timestamp: new Date(Number(f.timestamp)).toISOString(),
+    pnl: num(f.pnl),
+    isLiquidation: f.liquidation ?? false,
+    isSettlement: extras.settlement ?? false,
+    previousSize: num(f.previousSize),
+    txHash: f.hash ? String(f.hash) : undefined,
   };
 }
 
@@ -152,60 +282,115 @@ export function sessionFillToFill(
     price: unknown;
     quantity: unknown;
     fee?: unknown;
+    builderFee?: unknown;
+    totalFee?: unknown;
+    pnl?: unknown;
+    liquidation?: boolean;
+    settlement?: boolean;
     taker?: boolean;
     timestamp: unknown;
   },
   marketId: string,
 ): Fill {
+  const fee = num(f.fee);
+  const builderFee = num(f.builderFee);
   return {
-    id: `${f.orderId}-${f.timestamp}`,
+    id: `${f.tradeId}`,
     tradeId: String(f.tradeId ?? ''),
     orderId: String(f.orderId),
     userId: '',
     marketId,
-    side: String(f.side).toLowerCase() === 'buy' || String(f.side).toLowerCase() === 'long' ? 'buy' : 'sell',
-    price: parseFloat(String(f.price)),
-    size: parseFloat(String(f.quantity)),
-    fee: parseFloat(String(f.fee ?? 0)),
+    side: isBuySide(f.side) ? 'buy' : 'sell',
+    price: num(f.price),
+    size: num(f.quantity),
+    fee,
+    builderFee,
+    totalFee: f.totalFee != null ? num(f.totalFee) : fee + builderFee,
     isMaker: f.taker === false,
     timestamp: new Date(Number(f.timestamp)).toISOString(),
+    pnl: num(f.pnl),
+    isLiquidation: f.liquidation ?? false,
+    isSettlement: f.settlement ?? false,
   };
 }
 
 export function portfolioToPositions(portfolio: PerpsPortfolio, markets: Market[]): Position[] {
+  const asOf = portfolio.timestamp
+    ? new Date(Number(portfolio.timestamp)).toISOString()
+    : new Date().toISOString();
+
   return portfolio.positions.map((p) => {
     const market = markets.find((m) => m.instrumentId === p.instrumentId);
     const size = parseFloat(String(p.size));
+    const absSize = Math.abs(size);
+    const positionValue = num(p.positionValue);
     return {
       id: `${p.instrumentId}`,
       userId: '',
       marketId: market?.id ?? String(p.instrumentId),
       symbol: p.symbol ?? market?.symbol ?? String(p.instrumentId),
       side: (size >= 0 ? 'long' : 'short') as Position['side'],
-      size: Math.abs(size),
-      entryPrice: parseFloat(String(p.entryPrice)),
-      markPrice: market?.markPrice ?? parseFloat(String(p.positionValue)) / (Math.abs(size) || 1),
+      size: absSize,
+      entryPrice: num(p.entryPrice),
+      markPrice: market?.markPrice ?? (absSize > 0 ? positionValue / absSize : 0),
       leverage: p.leverage ?? 1,
       marginMode: (p.cross ? 'cross' : 'isolated') as Position['marginMode'],
-      margin: parseFloat(String(p.initialMargin)),
-      liquidationPrice: parseFloat(String(p.liquidationPrice)),
-      unrealizedPnl: parseFloat(String(p.unrealizedPnl)),
+      margin: num(p.initialMargin),
+      liquidationPrice: num(p.liquidationPrice),
+      unrealizedPnl: num(p.unrealizedPnl),
       realizedPnl: 0,
-      fundingPaid: parseFloat(String(p.cumulativeFunding)),
-      updatedAt: new Date().toISOString(),
+      fundingPaid: num(p.cumulativeFunding),
+      updatedAt: asOf,
+      // Exchange-reported, so no need to re-derive MM from the rate.
+      maintenanceMargin: num(p.maintenanceMargin),
+      positionValue,
+      returnOnEquity: num(p.returnOnEquity),
     };
   }).filter((p) => p.size > 0);
 }
 
+/**
+ * Order-margin budget. Prefers the exchange's own `available_order_margin`
+ * when the API reports it; otherwise `equity - reservedInitialMargin`, which is
+ * the pre-trade check the matching engine applies.
+ *
+ * Deliberately not `withdrawable`: that subtracts the 10%-of-notional
+ * withdrawal floor, which does not gate opening a position. Using it here
+ * refused orders the exchange would have accepted whenever an account held
+ * positions above 10x. Docs: /perps/learn-about-trading/margin
+ */
 export function portfolioToWallet(portfolio: PerpsPortfolio): Wallet {
-  const total = parseFloat(String(portfolio.margin.totalAccountValue));
-  const available = parseFloat(String(portfolio.withdrawable));
+  const p = portfolio as PerpsPortfolio & {
+    availableOrderMargin?: unknown;
+    inLiquidation?: boolean;
+    feeTier?: number;
+  };
+  const equity = num(portfolio.margin.totalAccountValue);
+  const initialMargin = num(portfolio.margin.totalInitialMargin);
+  const maintenanceMargin = num(portfolio.margin.totalMaintenanceMargin);
+  const positionValue = num(portfolio.margin.totalPositionValue);
+  const withdrawable = num(portfolio.withdrawable);
+
+  const orderMargin = p.availableOrderMargin != null
+    ? num(p.availableOrderMargin)
+    : Math.max(0, equity - initialMargin);
+
+  const isolatedMargin = portfolio.positions.reduce(
+    (sum, pos) => (pos.cross ? sum : sum + num(pos.initialMargin)),
+    0,
+  );
+
   return {
     userId: '',
-    balancePusd: total,
-    availableBalance: available,
-    marginUsed: Math.max(0, total - available),
-    isolatedMargin: 0,
+    balancePusd: equity,
+    availableBalance: orderMargin,
+    marginUsed: initialMargin,
+    isolatedMargin,
+    withdrawable,
+    maintenanceMargin,
+    positionValue,
+    inLiquidation: p.inLiquidation ?? false,
+    feeTier: p.feeTier,
   };
 }
 

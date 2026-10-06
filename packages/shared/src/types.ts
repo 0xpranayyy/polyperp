@@ -2,7 +2,20 @@ export type AssetClass = 'crypto' | 'equity' | 'index' | 'commodity';
 export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK';
-export type OrderStatus = 'pending' | 'open' | 'partial' | 'filled' | 'cancelled' | 'rejected';
+/**
+ * `close_only` and `settled` are the terminal statuses added 2026-09-27 for
+ * instrument delisting. A parser that folds unknown statuses into `open`
+ * leaves settled orders displayed as resting forever.
+ */
+export type OrderStatus =
+  | 'pending'
+  | 'open'
+  | 'partial'
+  | 'filled'
+  | 'cancelled'
+  | 'rejected'
+  | 'close_only'
+  | 'settled';
 export type MarginMode = 'isolated' | 'cross';
 export type PositionSide = 'long' | 'short';
 export type KycTier = 0 | 1 | 2;
@@ -10,12 +23,27 @@ export type LedgerType = 'deposit' | 'withdraw' | 'fee' | 'funding' | 'pnl' | 'l
 export type SettlementStatus = 'pending' | 'submitted' | 'confirmed' | 'failed';
 export type LiquidationType = 'soft' | 'hard' | 'adl';
 
+/**
+ * One rung of an instrument's leverage ladder. `maxLeverage` applies once
+ * worst-case position notional reaches `lowerBound`; exceeding it is rejected
+ * with `invalid_leverage`.
+ * Docs: /perps/learn-about-trading/margin
+ */
+export interface RiskTier {
+  lowerBound: number;
+  maxLeverage: number;
+}
+
 export interface Market {
   id: string;
   symbol: string;
   name: string;
   assetClass: AssetClass;
   maxLeverage: number;
+  /**
+   * Flat per-market maintenance rate, `0.5 / maxLeverage` per docs — not a
+   * tunable. Independent of position size, tier, and configured leverage.
+   */
   maintenanceMarginPct: number;
   initialMarginPct: number;
   tickSize: number;
@@ -35,6 +63,32 @@ export interface Market {
   instrumentId?: number;
   priceDecimals?: number;
   quantityDecimals?: number;
+
+  // --- Instrument metadata, read straight from GET /v1/info/instruments ---
+  /** Funding charge window in hours (`funding_interval`, e.g. 1 for "1h"). */
+  fundingIntervalHours?: number;
+  /** Minimum order notional in pUSD (`min_notional`). */
+  minNotional?: number;
+  /** Cap on a single market order's notional (`max_market_notional`). */
+  maxMarketNotional?: number;
+  /** Cap on a single limit order's notional (`max_limit_notional`). */
+  maxLimitNotional?: number;
+  /** Leverage ladder; empty when the instrument has a single flat tier. */
+  riskTiers?: RiskTier[];
+  /** Instrument rejects cross margin when true (`isolated_only`). */
+  isolatedOnly?: boolean;
+  /** Max concurrent resting orders per account (`max_order_count`). */
+  maxOrderCount?: number;
+  /** Trade price band half-width used for market-order margining. */
+  priceBounds?: number;
+  /** Fee charged on liquidation fills (`liquidation_fee`). */
+  liquidationFee?: number;
+  /** Operator put the instrument in close-only: increases are rejected. */
+  closeOnly?: boolean;
+  /** Present once the instrument has settled and is being delisted. */
+  settled?: boolean;
+  /** Optional display override; `symbol` remains the canonical id. */
+  displaySymbol?: string;
 }
 
 export interface SignedOrderPayload {
@@ -84,9 +138,23 @@ export interface Fill {
   side: OrderSide;
   price: number;
   size: number;
+  /** Exchange fee only, excluding any builder fee. */
   fee: number;
+  /** Builder fee charged on top of `fee`; 0 when unattributed. */
+  builderFee?: number;
+  /** `fee + builderFee` — the number to show the user as cost. */
+  totalFee?: number;
   isMaker: boolean;
   timestamp: string;
+  /** Realized PnL before fees. Subtract `totalFee` once for the net. */
+  pnl?: number;
+  /** Fill came from a liquidation rather than the user's own order. */
+  isLiquidation?: boolean;
+  /** Fill came from instrument settlement at the 30-min TWAP, fee-free. */
+  isSettlement?: boolean;
+  /** Position size before this fill, signed. */
+  previousSize?: number;
+  txHash?: string;
 }
 
 export interface Trade {
@@ -119,6 +187,12 @@ export interface Position {
   realizedPnl: number;
   fundingPaid: number;
   updatedAt: string;
+  /** Exchange-reported maintenance margin for this position, in pUSD. */
+  maintenanceMargin?: number;
+  /** Mark-valued notional (`position_value`). */
+  positionValue?: number;
+  /** Return on equity as reported by the exchange. */
+  returnOnEquity?: number;
 }
 
 export interface User {
@@ -175,9 +249,25 @@ export interface UserSettings {
 export interface Wallet {
   userId: string;
   balancePusd: number;
+  /**
+   * Collateral free to back NEW orders: equity less reserved initial margin.
+   * This is deliberately NOT `withdrawable` — withdrawable additionally
+   * subtracts the 10%-of-notional withdrawal floor, which does not apply to
+   * opening margin. Docs: /perps/learn-about-trading/margin
+   */
   availableBalance: number;
   marginUsed: number;
   isolatedMargin: number;
+  /** Amount actually withdrawable, after the 10% notional floor. */
+  withdrawable?: number;
+  /** Total maintenance margin across open positions. */
+  maintenanceMargin?: number;
+  /** Mark-valued notional of all open positions, cross and isolated. */
+  positionValue?: number;
+  /** Exchange is actively liquidating this account. */
+  inLiquidation?: boolean;
+  /** Account's current volume-based fee tier index. */
+  feeTier?: number;
 }
 
 export interface LedgerEntry {

@@ -20,7 +20,7 @@ import {
 import { USE_LOCAL_API, API_URL } from '@/lib/config';
 import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
-import { withRetry } from '@/lib/retry';
+import { runSignedOnce, withRetry } from '@/lib/retry';
 import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
@@ -539,13 +539,11 @@ export const api = {
       const before = await api.getBalance(_token);
       const baseUnits = pusdToBaseUnits(amount);
       onProgress?.('Submitting deposit to Perps…');
-      const deposit = await withRetry(
-        () => client.depositToPerps({
-          amount: baseUnits,
-          metadata: 'PerpsX deposit',
-        }),
-        { retries: 2, onRetry: (n) => onProgress?.(`Retrying deposit (${n})…`) },
-      );
+      // Signed: a retry would sign a second deposit that can also be applied.
+      const deposit = await runSignedOnce('Deposit', () => client.depositToPerps({
+        amount: baseUnits,
+        metadata: 'PerpsX deposit',
+      }));
       onProgress?.('Waiting for on-chain confirmation…');
       await deposit.wait();
       onProgress?.('Crediting Perps account…');
@@ -583,14 +581,12 @@ export const api = {
     const before = await api.getBalance(_token);
 
     try {
-      validateWithdrawAmount(amount, before.availableBalance);
+      validateWithdrawAmount(amount, before.withdrawable ?? before.availableBalance);
       const baseUnits = pusdToBaseUnits(amount);
 
       onProgress?.('Submitting withdrawal…');
-      await withRetry(
-        () => client.withdrawFromPerps({ amount: baseUnits }),
-        { retries: 2, onRetry: (n) => onProgress?.(`Retrying withdraw (${n})…`) },
-      );
+      // Signed: never retried — see runSignedOnce.
+      await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits }));
       onProgress?.('Waiting for withdrawal to settle…');
 
       const deadline = Date.now() + 90_000;
