@@ -7,9 +7,26 @@
   --color-surface-3: #1a1a1a;
   --color-border: #222222;
   --color-border-hover: #333333;
+  /*
+    Text ramp. Every value here is asserted against every surface by
+    packages/shared/src/contrast.test.ts — change one and the test tells you
+    the exact ratio it lands at.
+
+    text-dim was #555555, which measured 2.33–2.82:1 and failed WCAG AA on
+    every surface while being used ~107 times, including at 10px and for every
+    input placeholder in the app. Raising the token fixes all of those call
+    sites at once. text-muted moves up with it so the three tiers stay
+    distinguishable.
+  */
   --color-text: #ffffff;
-  --color-text-muted: #999999;
-  --color-text-dim: #555555;
+  --color-text-muted: #a8a8a8;
+  --color-text-dim: #8f8f8f;
+  /*
+    Decorative only — never text. For separator glyphs, chart gridline labels
+    and similar marks that carry no information. Deliberately exempt from the
+    AA assertion, which is why it must not be used for content.
+  */
+  --color-text-ghost: #5a5a5a;
   --color-green: #00e676;
   --color-green-dim: #00e67620;
   --color-brand: #C9FF33;

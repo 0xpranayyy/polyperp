@@ -2,6 +2,7 @@ export * from './types';
 export * from './constants';
 export * from './margin';
 export * from './precision';
+export * from './contrast';
 export * from './risk-tiers';
 export * from './funding';
 export * from './eip712';
