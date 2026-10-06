@@ -265,7 +265,7 @@ export function FloatingNav() {
                     navActive(pathname, href) ? 'bg-white/[0.08] text-white' : 'text-text-muted hover:bg-white/[0.04]',
                   )}
                 >
-                  <Icon size={15} />
+                  <Icon aria-hidden="true" size={15} />
                   {label}
                 </Link>
               ))}

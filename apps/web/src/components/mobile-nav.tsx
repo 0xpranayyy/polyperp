@@ -37,7 +37,7 @@ export function MobileNav() {
               {active && (
                 <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-brand" />
               )}
-              <Icon size={18} strokeWidth={active ? 2.25 : 1.75} />
+              <Icon aria-hidden="true" size={18} strokeWidth={active ? 2.25 : 1.75} />
               {label}
             </Link>
           );

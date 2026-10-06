@@ -86,7 +86,7 @@ export function Header() {
                     ? 'text-white bg-surface-2 ring-1 ring-brand/20'
                     : 'text-text-muted hover:text-white hover:bg-surface/80',
                 )}>
-                  <Icon size={14} />{label}
+                  <Icon aria-hidden="true" size={14} />{label}
                 </Link>
               ))}
             </nav>
@@ -178,7 +178,7 @@ export function Header() {
                       { href: '/settings', label: 'Settings', icon: Settings },
                     ].map(({ href, label, icon: Icon }) => (
                       <Link key={href} href={href} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-3 py-2 text-sm text-text-muted hover:text-white hover:bg-surface-3 transition-colors sm:hidden">
-                        <Icon size={14} />{label}
+           aria-hidden="true"              <Icon size={14} />{label}
                       </Link>
                     ))}
                     <button type="button" onClick={handleLogout} className="flex items-center gap-2 px-3 py-2 text-sm text-red w-full hover:bg-surface-3 transition-colors">
