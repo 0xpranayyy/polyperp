@@ -132,34 +132,60 @@ export function requireSecureClient(): SecureClient {
   return secureClient;
 }
 
-function secureClientOptions(walletClient: WalletClient) {
+function secureClientOptions(walletClient: WalletClient, accountWallet?: string) {
   const address = walletClient.account?.address;
   if (!address) throw new Error('Wallet address unavailable');
 
   const signer = signerFrom(walletClient);
 
+  // `wallet` is the Polymarket ACCOUNT (funder) wallet, not the signer.
+  //
+  // Omitting it makes the SDK resolve the signer's deterministic Polymarket
+  // Deposit Wallet, which is the account polymarket.com itself provisions, so
+  // balances, positions and deposits line up with the user's real Polymarket
+  // account. Passing the signer's own EOA here — as this previously did —
+  // explicitly opts into trading as a bare EOA account instead: a user with an
+  // existing Polymarket account would connect and see an empty account, and
+  // deposits would fund the wrong wallet.
+  //
+  // `accountWallet` is only set when the user explicitly picks a different
+  // Polymarket wallet they control (Deposit Wallet, Poly Safe, or Poly Proxy).
+  //
   // Deliberately no `apiKey` here. Attaching a relayer/builder apiKey to this
   // client threads its authorize() headers into every request this client
   // makes, including the WS session handshake — it broke the trading session
   // entirely when tried earlier. Gasless needs its own client scoped to
   // deposit/withdraw only, never this one.
-  return { wallet: address, signer };
+  return accountWallet ? { wallet: accountWallet, signer } : { signer };
+}
+
+/**
+ * The Polymarket account this session trades as: the resolved funder wallet,
+ * the signer that controls it, and how they relate. Surface this in the UI so
+ * the user can confirm they are on the account they expect before funding.
+ */
+export function getAccountIdentity() {
+  return secureClient?.account ?? null;
 }
 
 export async function openPolymarketSession(
   walletClient: WalletClient,
   resume?: PerpsCredentials | null,
+  accountWallet?: string,
 ): Promise<PerpsSession> {
   const { createSecureClient } = await import('@polymarket/client');
 
-  secureClient = await createSecureClient(secureClientOptions(walletClient));
-  const address = walletClient.account?.address;
-  if (!address) throw new Error('Wallet address unavailable');
+  if (!walletClient.account?.address) throw new Error('Wallet address unavailable');
 
-  const stored = resume ?? loadStoredCredentials(address);
-  const usable = stored && stored.expiresAt > Date.now()
-    ? stored
-    : null;
+  secureClient = await createSecureClient(secureClientOptions(walletClient, accountWallet));
+
+  // Credentials belong to the resolved Polymarket ACCOUNT wallet, not the
+  // signer: one signer can control several Polymarket wallets, and keying on
+  // the signer would hand one account's credentials to another.
+  const resolvedWallet = secureClient.account.wallet;
+
+  const stored = resume ?? loadStoredCredentials(resolvedWallet);
+  const usable = stored && stored.expiresAt > Date.now() ? stored : null;
 
   activeSession = await secureClient.openPerpsSession(
     usable
@@ -167,19 +193,23 @@ export async function openPolymarketSession(
       : { expiresIn: SESSION_TTL_MS, label: SESSION_LABEL },
   );
 
-  saveStoredCredentials(address, activeSession.credentials);
+  saveStoredCredentials(resolvedWallet, activeSession.credentials);
   startSessionListener(activeSession);
   notifySessionMeta();
   return activeSession;
 }
 
 /** Force a new session (wallet may prompt to sign). Clears expired/near-expiry credentials. */
-export async function renewPolymarketSession(walletClient: WalletClient): Promise<PerpsSession> {
-  const address = walletClient.account?.address;
-  if (!address) throw new Error('Wallet address unavailable');
+export async function renewPolymarketSession(
+  walletClient: WalletClient,
+  accountWallet?: string,
+): Promise<PerpsSession> {
+  if (!walletClient.account?.address) throw new Error('Wallet address unavailable');
+  // Keep trading as the same Polymarket account across a renewal.
+  const current = accountWallet ?? secureClient?.account.wallet;
   clearStoredCredentials();
   await closePolymarketSession();
-  return openPolymarketSession(walletClient, null);
+  return openPolymarketSession(walletClient, null, current);
 }
 
 export async function closePolymarketSession() {
