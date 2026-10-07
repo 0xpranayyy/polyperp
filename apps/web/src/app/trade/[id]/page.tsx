@@ -11,6 +11,7 @@ import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { PriceChart, type ChartInterval } from '@/components/price-chart';
 import { OrderBookPanel, TradesPanel } from '@/components/orderbook';
 import { MarketOverviewBar } from '@/components/market-overview-bar';
+import { isRateLimited } from '@/lib/rate-limit';
 import { MarketOverviewPanel } from '@/components/market-overview-panel';
 import { MarketSwitcher } from '@/components/market-switcher';
 import { TradePanel } from '@/components/trade-panel';
@@ -26,6 +27,7 @@ import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
 import type { Candle } from '@polyperp/shared';
 
 const DEPTH_POLL_MS = 30_000;
+const ACCOUNT_POLL_MS = 45_000;
 const CANDLE_POLL_MS = 60_000;
 
 export default function TradePage() {
@@ -101,12 +103,16 @@ export default function TradePage() {
 
   useEffect(() => {
     if (!token) return;
-    refreshPositions();
-    refreshFills();
-    const interval = setInterval(() => {
+    // Positions and fills also arrive over the session WebSocket, so this poll
+    // is a safety net rather than the primary feed. At 15s, alongside the other
+    // pollers on this page, it was a steady contributor to 429s.
+    const tick = () => {
+      if (isRateLimited()) return;
       refreshPositions();
       refreshFills();
-    }, 15_000);
+    };
+    tick();
+    const interval = setInterval(tick, ACCOUNT_POLL_MS);
     return () => clearInterval(interval);
   }, [token, refreshPositions, refreshFills]);
 

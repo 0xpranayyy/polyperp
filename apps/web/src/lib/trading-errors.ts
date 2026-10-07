@@ -21,7 +21,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   UNEXPECTED_RESPONSE: { title: 'The exchange sent an unexpected reply', detail: 'Your session is fine — the trading service answered in a form this app could not read, so the order was not placed.', action: 'Check your open orders before retrying, in case it did go through.', retryable: true },
   REJECTED: { title: 'Order rejected', detail: 'The venue did not accept this order.', action: 'Review the order details and try again if they are correct.', retryable: false },
   NETWORK: { title: 'Connection problem', detail: 'The request did not complete.', action: 'Check your connection and retry; verify order status before resubmitting.', retryable: true },
-  RATE_LIMIT: { title: 'Too many requests', detail: 'The trading service is rate limiting requests.', action: 'Wait a moment and try again.', retryable: true },
+  RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },
   UNKNOWN: { title: 'Something went wrong', detail: 'The order could not be completed.', action: 'Check your open orders and try again if no order was created.', retryable: true },
 };
 
@@ -78,6 +78,13 @@ export function normalizeTradingError(err: unknown): TradingError {
   // matching the bare word "session" below labelled every one of them as an
   // expired login — telling users to reconnect a session that was working. The
   // transport cases are matched first and routed on what actually went wrong.
+  // Checked before the parse failure below: while throttled the exchange
+  // returns a body the SDK cannot read, so a rate limit would otherwise be
+  // reported as a protocol fault and the real cause stay hidden.
+  if (/429|rate.?limit|too many requests/i.test(lower)) {
+    return new TradingError(msg, 'RATE_LIMIT');
+  }
+
   if (/perps session (unexpected response|command)/i.test(lower)) {
     // The exchange replied with something this SDK version cannot parse. That
     // is a protocol mismatch, not anything the user can fix by reconnecting.

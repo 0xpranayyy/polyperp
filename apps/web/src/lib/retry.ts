@@ -1,3 +1,5 @@
+import { isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
+
 /**
  * Retry helpers.
  *
@@ -19,10 +21,21 @@
  * replacement balance, so a re-signed retry applies the delta twice.
  */
 
-const TRANSIENT = /network|timeout|429|rate.?limit|fetch failed|ECONNRESET|503|502/i;
+/*
+  429 is deliberately NOT here. Retrying a rate-limit is self-defeating: each
+  failure fired up to three more requests, which kept the account throttled for
+  longer. Rate limits are handled by the cooldown in lib/rate-limit.ts, which
+  suppresses polling instead of repeating it.
+*/
+const TRANSIENT = /network|timeout|fetch failed|ECONNRESET|503|502/i;
 
 export function isTransientError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
+  if (isRateLimitError(err)) {
+    // Open the global cooldown so every other poller stands down too.
+    noteRateLimited(retryAfterSeconds(err));
+    return false;
+  }
   return TRANSIENT.test(msg);
 }
 

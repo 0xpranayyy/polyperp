@@ -7,6 +7,7 @@ import type { Order } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
+import { isRateLimited } from '@/lib/rate-limit';
 import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
 
@@ -47,7 +48,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   }, [token, marketId, orders.length, load, refreshWallet]);
 
   useEffect(() => {
-    const interval = setInterval(load, 15_000);
+    const interval = setInterval(() => { if (!isRateLimited()) void load(); }, 20_000);
     const onOrders = () => { void load(); };
     window.addEventListener('perpsx:orders', onOrders);
     return () => {
