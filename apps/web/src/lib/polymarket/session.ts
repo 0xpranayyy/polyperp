@@ -9,7 +9,7 @@ import {
 import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
-import { clearStoredCredentials, loadStoredCredentials, saveStoredCredentials } from '@/lib/polymarket/credentials';
+import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, loadStoredCredentials, saveResolvedAccount, saveStoredCredentials } from '@/lib/polymarket/credentials';
 
 const SESSION_LABEL = 'polyperp-web';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -227,18 +227,25 @@ export async function openPolymarketSession(
     return { client, session, resolved };
   };
 
+  // Go straight to the account this signer last used. Retrying the Deposit
+  // Wallet every time meant a signer without one asked the wallet for a fresh
+  // signature on every page load, only to fail and fall back — so the user had
+  // to re-sign on each refresh.
+  const preferred = accountWallet ?? loadResolvedAccount(signerAddress) ?? undefined;
+
   let opened: Awaited<ReturnType<typeof openWith>>;
   try {
-    opened = await openWith(accountWallet, true);
+    opened = await openWith(preferred, true);
   } catch (err) {
     // Only retried for this one cause, only when we picked the wallet
     // ourselves, and only once.
-    if (accountWallet || !needsWalletDeployment(err)) throw err;
+    if (preferred === signerAddress || accountWallet || !needsWalletDeployment(err)) throw err;
     opened = await openWith(signerAddress, false);
   }
 
   secureClient = opened.client;
   activeSession = opened.session;
+  saveResolvedAccount(signerAddress, opened.resolved);
 
   // Credentials belong to the resolved Polymarket ACCOUNT wallet, not the
   // signer: one signer can control several Polymarket wallets, and keying on
@@ -258,6 +265,7 @@ export async function renewPolymarketSession(
   // Keep trading as the same Polymarket account across a renewal.
   const current = accountWallet ?? secureClient?.account.wallet;
   clearStoredCredentials();
+  if (!accountWallet) clearResolvedAccount();
   await closePolymarketSession();
   return openPolymarketSession(walletClient, null, current);
 }
