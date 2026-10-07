@@ -78,9 +78,16 @@ input[type="range"] { accent-color: white; }
   --privy-color-accent: #ffffff;
 }
 
+/*
+  `forwards` holds the final frame, so an element animated with this kept
+  `transform: translateY(0)` forever — not visually, but a non-none transform
+  makes the element a containing block for any `position: fixed` descendant.
+  Animating `translate` instead leaves `transform` untouched, so overlays
+  rendered inside an animated element still position against the viewport.
+*/
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 @keyframes pulse-glow {
