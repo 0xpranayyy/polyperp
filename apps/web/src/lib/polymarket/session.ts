@@ -262,6 +262,28 @@ export async function renewPolymarketSession(
   return openPolymarketSession(walletClient, null, current);
 }
 
+/**
+ * Revoke the delegated credentials at Polymarket, not just locally.
+ *
+ * Deleting the browser copy leaves the credential valid at the exchange for the
+ * rest of its 7-day life, so a user who clears their data on a shared machine
+ * believing the session is gone would still be exposed. Returns whether the
+ * revocation actually reached Polymarket, so the UI can tell the truth when it
+ * did not.
+ */
+export async function revokePolymarketSession(): Promise<boolean> {
+  const client = secureClient as unknown as {
+    revokePerpsCredentials?: () => Promise<unknown>;
+  } | null;
+  if (!client?.revokePerpsCredentials) return false;
+  try {
+    await client.revokePerpsCredentials();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function closePolymarketSession() {
   sessionListenerAbort?.abort();
   sessionListenerAbort = null;

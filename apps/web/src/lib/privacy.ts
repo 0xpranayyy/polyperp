@@ -16,7 +16,25 @@ export function setSentryConsent(accepted: boolean): void {
   window.dispatchEvent(new CustomEvent('perpsx:privacy-consent', { detail: { accepted } }));
 }
 
-export function clearPerpsxBrowserData(): void {
+/**
+ * Clears PerpsX data from this browser.
+ *
+ * Revokes the Polymarket trading credentials first. Removing the local copy
+ * alone left the delegated session valid at the exchange until it expired, so a
+ * user clearing their data on a shared machine kept trading authority alive
+ * without knowing it. Resolves to whether revocation reached Polymarket, so the
+ * caller can say so rather than implying more than happened.
+ */
+export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
+  let revoked = false;
+  try {
+    const { revokePolymarketSession, closePolymarketSession } = await import('@/lib/polymarket/session');
+    revoked = await revokePolymarketSession();
+    await closePolymarketSession();
+  } catch {
+    // Revocation is best-effort; local data is still cleared below.
+  }
+
   window.dispatchEvent(new CustomEvent('perpsx:privacy-consent', { detail: { accepted: false } }));
   try { LOCAL_KEYS.forEach((key) => localStorage.removeItem(key)); } catch { /* storage may be unavailable */ }
   try {
@@ -25,4 +43,6 @@ export function clearPerpsxBrowserData(): void {
       if (key?.startsWith('perpsx:cloid:')) sessionStorage.removeItem(key);
     }
   } catch { /* storage may be unavailable */ }
+
+  return { revoked };
 }

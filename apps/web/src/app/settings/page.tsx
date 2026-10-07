@@ -309,12 +309,23 @@ export default function SettingsPage() {
               <SettingSection title="Stored on this device">
                 <p className="text-xs leading-relaxed text-text-muted mb-3">PerpsX keeps preferences, account labels and roles, a capped audit log, app session state, Polymarket trading-session credentials, and temporary order identifiers in browser storage. Clearing this data signs you out and removes saved settings and local records.</p>
                 <Button variant="secondary" size="sm" onClick={() => {
-                  clearPerpsxBrowserData();
-                  setSentryConsentState(false);
-                  useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
-                  setAudit([]);
-                  setSettings(DEFAULT_SETTINGS);
-                  pushToast('PerpsX browser data cleared', 'success');
+                  void (async () => {
+                    const { revoked } = await clearPerpsxBrowserData();
+                    setSentryConsentState(false);
+                    useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
+                    setAudit([]);
+                    setSettings(DEFAULT_SETTINGS);
+                    // Say which actually happened. Local data always goes; the
+                    // credential can only be revoked at Polymarket while a
+                    // session is open, and claiming otherwise would leave a
+                    // user believing a shared machine is safe when it is not.
+                    pushToast(
+                      revoked
+                        ? 'PerpsX data cleared and your trading session was revoked'
+                        : 'PerpsX data cleared from this browser. Any existing trading session stays valid at Polymarket until it expires.',
+                      revoked ? 'success' : 'info',
+                    );
+                  })();
                 }}>Clear PerpsX data</Button>
               </SettingSection>
               <p className="text-xs text-text-dim">See the <Link href="/legal/privacy" className="underline hover:text-white">Privacy Policy</Link> and <Link href="/legal/cookies" className="underline hover:text-white">Cookie &amp; Storage Policy</Link>.</p>
