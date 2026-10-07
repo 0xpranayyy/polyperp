@@ -6,6 +6,7 @@ import { getPublicClient } from '@/lib/polymarket/session';
 import { instrumentToMarket } from '@/lib/polymarket/adapters';
 import { useStore } from '@/lib/store';
 import { captureException } from '@/lib/observability';
+import { isRateLimited, isRateLimitError, noteRateLimited, rateLimitWaitMs, retryAfterSeconds } from '@/lib/rate-limit';
 
 const BASE_POLL_MS = 8000;
 const MAX_POLL_MS = 60000;
@@ -41,6 +42,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     };
 
     const ingestTickers = async () => {
+      if (isRateLimited()) return;
       const client = getPublicClient();
       const [tickers, instruments] = await Promise.all([
         client.fetchPerpsTickers(),
@@ -74,14 +76,15 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
           setRetrySec(0);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          const rateLimited = /429|rate.?limit/i.test(msg);
+          const rateLimited = isRateLimitError(err) || /429|rate.?limit/i.test(msg);
+          if (rateLimited) noteRateLimited(retryAfterSeconds(err));
           delay = Math.min(MAX_POLL_MS, Math.max(delay, BASE_POLL_MS) * (rateLimited ? 3 : 2));
           setOffline(true);
           setRetrySec(Math.ceil(delay / 1000));
           if (!rateLimited) captureException(err, { source: 'market-poll' });
         }
         schedulePoll();
-      }, delay);
+        }, isRateLimited() ? Math.max(delay, rateLimitWaitMs()) : delay);
     };
 
     const start = async () => {

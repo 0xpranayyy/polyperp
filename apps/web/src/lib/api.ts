@@ -25,6 +25,7 @@ import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
+import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import {
   normalizeFundingError,
   pusdToBaseUnits,
@@ -90,6 +91,67 @@ function marketById(id: string): Market {
   const resolved = resolveMarketFromRoute(marketsCache, id);
   if (resolved) return resolved;
   throw new Error(`Market ${id} not found`);
+}
+
+function assertOrderSubmissionAllowed(): void {
+  if (isRateLimited()) {
+    throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
+  }
+}
+
+/**
+ * Confirm account leverage/margin mode before submitting an order. This is a
+ * separate command from order placement: a malformed leverage acknowledgement
+ * must never be presented as an order that may have reached the venue.
+ */
+async function ensureMarketLeverage(
+  session: ReturnType<typeof requireSession>,
+  request: { instrumentId: number; leverage: number; crossMargin: boolean },
+): Promise<void> {
+  const matchesRequestedConfig = async () => {
+    const configs = await session.fetchAccountConfig({ instrumentId: request.instrumentId });
+    return configs.some((config) =>
+      config.instrumentId === request.instrumentId
+      && config.leverage === request.leverage
+      && config.cross === request.crossMargin,
+    );
+  };
+
+  try {
+    if (await matchesRequestedConfig()) return;
+
+    try {
+      await session.updateLeverage(request);
+      return;
+    } catch (err) {
+      if (isRateLimitError(err)) {
+        noteRateLimited(retryAfterSeconds(err));
+        throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
+      }
+      // The setting write may have completed even if its acknowledgement could
+      // not be parsed. Read the setting back; never assume it succeeded.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          if (await matchesRequestedConfig()) return;
+        } catch (readErr) {
+          if (isRateLimitError(readErr)) {
+            noteRateLimited(retryAfterSeconds(readErr));
+            throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
+          }
+          throw readErr;
+        }
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
+      }
+      throw new TradingError('Leverage update was not confirmed', 'LEVERAGE_UNCONFIRMED');
+    }
+  } catch (err) {
+    if (err instanceof TradingError) throw err;
+    if (isRateLimitError(err)) {
+      noteRateLimited(retryAfterSeconds(err));
+      throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
+    }
+    throw new TradingError('Leverage settings could not be verified', 'LEVERAGE_UNCONFIRMED');
+  }
 }
 
 export { orderStatusMessage };
@@ -340,7 +402,9 @@ export const api = {
     const session = requireSession();
     let clientOrderId: string | null = null;
     let fingerprint: string | null = null;
+    let orderCommandSent = false;
     try {
+      assertOrderSubmissionAllowed();
       if (marketsCache.length === 0) await loadMarkets(true);
       const market = marketById(order.marketId);
 
@@ -360,12 +424,17 @@ export const api = {
       } catch {
         /* optional — market orders fall back to mark */
       }
+      // The optional book lookup may have opened the shared cooldown. A missing
+      // book can use the mark price, but a known rate limit must still stop the
+      // signed order from being sent.
+      assertOrderSubmissionAllowed();
 
       const refPrice = order.type === 'limit' && order.price
         ? order.price
         : parseFloat(aggressiveLimitPrice(order.side, book, market.markPrice, market.priceDecimals ?? 2));
 
       const portfolio = await session.fetchPortfolio();
+      assertOrderSubmissionAllowed();
       const wallet = portfolioToWallet(portfolio);
       validateOrderPreTrade(order, market, wallet, refPrice);
 
@@ -394,17 +463,19 @@ export const api = {
       };
       useStore.getState().addPendingOrder(optimisticOrder);
 
-      if (order.leverage > 1) {
-        await session.updateLeverage({
+      await ensureMarketLeverage(session, {
           instrumentId: market.instrumentId!,
           leverage: order.leverage,
           crossMargin: order.marginMode === 'cross',
-        });
-      }
+      });
 
       const request = buildPlaceOrderRequest(market, order, book, clientOrderId);
       const hasTpSl = (order.takeProfitPrice != null && order.takeProfitPrice > 0)
         || (order.stopLossPrice != null && order.stopLossPrice > 0);
+      // Recheck after all preflight reads/configuration and immediately before
+      // crossing the point where the exchange may accept the order.
+      assertOrderSubmissionAllowed();
+      orderCommandSent = true;
       const { order: perpsOrder } = hasTpSl
         ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
         : await session.placeOrder(request as PlacePerpsOrderRequest);
@@ -427,6 +498,111 @@ export const api = {
       };
     } catch (err) {
       const normalized = normalizeTradingError(err);
+      if (isRateLimitError(err) || normalized.code === 'RATE_LIMIT') {
+        noteRateLimited(retryAfterSeconds(err));
+      }
+      if (!orderCommandSent && normalized.code === 'UNEXPECTED_RESPONSE') {
+        logAudit('order.place', 'Pre-submit exchange check returned an unreadable response; no order sent', {
+          wallet: _token,
+          ok: false,
+        });
+        if (clientOrderId) useStore.getState().removePendingOrder(clientOrderId);
+        if (fingerprint) releaseClientOrderId(fingerprint);
+        throw new TradingError(normalized.message, 'PRE_SUBMISSION_FAILURE');
+      }
+      if (orderCommandSent && normalized.code === 'UNEXPECTED_RESPONSE' && clientOrderId && fingerprint) {
+        // The SDK reports a malformed WebSocket acknowledgement after sending
+        // the signed command. The exchange may have accepted it even though the
+        // SDK rejected the reply. Reconcile by the same client order id before
+        // showing a failure or freeing the id for a potentially duplicate
+        // order submission.
+        let resolvedOrder: Order | undefined;
+        try {
+          // Query by cloid, not just Open Orders: market IOC orders are usually
+          // terminal (filled, partially filled, or no-fill) by the time this
+          // recovery runs, so they are absent from the open-order collection.
+          // The exact order snapshot can lag its acknowledgement; the Perps
+          // docs explicitly allow retrying this read when it is not available
+          // immediately. Repeating this read is safe; never resend the order.
+          for (let attempt = 0; attempt < 3 && !resolvedOrder; attempt++) {
+            const exchangeOrders = await session.fetchOrders({ clientOrderId });
+            const match = exchangeOrders.find((candidate) => candidate.clientOrderId === clientOrderId);
+            if (match) {
+              const matchedMarket = marketsCache.find((candidate) => candidate.instrumentId === match.instrumentId);
+              resolvedOrder = perpsOrderToOrder(match, matchedMarket?.id ?? String(match.instrumentId));
+            } else if (attempt < 2) {
+              await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
+            }
+          }
+        } catch {
+          // Keep the optimistic order and id reserved when exact status cannot be read.
+        }
+
+        if (resolvedOrder) {
+          releaseClientOrderId(fingerprint);
+          useStore.getState().reconcilePendingOrder(clientOrderId, resolvedOrder);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('perpsx:orders', { detail: resolvedOrder }));
+          }
+          if (resolvedOrder.status === 'rejected') {
+            logAudit('order.place', 'Order rejected; recovered from exchange order lookup', {
+              wallet: _token,
+              ok: false,
+            });
+            throw new TradingError('The exchange rejected this order', 'REJECTED');
+          }
+          logAudit('order.place', 'Order recovered from exchange order lookup', {
+            wallet: _token,
+            ok: true,
+          });
+          return {
+            order: resolvedOrder,
+            fills: [] as Fill[],
+            trades: [] as Trade[],
+            message: orderStatusMessage(String(resolvedOrder.status), resolvedOrder.filledSize, resolvedOrder.size),
+          };
+        }
+
+        // A session event may have already reconciled the pending entry while
+        // the SDK was rejecting its ack. Otherwise leave it visibly pending;
+        // do not generate a fresh client order id on the next identical submit.
+        const pending = useStore.getState().pendingOrders.some(
+          (candidate) => candidate.clientOrderId === clientOrderId,
+        );
+        if (!pending) {
+          const market = marketById(order.marketId);
+          const price = order.type === 'limit' && order.price ? order.price : market.markPrice;
+          useStore.getState().addPendingOrder({
+            id: `pending-${clientOrderId}`,
+            userId: _token,
+            marketId: order.marketId,
+            side: order.side,
+            type: order.type,
+            price,
+            size: order.size,
+            filledSize: 0,
+            leverage: order.leverage,
+            marginMode: order.marginMode,
+            timeInForce: order.timeInForce ?? 'GTC',
+            postOnly: order.postOnly ?? false,
+            reduceOnly: order.reduceOnly ?? false,
+            status: 'pending',
+            clientOrderId,
+            sequence: 0,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        window.dispatchEvent(new CustomEvent('perpsx:orders'));
+        void useStore.getState().refreshWallet();
+        void useStore.getState().refreshPositions();
+        void useStore.getState().refreshFills();
+        logAudit('order.place', 'Order outcome indeterminate; client order id retained', {
+          wallet: _token,
+          ok: false,
+        });
+        throw new TradingError(normalized.message, 'INDETERMINATE');
+      }
       logAudit('order.place', normalized.message, { wallet: _token, ok: false });
       if (clientOrderId) useStore.getState().removePendingOrder(clientOrderId);
       if (fingerprint) releaseClientOrderId(fingerprint);

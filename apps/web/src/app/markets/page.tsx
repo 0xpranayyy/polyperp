@@ -17,10 +17,7 @@ export default function MarketsPage() {
   return (
     <div className="max-w-[1200px] mx-auto px-4 py-8">
       <h1 className="text-2xl font-semibold tracking-tight mb-6">Markets</h1>
-      <MarketList markets={markets} activeTab={tab} onTabChange={setTab} />
-      {!loaded && (
-        <p className="text-sm text-text-muted mt-6">Loading…</p>
-      )}
+      <MarketList markets={markets} activeTab={tab} onTabChange={setTab} loading={!loaded} />
     </div>
   );
 }

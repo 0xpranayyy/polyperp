@@ -7,17 +7,17 @@ const STEPS = [
   {
     icon: Wallet,
     title: 'Connect',
-    desc: 'Connect your wallet to create a trading identity. Browse markets before you connect.',
+    desc: 'Connect a wallet to authenticate a Perps session. You can browse markets before connecting.',
   },
   {
     icon: ArrowDownToLine,
     title: 'Fund',
-    desc: 'Deposit at least 10 pUSD on Polygon to fund a position. Network costs may apply.',
+    desc: 'Add pUSD from the connected Polymarket wallet. The Wallet page shows the current deposit minimum before submission.',
   },
   {
     icon: TrendingUp,
     title: 'Trade',
-    desc: 'Open The Terminal and place a market or limit order through Polymarket.',
+    desc: 'Choose a listed contract, review its trading limits and margin requirements, then submit a market or limit order.',
   },
 ];
 
@@ -32,7 +32,7 @@ export function HowItWorks() {
             From wallet to first position
           </h2>
           <p className="text-text-muted text-center max-w-md mx-auto mb-10 sm:mb-16 text-sm sm:text-base px-2">
-            From wallet connect to live positions in minutes.
+            Browse first. Connect a wallet and add collateral when you’re ready to trade.
           </p>
         </Reveal>
 

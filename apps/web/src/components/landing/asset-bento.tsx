@@ -95,7 +95,7 @@ export function AssetBento({
                         className="opacity-80 group-hover:opacity-100 transition-opacity"
                       />
                       <p className="text-micro text-text-dim mt-2 tabular-nums">
-                        {group.length} markets · ${lead.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })} {lead.symbol}
+                        {group.length} markets · {lead.markPrice > 0 ? `$${lead.markPrice.toLocaleString(undefined, { maximumFractionDigits: Math.min(Math.max(lead.priceDecimals ?? 2, 2), 8) })}` : '—'} {lead.symbol}
                       </p>
                     </div>
                   </div>

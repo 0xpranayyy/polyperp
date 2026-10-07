@@ -31,7 +31,13 @@ export function reserveClientOrderId(fingerprint: string): string {
     const raw = sessionStorage.getItem(storageKey(fingerprint));
     if (raw) {
       const parsed = JSON.parse(raw) as { id: string; at: number };
-      if (Date.now() - parsed.at < INFLIGHT_TTL_MS && parsed.id) return parsed.id;
+      if (Date.now() - parsed.at < INFLIGHT_TTL_MS && parsed.id) {
+        // Keep the exchange idempotency key alive while an unresolved order is
+        // being checked, so repeated identical submits cannot silently switch
+        // to a fresh id after the original one-minute window.
+        sessionStorage.setItem(storageKey(fingerprint), JSON.stringify({ id: parsed.id, at: Date.now() }));
+        return parsed.id;
+      }
     }
   } catch { /* */ }
   const id = newClientOrderId();

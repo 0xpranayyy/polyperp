@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Market, Position, Wallet, OrderBook, Trade, Fill, Order, UserProfile } from '@polyperp/shared';
 import { api } from './api';
+import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from './rate-limit';
 
 interface AppState {
   token: string | null;
@@ -113,28 +114,31 @@ export const useStore = create<AppState>()(
       },
 
       refreshMarkets: async () => {
+        if (isRateLimited()) return;
         try {
           const markets = await api.getMarkets();
           set({ markets });
         } catch (err) {
+          if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           console.error('[refreshMarkets]', err);
         }
       },
 
       refreshWallet: async () => {
         const { token } = get();
-        if (!token) return;
+        if (!token || isRateLimited()) return;
         try {
           const wallet = await api.getBalance(token);
           set({ wallet });
-        } catch {
+        } catch (err) {
+          if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
         }
       },
 
       refreshPositions: async () => {
         const { token } = get();
-        if (!token) return;
+        if (!token || isRateLimited()) return;
         try {
           if (get().markets.length === 0) {
             const markets = await api.getMarkets();
@@ -142,30 +146,38 @@ export const useStore = create<AppState>()(
           }
           const positions = await api.getPositions(token);
           set({ positions });
-        } catch {
+        } catch (err) {
+          if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
         }
       },
 
       refreshFills: async () => {
         const { token } = get();
-        if (!token) return;
+        if (!token || isRateLimited()) return;
         try {
           const fills = await api.getFills(token);
           set({ recentFills: fills });
-        } catch {
+        } catch (err) {
+          if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
         }
       },
 
       selectMarket: async (market) => {
+        // Selecting the market already on screen must not refetch. Callers are
+        // effects that can re-run on unrelated state changes, and each refetch
+        // costs an order book plus a trades request — which is how this turned
+        // into sustained 429s.
+        const already = get().selectedMarket?.id === market.id;
         set({ selectedMarket: market });
+        if (already) return;
         await get().refreshMarketDepth(market.id);
       },
 
       refreshMarketDepth: async (marketId) => {
         const { selectedMarket } = get();
-        if (selectedMarket?.id !== marketId) return;
+        if (selectedMarket?.id !== marketId || isRateLimited()) return;
         try {
           const [orderBook, trades] = await Promise.all([
             api.getOrderBook(marketId),
@@ -176,7 +188,8 @@ export const useStore = create<AppState>()(
             if (prev && orderBook.sequence <= prev.sequence) return;
             set({ orderBook, recentTrades: trades, bookUpdatedAt: Date.now() });
           }
-        } catch {
+        } catch (err) {
+          if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* keep last snapshot on transient errors */
         }
       },

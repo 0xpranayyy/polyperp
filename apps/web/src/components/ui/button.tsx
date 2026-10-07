@@ -16,7 +16,7 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonOptions
 );
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-white text-black hover:bg-white/90',
+  primary: 'bg-brand text-black shadow-[0_6px_24px_-12px_rgba(201,255,51,0.65)] hover:brightness-105 hover:shadow-[0_8px_28px_-10px_rgba(201,255,51,0.72)]',
   secondary: 'bg-surface-2 text-white border border-border hover:border-border-hover',
   ghost: 'bg-transparent text-text-muted hover:text-white hover:bg-surface-2',
   long: 'bg-green/10 text-green border border-green/30 hover:bg-green/20',
@@ -36,7 +36,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     throw new Error('Button with iconOnly requires an aria-label.');
   }
   const classes = clsx(
-    'inline-flex items-center justify-center gap-2 font-medium rounded-full transition-all duration-150',
+    'inline-flex items-center justify-center gap-2 font-medium rounded-[var(--radius-control)] transition-all duration-200 active:scale-[0.98]',
     'disabled:opacity-40 disabled:cursor-not-allowed focus-ring',
     iconOnly && 'aspect-square !p-0',
     variants[variant], sizes[size], className,

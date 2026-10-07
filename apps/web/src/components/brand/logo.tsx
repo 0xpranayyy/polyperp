@@ -47,6 +47,17 @@ export function BrandWordmark({ size = 'md', className }: BrandWordmarkProps) {
   );
 }
 
+function BetaTag() {
+  return (
+    <span
+      aria-label="Beta"
+      className="inline-flex shrink-0 items-center rounded border border-brand/25 bg-brand/10 px-1.5 py-0.5 text-[9px] font-bold leading-none tracking-[0.12em] text-brand"
+    >
+      BETA
+    </span>
+  );
+}
+
 /** Responsive nav lockup — icon only on mobile, icon + wordmark from sm up. */
 export function NavBrandMark({ className }: { className?: string }) {
   return (
@@ -66,7 +77,10 @@ export function NavBrandMark({ className }: { className?: string }) {
         aria-hidden
         className="shrink-0 h-9 w-9 sm:h-10 sm:w-10 rounded-[22%]"
       />
-      <BrandWordmark size="md" className="hidden sm:inline" />
+      <span className="inline-flex items-center gap-2">
+        <BrandWordmark size="md" className="hidden sm:inline" />
+        <BetaTag />
+      </span>
     </Link>
   );
 }
@@ -99,6 +113,7 @@ export function BrandMark({
         className={clsx('shrink-0', ICON_SIZES[size])}
       />
       {showWordmark && <BrandWordmark size={size} />}
+      <BetaTag />
     </>
   );
 

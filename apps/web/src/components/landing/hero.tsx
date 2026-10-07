@@ -3,21 +3,20 @@
 import Link from 'next/link';
 import { Spinner } from '@/components/ui';
 import { useCallback, useMemo, useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import clsx from 'clsx';
 import type { Market, OrderBook, Candle } from '@polyperp/shared';
 import { SETTLEMENT_ASSET } from '@polyperp/shared';
 import { findFeaturedMarket } from '@/lib/polymarket/adapters';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { useIsMobile } from '@/hooks/use-media-query';
-import { WalletConnectButton } from '@/components/wallet-connect-button';
 import { HeroBentoGrid } from './graphics/hero-bento-grid';
 import { RotatingMarketSymbol } from './rotating-market-symbol';
 import { HeroMarketChips } from './hero-market-chips';
 import { AuroraBackground } from './graphics/aurora-background';
 
-function fmtPrice(n: number) {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+function fmtPrice(n: number, decimals = 2) {
+  return n.toLocaleString(undefined, { maximumFractionDigits: Math.min(Math.max(decimals, 2), 8) });
 }
 
 export function LandingHero({
@@ -46,7 +45,7 @@ export function LandingHero({
     setActiveMarketId(m.id);
   }, []);
 
-  const maxLeverage = markets.length ? Math.max(...markets.map((m) => m.maxLeverage ?? 0)) : 20;
+  const maxLeverage = markets.length ? Math.max(...markets.map((m) => m.maxLeverage ?? 0)) : 0;
   const tradeHref = activeMarket ? `/trade/${activeMarket.id}` : DEFAULT_TRADE_HREF;
   const change = activeMarket?.change24h ?? 0;
   const up = change >= 0;
@@ -69,30 +68,34 @@ export function LandingHero({
           </p>
 
           <h1 className="hero-stagger-item text-[1.65rem] sm:text-4xl md:text-[2.75rem] lg:text-[3.25rem] font-semibold tracking-[-0.035em] leading-[1.14] max-w-4xl mx-auto px-1">
-            Trade{' '}
-            <RotatingMarketSymbol
-              markets={markets}
-              activeMarketId={activeMarketId}
-              onMarketChange={onMarketChange}
-            />
-            {' '}perps with{' '}
-            <span className="text-green font-medium">{SETTLEMENT_ASSET}</span>
-            {' '}collateral
+            <span className="block whitespace-nowrap">
+              {activeMarket?.symbol ? (
+                <>Trade{' '}
+                  <RotatingMarketSymbol
+                    markets={markets}
+                    activeMarketId={activeMarketId}
+                    onMarketChange={onMarketChange}
+                  />{' '}perps</>
+              ) : 'Trade perpetual markets'}
+            </span>
+            <span className="block">
+              with <span className="text-green font-medium">{SETTLEMENT_ASSET}</span> collateral
+            </span>
           </h1>
 
-          {activeMarket && markets.length > 0 && (
+          {activeMarket && activeMarket.markPrice > 0 && markets.length > 0 && (
             <div className="hero-stagger-item mt-4 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
               <span className="text-xl sm:text-2xl font-semibold tabular-nums tracking-tight">
-                ${fmtPrice(activeMarket.markPrice)}
+                ${fmtPrice(activeMarket.markPrice, activeMarket.priceDecimals)}
               </span>
-              <span
+              {activeMarket.openPrice24h && activeMarket.openPrice24h > 0 && <span
                 className={clsx(
                   'text-xs sm:text-sm font-medium tabular-nums px-2.5 py-1 rounded-full border',
                   up ? 'text-green bg-green/10 border-green/25' : 'text-red bg-red/10 border-red/25',
                 )}
               >
                 {up ? '+' : ''}{change.toFixed(2)}%
-              </span>
+              </span>}
               <span className="hidden sm:inline text-micro uppercase tracking-widest text-text-dim">
                 Mark price
               </span>
@@ -100,24 +103,28 @@ export function LandingHero({
           )}
 
           <p className="hero-stagger-item mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-text-muted max-w-2xl mx-auto leading-relaxed px-1">
-            Perpetual futures 24/7 — up to{' '}
-            <span className="text-white font-medium">{maxLeverage}x</span> leverage, live order matching,
-            and transparent funding on Polygon.
+            Perpetual markets have no expiry. Review each instrument’s mark and index prices, funding interval, order book, and trading limits in the terminal.
           </p>
 
           <div className="hero-stagger-item mt-7 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
-            <WalletConnectButton
-              variant="primary"
-              label="Get started"
-              className="group btn-primary-shine min-h-[48px] px-8 sm:px-10 text-sm sm:text-base w-full sm:w-auto max-w-xs"
-            />
             <Link
               href={tradeHref}
-              className="inline-flex items-center justify-center min-h-[44px] px-6 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted hover:text-white hover:border-white/[0.22] hover:bg-white/[0.04] transition-all duration-300 w-full sm:w-auto max-w-xs"
+              className="group btn-primary-shine inline-flex items-center justify-center gap-2 min-h-[48px] px-8 sm:px-10 text-sm sm:text-base font-semibold rounded-[var(--radius-control)] bg-brand text-bg hover:brightness-105 active:scale-[0.98] transition-all duration-300 w-full sm:w-auto max-w-xs shadow-[0_8px_30px_-14px_rgba(201,255,51,0.75)]"
             >
-              View The Terminal
+              Open terminal
+              <ArrowUpRight aria-hidden="true" size={17} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </Link>
+            <Link
+              href="/markets"
+              className="inline-flex items-center justify-center min-h-[48px] px-6 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted hover:text-white hover:border-white/[0.22] hover:bg-white/[0.04] transition-all duration-300 w-full sm:w-auto max-w-xs"
+            >
+              Explore markets
             </Link>
           </div>
+
+          <p className="hero-stagger-item mt-3 text-xs sm:text-sm text-text-muted">
+            Connect your wallet in the terminal when you’re ready to place an order.
+          </p>
 
           {markets.length > 0 && (
             <div className="hero-stagger-item">

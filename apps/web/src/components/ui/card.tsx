@@ -5,5 +5,5 @@ export function Card({ children, className, padding = true }: {
   className?: string;
   padding?: boolean;
 }) {
-  return <div className={clsx('bg-surface border border-border rounded-2xl', padding && 'p-4', className)}>{children}</div>;
+  return <div className={clsx('bg-surface border border-border rounded-[var(--radius-panel)]', padding && 'p-4', className)}>{children}</div>;
 }

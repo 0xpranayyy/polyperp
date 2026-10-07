@@ -65,8 +65,8 @@ function LiveStats({ markets }: { markets: ReturnType<typeof useStableMarkets> }
     return [
       { label: '24h volume', value: vol.text, ready: vol.ready, hint: 'Across all markets' },
       { label: 'Open interest', value: oi.text, ready: oi.ready, hint: 'Notional USD' },
-      { label: 'Markets', value: markets.length > 0 ? String(markets.length) : '—', ready: markets.length > 0, hint: 'Live on Polygon' },
-      { label: 'Max leverage', value: maxLeverage > 0 ? `${maxLeverage}x` : '—', ready: maxLeverage > 0, hint: 'Per position' },
+      { label: 'Markets', value: markets.length > 0 ? String(markets.length) : '—', ready: markets.length > 0, hint: 'Listed instruments' },
+      { label: 'Highest listed cap', value: maxLeverage > 0 ? `${maxLeverage}x` : '—', ready: maxLeverage > 0, hint: 'Instrument cap; risk tiers apply' },
     ];
   }, [markets]);
 
@@ -107,12 +107,12 @@ function CtaBanner() {
 
       <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 py-16 sm:py-28 text-center">
         <Reveal instant>
-          <p className="landing-section-label mb-4">Ready?</p>
+          <p className="landing-section-label mb-4">Perps markets</p>
           <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-display mb-4 max-w-2xl mx-auto leading-[1.1]">
-            Start trading in minutes
+            Review markets before you trade
           </h2>
           <p className="text-text-muted text-sm sm:text-lg max-w-md mx-auto mb-8 leading-relaxed">
-            Connect your wallet, fund with pUSD, and open your first perpetual position.
+            Check current prices, funding, and instrument limits in the terminal.
           </p>
           <Button asChild size="lg" className="group btn-primary-shine !px-10 !py-0 min-h-[48px] text-sm sm:text-base hover:scale-[1.02] active:scale-[0.98]">
             <Link href={DEFAULT_TRADE_HREF}>

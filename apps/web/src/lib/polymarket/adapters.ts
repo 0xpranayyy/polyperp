@@ -45,7 +45,10 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
   const last = ticker ? num(ticker.lastPrice, mark) : mark;
   const funding = ticker ? num(ticker.fundingRate) : 0;
   const oi = ticker ? num(ticker.openInterest) : 0;
-  const open = ticker && 'openPrice' in ticker ? num((ticker as { openPrice?: string }).openPrice, mark) : mark;
+  const openRaw = ticker && 'openPrice' in ticker
+    ? (ticker as { openPrice?: string }).openPrice
+    : undefined;
+  const open = openRaw != null ? num(openRaw) : 0;
   const vol = ticker && 'volume24h' in ticker ? num((ticker as { volume24h?: string }).volume24h) : 0;
   const change24h = open > 0 ? ((mark - open) / open) * 100 : 0;
 
@@ -82,7 +85,7 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
       : '',
     change24h,
     volume24h: vol,
-    openPrice24h: open,
+    openPrice24h: open > 0 ? open : undefined,
     openInterest: oi,
     takerDelayMs: 0,
     priceDecimals: inst.priceDecimals,

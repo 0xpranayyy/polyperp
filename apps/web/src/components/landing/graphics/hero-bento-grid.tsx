@@ -31,11 +31,11 @@ function MarketUniverse({ markets }: { markets: Market[] }) {
 function VolumeBars({ markets }: { markets: Market[] }) {
   const bars = useMemo(() => {
     const top = [...markets].sort((a, b) => (b.volume24h ?? 0) - (a.volume24h ?? 0)).slice(0, 8);
-    const max = Math.max(...top.map((m) => m.volume24h ?? 0), 1);
+    const max = Math.max(...top.map((m) => m.volume24h ?? 0), 0);
     return top.map((m) => ({
       id: m.id,
       symbol: m.symbol,
-      h: ((m.volume24h ?? 0) / max) * 100,
+      h: max > 0 ? ((m.volume24h ?? 0) / max) * 100 : 0,
     }));
   }, [markets]);
 
@@ -43,15 +43,17 @@ function VolumeBars({ markets }: { markets: Market[] }) {
     <div className="landing-panel landing-panel-interactive h-full flex flex-col p-4 sm:p-5">
       <p className="text-micro uppercase tracking-eyebrow text-text-dim mb-3">24h volume</p>
       <div className="flex items-end justify-between gap-1 flex-1 min-h-[88px] pt-2">
-        {bars.map((b, i) => (
+        {bars.length > 0 && bars.every((b) => b.h === 0) ? (
+          <p className="self-center w-full text-center text-xs text-text-dim">Volume data unavailable</p>
+        ) : bars.map((b, i) => (
           <Link
             key={b.id}
             href={`/trade/${b.id}`}
             className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end group/bar"
           >
             <div
-              className="w-full max-w-[14px] rounded-sm bg-brand/80 min-h-[4px] transition-all duration-700 group-hover/bar:bg-brand group-hover/bar:scale-y-105 origin-bottom animate-bar-grow"
-              style={{ height: `${Math.max(b.h, 8)}%`, animationDelay: `${i * 60}ms` }}
+              className="w-full max-w-[14px] rounded-sm bg-brand/80 transition-all duration-700 group-hover/bar:bg-brand group-hover/bar:scale-y-105 origin-bottom animate-bar-grow"
+              style={{ height: `${b.h}%`, animationDelay: `${i * 60}ms` }}
             />
             <span className="text-[8px] sm:text-nano text-text-dim group-hover/bar:text-white truncate max-w-full transition-colors">
               {b.symbol.slice(0, 4)}
@@ -64,28 +66,15 @@ function VolumeBars({ markets }: { markets: Market[] }) {
 }
 
 function LeverageGauge({ maxLeverage }: { maxLeverage: number }) {
-  const pct = Math.min(maxLeverage / 50, 1) * 100;
   return (
     <div className="landing-panel landing-panel-interactive h-full flex flex-col p-4 sm:p-5 overflow-hidden">
-      <p className="text-micro uppercase tracking-eyebrow text-text-dim mb-2">Max leverage</p>
+      <p className="text-micro uppercase tracking-eyebrow text-text-dim mb-2">Highest listed cap</p>
       <div className="flex-1 flex flex-col items-center justify-center relative">
-        <div className="absolute inset-0 bg-brand/[0.04] blur-2xl rounded-full scale-75 pointer-events-none" />
-        <svg viewBox="0 0 120 70" className="w-full max-w-[140px] relative" aria-hidden>
-          <path d="M 10 60 A 50 50 0 0 1 110 60" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="6" strokeLinecap="round" />
-          <path
-            d="M 10 60 A 50 50 0 0 1 110 60"
-            fill="none"
-            stroke="#C9FF33"
-            strokeWidth="6"
-            strokeLinecap="round"
-            strokeDasharray={`${pct * 1.57} 157`}
-            className="transition-all duration-1000 ease-out"
-          />
-        </svg>
         <p className="text-2xl sm:text-3xl font-semibold tabular-nums -mt-2 relative">
           {maxLeverage}
           <span className="text-brand text-lg">x</span>
         </p>
+        <p className="text-micro text-text-dim mt-1">Risk tiers apply</p>
       </div>
     </div>
   );
@@ -112,7 +101,7 @@ function FundingStrip({ markets }: { markets: Market[] }) {
             >
               <span className="font-medium group-hover/fund:text-white transition-colors">{m.symbol}</span>
               <span className={clsx('tabular-nums font-medium', up ? 'text-green' : 'text-red')}>
-                {up ? '+' : ''}{rate.toFixed(4)}%
+                {m.markPrice > 0 ? `${up ? '+' : ''}${rate.toFixed(4)}%` : '—'}
               </span>
             </Link>
           );

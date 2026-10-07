@@ -37,8 +37,8 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, monospace;
   --font-data: var(--font-terminal-mono), ui-monospace, SFMono-Regular, monospace;
-  --radius-control: 0.75rem;
-  --radius-panel: 1rem;
+  --radius-control: 0.875rem;
+  --radius-panel: 1.25rem;
   --radius-pill: 9999px;
   --text-micro: 0.625rem;
   --text-nano: 0.5625rem;
@@ -145,7 +145,7 @@ input[type="range"] { accent-color: white; }
 .landing-panel {
   background: rgba(12, 12, 12, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 1rem;
+  border-radius: var(--radius-panel);
   height: 100%;
   transition: border-color 0.35s ease, background 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
 }
@@ -170,7 +170,7 @@ input[type="range"] { accent-color: white; }
 .landing-feature-card {
   background: rgba(12, 12, 12, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 1rem;
+  border-radius: var(--radius-panel);
   transition: border-color 0.35s ease, background 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
 }
 
@@ -526,7 +526,7 @@ input[type="range"] { accent-color: white; }
 .terminal-panel {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--radius-panel);
 }
 
 .terminal-panel-header {

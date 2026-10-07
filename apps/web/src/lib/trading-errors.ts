@@ -3,6 +3,9 @@ export type TradingErrorCode =
   | 'INSUFFICIENT_MARGIN'
   | 'SESSION'
   | 'UNEXPECTED_RESPONSE'
+  | 'INDETERMINATE'
+  | 'LEVERAGE_UNCONFIRMED'
+  | 'PRE_SUBMISSION_FAILURE'
   | 'REJECTED'
   | 'NETWORK'
   | 'RATE_LIMIT'
@@ -18,7 +21,10 @@ export type TradingErrorPresentation = {
 export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>, TradingErrorPresentation> = {
   INSUFFICIENT_MARGIN: { title: 'Not enough margin', detail: 'Your available margin cannot cover this order.', action: 'Reduce the order size or add collateral.', retryable: false },
   SESSION: { title: 'Trading session needed', detail: 'Your wallet trading session is not active.', action: 'Reconnect your wallet and open a trading session.', retryable: false },
-  UNEXPECTED_RESPONSE: { title: 'The exchange sent an unexpected reply', detail: 'Your session is fine — the trading service answered in a form this app could not read, so the order was not placed.', action: 'Check your open orders before retrying, in case it did go through.', retryable: true },
+  UNEXPECTED_RESPONSE: { title: 'Order status not confirmed', detail: 'The exchange reply could not be read. The order may still have reached the exchange.', action: 'Check Open Orders, Positions, and Fills before submitting again.', retryable: false },
+  INDETERMINATE: { title: 'Order status not confirmed', detail: 'The exchange reply could not be read, so this app cannot confirm whether the order was accepted.', action: 'Check Open Orders, Positions, and Fills before submitting again. Do not submit a different order until you verify its status.', retryable: false },
+  LEVERAGE_UNCONFIRMED: { title: 'Leverage not confirmed', detail: 'The exchange did not confirm the requested leverage and margin mode, so the order was not sent.', action: 'Refresh account state, verify the leverage setting, then try again.', retryable: false },
+  PRE_SUBMISSION_FAILURE: { title: 'Order not submitted', detail: 'A required exchange check failed before the order was sent.', action: 'Refresh the market and account state, then try again.', retryable: true },
   REJECTED: { title: 'Order rejected', detail: 'The venue did not accept this order.', action: 'Review the order details and try again if they are correct.', retryable: false },
   NETWORK: { title: 'Connection problem', detail: 'The request did not complete.', action: 'Check your connection and retry; verify order status before resubmitting.', retryable: true },
   RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },

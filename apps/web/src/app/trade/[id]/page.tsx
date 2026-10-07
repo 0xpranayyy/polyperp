@@ -11,7 +11,7 @@ import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { PriceChart, type ChartInterval } from '@/components/price-chart';
 import { OrderBookPanel, TradesPanel } from '@/components/orderbook';
 import { MarketOverviewBar } from '@/components/market-overview-bar';
-import { isRateLimited } from '@/lib/rate-limit';
+import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import { MarketOverviewPanel } from '@/components/market-overview-panel';
 import { MarketSwitcher } from '@/components/market-switcher';
 import { TradePanel } from '@/components/trade-panel';
@@ -67,25 +67,39 @@ export default function TradePage() {
     setChartInterval(savedInterval);
   }, [savedInterval]);
 
+  // Resolve the route to a market id only. Depending on `markets` here was the
+  // cause of a request storm: every WebSocket price tick replaces that array,
+  // so the effect re-ran several times a second, and each run called
+  // selectMarket -> refreshMarketDepth -> order book + trades. That hammered
+  // the API into sustained 429s, which in turn made order placement fail with
+  // a reply the SDK could not parse.
+  const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
+
   useEffect(() => {
-    const m = resolveMarketFromRoute(markets, marketId);
-    if (m && m.id !== marketId) {
-      router.replace(`/trade/${m.id}`);
+    if (!resolvedMarketId) return;
+    if (resolvedMarketId !== marketId) {
+      router.replace(`/trade/${resolvedMarketId}`);
       return;
     }
-    if (m) selectMarket(m);
-  }, [marketId, markets, selectMarket, router]);
+    // Read the market imperatively so price updates do not re-trigger this.
+    const current = useStore.getState().markets.find((m) => m.id === resolvedMarketId);
+    if (current) void selectMarket(current);
+  }, [resolvedMarketId, marketId, selectMarket, router]);
 
+  // Same hazard as the effect above: depending on `markets` made this callback
+  // a new function on every price tick, which re-ran the effect below, refetched
+  // candles immediately and restarted its interval — roughly two requests a
+  // second instead of one a minute. It only needs the resolved id.
   const loadCandles = useCallback(async () => {
-    const m = resolveMarketFromRoute(markets, marketId);
-    if (!m) return;
+    if (!resolvedMarketId || isRateLimited()) return;
     try {
-      const next = await api.getCandles(m.id, chartInterval);
+      const next = await api.getCandles(resolvedMarketId, chartInterval);
       setCandles(next);
-    } catch {
+    } catch (err) {
+      if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
       /* keep last snapshot */
     }
-  }, [marketId, markets, chartInterval]);
+  }, [resolvedMarketId, chartInterval]);
 
   useEffect(() => {
     void loadCandles();
@@ -186,7 +200,7 @@ export default function TradePage() {
 
         {/* Chart — fixed height on mobile so layout stays stable */}
         <Card
-          className="order-2 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-xl h-[260px] sm:h-[320px] xl:h-[440px] shrink-0"
+          className="order-2 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[260px] sm:h-[320px] xl:h-[440px] shrink-0"
           padding={false}
         >
           <PriceChart
@@ -199,7 +213,7 @@ export default function TradePage() {
 
         {/* Book / flow — fixed height on mobile */}
         <Card
-          className="order-3 xl:order-2 xl:col-span-3 flex flex-col terminal-panel !rounded-xl h-[300px] sm:h-[360px] xl:h-[440px] min-h-0 shrink-0"
+          className="order-3 xl:order-2 xl:col-span-3 flex flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[440px] min-h-0 shrink-0"
           padding={false}
         >
           <PanelTabs
@@ -220,7 +234,7 @@ export default function TradePage() {
       </div>
 
       {/* Bottom panel */}
-      <Card className={clsx('mt-3 terminal-panel !rounded-xl', compact && 'text-xs')} padding={false}>
+      <Card className={clsx('mt-3 terminal-panel !rounded-[var(--radius-panel)]', compact && 'text-xs')} padding={false}>
         <PanelTabs
           tabs={[
             { id: 'positions', label: `Positions (${marketPositions.length})` },

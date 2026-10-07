@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import clsx from 'clsx';
 import type { Market, AssetClass } from '@polyperp/shared';
-import { EmptyState } from '@/components/ui';
-import { Badge } from '@/components/ui';
+import { Badge, EmptyState, Skeleton } from '@/components/ui';
 import { fmtUsd } from '@/lib/format-market';
 
 const TABS: { id: AssetClass | 'all'; label: string }[] = [
@@ -19,10 +18,12 @@ export function MarketList({
   markets,
   activeTab,
   onTabChange,
+  loading = false,
 }: {
   markets: Market[];
   activeTab: AssetClass | 'all';
   onTabChange: (tab: AssetClass | 'all') => void;
+  loading?: boolean;
 }) {
   const filtered = activeTab === 'all'
     ? markets
@@ -48,8 +49,44 @@ export function MarketList({
         ))}
       </div>
 
-      {filtered.length === 0 ? (
-<div className="border border-border rounded-2xl"><EmptyState title="No markets in this category" description="Choose another asset category to browse available markets." /></div>
+      {loading && markets.length === 0 ? (
+        <div
+          role="status"
+          aria-live="polite"
+          aria-label="Loading markets"
+          aria-busy="true"
+          className="overflow-hidden rounded-2xl border border-border bg-surface/40"
+        >
+          <div className="hidden sm:grid grid-cols-6 gap-4 border-b border-border bg-surface px-4 py-3">
+            <Skeleton className="col-span-2 h-3" />
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
+            <Skeleton className="h-3" />
+          </div>
+          <div className="divide-y divide-border">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="flex items-center justify-between gap-4 px-4 py-4">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-3 w-28" />
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                </div>
+                <Skeleton className="h-4 w-20" />
+              </div>
+            ))}
+          </div>
+          <span className="sr-only">Loading markets…</span>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-2xl border border-border">
+          <EmptyState
+            title="No markets in this category"
+            description="Choose another asset category to browse available markets."
+          />
+        </div>
       ) : (
         <div className="border border-border rounded-2xl overflow-hidden">
           <div className="hidden sm:grid grid-cols-6 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">

@@ -21,7 +21,6 @@ export function RotatingMarketSymbol({
 }) {
   const reducedMotion = usePrefersReducedMotion();
   const pool = useMemo(() => markets.filter((m) => m.symbol), [markets]);
-  const displayFallback = pool.length === 0;
 
   const [index, setIndex] = useState(0);
   const indexRef = useRef(0);
@@ -48,7 +47,7 @@ export function RotatingMarketSymbol({
   );
 
   useEffect(() => {
-    if (displayFallback || pool.length === 0) return;
+    if (pool.length === 0) return;
     const idx = activeMarketId ? pool.findIndex((m) => m.id === activeMarketId) : 0;
     const safe = idx >= 0 ? idx : 0;
     if (safe !== indexRef.current) {
@@ -56,10 +55,10 @@ export function RotatingMarketSymbol({
       setIndex(safe);
     }
     onMarketChange?.(pool[safe] ?? null);
-  }, [pool, activeMarketId, displayFallback, onMarketChange]);
+  }, [pool, activeMarketId, onMarketChange]);
 
   useEffect(() => {
-    if (displayFallback || pool.length <= 1 || reducedMotion) return;
+    if (pool.length <= 1 || reducedMotion) return;
 
     const tick = () => {
       if (Date.now() < pauseUntilRef.current) return;
@@ -68,15 +67,10 @@ export function RotatingMarketSymbol({
 
     const interval = setInterval(tick, CYCLE_MS);
     return () => clearInterval(interval);
-  }, [pool, pickNext, goToIndex, displayFallback, reducedMotion]);
-
-  if (displayFallback) {
-    return (
-      <span className={clsx('inline-block text-brand font-semibold', className)}>BTC-USD</span>
-    );
-  }
+  }, [pool, pickNext, goToIndex, reducedMotion]);
 
   const market = pool[index];
+  if (!market) return null;
 
   return (
     <button
@@ -88,17 +82,17 @@ export function RotatingMarketSymbol({
         className,
       )}
       aria-live="polite"
-      aria-label={`Currently ${market?.symbol ?? 'BTC-USD'}. Tap to shuffle markets.`}
+      aria-label={`Currently ${market.symbol}. Tap to shuffle markets.`}
     >
       <span className="relative inline-block overflow-hidden h-[1.15em] align-bottom">
         <span
-          key={market?.id}
+          key={market.id}
           className={clsx(
             'inline-block text-brand font-semibold',
             !reducedMotion && 'animate-symbol-enter',
           )}
         >
-          {market?.symbol ?? 'BTC-USD'}
+          {market.symbol}
         </span>
       </span>
     </button>

@@ -14,8 +14,8 @@ const FAQ = [
   },
   {
     q: 'What can I use as collateral?',
-    a: 'pUSD on Polygon. The minimum deposit into Perps is 10 pUSD, which you can move '
-      + 'across from the Wallet page.',
+    a: 'The listed contracts use pUSD collateral. The Wallet page shows the current minimum '
+      + 'deposit and the pUSD balance available in your Polymarket wallet.',
   },
   {
     q: 'Which markets can I trade?',
@@ -24,21 +24,21 @@ const FAQ = [
   },
   {
     q: 'How often is funding paid?',
-    a: 'Every hour. Funding is a direct transfer between longs and shorts that keeps the '
-      + 'perpetual price anchored to the index — Polymarket takes no cut. The current rate '
-      + 'and a live countdown are shown on each market.',
+    a: 'Funding is settled at the interval listed for each instrument. It transfers between '
+      + 'longs and shorts based on the perpetual price relative to the index. The current '
+      + 'rate and next settlement time are shown when market data is available.',
   },
   {
     q: 'When am I liquidated?',
-    a: 'When your account equity falls below the maintenance margin for your positions. '
-      + 'Maintenance margin is half the initial margin of a position opened at the '
-      + "market's maximum leverage, so trading below max leverage widens the gap between "
-      + 'your entry and your liquidation price.',
+    a: 'A position may be liquidated if account equity falls below the maintenance margin '
+      + 'required by open positions. Requirements vary by instrument and position size; '
+      + 'review the margin and liquidation details shown in the terminal.',
   },
   {
     q: 'What does it cost?',
-    a: 'Polymarket charges the trading fee — 0.04% taker and 0.0125% maker at the base '
-      + 'tier, falling as your 30-day volume grows. PerpsX adds nothing on top.',
+    a: 'Polymarket maker and taker fees depend on your trailing 30-day volume tier. Check '
+      + 'the current fee schedule and your account tier before trading. Network costs may '
+      + 'also apply to wallet transactions.',
   },
 ];
 

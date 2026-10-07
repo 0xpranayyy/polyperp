@@ -8,9 +8,10 @@ import { Reveal } from './reveal';
 import { PriceSparkline } from './graphics/price-sparkline';
 
 function fmtVol(n: number) {
+  if (!Number.isFinite(n) || n <= 0) return '—';
   if (n >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
   if (n >= 1e3) return `$${(n / 1e3).toFixed(1)}K`;
-  return `$${n.toFixed(0)}`;
+  return `$${n.toFixed(2)}`;
 }
 
 export function MarketsPreview({
@@ -34,7 +35,7 @@ export function MarketsPreview({
           <div className="text-center sm:text-left">
             <p className="landing-section-label mb-3">Markets</p>
             <h2 className="text-2xl sm:text-4xl font-semibold tracking-display">
-              Live prices
+              Market data
             </h2>
           </div>
           <Link href="/markets" className="shrink-0 w-full sm:w-auto">
@@ -46,6 +47,7 @@ export function MarketsPreview({
 
         <div className="grid lg:grid-cols-3 gap-3 sm:gap-4">
           {featured && (() => {
+            const hasChange = !!featured.openPrice24h && featured.openPrice24h > 0;
             const ch = featured.change24h ?? 0;
             return (
             <Reveal className="lg:col-span-2 lg:row-span-2">
@@ -78,15 +80,14 @@ export function MarketsPreview({
                         ch >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
                       )}
                     >
-                      {ch >= 0 ? '+' : ''}
-                      {ch.toFixed(2)}%
+                      {hasChange ? `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%` : '—'}
                     </span>
                   </div>
                   <p className="text-2xl sm:text-5xl font-semibold tabular-nums tracking-tight mb-1">
-                    ${featured.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                    {featured.markPrice > 0 ? `$${featured.markPrice.toLocaleString(undefined, { maximumFractionDigits: Math.min(Math.max(featured.priceDecimals ?? 2, 2), 8) })}` : '—'}
                   </p>
                   <p className="text-xs sm:text-sm text-text-dim mb-4">
-                    Vol {fmtVol(featured.volume24h)} · OI {fmtVol(featured.openInterest)} · {featured.maxLeverage}x · Funding {(featured.fundingRate * 100).toFixed(4)}%
+                    Vol {fmtVol(featured.volume24h)} · OI {fmtVol(featured.openInterest * featured.markPrice)} · Listed cap {featured.maxLeverage}x · Funding {featured.markPrice > 0 ? `${(featured.fundingRate * 100).toFixed(4)}%` : '—'}
                   </p>
                   <div className="mt-auto -mx-2">
                     <PriceSparkline
@@ -105,6 +106,7 @@ export function MarketsPreview({
           <div className="lg:contents">
             <div className="flex lg:grid lg:col-span-1 lg:grid-cols-1 gap-3 sm:gap-4 overflow-x-auto lg:overflow-visible pb-2 lg:pb-0 snap-x snap-mandatory scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
               {rest.map((m, i) => {
+                const hasChange = !!m.openPrice24h && m.openPrice24h > 0;
                 const ch = m.change24h ?? 0;
                 return (
                 <Reveal key={m.id} delay={(i + 1) * 60} className="snap-start shrink-0 w-[260px] sm:w-[280px] lg:w-auto">
@@ -128,12 +130,11 @@ export function MarketsPreview({
                           ch >= 0 ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
                         )}
                       >
-                        {ch >= 0 ? '+' : ''}
-                        {ch.toFixed(2)}%
+                        {hasChange ? `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%` : '—'}
                       </span>
                     </div>
                     <p className="text-xl font-semibold tabular-nums mb-2">
-                      ${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      {m.markPrice > 0 ? `$${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: Math.min(Math.max(m.priceDecimals ?? 2, 2), 8) })}` : '—'}
                     </p>
                     <PriceSparkline
                       candles={candlesByMarket[m.id] ?? []}
@@ -141,7 +142,7 @@ export function MarketsPreview({
                       height={44}
                     />
                     <p className="text-micro text-text-dim mt-2">
-                      Vol {fmtVol(m.volume24h)} · Funding {(m.fundingRate * 100).toFixed(4)}%
+                      Vol {fmtVol(m.volume24h)} · Funding {m.markPrice > 0 ? `${(m.fundingRate * 100).toFixed(4)}%` : '—'}
                     </p>
                   </Link>
                 </Reveal>

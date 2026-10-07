@@ -10,25 +10,25 @@ const FEATURES = [
   {
     icon: BookOpen,
     title: 'Central limit order book',
-    description: 'Market and limit orders, plus advanced order types for more control.',
+    description: 'Submit market or limit orders, with reduce-only and attached TP/SL controls where supported.',
     accent: 'group-hover:text-brand',
   },
   {
     icon: Radio,
     title: 'Streaming market data',
-    description: 'Mark, index, funding, and depth update in real time over WebSocket.',
+    description: 'Streaming updates for mark and index prices, funding rates, and order-book depth.',
     accent: 'group-hover:text-green',
   },
   {
     icon: Layers,
     title: 'Cross & isolated margin',
-    description: 'Choose margin mode per position with live liquidation thresholds.',
+    description: 'Use cross or isolated margin where the instrument allows it; risk depends on account equity and position size.',
     accent: 'group-hover:text-sky-400',
   },
   {
     icon: Shield,
-    title: 'Wallet-native sessions',
-    description: 'Sign in with your wallet — no custodial accounts or password walls.',
+    title: 'Wallet authentication',
+    description: 'Connect a wallet to authenticate and manage a Polymarket Perps trading session.',
     accent: 'group-hover:text-violet-400',
   },
   {
@@ -39,8 +39,8 @@ const FEATURES = [
   },
   {
     icon: SlidersHorizontal,
-    title: 'Precision risk controls',
-    description: 'Reduce-only, leverage limits, and confirm-before-submit guardrails.',
+    title: 'Order controls',
+    description: 'Review instrument leverage limits and use reduce-only orders and confirm-before-submit checks.',
     accent: 'group-hover:text-brand',
   },
 ];
@@ -75,10 +75,10 @@ export function FeaturesShowcase() {
         <Reveal instant>
           <p className="landing-section-label text-center mb-4">Features</p>
           <h2 className="text-2xl sm:text-4xl md:text-5xl font-semibold tracking-display text-center max-w-3xl mx-auto leading-[1.1]">
-            Built for perpetual traders
+            Market data and order controls
           </h2>
           <p className="text-text-muted text-center max-w-xl mx-auto mt-4 mb-10 sm:mb-14 text-sm sm:text-base leading-relaxed">
-            Capital efficiency and transparent hourly funding, powered by Polymarket Perps.
+            Browse contracts, check funding and limits, then choose an order type.
           </p>
         </Reveal>
 

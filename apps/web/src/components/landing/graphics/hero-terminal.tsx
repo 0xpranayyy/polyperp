@@ -5,9 +5,10 @@ import clsx from 'clsx';
 import type { Market, OrderBook, Candle } from '@polyperp/shared';
 import { PriceSparkline } from './price-sparkline';
 
-function fmtPrice(n: number) {
+function fmtPrice(n: number, decimals = 2) {
   if (!Number.isFinite(n)) return '—';
-  return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const precision = Math.min(Math.max(decimals, 2), 8);
+  return n.toLocaleString(undefined, { minimumFractionDigits: precision, maximumFractionDigits: precision });
 }
 
 function OrderRow({
@@ -51,6 +52,7 @@ export const HeroTerminal = memo(function HeroTerminal({
   compact?: boolean;
 }) {
   const change24h = market.change24h ?? 0;
+  const hasChange24h = !!market.openPrice24h && market.openPrice24h > 0;
   const positive = change24h >= 0;
 
   const { asks, bids, maxSize } = useMemo(() => {
@@ -79,13 +81,10 @@ export const HeroTerminal = memo(function HeroTerminal({
             </div>
             <span className="text-xs text-text-dim font-mono">{market.symbol}</span>
           </div>
-          <span className="flex items-center gap-1.5 text-micro uppercase tracking-wider text-green">
-            <span className="w-1.5 h-1.5 rounded-full bg-green" />
-            Live
-          </span>
+          <span className="text-micro uppercase tracking-wider text-text-dim">Perps</span>
         </div>
         <div className="absolute right-4 top-[4.5rem] text-micro text-text-dim tabular-nums pointer-events-none">
-          Funding {(market.fundingRate * 100).toFixed(4)}%
+          Funding {market.markPrice > 0 ? `${(market.fundingRate * 100).toFixed(4)}%` : '—'}
         </div>
 
         <div className="relative px-4 pt-4 pb-3 bg-gradient-to-b from-surface/50 to-transparent">
@@ -93,15 +92,14 @@ export const HeroTerminal = memo(function HeroTerminal({
             <div>
               <p className="text-xs text-text-dim uppercase tracking-wider">{market.name}</p>
               <p className="text-xl sm:text-2xl font-semibold tabular-nums tracking-tight transition-colors duration-300">
-                {Number.isFinite(market.markPrice)
-                  ? `$${fmtPrice(market.markPrice)}`
+                {Number.isFinite(market.markPrice) && market.markPrice > 0
+                  ? `$${fmtPrice(market.markPrice, market.priceDecimals)}`
                   : '—'}
               </p>
             </div>
             <div className="text-right">
-              <p className={clsx('text-sm font-medium tabular-nums', positive ? 'text-green' : 'text-red')}>
-                {positive ? '+' : ''}
-                {change24h.toFixed(2)}%
+              <p className={clsx('text-sm font-medium tabular-nums', hasChange24h ? positive ? 'text-green' : 'text-red' : 'text-text-dim')}>
+                {hasChange24h ? `${positive ? '+' : ''}${change24h.toFixed(2)}%` : '—'}
               </p>
               <p className="text-xs text-text-dim">24h</p>
             </div>
@@ -122,7 +120,7 @@ export const HeroTerminal = memo(function HeroTerminal({
               {asks.map((level) => (
                 <OrderRow
                   key={`a-${level.price}`}
-                  price={fmtPrice(level.price)}
+                  price={fmtPrice(level.price, market.priceDecimals)}
                   size={level.size.toFixed(3)}
                   width={(level.size / maxSize) * 100}
                   side="ask"

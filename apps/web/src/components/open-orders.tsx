@@ -7,7 +7,7 @@ import type { Order } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
-import { isRateLimited } from '@/lib/rate-limit';
+import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
 
@@ -17,9 +17,13 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const [cancellingAll, setCancellingAll] = useState(false);
 
   const load = useCallback(async () => {
-    if (!token) return;
-    const all = await api.getOpenOrders(token);
-    setOrders(marketId ? all.filter((o) => o.marketId === marketId) : all);
+    if (!token || isRateLimited()) return;
+    try {
+      const all = await api.getOpenOrders(token);
+      setOrders(marketId ? all.filter((o) => o.marketId === marketId) : all);
+    } catch (err) {
+      if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
+    }
   }, [token, marketId]);
 
   const visiblePending = (marketId
