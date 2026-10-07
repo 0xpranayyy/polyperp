@@ -2,6 +2,7 @@ export type TradingErrorCode =
   | 'VALIDATION'
   | 'INSUFFICIENT_MARGIN'
   | 'SESSION'
+  | 'UNEXPECTED_RESPONSE'
   | 'REJECTED'
   | 'NETWORK'
   | 'RATE_LIMIT'
@@ -17,6 +18,7 @@ export type TradingErrorPresentation = {
 export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>, TradingErrorPresentation> = {
   INSUFFICIENT_MARGIN: { title: 'Not enough margin', detail: 'Your available margin cannot cover this order.', action: 'Reduce the order size or add collateral.', retryable: false },
   SESSION: { title: 'Trading session needed', detail: 'Your wallet trading session is not active.', action: 'Reconnect your wallet and open a trading session.', retryable: false },
+  UNEXPECTED_RESPONSE: { title: 'The exchange sent an unexpected reply', detail: 'Your session is fine — the trading service answered in a form this app could not read, so the order was not placed.', action: 'Check your open orders before retrying, in case it did go through.', retryable: true },
   REJECTED: { title: 'Order rejected', detail: 'The venue did not accept this order.', action: 'Review the order details and try again if they are correct.', retryable: false },
   NETWORK: { title: 'Connection problem', detail: 'The request did not complete.', action: 'Check your connection and retry; verify order status before resubmitting.', retryable: true },
   RATE_LIMIT: { title: 'Too many requests', detail: 'The trading service is rate limiting requests.', action: 'Wait a moment and try again.', retryable: true },
@@ -64,7 +66,31 @@ export function normalizeTradingError(err: unknown): TradingError {
   if (err instanceof TradingError) return err;
   const msg = err instanceof Error ? err.message : String(err);
   const lower = msg.toLowerCase();
-  if (/session|expired|connect wallet|unauthorized|401/i.test(lower)) return new TradingError(msg, 'SESSION');
+
+  // The user-facing copy deliberately hides the upstream string, which left no
+  // way to diagnose a failure from a real session. The raw error goes to the
+  // console so it can be read without putting SDK internals in the UI.
+  if (typeof console !== 'undefined') {
+    console.warn('[PerpsX] trading error (raw):', msg, err);
+  }
+
+  // The SDK prefixes its socket-transport errors with "Perps session …", so
+  // matching the bare word "session" below labelled every one of them as an
+  // expired login — telling users to reconnect a session that was working. The
+  // transport cases are matched first and routed on what actually went wrong.
+  if (/perps session (unexpected response|command)/i.test(lower)) {
+    // The exchange replied with something this SDK version cannot parse. That
+    // is a protocol mismatch, not anything the user can fix by reconnecting.
+    return new TradingError(msg, 'UNEXPECTED_RESPONSE');
+  }
+  if (/perps session (closed|connection closed|transport is not open|authentication timed out|subscription timed out)/i.test(lower)) {
+    return new TradingError(msg, 'NETWORK');
+  }
+
+  // Genuine authentication problems only.
+  if (/session (expired|not active|is required)|expired|connect wallet|unauthorized|401/i.test(lower)) {
+    return new TradingError(msg, 'SESSION');
+  }
   if (/429|rate.?limit|too many/i.test(lower)) return new TradingError(msg, 'RATE_LIMIT');
   if (/reject|order rejected/i.test(lower)) return new TradingError(msg, 'REJECTED');
   if (/insufficient.*margin|margin.*insufficient/i.test(lower)) return new TradingError(msg, 'INSUFFICIENT_MARGIN');
