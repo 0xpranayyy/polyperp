@@ -1,10 +1,26 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { Button } from './button';
 
+/**
+ * Modal dialog.
+ *
+ * Rendered through a portal into document.body. That is not incidental: a
+ * `position: fixed` element stops being positioned against the viewport if any
+ * ancestor has a transform, filter, backdrop-filter or will-change, and the
+ * trade page has all of those nearby. When that happened the dialog was sized
+ * and stacked against an ancestor instead of the screen — it looked
+ * see-through, its rows stretched across the page, and clicks landed on the
+ * order book behind it rather than on its own buttons.
+ *
+ * Portalling to the body removes every one of those ancestors from the
+ * equation, so the overlay always covers the viewport and always receives the
+ * clicks.
+ */
 export function Dialog({
   open,
   onClose,
@@ -21,6 +37,10 @@ export function Dialog({
   size?: 'sm' | 'md' | 'lg';
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  // document.body only exists on the client; portals cannot run during SSR.
+  useEffect(() => setMounted(true), []);
 
   useEffect(() => {
     if (!open) return;
@@ -35,14 +55,20 @@ export function Dialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
-    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-4">
+  const overlay = (
+    <div
+      // zIndex inline so no utility or stacking context can undercut it, and
+      // pointerEvents explicit so the overlay always takes the click.
+      style={{ zIndex: 2147483000, pointerEvents: 'auto' }}
+      className="fixed inset-0 flex items-end sm:items-center justify-center p-0 sm:p-4"
+    >
       <button
         type="button"
         aria-label="Close dialog"
-        className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+        // Opaque enough that nothing behind reads through as interactive.
+        className="absolute inset-0 bg-black/90 cursor-default"
         onClick={onClose}
       />
       <div
@@ -51,7 +77,9 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby="dialog-title"
         className={clsx(
-          'relative w-full bg-surface border border-border shadow-2xl animate-fade-in',
+          // Solid background, never translucent: this panel sits over a live
+          // order book and anything showing through reads as broken.
+          'relative w-full bg-surface border border-border shadow-2xl',
           'rounded-t-2xl sm:rounded-2xl max-h-[90dvh] overflow-hidden flex flex-col',
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-md',
@@ -66,16 +94,18 @@ export function Dialog({
             aria-label="Close"
             className="p-1.5 rounded-full text-text-muted hover:text-white hover:bg-surface-2 transition-colors"
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
         <div className="px-4 py-4 overflow-y-auto">{children}</div>
         {footer && (
-          <div className="px-4 py-3 border-t border-border bg-surface/80 shrink-0">{footer}</div>
+          <div className="px-4 py-3 border-t border-border bg-surface shrink-0">{footer}</div>
         )}
       </div>
     </div>
   );
+
+  return createPortal(overlay, document.body);
 }
 
 export function DialogActions({
