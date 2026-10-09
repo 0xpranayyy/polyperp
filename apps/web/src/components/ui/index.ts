@@ -10,3 +10,4 @@ export { Spinner } from './spinner';
 export { Skeleton } from './skeleton';
 export { EmptyState } from './empty-state';
 export { Num } from './num';
+export { PageHeader } from './page-header';

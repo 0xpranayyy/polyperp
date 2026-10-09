@@ -1,5 +1,6 @@
 'use client';
 
+import { ListOrdered } from 'lucide-react';
 import { EmptyState } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
@@ -88,7 +89,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
 
   if (displayOrders.length === 0) {
     return (
-<EmptyState title="No open orders yet" description="Resting orders will appear here until they fill or are cancelled." />
+<EmptyState icon={ListOrdered} title="No open orders yet" description="Resting orders will appear here until they fill or are cancelled." />
     );
   }
 

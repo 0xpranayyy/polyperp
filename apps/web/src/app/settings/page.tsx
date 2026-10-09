@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { Check, ChevronDown, ChevronRight, RotateCcw, Wallet } from 'lucide-react';
@@ -138,16 +138,22 @@ export default function SettingsPage() {
     setAudit(listAudit(token));
   }, [token]);
 
+  // Side effects stay out of the state updater: React runs updaters during
+  // render (twice in StrictMode), so saving there broadcast `perpsx:settings`
+  // mid-render and logged every change twice.
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const flashTimer = useRef<number | undefined>(undefined);
   const persist = useCallback((updater: UserSettings | ((prev: UserSettings) => UserSettings)) => {
-    setSettings((prev) => {
-      const next = typeof updater === 'function' ? updater(prev) : updater;
-      saveSettings(next, token);
-      logAudit('settings.update', 'Updated preferences', { wallet: token });
-      setAudit(listAudit(token));
-      setSavedFlash(true);
-      setTimeout(() => setSavedFlash(false), 1500);
-      return next;
-    });
+    const next = typeof updater === 'function' ? updater(settingsRef.current) : updater;
+    settingsRef.current = next;
+    setSettings(next);
+    saveSettings(next, token);
+    logAudit('settings.update', 'Updated preferences', { wallet: token });
+    setAudit(listAudit(token));
+    setSavedFlash(true);
+    window.clearTimeout(flashTimer.current);
+    flashTimer.current = window.setTimeout(() => setSavedFlash(false), 1500);
   }, [token]);
 
   const patch = useCallback((partial: Partial<UserSettings>) => {

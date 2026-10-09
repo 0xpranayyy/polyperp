@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, TrendingUp } from 'lucide-react';
+import { Search, SearchX, TrendingUp } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { EmptyState } from '@/components/ui';
 
@@ -62,7 +62,7 @@ export function CommandPalette() {
         </div>
         <div className="max-h-72 overflow-y-auto py-2">
           {filtered.length === 0 ? (
-            <EmptyState title="No markets found" description="Try a different market name or ticker." />
+            <EmptyState icon={SearchX} title="No markets found" description="Try a different market name or ticker." />
           ) : (
             filtered.map((m) => (
               <button

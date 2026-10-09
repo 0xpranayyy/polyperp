@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search, SearchX } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { fmtPct, fmtPrice } from '@/lib/format-market';
@@ -97,7 +97,7 @@ export function MarketSwitcher({ market }: { market: Market }) {
           </div>
           <div className="max-h-72 overflow-y-auto py-1">
             {filtered.length === 0 ? (
-              <EmptyState title="No markets match" description="Try a different name or ticker." />
+              <EmptyState icon={SearchX} title="No markets match" description="Try a different name or ticker." />
             ) : (
               [...grouped.entries()].map(([assetClass, list]) => (
                 <div key={assetClass}>

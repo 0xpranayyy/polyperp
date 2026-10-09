@@ -1,28 +1,34 @@
 'use client';
 
 import clsx from 'clsx';
-import { X } from 'lucide-react';
+import { CheckCircle2, Info, X, XCircle } from 'lucide-react';
 import { useToastStore, type Toast } from '@/lib/toast-store';
 
+const KIND = {
+  success: { icon: CheckCircle2, tone: 'text-green', bar: 'bg-green' },
+  error: { icon: XCircle, tone: 'text-red', bar: 'bg-red' },
+  info: { icon: Info, tone: 'text-brand', bar: 'bg-brand' },
+} as const;
+
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+  const { icon: Icon, tone, bar } = KIND[toast.kind];
   return (
-    <div
-      className={clsx(
-        'pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-[var(--radius-control)] border backdrop-blur-xl shadow-2xl animate-fade-in text-sm',
-        toast.kind === 'success' && 'bg-green/10 border-green/30 text-green',
-        toast.kind === 'error' && 'bg-red/10 border-red/30 text-red',
-        toast.kind === 'info' && 'bg-surface-2/95 border-border text-white',
-      )}
-    >
-      <p className="flex-1 leading-snug">{toast.message}</p>
-      <button
-        type="button"
-        aria-label="Dismiss notification"
-        onClick={() => onDismiss(toast.id)}
-        className="opacity-60 hover:opacity-100 shrink-0 focus-ring rounded"
-      >
-        <X size={14} aria-hidden="true" />
-      </button>
+    <div className="toast-enter pointer-events-auto relative overflow-hidden rounded-[var(--radius-control)] border border-white/[0.1] bg-[#0c0c0c]/95 shadow-[0_18px_50px_-20px_rgba(0,0,0,0.9)] backdrop-blur-xl">
+      <span aria-hidden className={clsx('absolute inset-y-2 left-0 w-0.5 rounded-full', bar)} />
+      <div className="flex items-start gap-3 py-3 pl-4 pr-3 text-sm">
+        <Icon aria-hidden="true" size={16} className={clsx('mt-0.5 shrink-0', tone)} />
+        <p className="flex-1 leading-snug text-white/90">{toast.message}</p>
+        <button
+          type="button"
+          aria-label="Dismiss notification"
+          onClick={() => onDismiss(toast.id)}
+          className="-mr-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-text-dim hover:bg-white/[0.06] hover:text-white focus-ring"
+        >
+          <X size={14} aria-hidden="true" />
+        </button>
+      </div>
+      {/* Matches the store's 5s auto-dismiss. */}
+      <span aria-hidden className={clsx('toast-timer absolute bottom-0 left-0 h-px w-full opacity-50', bar)} />
     </div>
   );
 }

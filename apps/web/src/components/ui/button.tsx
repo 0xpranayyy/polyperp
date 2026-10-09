@@ -17,16 +17,16 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonOptions
 
 const variants: Record<Variant, string> = {
   primary: 'bg-brand text-black shadow-[0_6px_24px_-12px_rgba(201,255,51,0.65)] hover:brightness-105 hover:shadow-[0_8px_28px_-10px_rgba(201,255,51,0.72)]',
-  secondary: 'bg-surface-2 text-white border border-border hover:border-border-hover',
-  ghost: 'bg-transparent text-text-muted hover:text-white hover:bg-surface-2',
-  long: 'bg-green/10 text-green border border-green/30 hover:bg-green/20',
-  short: 'bg-red/10 text-red border border-red/30 hover:bg-red/20',
-  danger: 'bg-red text-white hover:bg-red/90',
+  secondary: 'bg-white/[0.04] text-white border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-white/[0.07] hover:border-white/[0.16]',
+  ghost: 'bg-transparent text-text-muted hover:text-white hover:bg-white/[0.05]',
+  long: 'bg-gradient-to-b from-green/[0.16] to-green/[0.08] text-green border border-green/30 hover:from-green/[0.22] hover:to-green/[0.12] hover:border-green/45',
+  short: 'bg-gradient-to-b from-red/[0.16] to-red/[0.08] text-red border border-red/30 hover:from-red/[0.22] hover:to-red/[0.12] hover:border-red/45',
+  danger: 'bg-red text-white shadow-[0_6px_24px_-12px_rgba(255,82,82,0.7)] hover:brightness-110',
 };
 const sizes: Record<Size, string> = {
-  sm: 'px-3 py-1.5 text-xs',
-  md: 'px-4 py-2 text-sm',
-  lg: 'px-6 py-3 text-base',
+  sm: 'h-8 px-3 text-xs',
+  md: 'h-10 px-4 text-sm',
+  lg: 'h-12 px-6 text-[0.95rem]',
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(

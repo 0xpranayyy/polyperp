@@ -1,5 +1,6 @@
 'use client';
 
+import { Layers } from 'lucide-react';
 import { useState } from 'react';
 import clsx from 'clsx';
 import type { Position } from '@polyperp/shared';
@@ -77,7 +78,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
 
   if (positions.length === 0) {
     return (
-      <EmptyState title="No open positions yet" description="Filled orders appear here while you have exposure in a market." />
+      <EmptyState icon={Layers} title="No open positions yet" description="Filled orders appear here while you have exposure in a market." />
     );
   }
 

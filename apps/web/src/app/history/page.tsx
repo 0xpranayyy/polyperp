@@ -1,5 +1,6 @@
 'use client';
 
+import { Percent, Receipt } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import type { Fill, FundingPayment } from '@polyperp/shared';
@@ -9,7 +10,7 @@ import { downloadCsv } from '@/lib/csv';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
-import { Card, Tabs, Badge, EmptyState } from '@/components/ui';
+import { Card, Tabs, Badge, EmptyState, PageHeader } from '@/components/ui';
 import { Button } from '@/components/ui';
 
 export default function HistoryPage() {
@@ -51,12 +52,14 @@ export default function HistoryPage() {
   return (
     <AccountPageGate state={account}>
       <div className="max-w-[900px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
-        <div className="flex items-start justify-between gap-4 mb-6">
-          <h1 className="text-2xl font-semibold mb-2">History</h1>
-          {flags.csvExport && !historyLoading && (
-            <Button variant="secondary" size="sm" onClick={exportCurrent}>Export CSV</Button>
-          )}
-        </div>
+        <PageHeader
+          eyebrow="Account"
+          title="History"
+          description="Every fill and funding payment on your account."
+          actions={flags.csvExport && !historyLoading
+            ? <Button variant="secondary" size="sm" onClick={exportCurrent}>Export CSV</Button>
+            : undefined}
+        />
 
         <Tabs
           tabs={[
@@ -73,7 +76,7 @@ export default function HistoryPage() {
           ) : tab === 'fills' ? (
             <Card padding={false}>
               {fills.length === 0 ? (
-                <EmptyState title="No fills yet" description="Open The Terminal and place an order to get started." />
+                <EmptyState icon={Receipt} title="No fills yet" description="Open The Terminal and place an order to get started." />
               ) : (
                 <div className="divide-y divide-border">
                   {fills.map((f) => (
@@ -98,7 +101,7 @@ export default function HistoryPage() {
           ) : (
             <Card padding={false}>
               {funding.length === 0 ? (
-                <EmptyState title="No funding payments yet" description="Funding transfers will appear after you hold an open position." />
+                <EmptyState icon={Percent} title="No funding payments yet" description="Funding transfers will appear after you hold an open position." />
               ) : (
                 <div className="divide-y divide-border">
                   {funding.map((p) => (

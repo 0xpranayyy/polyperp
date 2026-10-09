@@ -9,7 +9,7 @@ import { getFeatureFlags } from '@/lib/feature-flags';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { Button } from '@/components/ui';
-import { Card, Stat, Input, Badge } from '@/components/ui';
+import { Card, Stat, Input, Badge, PageHeader } from '@/components/ui';
 import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
@@ -149,21 +149,16 @@ export default function WalletPage() {
   return (
     <AccountPageGate state={account}>
       <div className="max-w-[800px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
-        <div className="flex items-start justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-2xl font-semibold">Wallet</h1>
-            <p className="text-sm text-text-muted mt-1">
-              Deposit pUSD collateral to trade Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.
-            </p>
-          </div>
-          {gasless && (
-            <Badge variant="default">Gasless</Badge>
-          )}
-        </div>
+        <PageHeader
+          eyebrow="Account"
+          title="Wallet"
+          description={<>Deposit pUSD collateral to trade Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.</>}
+          actions={gasless ? <Badge variant="default">Gasless</Badge> : undefined}
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-8">
           <Card className="gradient-border"><Stat label="Account value" value={fmtUsd(wallet?.balancePusd)} sub="pUSD" /></Card>
-          <Card><Stat label="Withdrawable" value={fmtUsd(wallet?.availableBalance)} /></Card>
+          <Card><Stat label="Withdrawable" value={fmtUsd(wallet?.withdrawable ?? wallet?.availableBalance)} sub="After the open-position floor" /></Card>
           <Card><Stat label="In margin" value={fmtUsd(wallet?.marginUsed)} /></Card>
         </div>
 
@@ -190,7 +185,7 @@ export default function WalletPage() {
           <Card>
             <h3 className="text-sm font-medium mb-4">Withdraw</h3>
             <Input label="Amount (pUSD)" type="number" value={withdrawAmt} onChange={(e) => setWithdrawAmt(e.target.value)} />
-            <p className="text-xs text-text-dim mt-2">Max withdrawable {fmtUsd(wallet?.availableBalance)}</p>
+            <p className="text-xs text-text-dim mt-2">Max withdrawable {fmtUsd(wallet?.withdrawable ?? wallet?.availableBalance)}</p>
             <Button variant="secondary" className="w-full mt-4" disabled={loading || !fundingReady} onClick={() => void handleWithdraw()}>
               {loading && retryAction === 'withdraw' ? (status ?? 'Withdrawing…') : 'Withdraw'}
             </Button>

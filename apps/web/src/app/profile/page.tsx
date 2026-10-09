@@ -9,7 +9,8 @@ import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { ConnectPrompt } from '@/components/connect-prompt';
 import { Button } from '@/components/ui';
-import { Card, Input } from '@/components/ui';
+import { Card, Input, PageHeader } from '@/components/ui';
+import { AddressAvatar } from '@/components/account-menu';
 
 export default function ProfilePage() {
   const { token, user, refreshUser } = useStore();
@@ -67,22 +68,20 @@ export default function ProfilePage() {
     );
   }
 
-  const initials = user.displayName.slice(0, 2).toUpperCase();
 
   return (
     <div className="max-w-[800px] mx-auto px-4 py-8 animate-fade-in pb-24 md:pb-8">
-      <div className="flex items-center justify-between mb-8">
-        <h1 className="text-2xl font-semibold">Profile</h1>
-        <Link href="/settings" className="text-sm text-text-muted hover:text-white inline-flex items-center gap-1.5">
- aria-hidden="true"          <Settings aria-hidden="true" size={14} />
-          Settings
-        </Link>
-      </div>
-
+      <PageHeader
+        eyebrow="Account"
+        title="Profile"
+        actions={
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/settings"><Settings aria-hidden="true" size={14} />Settings</Link>
+          </Button>
+        }
+      />
       <div className="flex items-center gap-5 mb-8">
-        <div className="w-16 h-16 rounded-2xl bg-surface-2 border border-border flex items-center justify-center text-xl font-bold shrink-0">
-          {initials}
-        </div>
+        <AddressAvatar address={user.walletAddress} size={64} />
         <div className="min-w-0">
           <h2 className="text-lg font-semibold truncate">{user.displayName}</h2>
           <p className="text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>

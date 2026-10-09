@@ -14,6 +14,12 @@ const TABS: { id: AssetClass | 'all'; label: string }[] = [
   { id: 'commodity', label: 'Commodities' },
 ];
 
+
+/** No reported 24h open means the change is unknown, not zero. */
+function fmtChange(m: Market): string {
+  if (m.openPrice24h == null) return '—';
+  return `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)}%`;
+}
 export function MarketList({
   markets,
   activeTab,
@@ -121,8 +127,8 @@ export function MarketList({
                 <div className="flex items-center justify-between text-xs">
                   <Badge>{m.assetClass}</Badge>
                   <div className="flex gap-3 tabular-nums">
-                    <span className={clsx(m.change24h >= 0 ? 'text-green' : 'text-red')}>
-                      {m.change24h >= 0 ? '+' : ''}{m.change24h.toFixed(2)}%
+                    <span className={clsx(m.openPrice24h == null ? 'text-text-dim' : m.change24h >= 0 ? 'text-green' : 'text-red')}>
+                      {fmtChange(m)}
                     </span>
                     <span className="text-text-muted">{fmtUsd(m.volume24h)}</span>
                   </div>
@@ -135,17 +141,17 @@ export function MarketList({
                   <div className="w-8 h-8 rounded-full bg-surface-2 border border-border flex items-center justify-center text-xs font-bold group-hover:border-border-hover">
                     {m.symbol.slice(0, 2)}
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{m.symbol}</p>
-                    <p className="text-xs text-text-muted">{m.name}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium whitespace-nowrap">{m.symbol}</p>
+                    <p className="text-xs text-text-muted truncate">{m.name}</p>
                   </div>
-                  <Badge>{m.assetClass}</Badge>
+                  <span className="hidden lg:inline-flex"><Badge>{m.assetClass}</Badge></span>
                 </div>
                 <span className="text-right text-sm tabular-nums">
                   ${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
                 </span>
-                <span className={clsx('text-right text-sm tabular-nums', m.change24h >= 0 ? 'text-green' : 'text-red')}>
-                  {m.change24h >= 0 ? '+' : ''}{m.change24h.toFixed(2)}%
+                <span className={clsx('text-right text-sm tabular-nums', m.openPrice24h == null ? 'text-text-dim' : m.change24h >= 0 ? 'text-green' : 'text-red')}>
+                  {fmtChange(m)}
                 </span>
                 <span className={clsx('text-right text-sm tabular-nums', m.fundingRate >= 0 ? 'text-red' : 'text-green')}>
                   {(m.fundingRate * 100).toFixed(4)}%

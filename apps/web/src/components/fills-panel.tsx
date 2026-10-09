@@ -1,12 +1,13 @@
 'use client';
 
+import { Receipt } from 'lucide-react';
 import clsx from 'clsx';
 import { EmptyState } from '@/components/ui';
 import type { Fill } from '@polyperp/shared';
 
 export function FillsPanel({ fills }: { fills: Fill[] }) {
   if (fills.length === 0) {
-    return <EmptyState title="No fills yet" description="Completed orders will appear here." />;
+    return <EmptyState icon={Receipt} title="No fills yet" description="Completed orders will appear here." />;
   }
 
   return (

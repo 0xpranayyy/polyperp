@@ -1,18 +1,24 @@
 import clsx from 'clsx';
 import { Num } from './num';
 
-export function Stat({ label, value, sub, positive, className }: {
+export function Stat({ label, value, sub, positive, className, size = 'md' }: {
   label: string;
   value: string;
   sub?: string;
   positive?: boolean;
   className?: string;
+  /** `md` for KPI cards; `sm` for dense strips such as the market header. */
+  size?: 'sm' | 'md';
 }) {
   return (
     <div className={clsx('min-w-0', className)}>
-      <p className="text-xs text-text-muted mb-0.5 truncate">{label}</p>
+      <p className={clsx(
+        'truncate',
+        size === 'md' ? 'text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim mb-1.5' : 'text-xs text-text-muted mb-0.5',
+      )}>{label}</p>
       <Num as="p" className={clsx(
-        'text-sm font-medium truncate',
+        'truncate',
+        size === 'md' ? 'font-data text-lg sm:text-xl font-semibold tracking-tight' : 'text-sm font-medium',
         positive === true && 'text-green',
         positive === false && 'text-red',
       )}>
