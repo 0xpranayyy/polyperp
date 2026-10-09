@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   ACHIEVEMENTS,
   REWARDS_CONFIG,
+  achievementProgress,
+  estimateOrderPoints,
   applyDailyCap,
   dailyQuests,
   evaluateAchievements,
@@ -35,6 +37,13 @@ describe('volumePoints', () => {
 
   it('treats short-side negative quantity as positive volume', () => {
     expect(volumePoints({ price: 100, quantity: -10, isMaker: false })).toBe(10);
+  });
+});
+
+describe('estimateOrderPoints', () => {
+  it('matches volume points for the same notional', () => {
+    expect(estimateOrderPoints(5_000, false)).toBe(50);
+    expect(estimateOrderPoints(5_000, true, 1.2)).toBe(75);
   });
 });
 
@@ -135,6 +144,12 @@ describe('evaluateAchievements', () => {
     const stats = { ...base, fillCount: 12, makerFills: 1 };
     const ids = evaluateAchievements(stats, ['first-trade']).map((a) => a.id);
     expect(ids).toEqual(['ten-fills', 'first-maker']);
+  });
+
+  it('reports clamped progress toward a locked achievement', () => {
+    const hundred = ACHIEVEMENTS.find((a) => a.id === 'hundred-fills')!;
+    expect(achievementProgress(hundred, { ...base, fillCount: 37 })).toEqual({ value: 37, progress: 0.37 });
+    expect(achievementProgress(hundred, { ...base, fillCount: 250 }).progress).toBe(1);
   });
 
   it('has unique ids', () => {

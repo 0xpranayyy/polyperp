@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { Market, TimeInForce } from '@polyperp/shared';
-import { calcInitialMargin, calcLiquidationPrice } from '@polyperp/shared';
+import { calcInitialMargin, calcLiquidationPrice, estimateOrderPoints } from '@polyperp/shared';
+import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { useRewardsStore } from '@/lib/rewards-client';
 import { api } from '@/lib/api';
 import { useTradingSession } from '@/hooks/use-trading-session';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -43,6 +45,9 @@ export function TradePanel({
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing } = useStore();
   const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed } = useTradingSession();
+  // Only for the rewards account that matches the connected wallet; the store is not tick-driven.
+  const rewardsProfile = useRewardsStore((s) =>
+    s.status === 'joined' && s.profile && address && s.profile.address === address.toLowerCase() ? s.profile : null);
   const role = getAccountRole(address);
   const flags = getFeatureFlags();
   const viewerBlocked = role === 'viewer';
@@ -228,7 +233,7 @@ export function TradePanel({
           <Button variant={side === 'sell' ? 'short' : 'ghost'} className={clsx('flex-1', side === 'sell' && 'ring-1 ring-red/50')} onClick={() => setSide('sell')}>Short</Button>
         </div>
 
-        <Tabs tabs={[{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }]} active={orderType} onChange={(id) => setOrderType(id as 'market' | 'limit')} />
+        <Tabs fill label="Order type" tabs={[{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }]} active={orderType} onChange={(id) => setOrderType(id as 'market' | 'limit')} />
 
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -247,14 +252,14 @@ export function TradePanel({
             />
           </div>
           <div className="flex flex-col justify-end">
-            <Tabs tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]} active={marginMode} onChange={(id) => setMarginMode(id as 'isolated' | 'cross')} />
+            <Tabs fill size="sm" label="Margin mode" tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]} active={marginMode} onChange={(id) => setMarginMode(id as 'isolated' | 'cross')} />
           </div>
         </div>
 
         {orderType === 'limit' && (
-          <div className="space-y-3 p-3 rounded-xl bg-surface-2/50 border border-border">
+          <div className="space-y-3 p-3 rounded-[var(--radius-control)] bg-surface-2/50 border border-border">
             <Input label="Limit price" type="number" placeholder={market.markPrice.toFixed(2)} value={price} onChange={(e) => setPrice(e.target.value)} />
-            <Tabs tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
+            <Tabs fill size="sm" label="Time in force" tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
             <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
               <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="rounded accent-white" />
               Post only
@@ -266,6 +271,8 @@ export function TradePanel({
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <Tabs
+              size="sm"
+              label="Amount unit"
               tabs={[
                 { id: 'usd', label: 'pUSD' },
                 { id: 'size', label: 'Size' },
@@ -341,10 +348,18 @@ export function TradePanel({
           </div>
         )}
 
-        <div className="space-y-1.5 py-2.5 px-3 rounded-xl bg-surface-2/40 border border-border text-xs">
+        <div className="space-y-1.5 py-2.5 px-3 rounded-[var(--radius-control)] bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Liquidation price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
+          {rewardsProfile && notional > 0 && (
+            <div className="flex justify-between gap-3">
+              <span className="text-text-muted" title="Estimate if the order fills in full now. Daily cap applies.">Est. rewards</span>
+              <Link href="/rewards" className="tabular-nums font-medium text-brand hover:underline">
+                +{estimateOrderPoints(notional, orderType === 'limit' && postOnly, rewardsProfile.tier.multiplier).toLocaleString(undefined, { maximumFractionDigits: 2 })} pts
+              </Link>
+            </div>
+          )}
         </div>
 
         {error && <p className="text-xs text-red">{error}</p>}

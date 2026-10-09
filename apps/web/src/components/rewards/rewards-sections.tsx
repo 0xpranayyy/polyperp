@@ -94,7 +94,9 @@ export function RewardsHero({ profile }: { profile: RewardsProfile }) {
         </div>
         <div className="grid grid-cols-2 gap-3 self-end">
           <HeroStat icon={Trophy} label="Season rank" value={season.rank ? `#${season.rank}` : '—'}
-            sub={season.participants ? `of ${season.participants.toLocaleString()}` : 'Trade to rank'} />
+            sub={season.participants
+              ? `of ${season.participants.toLocaleString()}${profile.lifetimeRank ? ` · all-time #${profile.lifetimeRank}` : ''}`
+              : 'Trade to rank'} />
           <HeroStat icon={Flame} label="Streak" value={`${streak.current}d`} sub={`Best ${streak.best}d`}
             accent={streak.current >= REWARDS_CONFIG.streakBonusFromDay ? '#ff9f43' : undefined} />
           <HeroStat icon={Zap} label="Multiplier" value={`×${tier.multiplier.toFixed(2)}`} sub={`${tier.label} tier`} />
@@ -196,6 +198,12 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
 
 export function AchievementsGrid({ profile }: { profile: RewardsProfile }) {
   const unlocked = profile.achievements.filter((a) => a.unlockedAt).length;
+  // The locked badge you are closest to gets a highlight, so there is always an obvious next goal.
+  const nextUp = profile.achievements
+    .filter((a) => !a.unlockedAt && a.progress > 0)
+    .sort((a, b) => b.progress - a.progress)[0]?.id;
+  const fmtValue = (id: string, n: number) =>
+    id.startsWith('volume-') ? `$${Math.floor(n).toLocaleString()}` : Math.floor(n).toLocaleString();
   return (
     <section aria-labelledby="achievements-heading">
       <div className="flex items-center justify-between mb-3">
@@ -208,8 +216,12 @@ export function AchievementsGrid({ profile }: { profile: RewardsProfile }) {
           return (
             <li key={a.id} className={clsx(
               'relative rounded-[var(--radius-panel)] border p-4 transition-colors',
-              on ? 'border-brand/25 bg-gradient-to-br from-brand/10 to-transparent' : 'border-border bg-surface',
+              on ? 'border-brand/25 bg-gradient-to-br from-brand/10 to-transparent'
+                : a.id === nextUp ? 'border-white/20 bg-surface' : 'border-border bg-surface',
             )}>
+              {a.id === nextUp && (
+                <span className="absolute top-3 right-3 rounded-full bg-white/10 px-2 py-0.5 text-micro font-medium text-white">Next up</span>
+              )}
               <span className={clsx('flex items-center justify-center w-9 h-9 rounded-full mb-3',
                 on ? 'bg-brand text-black' : 'bg-surface-3 text-text-ghost')}>
                 {on ? <Sparkles aria-hidden="true" size={16} /> : <Lock aria-hidden="true" size={14} />}
@@ -220,6 +232,12 @@ export function AchievementsGrid({ profile }: { profile: RewardsProfile }) {
                 <span className={on ? 'text-brand' : 'text-text-dim'}>+{a.points} pts</span>
                 {on && <span className="text-text-dim"> · {new Date(a.unlockedAt!).toLocaleDateString()}</span>}
               </p>
+              {!on && (
+                <div className="mt-2.5">
+                  <ProgressBar value={a.progress} color="rgba(255,255,255,0.55)" label={`${a.title} progress`} />
+                  <p className="text-micro text-text-dim mt-1 tabular-nums">{fmtValue(a.id, Math.min(a.value, a.target))} / {fmtValue(a.id, a.target)}</p>
+                </div>
+              )}
               <span className="sr-only">{on ? 'Unlocked' : 'Locked'}</span>
             </li>
           );
@@ -233,7 +251,10 @@ export function Leaderboard() {
   const [scope, setScope] = useState<'season' | 'all'>('season');
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const me = useRewardsStore((st) => (st.profile ? shortAddress(st.profile.address) : null));
+  const profile = useRewardsStore((st) => st.profile);
+  const me = profile ? shortAddress(profile.address) : null;
+  const myRank = scope === 'season' ? profile?.season.rank : profile?.lifetimeRank;
+  const myPoints = scope === 'season' ? profile?.season.points : profile?.lifetimePoints;
 
   useEffect(() => {
     let cancelled = false;
@@ -252,7 +273,7 @@ export function Leaderboard() {
           <h2 className="flex items-center gap-2 text-sm font-semibold"><Trophy aria-hidden="true" size={16} className="text-brand" />Leaderboard</h2>
           <p className="text-micro text-text-dim mt-0.5">Self-reported fills, checked against Polymarket&apos;s public trades.</p>
         </div>
-        <Tabs tabs={[{ id: 'season', label: 'This week' }, { id: 'all', label: 'All time' }]} active={scope}
+        <Tabs size="sm" label="Leaderboard period" tabs={[{ id: 'season', label: 'This week' }, { id: 'all', label: 'All time' }]} active={scope}
           onChange={(id) => setScope(id as 'season' | 'all')} />
       </div>
       {failed ? (
@@ -294,6 +315,15 @@ export function Leaderboard() {
                 </tr>
                 );
               })}
+              {/* Outside the top rows: pin your own position so you always know where you stand. */}
+              {me && profile && myRank && myPoints != null && !rows.some((r) => r.address === me) && (
+                <tr className="bg-brand-dim border-t-2 border-brand/30">
+                  <td className="px-4 py-2.5 tabular-nums"><span className="text-text-muted pl-1.5">{myRank}</span></td>
+                  <td className="px-4 py-2.5 font-mono text-xs">{me}<span className="ml-2 font-sans text-micro font-semibold text-brand">You</span></td>
+                  <td className="px-4 py-2.5 hidden sm:table-cell"><TierBadge tier={profile.tier.tier} label={profile.tier.label} size="sm" /></td>
+                  <td className="px-4 py-2.5 text-right font-data tabular-nums">{fmtPts(myPoints)}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -306,7 +336,25 @@ const KIND_LABEL: Record<string, string> = {
   volume: 'Trading volume', achievement: 'Achievement', streak: 'Streak bonus', quest: 'Daily quest', referral: 'Referral share', welcome: 'Welcome bonus',
 };
 
+type ActivityRow = { kind: string; label: string; points: number; createdAt: string; count: number };
+
+/** Collapse runs of volume entries ("Trading volume · 8 fills") so bonuses are not buried. */
+function groupActivity(recent: RewardsProfile['recent']): ActivityRow[] {
+  const out: ActivityRow[] = [];
+  for (const r of recent) {
+    const prev = out[out.length - 1];
+    if (r.kind === 'volume' && prev?.kind === 'volume') {
+      prev.points += r.points;
+      prev.count += 1;
+    } else {
+      out.push({ kind: r.kind, label: r.label ?? KIND_LABEL[r.kind] ?? r.kind, points: r.points, createdAt: r.createdAt, count: 1 });
+    }
+  }
+  return out;
+}
+
 export function RecentActivity({ profile }: { profile: RewardsProfile }) {
+  const rows = groupActivity(profile.recent);
   return (
     <Card padding={false}>
       <h2 className="text-sm font-semibold px-4 pt-4 pb-3">Recent points</h2>
@@ -314,10 +362,10 @@ export function RecentActivity({ profile }: { profile: RewardsProfile }) {
         <EmptyState title="No points yet" description="Trade on PerpsX and your points appear here within a minute." />
       ) : (
         <ul className="divide-y divide-border">
-          {profile.recent.map((r, i) => (
+          {rows.map((r, i) => (
             <li key={i} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
               <span className="min-w-0">
-                <span className="block truncate">{r.label ?? KIND_LABEL[r.kind] ?? r.kind}</span>
+                <span className="block truncate">{r.kind === 'volume' && r.count > 1 ? `Trading volume · ${r.count} fills` : r.label}</span>
                 <span className="block text-micro text-text-dim">{KIND_LABEL[r.kind] ?? r.kind} · {new Date(r.createdAt).toLocaleString()}</span>
               </span>
               <span className="font-data tabular-nums text-brand shrink-0">+{fmtPts(r.points)}</span>

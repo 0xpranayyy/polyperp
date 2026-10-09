@@ -23,8 +23,16 @@ export interface RewardsProfile {
     pointsToNext: number;
   };
   season: { id: string; start: number; end: number; points: number; rank: number | null; participants: number };
+  lifetimeRank: number | null;
   streak: { current: number; best: number };
-  achievements: { id: string; title: string; description: string; points: number; unlockedAt: string | null }[];
+  stats: {
+    fillCount: number; distinctMarkets: number; distinctAssetClasses: number; makerFills: number;
+    lifetimeVolumeUsd: number; bestStreak: number; referrals: number;
+  };
+  achievements: {
+    id: string; title: string; description: string; points: number; unlockedAt: string | null;
+    value: number; target: number; progress: number;
+  }[];
   quests: { id: string; title: string; points: number; target: number; value: number; complete: boolean }[];
   referrals: { count: number; points: number };
   recent: { kind: string; label: string | null; points: number; createdAt: string }[];
@@ -45,6 +53,7 @@ export interface IngestResult {
   newAchievements: { id: string; title: string; points: number }[];
   questsCompleted: { id: string; title: string; points: number }[];
   lifetimePoints: number;
+  tier: { tier: string; label: string; multiplier: number };
 }
 
 export class RewardsApiError extends Error {

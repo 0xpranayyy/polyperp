@@ -96,7 +96,7 @@ export default function PortfolioPage() {
           </div>
         )}
 
-        <Card className="mb-8 h-[280px] !rounded-xl" padding={false}>
+        <Card className="mb-8 h-[280px]" padding={false}>
           <EquityChart
             points={equityPoints}
             loading={equityLoading}

@@ -174,22 +174,35 @@ export interface AchievementDef {
   title: string;
   description: string;
   points: number;
+  /** The stat that drives this achievement and the value that unlocks it. */
+  metric: keyof AchievementStats;
+  target: number;
   isUnlocked: (s: AchievementStats) => boolean;
 }
 
+function achievement(def: Omit<AchievementDef, 'isUnlocked'>): AchievementDef {
+  return { ...def, isUnlocked: (s) => s[def.metric] >= def.target };
+}
+
 export const ACHIEVEMENTS: readonly AchievementDef[] = [
-  { id: 'first-trade', title: 'First fill', description: 'Complete your first trade.', points: 50, isUnlocked: (s) => s.fillCount >= 1 },
-  { id: 'ten-fills', title: 'Warming up', description: 'Reach 10 fills.', points: 100, isUnlocked: (s) => s.fillCount >= 10 },
-  { id: 'hundred-fills', title: 'Tape reader', description: 'Reach 100 fills.', points: 500, isUnlocked: (s) => s.fillCount >= 100 },
-  { id: 'five-markets', title: 'Market hopper', description: 'Trade 5 different markets.', points: 150, isUnlocked: (s) => s.distinctMarkets >= 5 },
-  { id: 'three-classes', title: 'Cross-asset', description: 'Trade 3 asset classes.', points: 200, isUnlocked: (s) => s.distinctAssetClasses >= 3 },
-  { id: 'first-maker', title: 'Liquidity provider', description: 'Get a maker fill on a resting order.', points: 75, isUnlocked: (s) => s.makerFills >= 1 },
-  { id: 'volume-10k', title: '$10k club', description: 'Trade $10,000 in lifetime volume.', points: 250, isUnlocked: (s) => s.lifetimeVolumeUsd >= 10_000 },
-  { id: 'volume-100k', title: '$100k club', description: 'Trade $100,000 in lifetime volume.', points: 1_000, isUnlocked: (s) => s.lifetimeVolumeUsd >= 100_000 },
-  { id: 'streak-7', title: 'On a roll', description: 'Trade 7 days in a row.', points: 300, isUnlocked: (s) => s.bestStreak >= 7 },
-  { id: 'streak-30', title: 'Iron hands', description: 'Trade 30 days in a row.', points: 1_500, isUnlocked: (s) => s.bestStreak >= 30 },
-  { id: 'first-referral', title: 'Recruiter', description: 'Refer a trader who joins rewards.', points: 100, isUnlocked: (s) => s.referrals >= 1 },
+  achievement({ id: 'first-trade', title: 'First fill', description: 'Complete your first trade.', points: 50, metric: 'fillCount', target: 1 }),
+  achievement({ id: 'ten-fills', title: 'Warming up', description: 'Reach 10 fills.', points: 100, metric: 'fillCount', target: 10 }),
+  achievement({ id: 'hundred-fills', title: 'Tape reader', description: 'Reach 100 fills.', points: 500, metric: 'fillCount', target: 100 }),
+  achievement({ id: 'five-markets', title: 'Market hopper', description: 'Trade 5 different markets.', points: 150, metric: 'distinctMarkets', target: 5 }),
+  achievement({ id: 'three-classes', title: 'Cross-asset', description: 'Trade 3 asset classes.', points: 200, metric: 'distinctAssetClasses', target: 3 }),
+  achievement({ id: 'first-maker', title: 'Liquidity provider', description: 'Get a maker fill on a resting order.', points: 75, metric: 'makerFills', target: 1 }),
+  achievement({ id: 'volume-10k', title: '$10k club', description: 'Trade $10,000 in lifetime volume.', points: 250, metric: 'lifetimeVolumeUsd', target: 10_000 }),
+  achievement({ id: 'volume-100k', title: '$100k club', description: 'Trade $100,000 in lifetime volume.', points: 1_000, metric: 'lifetimeVolumeUsd', target: 100_000 }),
+  achievement({ id: 'streak-7', title: 'On a roll', description: 'Trade 7 days in a row.', points: 300, metric: 'bestStreak', target: 7 }),
+  achievement({ id: 'streak-30', title: 'Iron hands', description: 'Trade 30 days in a row.', points: 1_500, metric: 'bestStreak', target: 30 }),
+  achievement({ id: 'first-referral', title: 'Recruiter', description: 'Refer a trader who joins rewards.', points: 100, metric: 'referrals', target: 1 }),
 ];
+
+/** 0..1 progress toward an achievement, for progress bars on locked badges. */
+export function achievementProgress(def: Pick<AchievementDef, 'metric' | 'target'>, stats: AchievementStats): { value: number; progress: number } {
+  const value = stats[def.metric];
+  return { value, progress: Math.max(0, Math.min(1, value / def.target)) };
+}
 
 export function evaluateAchievements(stats: AchievementStats, alreadyUnlocked: Iterable<string>): AchievementDef[] {
   const have = new Set(alreadyUnlocked);
@@ -246,6 +259,11 @@ export function dailyQuests(day: string, count = 3): QuestDef[] {
 export function questProgress(quest: QuestDef, stats: DayStats): { value: number; complete: boolean } {
   const value = stats[quest.metric];
   return { value, complete: value >= quest.target };
+}
+
+/** Points an order would earn if it filled in full now (before the daily cap). */
+export function estimateOrderPoints(notionalUsd: number, isMaker: boolean, tierMultiplier = 1): number {
+  return volumePoints({ price: notionalUsd, quantity: 1, isMaker }, tierMultiplier);
 }
 
 export function referralCredit(refereeVolumePoints: number): number {

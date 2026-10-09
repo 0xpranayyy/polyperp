@@ -67,7 +67,7 @@ export default function OnboardingPage() {
               <p className="text-xs text-text-dim">Your wallet is the connected address. Your trading account is the identity used for Polymarket Perps.</p>
               <div className="grid grid-cols-3 gap-3">
                 {['Crypto', 'Stocks', 'Commodities'].map((l) => (
-                  <div key={l} className="py-3 rounded-xl bg-surface-2 border border-border text-sm font-medium">{l}</div>
+                  <div key={l} className="py-3 rounded-[var(--radius-control)] bg-surface-2 border border-border text-sm font-medium">{l}</div>
                 ))}
               </div>
             </div>
@@ -80,11 +80,11 @@ export default function OnboardingPage() {
                 <li className="flex gap-2"><span className="text-red">•</span> Positions can be liquidated</li>
                 <li className="flex gap-2"><span className="text-red">•</span> Funding rates affect returns</li>
               </ul>
-              <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-2 border border-border cursor-pointer">
+              <label className="flex items-start gap-3 p-3 rounded-[var(--radius-control)] bg-surface-2 border border-border cursor-pointer">
                 <input type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged(e.target.checked)} className="mt-0.5" />
                 <span className="text-sm">I understand the risks of leveraged trading described in the <a href="/legal/risk" target="_blank" rel="noreferrer" className="underline text-white">Risk Disclosure</a></span>
               </label>
-              <label className="flex items-start gap-3 p-3 rounded-xl bg-surface-2 border border-border cursor-pointer">
+              <label className="flex items-start gap-3 p-3 rounded-[var(--radius-control)] bg-surface-2 border border-border cursor-pointer">
                 <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)} className="mt-0.5" />
                 <span className="text-sm">
                   I agree to the{' '}
@@ -102,7 +102,7 @@ export default function OnboardingPage() {
             <div className="space-y-4 text-left mt-6">
               <p className="text-text-muted text-sm">Deposit at least 10 pUSD from Wallet to fund your trading account.</p>
               {user?.proxyWalletAddress && (
-                <div className="p-4 rounded-xl bg-surface-2 border border-border font-mono text-xs break-all">
+                <div className="p-4 rounded-[var(--radius-control)] bg-surface-2 border border-border font-mono text-xs break-all">
                   <p className="text-text-dim mb-1">Trading address</p>
                   <p>{user.proxyWalletAddress}</p>
                 </div>
@@ -113,7 +113,7 @@ export default function OnboardingPage() {
           {step === 3 && (
             <div className="mt-6 space-y-4">
               <p className="text-text-muted text-sm">Your account is ready.</p>
-              <div className="p-4 rounded-xl bg-green-dim border border-green/20">
+              <div className="p-4 rounded-[var(--radius-control)] bg-green-dim border border-green/20">
                 <p className="text-green text-sm font-medium">Ready</p>
                 <p className="text-xs text-text-muted mt-1">Deposit pUSD on Wallet to start</p>
               </div>

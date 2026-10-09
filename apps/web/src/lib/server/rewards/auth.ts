@@ -1,7 +1,6 @@
 import 'server-only';
 import { SignJWT, jwtVerify } from 'jose';
 import { createPublicClient, http, type Hex } from 'viem';
-import { polygon } from 'viem/chains';
 import { generateSiweNonce, parseSiweMessage } from 'viem/siwe';
 import { RewardsError } from './service';
 
@@ -9,6 +8,9 @@ export const NONCE_COOKIE = 'px_rw_nonce';
 export const SESSION_COOKIE = 'px_rw_session';
 const NONCE_TTL_S = 10 * 60;
 export const SESSION_TTL_S = 30 * 24 * 60 * 60;
+/** Polygon mainnet. Not imported from `viem/chains`, which drags every chain definition into the server bundle. */
+const POLYGON_CHAIN_ID = 137;
+const POLYGON_RPC = 'https://polygon-rpc.com';
 
 /** Rewards needs all three; any missing value disables every rewards route. */
 export function rewardsServerEnabled(): boolean {
@@ -42,7 +44,7 @@ export async function issueNonce(): Promise<{ nonce: string; token: string }> {
 let rpc: ReturnType<typeof createPublicClient> | null = null;
 function rpcClient() {
   if (!rpc) {
-    rpc = createPublicClient({ chain: polygon, transport: http(process.env.NEXT_PUBLIC_RPC_URL || undefined) });
+    rpc = createPublicClient({ transport: http(process.env.NEXT_PUBLIC_RPC_URL || POLYGON_RPC) });
   }
   return rpc;
 }
@@ -71,7 +73,7 @@ export async function verifySignIn(input: {
   const parsed = parseSiweMessage(input.message);
   if (!parsed.address || parsed.nonce !== nonce) throw new RewardsError('nonce_mismatch', 401);
   if (parsed.domain !== input.host) throw new RewardsError('domain_mismatch', 401);
-  if (parsed.chainId !== polygon.id) throw new RewardsError('wrong_chain', 401);
+  if (parsed.chainId !== POLYGON_CHAIN_ID) throw new RewardsError('wrong_chain', 401);
   const issued = parsed.issuedAt?.getTime() ?? 0;
   if (Math.abs(input.now - issued) > NONCE_TTL_S * 1000) throw new RewardsError('message_expired', 401);
   if (!/^0x[0-9a-fA-F]+$/.test(input.signature)) throw new RewardsError('signature_invalid', 401);

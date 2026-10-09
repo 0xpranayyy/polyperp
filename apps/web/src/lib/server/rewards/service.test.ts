@@ -191,6 +191,9 @@ describe('ingestFills', () => {
     const streakRows = await db.query<{ points: number }>(`select points from rewards_ledger where kind = 'streak'`);
     expect(streakRows.map((r) => r.points)).toEqual([30]);
     expect(profile.achievements.find((a) => a.id === 'three-classes')!.unlockedAt).not.toBeNull();
+    expect(profile.stats).toMatchObject({ fillCount: 3, distinctMarkets: 3, bestStreak: 3 });
+    expect(profile.achievements.find((a) => a.id === 'ten-fills')).toMatchObject({ value: 3, target: 10, progress: 0.3 });
+    expect(profile.lifetimeRank).toBe(1);
     expect(profile.quests).toHaveLength(3);
     expect(utcDay(NOW)).toBe('2026-10-09');
   });

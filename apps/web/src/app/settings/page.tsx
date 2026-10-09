@@ -3,12 +3,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
-import { ChevronDown, User, Wallet } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, RotateCcw, Wallet } from 'lucide-react';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui';
-import { Card, PanelTabs, Tabs } from '@/components/ui';
+import { Card, Tabs } from '@/components/ui';
+import { AddressAvatar } from '@/components/account-menu';
 import type { UserSettings } from '@polyperp/shared';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import {
@@ -185,14 +186,20 @@ export default function SettingsPage() {
   return (
     <div className="max-w-[640px] mx-auto px-4 py-6 sm:py-8 pb-24 md:pb-8">
       <div className="flex items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Settings</h1>
-          <p className={clsx('text-xs mt-1 transition-opacity', savedFlash ? 'text-green opacity-100' : 'text-transparent')}>
-            Saved
-          </p>
+        <div className="flex items-center gap-3">
+          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+          <span
+            aria-live="polite"
+            className={clsx(
+              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-micro font-medium transition-all duration-300',
+              savedFlash ? 'border-green/30 bg-green/10 text-green opacity-100 translate-y-0' : 'border-transparent opacity-0 -translate-y-0.5',
+            )}
+          >
+            <Check aria-hidden="true" size={11} />{savedFlash ? 'Saved' : ''}
+          </span>
         </div>
-        <Button variant="ghost" size="sm" onClick={resetDefaults}>
-          Reset
+        <Button variant="ghost" size="sm" onClick={resetDefaults} className="gap-1.5">
+          <RotateCcw aria-hidden="true" size={13} />Reset
         </Button>
       </div>
 
@@ -212,30 +219,53 @@ export default function SettingsPage() {
       ) : user && (
         <Link
           href="/profile"
-          className="mb-4 flex items-center gap-3 p-3 rounded-xl border border-border bg-surface hover:bg-surface-2 transition-colors"
+          className="group mb-4 flex items-center gap-3.5 p-4 rounded-[var(--radius-panel)] border border-border bg-surface hover:border-border-hover hover:bg-surface-2/60 transition-colors focus-ring"
         >
-          <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center text-micro font-bold shrink-0">
-            {user.displayName.slice(0, 2).toUpperCase()}
-          </div>
+          <AddressAvatar address={user.walletAddress} size={40} />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium truncate">{user.displayName}</p>
-            <p className="text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <span className="truncate">{user.displayName}</span>
+              <span className="shrink-0 rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-micro font-medium capitalize text-text-muted">{walletRole}</span>
+            </p>
+            <p className="mt-0.5 text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>
           </div>
-          <User aria-hidden="true" size={16} className="text-text-dim shrink-0" />
+          <span className="hidden sm:inline text-xs text-text-dim group-hover:text-white transition-colors">Profile</span>
+          <ChevronRight aria-hidden="true" size={16} className="text-text-dim shrink-0 transition-transform group-hover:translate-x-0.5" />
         </Link>
       )}
 
       <Card padding={false} className="overflow-hidden">
-        <PanelTabs tabs={tabs} active={tab} onChange={setTab} />
+        {/* Segments sit 8px inside the 20px panel with a 12px radius, so the corners stay concentric. */}
+        <div className="border-b border-border p-2">
+          <div role="tablist" aria-label="Settings sections" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={clsx(
+                  'shrink-0 flex-1 min-w-[5.5rem] rounded-[calc(var(--radius-panel)-8px)] px-3 py-2 text-sm font-medium transition-all duration-200 focus-ring',
+                  tab === t.id
+                    ? 'bg-white/[0.08] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
+                    : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-        <div className="px-4 pb-4">
+        <div className="px-5 py-5 sm:px-6">
           {tab === 'trading' && (
             <>
               <SettingSection title="Defaults">
-                <div className="mb-4">
-                  <div className="flex justify-between text-sm mb-2">
+                <div className="mb-5">
+                  <div className="flex items-center justify-between text-sm mb-3">
                     <span className="text-text-muted">Leverage</span>
-                    <span className="font-medium tabular-nums">{settings.defaultLeverage}x</span>
+                    <span className="rounded-[calc(var(--radius-control)-4px)] bg-white/[0.06] px-2 py-0.5 font-data font-medium tabular-nums">{settings.defaultLeverage}×</span>
                   </div>
                   <input
                     type="range"
@@ -246,14 +276,33 @@ export default function SettingsPage() {
                     aria-label="Default leverage"
                     className="w-full"
                   />
-                  <div className="flex justify-between text-micro text-text-dim mt-1">
-                    <span>1x</span>
-                    <span>20x</span>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="text-micro text-text-dim">1×</span>
+                    <div className="flex gap-1">
+                      {[2, 5, 10, 20].map((x) => (
+                        <button
+                          key={x}
+                          type="button"
+                          onClick={() => patch({ defaultLeverage: x })}
+                          aria-pressed={settings.defaultLeverage === x}
+                          className={clsx(
+                            'rounded-[calc(var(--radius-control)-4px)] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-ring',
+                            settings.defaultLeverage === x ? 'border-brand/40 bg-brand/10 text-brand' : 'border-border text-text-muted hover:text-white hover:border-border-hover',
+                          )}
+                        >
+                          {x}×
+                        </button>
+                      ))}
+                    </div>
+                    <span className="text-micro text-text-dim">20×</span>
                   </div>
+                  <p className="mt-2 text-micro text-text-dim">Markets with a lower maximum use their own cap.</p>
                 </div>
                 <div>
-                  <p className="text-xs text-text-dim mb-2">Margin mode</p>
+                  <p className="text-sm text-text-muted mb-2.5">Margin mode</p>
                   <Tabs
+                    fill
+                    label="Default margin mode"
                     tabs={[{ id: 'isolated', label: 'Isolated' }, { id: 'cross', label: 'Cross' }]}
                     active={settings.defaultMarginMode}
                     onChange={(m) => patch({ defaultMarginMode: m as 'isolated' | 'cross' })}
@@ -475,7 +524,7 @@ export default function SettingsPage() {
                   </Button>
                 )}
               </div>
-              <div className="max-h-64 overflow-y-auto rounded-xl border border-border divide-y divide-border">
+              <div className="max-h-64 overflow-y-auto rounded-[var(--radius-control)] border border-border divide-y divide-border">
                 {audit.length === 0 ? (
                   <p className="text-sm text-text-muted py-8 text-center">No activity yet — account events will appear here.</p>
                 ) : audit.map((e) => (

@@ -1,5 +1,6 @@
 import {
   ACHIEVEMENTS,
+  achievementProgress,
   REWARDS_CONFIG,
   TIERS,
   applyDailyCap,
@@ -17,6 +18,7 @@ import {
   tierFor,
   utcDay,
   volumePoints,
+  type AchievementStats,
   type DayStats,
   type TierProgress,
 } from '@polyperp/shared';
@@ -120,8 +122,7 @@ export interface UnlockSummary {
  * daily quests and the referral welcome bonus. Ledger ref ids make every award
  * idempotent, so calling this twice never double-pays.
  */
-async function refreshDerived(db: Db, address: string, now: number, touchedDays: string[]) {
-  const today = utcDay(now);
+async function fillTotals(db: Db, address: string) {
   const [s] = await db.query<{ fills: number; markets: number; classes: number; makers: number; volume: number }>(
     `select count(*)::int as fills, count(distinct instrument_id)::int as markets,
             count(distinct asset_class)::int as classes, (count(*) filter (where is_maker))::int as makers,
@@ -129,6 +130,12 @@ async function refreshDerived(db: Db, address: string, now: number, touchedDays:
      from rewards_fills where address = $1`,
     [address],
   );
+  return s;
+}
+
+async function refreshDerived(db: Db, address: string, now: number, touchedDays: string[]) {
+  const today = utcDay(now);
+  const s = await fillTotals(db, address);
   const days = (await db.query<{ day: string }>(
     'select distinct day from rewards_fills where address = $1 order by day',
     [address],
@@ -453,8 +460,14 @@ export interface RewardsProfile {
   lifetimeVolumeUsd: number;
   tier: TierProgress;
   season: { id: string; start: number; end: number; points: number; rank: number | null; participants: number };
+  /** All-time rank by lifetime points; null until the account has points. */
+  lifetimeRank: number | null;
   streak: { current: number; best: number };
-  achievements: { id: string; title: string; description: string; points: number; unlockedAt: string | null }[];
+  stats: AchievementStats;
+  achievements: {
+    id: string; title: string; description: string; points: number; unlockedAt: string | null;
+    value: number; target: number; progress: number;
+  }[];
   quests: { id: string; title: string; points: number; target: number; value: number; complete: boolean }[];
   referrals: { count: number; points: number };
   recent: { kind: string; label: string | null; points: number; createdAt: string }[];
@@ -484,7 +497,7 @@ export async function getProfile(db: Db, rawAddress: string, now: number): Promi
       [address],
     )).map((r) => [r.achievement_id, new Date(r.unlocked_at).toISOString()]),
   );
-  const stats = await dayStats(db, address, today);
+  const todayStats = await dayStats(db, address, today);
   const [refs] = await db.query<{ count: number }>(
     'select count(*)::int as count from rewards_accounts where referred_by = $1',
     [address],
@@ -498,6 +511,20 @@ export async function getProfile(db: Db, rawAddress: string, now: number): Promi
     [address],
   );
   const activeRecently = account.last_active_day === today || account.last_active_day === yesterday;
+  const totals = await fillTotals(db, address);
+  const stats: AchievementStats = {
+    fillCount: totals.fills,
+    distinctMarkets: totals.markets,
+    distinctAssetClasses: totals.classes,
+    makerFills: totals.makers,
+    lifetimeVolumeUsd: totals.volume,
+    bestStreak: account.best_streak,
+    referrals: refs.count,
+  };
+  const [{ aheadAll }] = await db.query<{ aheadAll: number }>(
+    'select count(*)::int as "aheadAll" from rewards_accounts where lifetime_points > $1',
+    [account.lifetime_points],
+  );
 
   return {
     address,
@@ -514,20 +541,24 @@ export async function getProfile(db: Db, rawAddress: string, now: number): Promi
       rank: seasonPoints > 0 ? ahead + 1 : null,
       participants,
     },
+    lifetimeRank: account.lifetime_points > 0 ? aheadAll + 1 : null,
     streak: { current: activeRecently ? account.current_streak : 0, best: account.best_streak },
+    stats,
     achievements: ACHIEVEMENTS.map((a) => ({
       id: a.id,
       title: a.title,
       description: a.description,
       points: a.points,
       unlockedAt: unlocked.get(a.id) ?? null,
+      target: a.target,
+      ...achievementProgress(a, stats),
     })),
     quests: dailyQuests(today).map((q) => ({
       id: q.id,
       title: q.title,
       points: q.points,
       target: q.target,
-      ...questProgress(q, stats),
+      ...questProgress(q, todayStats),
     })),
     referrals: { count: refs.count, points: roundPoints(refPts.points) },
     recent: recent.map((r) => ({ kind: r.kind, label: r.label, points: r.points, createdAt: new Date(r.created_at).toISOString() })),

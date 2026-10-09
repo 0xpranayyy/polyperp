@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { usePrivy } from '@privy-io/react-auth';
 import {
@@ -11,10 +11,6 @@ import {
   TrendingUp,
   Wallet,
   Settings,
-  User,
-  Command,
-  LogOut,
-  ChevronDown,
   PieChart,
   History,
   Search,
@@ -28,6 +24,7 @@ import { getFeatureFlags } from '@/lib/feature-flags';
 import { WalletConnectButton } from './wallet-connect-button';
 import { SessionIndicator } from './session-indicator';
 import { RewardsChip } from './rewards/rewards-chip';
+import { AccountMenu, AccountPanel, DepositButton } from './account-menu';
 import { NavBrandMark } from '@/components/brand/logo';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 
@@ -51,18 +48,13 @@ export function FloatingNav() {
   const router = useRouter();
   const { authenticated, logout: privyLogout } = usePrivy();
   const token = useStore((s) => s.token);
-  const user = useStore((s) => s.user);
-  const wallet = useStore((s) => s.wallet);
-  const positions = useStore((s) => s.positions);
   const { showPnlInHeader } = useDisplaySettings();
   const logout = useStore((s) => s.logout);
   const setCommandOpen = useStore((s) => s.setCommandOpen);
   const refreshWallet = useStore((s) => s.refreshWallet);
 
   const [scrolled, setScrolled] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
 
   const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/onboarding');
 
@@ -75,25 +67,11 @@ export function FloatingNav() {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMenuOpen(false);
-        setMobileNavOpen(false);
-      }
+      if (e.key === 'Escape') setMobileNavOpen(false);
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [setCommandOpen]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onPointer = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointer);
-    return () => document.removeEventListener('mousedown', onPointer);
-  }, [menuOpen]);
 
   useEffect(() => {
     if (token) refreshWallet();
@@ -105,13 +83,10 @@ export function FloatingNav() {
 
   if (isAuthPage) return null;
 
-  const initials = user?.displayName?.slice(0, 2).toUpperCase() ?? '?';
-  const unrealizedPnl = positions.reduce((s, p) => s + p.unrealizedPnl, 0);
-
   const handleLogout = () => {
     logout();
     if (authenticated) void privyLogout();
-    setMenuOpen(false);
+    setMobileNavOpen(false);
     router.push('/');
   };
 
@@ -123,6 +98,8 @@ export function FloatingNav() {
             'floating-nav pointer-events-auto mx-auto max-w-[1200px] transition-all duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
             scrolled ? 'floating-nav--scrolled' : 'floating-nav--top',
           )}
+          // Glass lets page content bleed through the open menu; make it solid while open.
+          style={mobileNavOpen ? { background: 'rgba(8, 8, 8, 0.97)' } : undefined}
         >
           <div className="flex items-center justify-between gap-3 px-3 sm:px-5 h-12 sm:h-[3.25rem]">
             <div className="flex items-center min-w-0 shrink-0">
@@ -135,7 +112,7 @@ export function FloatingNav() {
                   key={href}
                   href={href}
                   className={clsx(
-                    'px-3.5 py-1.5 rounded-full text-data font-medium transition-colors duration-300',
+                    'px-3 2xl:px-3.5 py-1.5 rounded-full text-data font-medium transition-colors duration-300',
                     navActive(pathname, href)
                       ? 'text-white bg-white/[0.08]'
                       : 'text-text-muted hover:text-white hover:bg-white/[0.05]',
@@ -148,108 +125,60 @@ export function FloatingNav() {
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <SessionIndicator compact />
-              <RewardsChip className="hidden sm:flex" />
+              <RewardsChip className="hidden xl:flex" />
 
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
                 aria-label="Search markets"
-                className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-full border border-white/[0.08] text-text-muted text-xs hover:text-white hover:border-white/[0.14] hover:bg-white/[0.04] transition-all duration-300"
+                className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-full border border-white/[0.08] text-text-muted text-xs hover:text-white hover:border-white/[0.14] hover:bg-white/[0.04] transition-all duration-300 focus-ring"
               >
                 <Search aria-hidden="true" size={14} />
-                <span className="hidden xl:inline">Search</span>
-                <kbd className="hidden xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-micro text-text-dim">⌘K</kbd>
+                <span className="hidden 2xl:inline">Search</span>
+                <kbd className="hidden 2xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-micro text-text-dim">⌘K</kbd>
               </button>
 
-              <Link
-                href="/settings"
-                aria-label="Settings"
-                className={clsx(
-                  'hidden md:flex items-center justify-center w-8 h-8 rounded-full border border-white/[0.08] text-text-muted hover:text-white hover:bg-white/[0.04] transition-all duration-300',
-                  pathname === '/settings' && 'text-white bg-white/[0.08]',
-                )}
-              >
-                <Settings aria-hidden="true" size={15} />
-              </Link>
-
-              {token && wallet && (
-                <div className="hidden xl:flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08]">
-                  {showPnlInHeader && positions.length > 0 && (
-                    <span
-                      className={clsx(
-                        'text-label font-medium tabular-nums border-r border-white/[0.08] pr-2',
-                        unrealizedPnl >= 0 ? 'text-green' : 'text-red',
-                      )}
-                    >
-                      {unrealizedPnl >= 0 ? '+' : ''}${unrealizedPnl.toFixed(2)}
-                    </span>
-                  )}
-                  <span className="text-sm font-medium tabular-nums">
-                    ${wallet.availableBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-              )}
-
-              {!token && (
-                <div className="hidden sm:block">
-                  <WalletConnectButton />
-                </div>
-              )}
-
-              {token && (
-                <div className="relative hidden sm:block" ref={menuRef}>
-                  <button
-                    type="button"
-                    aria-expanded={menuOpen}
-                    aria-haspopup="menu"
-                    onClick={() => setMenuOpen(!menuOpen)}
-                    className="flex items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-white/[0.06] transition-colors duration-300"
+              {token ? (
+                <>
+                  <div className="hidden sm:block">
+                    <AccountMenu onLogout={handleLogout} showPnl={showPnlInHeader} />
+                  </div>
+                  <div className="hidden sm:block"><DepositButton /></div>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/settings"
+                    aria-label="Settings"
+                    className={clsx(
+                      'hidden md:flex items-center justify-center w-8 h-8 rounded-full border border-white/[0.08] text-text-muted hover:text-white hover:bg-white/[0.04] transition-all duration-300 focus-ring',
+                      pathname === '/settings' && 'text-white bg-white/[0.08]',
+                    )}
                   >
-                    <div className="w-7 h-7 rounded-full bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-micro font-bold">
-                      {initials}
-                    </div>
-                    <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
-                  </button>
-                  {menuOpen && (
-                    <div
-                      role="menu"
-                      className="absolute right-0 top-[calc(100%+8px)] w-48 py-1 floating-nav-dropdown animate-fade-in z-50"
-                    >
-                      <div className="px-3 py-2 border-b border-white/[0.08]">
-                        <p className="text-sm font-medium truncate">{user?.displayName}</p>
-                        <p className="text-xs text-text-dim truncate font-mono">{user?.walletAddress?.slice(0, 10)}…</p>
-                      </div>
-                      <Link
-                        href="/profile"
-                        onClick={() => setMenuOpen(false)}
-                        className="flex items-center gap-2 px-3 py-2 text-sm text-text-muted hover:text-white hover:bg-white/[0.04]"
-                      >
-                        <User aria-hidden="true" size={14} />
-                        Profile
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={handleLogout}
-                        className="flex items-center gap-2 px-3 py-2 text-sm text-red w-full hover:bg-white/[0.04]"
-                      >
-                        <LogOut aria-hidden="true" size={14} />
-                        Disconnect
-                      </button>
+                    <Settings aria-hidden="true" size={15} />
+                  </Link>
+                  <div className="hidden sm:block">
+                    <WalletConnectButton />
+                  </div>
+                  {/* The Terminal is already in the nav at lg+, and pointless on the terminal itself. */}
+                  {!pathname.startsWith('/trade') && (
+                    // Wrapped: Button's own inline-flex would beat `hidden` on the button itself.
+                    <div className="hidden sm:block lg:hidden">
+                      <Button asChild size="sm" className="!h-9 !px-5 text-sm">
+                        <Link href={DEFAULT_TRADE_HREF}>The Terminal</Link>
+                      </Button>
                     </div>
                   )}
-                </div>
+                </>
               )}
-
-              <Button asChild size="sm" className="hidden sm:inline-flex !h-8 sm:!h-9 !px-4 sm:!px-5 text-xs sm:text-sm">
-                <Link href={DEFAULT_TRADE_HREF}>The Terminal</Link>
-              </Button>
 
               <button
                 type="button"
                 aria-label={mobileNavOpen ? 'Close menu' : 'Open menu'}
                 aria-expanded={mobileNavOpen}
+                aria-controls="app-mobile-menu"
                 onClick={() => setMobileNavOpen(!mobileNavOpen)}
-                className="lg:hidden flex items-center justify-center w-9 h-9 rounded-full border border-white/[0.08] text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors"
+                className="lg:hidden flex items-center justify-center w-9 h-9 rounded-full border border-white/[0.08] text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors focus-ring"
               >
                 {mobileNavOpen ? <X aria-hidden="true" size={18} /> : <Menu aria-hidden="true" size={18} />}
               </button>
@@ -257,32 +186,41 @@ export function FloatingNav() {
           </div>
 
           {mobileNavOpen && (
-            <nav
-              className="lg:hidden border-t border-white/[0.08] px-3 py-3 grid grid-cols-2 gap-1 animate-fade-in"
-              aria-label="Mobile"
-            >
-              {NAV_LINKS.map(({ href, label, icon: Icon }) => (
-                <Link
-                  key={href}
-                  href={href}
-                  className={clsx(
-                    'flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm transition-colors',
-                    navActive(pathname, href) ? 'bg-white/[0.08] text-white' : 'text-text-muted hover:bg-white/[0.04]',
-                  )}
-                >
-                  <Icon aria-hidden="true" size={15} />
-                  {label}
-                </Link>
-              ))}
-              {!token && (
-                <div className="col-span-2 pt-2 px-1">
-                  <WalletConnectButton />
+            <div id="app-mobile-menu" className="lg:hidden border-t border-white/[0.08] animate-fade-in max-h-[calc(100dvh-6rem)] overflow-y-auto">
+              <nav className="px-3 pt-3 pb-2 grid grid-cols-2 gap-1" aria-label="Mobile">
+                {NAV_LINKS.map(({ href, label, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    aria-current={navActive(pathname, href) ? 'page' : undefined}
+                    className={clsx(
+                      'flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm transition-colors',
+                      navActive(pathname, href) ? 'bg-white/[0.08] text-white' : 'text-text-muted hover:bg-white/[0.04]',
+                    )}
+                  >
+                    <Icon aria-hidden="true" size={15} />
+                    {label}
+                  </Link>
+                ))}
+                <button type="button" onClick={() => { setMobileNavOpen(false); setCommandOpen(true); }}
+                  className="col-span-2 flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:bg-white/[0.04] text-left">
+                  <Search aria-hidden="true" size={15} />Search markets
+                </button>
+              </nav>
+              {token ? (
+                <div className="border-t border-white/[0.08] sm:hidden">
+                  <AccountPanel compact onNavigate={() => setMobileNavOpen(false)} onLogout={() => { setMobileNavOpen(false); handleLogout(); }} />
+                  <div className="px-3 pb-3"><DepositButton className="w-full justify-center" /></div>
+                </div>
+              ) : (
+                <div className="border-t border-white/[0.08] px-3 py-3 grid gap-2">
+                  <WalletConnectButton className="w-full min-h-[44px]" />
+                  <Button asChild size="md" className="h-10">
+                    <Link href={DEFAULT_TRADE_HREF}>Open The Terminal</Link>
+                  </Button>
                 </div>
               )}
-              <Button asChild size="md" className="col-span-2 mt-1 h-10">
-                <Link href={DEFAULT_TRADE_HREF}>Open The Terminal</Link>
-              </Button>
-            </nav>
+            </div>
           )}
         </div>
       </header>

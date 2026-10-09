@@ -69,6 +69,7 @@ export function RewardsSync() {
           .slice(0, REWARDS_CONFIG.maxBatch);
         if (!pending.length) return;
 
+        const tierBefore = useRewardsStore.getState().profile?.tier.tier;
         const result = await rewardsApi.postFills(pending);
         if (cancelled) return;
         // Accepted and permanently rejected fills are done; deferred ones are retried next tick.
@@ -79,6 +80,9 @@ export function RewardsSync() {
         if (result.awarded > 0) pushToast(`+${fmt(result.awarded)} points earned`, 'success');
         for (const a of result.newAchievements) pushToast(`Achievement unlocked: ${a.title} (+${fmt(a.points)})`, 'success');
         for (const q of result.questsCompleted) pushToast(`Quest complete: ${q.title} (+${fmt(q.points)})`, 'success');
+        if (tierBefore && result.tier.tier !== tierBefore) {
+          pushToast(`Promoted to ${result.tier.label}: your volume now earns ×${result.tier.multiplier.toFixed(2)}`, 'success');
+        }
         if (result.accepted > 0) void refresh({ force: true });
       } catch (err) {
         // Session expired or the user left on another device: fall back to the signed-out state.

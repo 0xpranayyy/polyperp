@@ -40,7 +40,7 @@ export function MarketOverviewBar({ market }: { market: Market }) {
   return (
     <div className="min-w-0 mt-3 sm:mt-4">
       <div className="overflow-x-auto pb-1 scrollbar-thin">
-        <div className="flex min-w-max sm:min-w-0 sm:grid sm:grid-cols-4 xl:grid-cols-8 divide-x divide-border/60 rounded-xl border border-border bg-surface-2/30">
+        <div className="flex min-w-max sm:min-w-0 sm:grid sm:grid-cols-4 xl:grid-cols-8 divide-x divide-border/60 rounded-[var(--radius-control)] border border-border bg-surface-2/30">
           {stats.map((s) => (
             <div key={s.label} className="px-3 sm:px-4 py-2.5 shrink-0 sm:shrink min-w-[5.5rem]">
               <Stat label={s.label} value={s.value} sub={s.sub} positive={s.positive} />

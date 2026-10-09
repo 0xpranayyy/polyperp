@@ -81,7 +81,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
     );
   }
 
-  const wrapperClass = embedded ? '' : 'border border-border rounded-2xl overflow-hidden';
+  const wrapperClass = embedded ? '' : 'border border-border rounded-[var(--radius-panel)] overflow-hidden';
 
   return (
     <div className={wrapperClass}>

@@ -8,7 +8,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
   return (
     <div
       className={clsx(
-        'pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-xl border backdrop-blur-xl shadow-2xl animate-fade-in text-sm',
+        'pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-[var(--radius-control)] border backdrop-blur-xl shadow-2xl animate-fade-in text-sm',
         toast.kind === 'success' && 'bg-green/10 border-green/30 text-green',
         toast.kind === 'error' && 'bg-red/10 border-red/30 text-red',
         toast.kind === 'info' && 'bg-surface-2/95 border-border text-white',

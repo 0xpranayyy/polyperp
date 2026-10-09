@@ -62,7 +62,7 @@ export function StorageNotice() {
   return (
     <aside
       aria-label="Browser storage notice"
-      className="fixed bottom-4 left-4 z-[60] max-w-md rounded-xl border border-border bg-surface/95 p-4 shadow-2xl backdrop-blur-xl"
+      className="fixed bottom-4 left-4 z-[60] max-w-md rounded-[var(--radius-panel)] border border-border bg-surface/95 p-4 shadow-2xl backdrop-blur-xl"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

@@ -101,7 +101,7 @@ export function Dialog({
           // Solid background, never translucent: this panel sits over a live
           // order book and anything showing through reads as broken.
           'relative w-full bg-surface border border-border shadow-2xl',
-          'rounded-t-2xl sm:rounded-2xl max-h-[90dvh] overflow-hidden flex flex-col',
+          'rounded-t-[var(--radius-panel)] sm:rounded-[var(--radius-panel)] max-h-[90dvh] overflow-hidden flex flex-col',
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-md',
           size === 'lg' && 'sm:max-w-lg',

@@ -67,7 +67,7 @@ export function MarketSwitcher({ market }: { market: Market }) {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-xl border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
+        className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-[var(--radius-control)] border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
       >
         <div className="w-8 h-8 rounded-lg bg-surface-3 border border-border flex items-center justify-center text-micro font-bold shrink-0">
           {market.symbol.slice(0, 2)}
@@ -80,9 +80,9 @@ export function MarketSwitcher({ market }: { market: Market }) {
       </button>
 
       {open && (
-        <div className="absolute left-0 top-full mt-2 w-[min(100vw-2rem,22rem)] z-50 rounded-2xl border border-border bg-surface-2 shadow-2xl overflow-hidden animate-fade-in">
+        <div className="absolute left-0 top-full mt-2 w-[min(100vw-2rem,22rem)] z-50 rounded-[var(--radius-panel)] border border-border bg-surface-2 shadow-2xl overflow-hidden animate-fade-in">
           <div className="p-2 border-b border-border">
-            <div className="flex items-center gap-2 px-2 py-1.5 rounded-xl bg-surface border border-border">
+            <div className="flex items-center gap-2 px-2 py-1.5 rounded-[var(--radius-control)] bg-surface border border-border">
               <Search aria-hidden="true" size={14} className="text-text-dim shrink-0" />
               <input
                 autoFocus

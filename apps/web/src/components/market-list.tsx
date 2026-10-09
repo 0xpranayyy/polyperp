@@ -55,7 +55,7 @@ export function MarketList({
           aria-live="polite"
           aria-label="Loading markets"
           aria-busy="true"
-          className="overflow-hidden rounded-2xl border border-border bg-surface/40"
+          className="overflow-hidden rounded-[var(--radius-panel)] border border-border bg-surface/40"
         >
           <div className="hidden sm:grid grid-cols-6 gap-4 border-b border-border bg-surface px-4 py-3">
             <Skeleton className="col-span-2 h-3" />
@@ -81,14 +81,14 @@ export function MarketList({
           <span className="sr-only">Loading markets…</span>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border">
+        <div className="rounded-[var(--radius-panel)] border border-border">
           <EmptyState
             title="No markets in this category"
             description="Choose another asset category to browse available markets."
           />
         </div>
       ) : (
-        <div className="border border-border rounded-2xl overflow-hidden">
+        <div className="border border-border rounded-[var(--radius-panel)] overflow-hidden">
           <div className="hidden sm:grid grid-cols-6 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">
             <span className="col-span-2">Market</span>
             <span className="text-right">Price</span>
