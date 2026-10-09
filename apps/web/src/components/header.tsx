@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { usePrivy } from '@privy-io/react-auth';
-import { LayoutGrid, TrendingUp, Wallet, Settings, User, Command, LogOut, ChevronDown, PieChart, History, Search } from 'lucide-react';
+import { LayoutGrid, TrendingUp, Wallet, Settings, User, Command, LogOut, ChevronDown, PieChart, History, Search, Trophy } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { WalletConnectButton } from './wallet-connect-button';
@@ -13,6 +13,8 @@ import { CommandPalette } from './command-palette';
 import { SessionIndicator } from './session-indicator';
 import { BrandMark } from '@/components/brand/logo';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
+import { getFeatureFlags } from '@/lib/feature-flags';
+import { RewardsChip } from '@/components/rewards/rewards-chip';
 
 const nav = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
@@ -20,6 +22,7 @@ const nav = [
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
+  ...(getFeatureFlags().rewards ? [{ href: '/rewards', label: 'Rewards', icon: Trophy }] : []),
 ];
 
 export function Header() {
@@ -94,6 +97,7 @@ export function Header() {
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <SessionIndicator compact />
+            <RewardsChip className="hidden sm:flex" />
 
             <button
               type="button"
@@ -178,7 +182,7 @@ export function Header() {
                       { href: '/settings', label: 'Settings', icon: Settings },
                     ].map(({ href, label, icon: Icon }) => (
                       <Link key={href} href={href} onClick={() => setMenuOpen(false)} className="flex items-center gap-2 px-3 py-2 text-sm text-text-muted hover:text-white hover:bg-surface-3 transition-colors sm:hidden">
-           aria-hidden="true"              <Icon size={14} />{label}
+                        <Icon aria-hidden="true" size={14} />{label}
                       </Link>
                     ))}
                     <button type="button" onClick={handleLogout} className="flex items-center gap-2 px-3 py-2 text-sm text-red w-full hover:bg-surface-3 transition-colors">

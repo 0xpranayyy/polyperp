@@ -38,6 +38,16 @@ export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
   window.dispatchEvent(new CustomEvent('perpsx:privacy-consent', { detail: { accepted: false } }));
   try { LOCAL_KEYS.forEach((key) => localStorage.removeItem(key)); } catch { /* storage may be unavailable */ }
   try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key?.startsWith('px_rw_')) localStorage.removeItem(key);
+    }
+  } catch { /* storage may be unavailable */ }
+  // Sign this browser out of Rewards (HttpOnly cookie). Points stay on the server until the user leaves Rewards.
+  try {
+    await fetch('/api/rewards/session', { method: 'DELETE', credentials: 'same-origin' });
+  } catch { /* rewards may be disabled */ }
+  try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);
       if (key?.startsWith('perpsx:cloid:')) sessionStorage.removeItem(key);

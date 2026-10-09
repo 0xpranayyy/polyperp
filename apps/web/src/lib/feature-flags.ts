@@ -7,10 +7,13 @@ export type FeatureFlags = {
   auditTrail: boolean;
   browserNotifications: boolean;
   csvExport: boolean;
+  rewards: boolean;
 };
 
-const envFlag = (key: string, fallback: boolean) => {
-  const v = process.env[key];
+// Values must be passed as static `process.env.NEXT_PUBLIC_*` reads: Next.js
+// only inlines those into client bundles, so `process.env[key]` is always
+// undefined in the browser.
+const envFlag = (v: string | undefined, fallback: boolean) => {
   if (v === 'true' || v === '1') return true;
   if (v === 'false' || v === '0') return false;
   return fallback;
@@ -18,16 +21,18 @@ const envFlag = (key: string, fallback: boolean) => {
 
 /** Runtime feature flags — override via NEXT_PUBLIC_FF_* or staging mode. */
 export function getFeatureFlags(): FeatureFlags {
-  const staging = envFlag('NEXT_PUBLIC_STAGING', false)
+  const staging = envFlag(process.env.NEXT_PUBLIC_STAGING, false)
     || process.env.NEXT_PUBLIC_VERCEL_ENV === 'preview';
 
   return {
     staging,
-    advancedOrders: envFlag('NEXT_PUBLIC_FF_ADVANCED_ORDERS', true),
-    multiAccount: envFlag('NEXT_PUBLIC_FF_MULTI_ACCOUNT', true),
-    auditTrail: envFlag('NEXT_PUBLIC_FF_AUDIT_TRAIL', true),
-    browserNotifications: envFlag('NEXT_PUBLIC_FF_BROWSER_NOTIFICATIONS', true),
-    csvExport: envFlag('NEXT_PUBLIC_FF_CSV_EXPORT', true),
+    advancedOrders: envFlag(process.env.NEXT_PUBLIC_FF_ADVANCED_ORDERS, true),
+    multiAccount: envFlag(process.env.NEXT_PUBLIC_FF_MULTI_ACCOUNT, true),
+    auditTrail: envFlag(process.env.NEXT_PUBLIC_FF_AUDIT_TRAIL, true),
+    browserNotifications: envFlag(process.env.NEXT_PUBLIC_FF_BROWSER_NOTIFICATIONS, true),
+    csvExport: envFlag(process.env.NEXT_PUBLIC_FF_CSV_EXPORT, true),
+    // Off until the server side (DATABASE_URL, REWARDS_*) is provisioned.
+    rewards: envFlag(process.env.NEXT_PUBLIC_FF_REWARDS, false),
   };
 }
 

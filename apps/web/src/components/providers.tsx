@@ -7,6 +7,10 @@ import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
 import { LiquidationWatcher } from '@/components/liquidation-watcher';
 import { SessionRenewTimer } from '@/components/session-renew-timer';
+import { RewardsSync } from '@/components/rewards-sync';
+import { getFeatureFlags } from '@/lib/feature-flags';
+
+const rewardsOn = getFeatureFlags().rewards;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -44,6 +48,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         <PolymarketSessionSync />
         <SessionRenewTimer />
         <LiquidationWatcher />
+        {rewardsOn && <RewardsSync />}
         {children}
       </QueryClientProvider>
     </PrivyProvider>

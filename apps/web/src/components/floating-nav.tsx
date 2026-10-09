@@ -20,11 +20,14 @@ import {
   Search,
   Menu,
   X,
+  Trophy,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { getFeatureFlags } from '@/lib/feature-flags';
 import { WalletConnectButton } from './wallet-connect-button';
 import { SessionIndicator } from './session-indicator';
+import { RewardsChip } from './rewards/rewards-chip';
 import { NavBrandMark } from '@/components/brand/logo';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 
@@ -34,6 +37,7 @@ const NAV_LINKS = [
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
+  ...(getFeatureFlags().rewards ? [{ href: '/rewards', label: 'Rewards', icon: Trophy }] : []),
 ];
 
 function navActive(pathname: string, href: string) {
@@ -144,6 +148,7 @@ export function FloatingNav() {
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <SessionIndicator compact />
+              <RewardsChip className="hidden sm:flex" />
 
               <button
                 type="button"

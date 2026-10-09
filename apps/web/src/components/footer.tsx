@@ -3,11 +3,13 @@ import { BRAND } from '@/lib/brand';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { BrandMark } from '@/components/brand/logo';
 import { FooterMarkets } from '@/components/footer-markets';
+import { getFeatureFlags } from '@/lib/feature-flags';
 
 const PRODUCT = [
   { label: 'The Terminal', href: DEFAULT_TRADE_HREF },
   { label: 'Browse markets', href: '/markets' },
   { label: 'Settings', href: '/settings' },
+  ...(getFeatureFlags().rewards ? [{ label: 'Rewards', href: '/rewards' }] : []),
 ];
 const LEGAL = [
   { label: 'Terms', href: '/legal/terms' },
@@ -15,6 +17,7 @@ const LEGAL = [
   { label: 'Cookies & storage', href: '/legal/cookies' },
   { label: 'Risk disclosure', href: '/legal/risk' },
   { label: 'Fees & refunds', href: '/legal/fees' },
+  ...(getFeatureFlags().rewards ? [{ label: 'Rewards terms', href: '/legal/rewards' }] : []),
 ];
 
 export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {

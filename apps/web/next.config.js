@@ -5,6 +5,8 @@ const nextConfig = {
   // Monorepo: trace files from workspace root (hoisted next / shared package)
   outputFileTracingRoot: path.join(__dirname, '../..'),
   transpilePackages: ['@polyperp/shared', '@polymarket/client'],
+  // Rewards DB drivers run server-side only; PGlite ships WASM and is used in local dev.
+  serverExternalPackages: ['postgres', '@electric-sql/pglite'],
   webpack: (config) => {
     config.externals.push('pino-pretty', 'lokijs', 'encoding');
     config.resolve.fallback = {

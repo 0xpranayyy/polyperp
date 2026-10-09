@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { X } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { getFeatureFlags } from '@/lib/feature-flags';
 
 const KEY = 'perpsx:storage-notice-dismissed';
 
@@ -71,6 +72,7 @@ export function StorageNotice() {
             credentials locally to run The Terminal. Review what is stored in our{' '}
             <Link href="/legal/cookies" className="underline text-white">Cookie &amp; Storage Policy</Link>
             {' '}or manage it in Settings.
+            {getFeatureFlags().rewards && ' If you join Rewards, your address, reported fills and points are stored on a PerpsX server.'}
           </p>
         </div>
         <button

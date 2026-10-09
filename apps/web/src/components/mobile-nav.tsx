@@ -3,8 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
-import { LayoutGrid, TrendingUp, Wallet, History, PieChart } from 'lucide-react';
+import { LayoutGrid, TrendingUp, Wallet, History, PieChart, Trophy } from 'lucide-react';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { getFeatureFlags } from '@/lib/feature-flags';
 import { useNavMode } from '@/hooks/use-nav-mode';
 
 const links = [
@@ -13,6 +14,7 @@ const links = [
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
+  ...(getFeatureFlags().rewards ? [{ href: '/rewards', label: 'Rewards', icon: Trophy }] : []),
 ];
 
 export function MobileNav() {

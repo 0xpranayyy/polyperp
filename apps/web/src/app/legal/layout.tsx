@@ -12,6 +12,7 @@ const sections = [
   { href: '/legal/cookies', label: 'Cookies & storage' },
   { href: '/legal/risk', label: 'Risk disclosure' },
   { href: '/legal/fees', label: 'Fees & refunds' },
+  { href: '/legal/rewards', label: 'Rewards terms' },
 ];
 
 export default function LegalLayout({ children }: { children: React.ReactNode }) {

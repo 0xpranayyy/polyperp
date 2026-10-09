@@ -24,6 +24,44 @@ import { downloadCsv } from '@/lib/csv';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import { getSentryConsent, setSentryConsent, clearPerpsxBrowserData } from '@/lib/privacy';
 import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
+import { rewardsApi, useRewardsStore } from '@/lib/rewards-client';
+
+/** Leave Rewards: deletes the server-side rewards rows for the signed-in address. Two clicks to confirm. */
+function LeaveRewards() {
+  const status = useRewardsStore((st) => st.status);
+  const reset = useRewardsStore((st) => st.reset);
+  const refresh = useRewardsStore((st) => st.refresh);
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const [busy, setBusy] = useState(false);
+  if (status === 'unknown' || status === 'loading') {
+    return <p className="text-xs text-text-dim" aria-live="polite">Checking Rewards status…</p>;
+  }
+  if (status !== 'joined') {
+    return <p className="text-xs text-text-dim">You have not joined Rewards on this browser. <Link href="/rewards" className="underline hover:text-white">Learn about Rewards</Link>.</p>;
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant={confirming ? 'danger' : 'secondary'} size="sm" loading={busy} onClick={() => {
+        if (!confirming) { setConfirming(true); return; }
+        void (async () => {
+          setBusy(true);
+          try {
+            await rewardsApi.leave();
+            reset();
+            pushToast('You left Rewards. Your points and reported fills were deleted.', 'success');
+          } catch {
+            pushToast('Could not leave Rewards. Try again.', 'error');
+          } finally {
+            setBusy(false);
+            setConfirming(false);
+          }
+        })();
+      }}>{confirming ? 'Delete points and leave' : 'Leave Rewards'}</Button>
+      {confirming && <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Cancel</Button>}
+    </div>
+  );
+}
 
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -313,6 +351,7 @@ export default function SettingsPage() {
                     const { revoked } = await clearPerpsxBrowserData();
                     setSentryConsentState(false);
                     useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
+                    useRewardsStore.getState().reset();
                     setAudit([]);
                     setSettings(DEFAULT_SETTINGS);
                     // Say which actually happened. Local data always goes; the
@@ -328,6 +367,12 @@ export default function SettingsPage() {
                   })();
                 }}>Clear PerpsX data</Button>
               </SettingSection>
+              {getFeatureFlags().rewards && (
+                <SettingSection title="Rewards">
+                  <p className="text-xs leading-relaxed text-text-muted mb-3">Rewards stores your wallet address, reported fills and points history on a PerpsX server. Leaving deletes that data and cannot be undone.</p>
+                  <LeaveRewards />
+                </SettingSection>
+              )}
               <p className="text-xs text-text-dim">See the <Link href="/legal/privacy" className="underline hover:text-white">Privacy Policy</Link> and <Link href="/legal/cookies" className="underline hover:text-white">Cookie &amp; Storage Policy</Link>.</p>
             </div>
           )}

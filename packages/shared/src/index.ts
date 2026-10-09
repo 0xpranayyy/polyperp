@@ -9,3 +9,4 @@ export * from './eip712';
 export * from './auth';
 export * from './auth-types';
 export * from './verify-order';
+export * from './rewards';
