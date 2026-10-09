@@ -66,6 +66,7 @@ function JoinPanel() {
         )}
         <Link href="/legal/rewards" className="text-sm text-text-muted underline decoration-white/25 underline-offset-4 hover:text-white">Rewards terms</Link>
       </div>
+      <p className="mt-4 text-xs text-text-dim">Joining stores your wallet address, reported fills and points on a PerpsX server. Leave Rewards from Settings to delete them.</p>
       {walletFailed && <p className="mt-3 text-xs text-red">Your wallet did not respond. Reconnect it and try again.</p>}
       {otherWallet && <p className="mt-3 text-xs text-text-dim">Rewards is signed in with a different wallet. Sign in with this one to switch.</p>}
     </Card>

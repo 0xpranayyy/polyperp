@@ -151,10 +151,80 @@ function KeyboardMap() {
   );
 }
 
+
+/** Isolated: each position has its own margin. Cross: one shared pool. */
+function MarginModesGraphic() {
+  const pos = (label: string, side: 'long' | 'short') => (
+    <span className={clsx('rounded-[6px] px-2 py-1 text-[11px] font-medium', side === 'long' ? 'bg-green/[0.14] text-green' : 'bg-red/[0.14] text-red')}>{label}</span>
+  );
+  return (
+    <div aria-hidden className="grid h-full grid-cols-2 gap-3 p-4">
+      <div className="flex flex-col rounded-[10px] border border-white/[0.08] p-3">
+        <p className="text-[11px] text-white/45">Isolated</p>
+        <div className="mt-auto space-y-2">
+          {[['BTC', 'long', 62], ['ETH', 'short', 38]].map(([l, s, w]) => (
+            <div key={l as string} className="flex items-center gap-2">
+              {pos(l as string, s as 'long' | 'short')}
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full rounded-full bg-white/60" style={{ width: `${w}%` }} /></span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="flex flex-col rounded-[10px] border border-white/[0.08] p-3">
+        <p className="text-[11px] text-white/45">Cross</p>
+        <div className="mt-auto">
+          <div className="flex gap-1.5">{pos('BTC', 'long')}{pos('ETH', 'short')}</div>
+          <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full w-[70%] rounded-full bg-white/60" /></span>
+          <p className="mt-1.5 text-[10.5px] text-white/35">One shared margin pool</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The real feed pill in its three common states. */
+function FeedStatesGraphic() {
+  const pill = (label: string, age: string, tone: string, dim?: boolean) => (
+    <span className={clsx('inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[12px]', dim && 'opacity-55')}>
+      <span className={clsx('h-2 w-2 rounded-full', tone)} />
+      <span className="font-medium text-white/85">{label}</span>
+      <span className="font-data tabular-nums text-white/40">· {age}</span>
+    </span>
+  );
+  return (
+    <div aria-hidden className="flex h-full flex-col justify-center gap-2.5 p-4">
+      {pill('Streaming', 'just now', 'bg-green')}
+      <span className="ml-6">{pill('Polling', '8s ago', 'bg-green', true)}</span>
+      <span className="ml-12">{pill('Delayed', '41s ago', 'bg-amber-400', true)}</span>
+    </div>
+  );
+}
+
+/** What happens when an order's response is lost: look it up, then report. */
+function OutcomeGraphic() {
+  const steps = [
+    { label: 'Order sent', tone: 'bg-white/70' },
+    { label: 'Response unclear', tone: 'bg-amber-400' },
+    { label: 'Looked up by order ID', tone: 'bg-white/70' },
+    { label: 'Result shown, nothing resent', tone: 'bg-green' },
+  ];
+  return (
+    <ol aria-hidden className="relative flex h-full flex-col justify-center gap-2.5 p-4 pl-5">
+      <span className="absolute bottom-6 left-[23px] top-6 w-px bg-white/10" />
+      {steps.map((s, i) => (
+        <li key={s.label} className="relative flex items-center gap-3 text-[12.5px]">
+          <span className={clsx('relative h-[7px] w-[7px] shrink-0 rounded-full ring-4 ring-[#0b0b0b]', s.tone)} />
+          <span className={i === steps.length - 1 ? 'text-white' : 'text-white/55'}>{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 const MORE = [
-  { title: 'Isolated or cross', body: 'Pick the margin mode per market. Venue leverage limits and risk tiers are checked before you submit.' },
-  { title: 'A feed that says how fresh it is', body: 'The status shows whether prices are streaming, polling or offline, and when they last updated.' },
-  { title: 'No guessing on outcomes', body: 'If an order’s result is unclear, PerpsX looks it up by order ID and tells you, instead of resending it.' },
+  { graphic: MarginModesGraphic, title: 'Isolated or cross', body: 'Pick the margin mode per market. Venue leverage limits and risk tiers are checked before you submit.' },
+  { graphic: FeedStatesGraphic, title: 'A feed that says how fresh it is', body: 'The status shows whether prices are streaming, polling or offline, and when they last updated.' },
+  { graphic: OutcomeGraphic, title: 'No guessing on outcomes', body: 'If an order’s result is unclear, PerpsX looks it up by order ID and tells you, instead of resending it.' },
 ];
 
 export function ProductDetails({ market }: { market: Market | undefined }) {
@@ -187,11 +257,18 @@ export function ProductDetails({ market }: { market: Market | undefined }) {
           />
         </div>
 
-        <ul className="mt-24 grid grid-cols-1 gap-10 border-t border-white/[0.08] pt-10 sm:mt-32 md:grid-cols-3 md:gap-12">
-          {MORE.map((m) => (
-            <li key={m.title}>
-              <h3 className="text-[15px] font-semibold">{m.title}</h3>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-white/50">{m.body}</p>
+        <ul className="mt-24 grid grid-cols-1 gap-4 sm:mt-32 md:grid-cols-3 md:gap-5">
+          {MORE.map(({ graphic: Graphic, title, body }) => (
+            <li key={title}>
+              <Reveal className="h-full">
+                <div className="flex h-full flex-col overflow-hidden rounded-[16px] border border-white/[0.09] bg-white/[0.015] transition-colors hover:border-white/[0.15]">
+                  <div className="h-[150px] border-b border-white/[0.06] bg-[#0b0b0b]"><Graphic /></div>
+                  <div className="p-5 sm:p-6">
+                    <h3 className="text-[15.5px] font-semibold">{title}</h3>
+                    <p className="mt-2 text-[14.5px] leading-relaxed text-white/50">{body}</p>
+                  </div>
+                </div>
+              </Reveal>
             </li>
           ))}
         </ul>

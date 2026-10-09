@@ -3,6 +3,7 @@ import { BRAND } from '@/lib/brand';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { BrandMark } from '@/components/brand/logo';
 import { FeedStatusPill } from '@/components/feed-status-pill';
+import { FooterWordmark } from '@/components/footer-wordmark';
 import { getFeatureFlags } from '@/lib/feature-flags';
 
 const PRODUCT = [
@@ -66,7 +67,7 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
 
   return (
     <footer className="border-t border-white/[0.07]">
-      <div className="mx-auto max-w-[1240px] px-4 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-16 sm:px-8">
+      <div className="mx-auto max-w-[1240px] overflow-hidden px-4 pb-[env(safe-area-inset-bottom)] pt-16 sm:px-8">
         <div className="grid grid-cols-2 gap-x-8 gap-y-12 sm:grid-cols-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
           <div className="col-span-2 max-w-[320px] sm:col-span-3 md:col-span-1">
             <BrandMark size="md" />
@@ -85,6 +86,8 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
             <span className="font-mono text-[11px] text-white/30">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
           </p>
         </div>
+
+        <FooterWordmark />
       </div>
     </footer>
   );
