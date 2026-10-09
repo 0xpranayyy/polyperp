@@ -7,11 +7,10 @@ import { api } from '@/lib/api';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
 import { useIsMobile, usePageVisible } from '@/hooks/use-media-query';
 import { LandingHero } from './hero';
-import { LandingTicker } from './ticker';
 import { AssetClasses } from './asset-classes';
-import { FeaturesGrid } from './features-grid';
-import { TrustBand } from './trust-band';
-import { HowItWorks } from './how-it-works';
+import { ProductDetails } from './product-details';
+import { HowItFits } from './how-it-fits';
+import { ClosingCta } from './closing-cta';
 import { Skeleton } from '@/components/ui';
 import { findFeaturedMarket } from '@/lib/polymarket/adapters';
 
@@ -120,12 +119,11 @@ export function LandingPage() {
         candles={active ? (candlesByMarket[active.id] ?? []) : []}
         compact={isMobile}
       />
-      {hasMarkets && <LandingTicker markets={markets} />}
       {hasMarkets && <AssetClasses markets={markets} />}
-      <FeaturesGrid />
-      <TrustBand />
-      <HowItWorks />
+      <ProductDetails market={active} />
+      <HowItFits />
       <LandingFaq />
+      <ClosingCta marketCount={markets.length} />
     </div>
   );
 }

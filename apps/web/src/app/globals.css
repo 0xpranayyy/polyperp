@@ -606,37 +606,6 @@ input[type="range"] { accent-color: white; }
   }
 }
 
-/* Footer artwork (components/footer-art.tsx) */
-.footer-candle--up { stroke: rgba(0, 230, 118, 0.55); fill: rgba(0, 230, 118, 0.38); }
-.footer-candle--down { stroke: rgba(255, 82, 82, 0.5); fill: rgba(255, 82, 82, 0.3); }
-.footer-candles-track { animation: footer-slide 70s linear infinite; }
-.footer-wave { transform-box: fill-box; animation: footer-slide linear infinite; }
-.footer-wave--a { animation-duration: 26s; }
-.footer-wave--b { animation-duration: 18s; animation-direction: reverse; }
-.footer-wave--c { animation-duration: 40s; }
-.footer-grid {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 30%, transparent 75%);
-}
-.footer-wordmark {
-  color: transparent;
-  -webkit-text-stroke: 1px rgba(255, 255, 255, 0.07);
-  background: linear-gradient(180deg, rgba(201, 255, 51, 0.1), transparent 70%);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-@keyframes footer-slide {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .footer-candles-track,
-  .footer-wave { animation: none !important; }
-}
-
 /* Documentation (app/docs, components/docs) */
 .docs-enter { animation: docs-enter 520ms cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes docs-enter {

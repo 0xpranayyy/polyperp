@@ -17,11 +17,11 @@ const CLASSES: { id: AssetClass; title: string; blurb: string }[] = [
 /** One card per asset class with its most active markets by 24h volume. */
 export function AssetClasses({ markets }: { markets: Market[] }) {
   return (
-    <section aria-labelledby="asset-classes-title" className="relative">
-      <div className="mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-24">
+    <section aria-labelledby="asset-classes-title" className="border-t border-white/[0.06]">
+      <div className="mx-auto max-w-[1240px] px-4 py-24 sm:px-8 sm:py-32">
         <Reveal instant>
-          <div className="mb-10 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <h2 id="asset-classes-title" className="max-w-xl text-3xl font-semibold tracking-[-0.03em] sm:text-[2.75rem] sm:leading-[1.08]">
+          <div className="mb-12 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <h2 id="asset-classes-title" className="max-w-[640px] text-[2.1rem] font-semibold leading-[1.08] tracking-[-0.035em] sm:text-[2.9rem]">
               Four asset classes, one pUSD account.
             </h2>
             <Link href="/markets" className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted transition-colors hover:text-white">

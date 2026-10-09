@@ -1,44 +1,39 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
-import { ChevronDown } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { Reveal } from './reveal';
 
 const FAQ = [
   {
     q: 'How do I connect?',
-    a: 'Connect your wallet from the header. PerpsX opens a trading session with your '
-      + 'Polymarket account automatically — you sign once, and that session stays valid '
-      + 'for a week.',
+    a: 'Connect your wallet from the header. PerpsX opens a trading session with your Polymarket account: you sign once, and the session stays valid for 7 days. You can revoke it at any time.',
+  },
+  {
+    q: 'Does PerpsX hold my funds?',
+    a: 'No. Your pUSD collateral sits in your Polymarket Perps account, and PerpsX never sees your private key. PerpsX builds the orders; Polymarket Perps matches, margins and settles them.',
   },
   {
     q: 'What can I use as collateral?',
-    a: 'The listed contracts use pUSD collateral. The Wallet page shows the current minimum '
-      + 'deposit and the pUSD balance available in your Polymarket wallet.',
+    a: 'pUSD. The Wallet page shows your pUSD balance in your Polymarket wallet and the minimum deposit, which is currently 10 pUSD.',
   },
   {
     q: 'Which markets can I trade?',
-    a: 'Crypto, equity indices, single equities, and commodities — all as perpetual '
-      + 'futures that trade continuously and never expire.',
+    a: 'Every perpetual listed on Polymarket Perps: crypto, single stocks, indices and commodities. Perpetuals trade continuously and never expire.',
   },
   {
-    q: 'How often is funding paid?',
-    a: 'Funding is settled at the interval listed for each instrument. It transfers between '
-      + 'longs and shorts based on the perpetual price relative to the index. The current '
-      + 'rate and next settlement time are shown when market data is available.',
+    q: 'How is funding paid?',
+    a: 'Funding moves between longs and shorts at each market’s funding interval, based on the perpetual price relative to the index. The terminal shows the current rate and a countdown to the next payment.',
   },
   {
     q: 'When am I liquidated?',
-    a: 'A position may be liquidated if account equity falls below the maintenance margin '
-      + 'required by open positions. Requirements vary by instrument and position size; '
-      + 'review the margin and liquidation details shown in the terminal.',
+    a: 'When your equity falls below the maintenance margin your positions require. Requirements vary by market and size. The ticket shows the liquidation price before you submit, and open positions show how far the mark is from it.',
   },
   {
     q: 'What does it cost?',
-    a: 'Polymarket maker and taker fees depend on your trailing 30-day volume tier. Check '
-      + 'the current fee schedule and your account tier before trading. Network costs may '
-      + 'also apply to wallet transactions.',
+    a: 'Polymarket Perps charges maker and taker fees, tiered by your trailing 30-day volume. PerpsX currently adds no fee of its own. Each fill in your history shows the fee you paid.',
   },
 ];
 
@@ -46,54 +41,63 @@ export function LandingFaq() {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <section id="faq" className="landing-section relative border-t border-border/40">
-      <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
+    <section id="faq" aria-labelledby="faq-title" className="border-t border-white/[0.06]">
+      <div className="mx-auto grid max-w-[1240px] grid-cols-1 gap-12 px-4 py-24 sm:px-8 sm:py-32 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-20">
         <Reveal instant>
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-display text-center sm:text-left mb-8 sm:mb-10">
-            Common questions
-          </h2>
+          <div className="lg:sticky lg:top-28">
+            <h2 id="faq-title" className="text-[2.1rem] font-semibold leading-[1.08] tracking-[-0.035em] sm:text-[2.9rem]">Questions</h2>
+            <p className="mt-5 max-w-[340px] text-[16px] leading-relaxed text-white/55">
+              The short answers. The documentation covers margin, funding and every message the app shows.
+            </p>
+            <Link href="/docs" className="group mt-7 inline-flex items-center gap-1.5 text-[15px] font-medium text-white/80 transition-colors hover:text-white focus-ring rounded-sm">
+              Read the documentation<ArrowRight aria-hidden="true" size={15} className="transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
         </Reveal>
 
-        <div className="max-w-2xl mx-auto sm:mx-0 sm:max-w-none grid grid-cols-1 lg:grid-cols-1 gap-2">
-            {FAQ.map((item, i) => (
-              <Reveal key={item.q} delay={i * 50}>
-                <div className="landing-panel overflow-hidden">
-                  <h3>
-                    <button
-                      type="button"
-                      id={`faq-q-${i}`}
-                      aria-expanded={open === i}
-                      aria-controls={`faq-a-${i}`}
-                      onClick={() => setOpen(open === i ? null : i)}
-                      className="w-full flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-5 py-3.5 sm:py-4 text-left hover:bg-surface-2/50 transition-colors focus-ring"
-                    >
-                      <span className="text-xs sm:text-sm font-medium pr-2">{item.q}</span>
-                      <ChevronDown
-                        size={16}
-                        aria-hidden="true"
-                        className={clsx(
-                          'shrink-0 text-text-dim transition-transform duration-300',
-                          open === i && 'rotate-180',
-                        )}
-                      />
-                    </button>
-                  </h3>
-                  <div
-                    id={`faq-a-${i}`}
-                    role="region"
-                    aria-labelledby={`faq-q-${i}`}
-                    hidden={open !== i}
-                    className={clsx(
-                      'overflow-hidden transition-all duration-300 ease-out',
-                      open === i ? 'max-h-72 opacity-100' : 'max-h-0 opacity-0',
-                    )}
+        <ul className="border-t border-white/[0.1]">
+          {FAQ.map((item, i) => {
+            const isOpen = open === i;
+            return (
+              <li key={item.q} className="border-b border-white/[0.1]">
+                <h3>
+                  <button
+                    type="button"
+                    id={`faq-q-${i}`}
+                    aria-expanded={isOpen}
+                    aria-controls={`faq-a-${i}`}
+                    onClick={() => setOpen(isOpen ? null : i)}
+                    className="group flex w-full items-center justify-between gap-6 py-6 text-left focus-ring rounded-sm"
                   >
-                    <p className="px-4 sm:px-5 pb-4 text-sm text-text-muted leading-relaxed">{item.a}</p>
+                    <span className={clsx('text-[17px] font-medium tracking-[-0.01em] transition-colors sm:text-[18px]',
+                      isOpen ? 'text-white' : 'text-white/80 group-hover:text-white')}>
+                      {item.q}
+                    </span>
+                    {/* Plus that turns into a cross. */}
+                    <span aria-hidden className={clsx('relative h-7 w-7 shrink-0 rounded-full border transition-colors duration-300',
+                      isOpen ? 'border-white/30 bg-white/[0.06]' : 'border-white/[0.14] group-hover:border-white/30')}>
+                      <span className="absolute left-1/2 top-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2 bg-white" />
+                      <span className={clsx('absolute left-1/2 top-1/2 h-3 w-px -translate-x-1/2 -translate-y-1/2 bg-white transition-transform duration-300',
+                        isOpen && 'rotate-90 scale-y-0')} />
+                    </span>
+                  </button>
+                </h3>
+                {/* grid-rows 0fr → 1fr animates to the content's real height. */}
+                <div
+                  id={`faq-a-${i}`}
+                  role="region"
+                  aria-labelledby={`faq-q-${i}`}
+                  className={clsx('grid transition-[grid-template-rows,opacity] duration-300 ease-out',
+                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0')}
+                >
+                  <div className="overflow-hidden" inert={!isOpen}>
+                    <p className="max-w-[640px] pb-7 pr-12 text-[15.5px] leading-relaxed text-white/55">{item.a}</p>
                   </div>
                 </div>
-              </Reveal>
-            ))}
-        </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );

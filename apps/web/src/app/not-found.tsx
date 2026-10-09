@@ -15,7 +15,6 @@ const LINKS = [
 export default function NotFound() {
   return (
     <div className="relative mx-auto flex min-h-[70vh] max-w-[720px] flex-col items-center justify-center px-4 py-16 text-center">
-      <div aria-hidden className="footer-grid absolute inset-0 -z-10 opacity-60" />
       <BrandIcon size="md" className="mb-6 opacity-95" />
       <p className="font-data text-[5rem] sm:text-[7rem] font-semibold leading-none tracking-[-0.06em] text-transparent [-webkit-text-stroke:1px_rgba(255,255,255,0.25)]">404</p>
       <h1 className="mt-4 text-2xl font-semibold tracking-tight">This page is not on the book</h1>
