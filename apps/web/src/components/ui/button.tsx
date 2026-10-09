@@ -16,15 +16,15 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonOptions
 );
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-black shadow-[0_6px_24px_-12px_rgba(201,255,51,0.65)] hover:brightness-105 hover:shadow-[0_8px_28px_-10px_rgba(201,255,51,0.72)]',
+  primary: 'bg-brand text-black hover:brightness-105',
   secondary: 'bg-white/[0.04] text-white border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-white/[0.07] hover:border-white/[0.16]',
   ghost: 'bg-transparent text-text-muted hover:text-white hover:bg-white/[0.05]',
   long: 'bg-gradient-to-b from-green/[0.16] to-green/[0.08] text-green border border-green/30 hover:from-green/[0.22] hover:to-green/[0.12] hover:border-green/45',
   short: 'bg-gradient-to-b from-red/[0.16] to-red/[0.08] text-red border border-red/30 hover:from-red/[0.22] hover:to-red/[0.12] hover:border-red/45',
-  danger: 'bg-red text-white shadow-[0_6px_24px_-12px_rgba(255,82,82,0.7)] hover:brightness-110',
+  danger: 'bg-red text-white hover:brightness-110',
   /** Solid side-coloured submit buttons for the order ticket. */
-  buy: 'bg-gradient-to-b from-[#1bf08a] to-green text-black font-semibold shadow-[0_8px_28px_-12px_rgba(0,230,118,0.75)] hover:brightness-105',
-  sell: 'bg-gradient-to-b from-[#ff6b6b] to-red text-white font-semibold shadow-[0_8px_28px_-12px_rgba(255,82,82,0.75)] hover:brightness-105',
+  buy: 'bg-gradient-to-b from-[#1bf08a] to-green text-black font-semibold hover:brightness-105',
+  sell: 'bg-gradient-to-b from-[#ff6b6b] to-red text-white font-semibold hover:brightness-105',
 };
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-xs',

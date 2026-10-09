@@ -54,7 +54,7 @@ export default function OnboardingPage() {
           ))}
         </div>
 
-        <Card className="gradient-border text-center">
+        <Card className="text-center">
           <div className="w-16 h-16 rounded-2xl bg-surface-3 border border-border flex items-center justify-center mx-auto mb-6">
             <Icon aria-hidden="true" size={28} className="text-white" />
           </div>

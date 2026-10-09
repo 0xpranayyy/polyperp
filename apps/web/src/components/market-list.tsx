@@ -266,7 +266,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                   <span className="absolute left-2 top-1/2 -translate-y-1/2">
                     <StarButton id={m.id} symbol={m.symbol} />
                   </span>
-                  <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-black opacity-0 shadow-[0_0_20px_rgba(201,255,51,0.35)] transition-opacity group-hover:opacity-100 2xl:flex">
+                  <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 2xl:flex">
                     Trade<ArrowUpRight size={12} />
                   </span>
                 </li>

@@ -241,8 +241,8 @@ export function TradePanel({
                 onClick={() => setSide(s)}
                 className={clsx(
                   'h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-all duration-200 focus-ring',
-                  on && s === 'buy' && 'bg-green/15 text-green shadow-[inset_0_0_0_1px_rgba(0,230,118,0.4),0_0_20px_-6px_rgba(0,230,118,0.5)]',
-                  on && s === 'sell' && 'bg-red/15 text-red shadow-[inset_0_0_0_1px_rgba(255,82,82,0.4),0_0_20px_-6px_rgba(255,82,82,0.5)]',
+                  on && s === 'buy' && 'bg-green/15 text-green shadow-[inset_0_0_0_1px_rgba(0,230,118,0.4)]',
+                  on && s === 'sell' && 'bg-red/15 text-red shadow-[inset_0_0_0_1px_rgba(255,82,82,0.4)]',
                   !on && 'text-text-muted hover:text-white hover:bg-white/[0.04]',
                 )}
               >

@@ -46,9 +46,6 @@ export const LandingTicker = memo(function LandingTicker({ markets }: { markets:
   return (
     <>
       <div className="md:hidden relative border-y border-border/60 bg-surface/60 overflow-hidden">
-        <div className="flex items-center gap-2 px-4 py-2 border-b border-border/40 bg-white/[0.02]">
-          <span className="text-micro uppercase tracking-eyebrow text-text-dim font-medium">Polymarket Perps</span>
-        </div>
         <div className="flex overflow-x-auto scrollbar-none snap-x snap-mandatory py-2.5 scroll-smooth">
           {markets.map((m) => (
             <TickerItem key={m.id} m={m} />
@@ -59,11 +56,7 @@ export const LandingTicker = memo(function LandingTicker({ markets }: { markets:
       <div className="hidden md:block group relative border-y border-border/60 bg-gradient-to-r from-surface/80 via-surface/50 to-surface/80 backdrop-blur-md overflow-hidden">
         <div className="absolute left-0 top-0 bottom-0 w-40 bg-gradient-to-r from-bg via-bg/80 to-transparent z-10 pointer-events-none" />
         <div className="absolute right-0 top-0 bottom-0 w-40 bg-gradient-to-l from-bg via-bg/80 to-transparent z-10 pointer-events-none" />
-        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/25 to-transparent pointer-events-none" />
-        <div className="absolute left-6 top-1/2 -translate-y-1/2 z-20 flex items-center gap-2 pointer-events-none">
-          <span className="text-micro uppercase tracking-eyebrow text-text-dim">Polymarket</span>
-        </div>
-        <div className="flex animate-marquee group-hover:[animation-play-state:paused] whitespace-nowrap py-3.5 pl-20">
+        <div className="flex animate-marquee group-hover:[animation-play-state:paused] whitespace-nowrap py-3.5">
           {doubled.map((m, i) => (
             <TickerItem key={`${m.id}-${i}`} m={m} divider />
           ))}

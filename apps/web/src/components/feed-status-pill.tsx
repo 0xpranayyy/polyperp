@@ -37,7 +37,6 @@ export function FeedStatusPill({ className }: { className?: string }) {
       className={clsx('inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] text-text-muted', className)}
     >
       <span className="relative flex h-2 w-2">
-        {state === 'stream' && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-green opacity-50 motion-reduce:hidden" />}
         <span className={clsx('relative h-2 w-2 rounded-full', tone)} />
       </span>
       <span className="font-medium text-white/80">{label}</span>

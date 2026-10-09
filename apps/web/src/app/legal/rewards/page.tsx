@@ -9,7 +9,6 @@ const H2 = 'text-white text-base font-medium mb-2';
 export default function RewardsTermsPage() {
   return (
     <article className="max-w-[760px] text-sm text-text-muted leading-relaxed">
-      <p className="text-micro uppercase tracking-eyebrow text-text-dim mb-3">Legal</p>
       <h1 className="text-3xl font-semibold text-white mb-2">Rewards Terms</h1>
       <p className="text-xs mb-8">Draft for the PerpsX Rewards beta. TODO(counsel): review before the program is enabled publicly.</p>
       <LegalContents items={[

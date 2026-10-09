@@ -231,7 +231,7 @@ export function MarketingNav() {
               </div>
               <Link
                 href={DEFAULT_TRADE_HREF}
-                className="group inline-flex items-center gap-1 h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-brand text-black text-sm font-semibold shadow-[0_0_24px_rgba(201,255,51,0.25)] hover:shadow-[0_0_32px_rgba(201,255,51,0.4)] active:scale-[0.98] transition-all focus-ring"
+                className="group inline-flex items-center gap-1 h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-brand text-black text-sm font-semibold active:scale-[0.98] transition-all focus-ring"
               >
                 Launch app
                 <ArrowUpRight aria-hidden="true" size={15} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />

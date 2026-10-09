@@ -24,7 +24,6 @@ export default function Error({
 
   return (
     <div className="relative min-h-[60vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-      <div aria-hidden className="absolute left-1/2 top-1/3 -z-10 h-64 w-64 -translate-x-1/2 rounded-full bg-red/[0.07] blur-3xl" />
       <BrandIcon size="md" className="mb-5 opacity-95" />
       <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-red/25 bg-red/[0.07] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-red">
         <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-red" />Something went wrong

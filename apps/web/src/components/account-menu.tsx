@@ -211,7 +211,7 @@ export function DepositButton({ className }: { className?: string }) {
   return (
     <Link href="/wallet"
       className={clsx(
-        'group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-brand text-black text-sm font-semibold shadow-[0_0_20px_rgba(201,255,51,0.2)] hover:shadow-[0_0_28px_rgba(201,255,51,0.35)] active:scale-[0.98] transition-all focus-ring',
+        'group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-brand text-black text-sm font-semibold active:scale-[0.98] transition-all focus-ring',
         className,
       )}>
       <ArrowDownToLine aria-hidden="true" size={15} className="transition-transform group-hover:translate-y-0.5" />

@@ -210,7 +210,7 @@ export default function SettingsPage() {
       </div>
 
       {!token ? (
-        <Card className="mb-4 gradient-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <Card className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center shrink-0">
               <Wallet aria-hidden="true" size={16} className="text-text-dim" />

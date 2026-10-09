@@ -68,7 +68,7 @@ export function LandingHero({
           <div className="hero-stagger-item mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start sm:justify-center">
             <Link
               href={tradeHref}
-              className="group btn-primary-shine inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-8 text-[15px] font-semibold text-black shadow-[0_10px_40px_-12px_rgba(201,255,51,0.7)] transition-all hover:brightness-105 active:scale-[0.98] sm:w-auto focus-ring"
+              className="group inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-8 text-[15px] font-semibold text-black transition-all hover:brightness-105 active:scale-[0.98] sm:w-auto focus-ring"
             >
               Launch app
               <ArrowUpRight aria-hidden="true" size={17} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />

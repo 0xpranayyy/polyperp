@@ -73,8 +73,6 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
     <footer className="relative isolate overflow-hidden bg-[#050605] pt-20">
       {/* Backdrop: brand glows, a faint grid, and the drifting waves along the top edge. */}
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-40 left-[10%] h-[28rem] w-[28rem] rounded-full bg-brand/[0.07] blur-[110px]" />
-        <div className="absolute top-10 right-[5%] h-[24rem] w-[24rem] rounded-full bg-[#7c6cff]/[0.08] blur-[110px]" />
         <div className="footer-grid absolute inset-0" />
       </div>
       <FooterWaves className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-28 overflow-hidden" />
@@ -96,7 +94,7 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
             </div>
             <div className="flex flex-wrap gap-2.5">
               <Link href={DEFAULT_TRADE_HREF}
-                className="group inline-flex items-center gap-1.5 h-11 px-5 rounded-full bg-brand text-black text-sm font-semibold shadow-[0_0_32px_rgba(201,255,51,0.3)] hover:shadow-[0_0_44px_rgba(201,255,51,0.45)] transition-shadow focus-ring">
+                className="group inline-flex items-center gap-1.5 h-11 px-5 rounded-full bg-brand text-black text-sm font-semibold focus-ring">
                 Launch app
                 <ArrowUpRight aria-hidden="true" size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </Link>

@@ -24,7 +24,6 @@ const rows = [
 export default function PrivacyPage() {
   return (
     <article className="max-w-[760px] text-sm text-text-muted leading-relaxed">
-      <p className="text-micro uppercase tracking-eyebrow text-text-dim mb-3">Legal</p>
       <h1 className="text-3xl font-semibold text-white mb-2">Privacy Policy</h1>
       <p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
       <LegalContents items={[{ id: 'local-data', label: 'Data stored in your browser' }, { id: 'rewards', label: 'Rewards program' }, { id: 'third-parties', label: 'Third-party services' }, { id: 'network-data', label: 'Wallet and network data' }, { id: 'retention', label: 'Retention and deletion' }, { id: 'rights', label: 'Your choices' }, { id: 'changes', label: 'Changes and contact' }]} />

@@ -83,7 +83,7 @@ export function DocsEnhancer() {
   }, []);
   return (
     <div aria-hidden className="fixed inset-x-0 top-0 z-[70] h-0.5">
-      <div id="docs-progress" className="h-full origin-left bg-gradient-to-r from-brand/40 via-brand to-brand shadow-[0_0_10px_rgba(201,255,51,0.6)]" style={{ transform: 'scaleX(0)' }} />
+      <div id="docs-progress" className="h-full origin-left bg-gradient-to-r from-brand/40 via-brand to-brand" style={{ transform: 'scaleX(0)' }} />
     </div>
   );
 }

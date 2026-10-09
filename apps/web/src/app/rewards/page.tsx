@@ -58,10 +58,8 @@ function JoinPanel() {
   };
 
   return (
-    <Card className="relative overflow-hidden gradient-border !p-0">
-      <div aria-hidden="true" className="absolute -top-32 left-1/2 -translate-x-1/2 w-[36rem] h-72 rounded-full blur-3xl opacity-20 bg-brand" />
+    <Card className="relative overflow-hidden !p-0">
       <div className="relative px-5 py-10 sm:px-10 sm:py-14 text-center">
-        <p className="text-micro uppercase tracking-[var(--tracking-eyebrow)] text-brand mb-3">PerpsX Rewards · Beta</p>
         <h1 className="text-3xl sm:text-4xl font-semibold tracking-[var(--tracking-display)]">Every trade earns points.</h1>
         <p className="text-sm text-text-muted mt-3 max-w-lg mx-auto">
           Climb tiers, complete daily quests, keep your streak alive and race the weekly leaderboard. Joining takes one free

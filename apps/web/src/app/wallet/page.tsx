@@ -174,7 +174,6 @@ export default function WalletPage() {
 
         {/* Balance hero with a breakdown of where the collateral sits. */}
         <Card className="relative mb-4 overflow-hidden !p-0">
-          <div aria-hidden className="pointer-events-none absolute -left-20 -top-24 h-64 w-64 rounded-full bg-brand/[0.07] blur-3xl" />
           <div className="relative p-5 sm:p-7">
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-dim">Account value</p>
             <p className="mt-2 font-data text-4xl sm:text-5xl font-semibold tracking-[-0.03em] tabular-nums">

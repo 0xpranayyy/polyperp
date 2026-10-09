@@ -67,9 +67,7 @@ export function RewardsHero({ profile }: { profile: RewardsProfile }) {
   const color = TIER_COLORS[tier.tier];
   const endsIn = useCountdown(season.end);
   return (
-    <Card className="relative overflow-hidden gradient-border !p-0">
-      <div aria-hidden="true" className="absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-25"
-        style={{ background: color }} />
+    <Card className="relative overflow-hidden !p-0">
       <div className="relative p-5 sm:p-7 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-4">

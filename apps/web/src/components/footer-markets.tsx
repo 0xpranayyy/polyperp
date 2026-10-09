@@ -53,12 +53,9 @@ export function FooterMarkets() {
   })).filter((group) => group.markets.length > 0);
 
   return (
-    <section aria-labelledby="footer-markets-title" className="relative mb-10 overflow-hidden rounded-[1.75rem] border border-white/[0.1] bg-[linear-gradient(120deg,rgba(255,255,255,0.055),rgba(255,255,255,0.018)_52%,rgba(201,255,51,0.035))] p-5 shadow-[0_24px_80px_-48px_rgba(201,255,51,0.24)] sm:mb-14 sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand/[0.09] blur-3xl" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-24 left-1/3 h-44 w-44 rounded-full bg-violet-400/[0.07] blur-3xl" />
+    <section aria-labelledby="footer-markets-title" className="relative mb-10 overflow-hidden rounded-[1.75rem] border border-white/[0.1] bg-[linear-gradient(120deg,rgba(255,255,255,0.055),rgba(255,255,255,0.018)_52%,rgba(201,255,51,0.035))] p-5 sm:mb-14 sm:p-7">
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-micro uppercase tracking-eyebrow text-brand/80">Polymarket Perps</p>
           <h2 id="footer-markets-title" className="mt-1 text-xl font-semibold tracking-tight text-white sm:text-2xl">
             Pick a market to explore
           </h2>

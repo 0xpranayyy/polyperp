@@ -39,9 +39,7 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
               <Reveal key={c.id} delay={i * 70}>
                 <article className="surface-card surface-card--interactive relative flex h-full flex-col overflow-hidden rounded-[var(--radius-panel)] border border-border p-5">
                   <div className="relative mb-5 flex items-start justify-between">
-                    <span className={clsx('flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-black/30', c.tone)}>
-                      <Icon aria-hidden="true" size={18} />
-                    </span>
+                    <Icon aria-hidden="true" size={20} className={c.tone} />
                     <span className="rounded-full border border-white/[0.08] px-2 py-0.5 font-data text-xs tabular-nums text-text-muted">{list.length} markets</span>
                   </div>
                   <h3 className="relative text-lg font-semibold">{c.title}</h3>

@@ -3,7 +3,7 @@ import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
 export const metadata: Metadata = { title: 'Terms of Use' };
 export default function TermsPage() {
-  return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><p className="text-micro uppercase tracking-eyebrow text-text-dim mb-3">Legal</p><h1 className="text-3xl font-semibold text-white mb-2">Terms of Use</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
+  return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><h1 className="text-3xl font-semibold text-white mb-2">Terms of Use</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
       <LegalContents items={[{ id: 'acceptance', label: 'Acceptance' }, { id: 'service', label: 'Service' }, { id: 'risk', label: 'Risk' }, { id: 'eligibility', label: 'Eligibility and compliance' }, { id: 'prohibited', label: 'Prohibited use' }, { id: 'termination', label: 'Suspension and termination' }, { id: 'warranty', label: 'Service availability' }, { id: 'counsel', label: 'Terms requiring counsel review' }]} /><div className="space-y-7">
     <section id="acceptance"><h2 className="text-white text-base font-medium mb-2">Acceptance</h2><p>By using PerpsX, you agree to these terms. If you do not agree, do not use the interface.</p></section>
     <section id="service"><h2 className="text-white text-base font-medium mb-2">Service</h2><p>PerpsX is a non-custodial frontend for Polymarket Perps on Polygon. PerpsX does not custody assets, operate the matching engine, or execute trades on your behalf. Orders and transactions are submitted through Polymarket systems and your connected wallet.</p></section>

@@ -27,7 +27,7 @@ export default function DocsHome() {
           Guides for your first order, the mechanics behind margin and funding, and a reference for every message and shortcut.
         </p>
         <div className="mt-7 flex flex-wrap gap-2.5">
-          <Link href="/docs/quickstart" className="group inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-semibold text-black shadow-[0_0_28px_rgba(201,255,51,0.3)] focus-ring">
+          <Link href="/docs/quickstart" className="group inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-semibold text-black focus-ring">
             Start with the Quickstart
             <ArrowRight aria-hidden="true" size={15} className="transition-transform group-hover:translate-x-0.5" />
           </Link>
@@ -42,9 +42,7 @@ export default function DocsHome() {
         {QUICK.map(({ href, title, body, icon: Icon }, i) => (
           <li key={href} className="docs-enter" style={{ animationDelay: `${80 + i * 60}ms` }}>
             <Link href={href} className="docs-card group flex h-full items-start gap-3 rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-4 focus-ring">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-brand">
-                <Icon aria-hidden="true" size={16} />
-              </span>
+              <Icon aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-text-dim transition-colors group-hover:text-brand" />
               <span className="min-w-0">
                 <span className="flex items-center gap-1 text-sm font-medium text-white">{title}
                   <ArrowRight aria-hidden="true" size={13} className="opacity-0 -translate-x-1 transition-all group-hover:opacity-70 group-hover:translate-x-0" />
@@ -67,11 +65,8 @@ export default function DocsHome() {
               className="docs-card docs-enter relative overflow-hidden rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-5"
               style={{ animationDelay: `${160 + i * 70}ms`, ['--accent' as string]: cat.accent }}
             >
-              <div aria-hidden className="absolute -right-10 -top-10 h-32 w-32 rounded-full blur-3xl opacity-20" style={{ background: cat.accent }} />
               <div className="relative flex items-center gap-3 mb-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-black/30">
-                  <DocsIcon name={cat.icon} size={18} color={cat.accent} />
-                </span>
+                <DocsIcon name={cat.icon} size={18} color={cat.accent} />
                 <div>
                   <h3 id={`cat-${cat.id}`} className="text-base font-semibold">{cat.title}</h3>
                   <p className="text-xs text-text-dim">{cat.blurb}</p>

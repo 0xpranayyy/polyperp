@@ -46,7 +46,7 @@ function SidebarNav({ docs, query, onNavigate }: { docs: DocMeta[]; query: strin
                         active ? 'border-brand text-white font-medium' : 'border-transparent text-text-muted hover:text-white hover:border-white/30',
                       )}
                     >
-                      {active && <span aria-hidden className="absolute -left-px top-1/2 h-5 w-px -translate-y-1/2 bg-brand shadow-[0_0_12px_2px_rgba(201,255,51,0.55)]" />}
+                      {active && <span aria-hidden className="absolute -left-px top-1/2 h-5 w-px -translate-y-1/2 bg-brand" />}
                       {d.title}
                     </Link>
                   </li>

@@ -11,7 +11,6 @@ export function EmptyState({ title, description, action, icon: Icon }: {
   return <div className="px-4 py-10 text-center">
     {Icon && (
       <span className="relative mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-text-muted">
-        <span aria-hidden className="absolute inset-0 rounded-full bg-brand/10 blur-md" />
         <Icon aria-hidden="true" size={18} className="relative" />
       </span>
     )}
