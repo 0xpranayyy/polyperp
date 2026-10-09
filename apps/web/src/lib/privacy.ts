@@ -3,7 +3,8 @@
 export const SENTRY_CONSENT_KEY = 'perpsx:sentry-consent';
 const LOCAL_KEYS = [
   'perpsx:settings', 'perpsx:audit-log', 'perpsx:accounts',
-  'polyperp:perps-credentials', 'polyperp', 'perpsx:sentry-consent', 'perpsx:storage-notice-dismissed',
+  'polyperp:perps-credentials', 'polyperp:perps-account', 'polyperp', 'perpsx:sentry-consent', 'perpsx:storage-notice-dismissed',
+  'perpsx:watchlist',
 ];
 
 export function getSentryConsent(): boolean {

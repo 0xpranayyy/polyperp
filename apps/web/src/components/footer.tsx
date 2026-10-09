@@ -5,6 +5,7 @@ import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { BrandMark } from '@/components/brand/logo';
 import { FooterMarkets } from '@/components/footer-markets';
 import { FooterCandles, FooterWaves } from '@/components/footer-art';
+import { FeedStatusPill } from '@/components/feed-status-pill';
 import { getFeatureFlags } from '@/lib/feature-flags';
 
 const PRODUCT = [
@@ -59,7 +60,8 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
           <Link href="/legal/risk" className="hover:text-white transition-colors">Risk</Link>
           <Link href="/docs" className="hover:text-white transition-colors">Docs</Link>
           <span className="ml-auto inline-flex items-center gap-2">
-            <span className="text-white/35">Powered by Polymarket Perps</span>
+            <FeedStatusPill />
+            <span className="hidden sm:inline text-white/35">Powered by Polymarket Perps</span>
             <span className="rounded-full border border-white/[0.08] px-2 py-0.5 font-mono text-[10px]">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
           </span>
         </div>

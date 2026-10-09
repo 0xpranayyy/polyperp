@@ -431,3 +431,72 @@ export function RewardsSkeleton() {
     </div>
   );
 }
+
+/** What Rewards has counted for this account so far. */
+export function RewardsStatsStrip({ profile }: { profile: RewardsProfile }) {
+  const s = profile.stats;
+  const items = [
+    { label: 'Fills counted', value: s.fillCount.toLocaleString() },
+    { label: 'Volume counted', value: `$${Math.round(s.lifetimeVolumeUsd).toLocaleString()}` },
+    { label: 'Markets traded', value: s.distinctMarkets.toLocaleString() },
+    { label: 'Maker fills', value: s.makerFills.toLocaleString() },
+    { label: 'Best streak', value: `${s.bestStreak}d` },
+    { label: 'Achievements', value: `${profile.achievements.filter((a) => a.unlockedAt).length}/${profile.achievements.length}` },
+  ];
+  return (
+    <Card padding={false}>
+      <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x divide-white/[0.06]">
+        {items.map((i) => (
+          <div key={i.label} className="px-4 py-3.5">
+            <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{i.label}</dt>
+            <dd className="mt-1 font-data text-base font-semibold tabular-nums">{i.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+/** Guest view: the three steps and the tier ladder, before joining. */
+export function RewardsHowItWorks() {
+  const steps = [
+    { n: 1, title: 'Join with one signature', body: 'Sign a message with your wallet. No transaction and no gas.' },
+    { n: 2, title: 'Trade on PerpsX', body: 'Your fills sync about once a minute and are checked against Polymarket’s public trades.' },
+    { n: 3, title: 'Earn and climb', body: 'Points from volume, quests, streaks and achievements raise your tier and multiplier.' },
+  ];
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+      <Card className="!p-5">
+        <h2 className="mb-4 text-sm font-semibold">How it works</h2>
+        <ol className="space-y-4">
+          {steps.map((s) => (
+            <li key={s.n} className="flex gap-3">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand/30 bg-brand/[0.08] text-xs font-semibold text-brand">{s.n}</span>
+              <div>
+                <p className="text-sm font-medium">{s.title}</p>
+                <p className="mt-0.5 text-xs text-text-dim">{s.body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      <Card className="!p-5">
+        <h2 className="mb-4 text-sm font-semibold">Tier ladder</h2>
+        <ol className="space-y-2">
+          {TIERS.map((t, i) => (
+            <li key={t.id} className="flex items-center gap-3">
+              <span className="relative h-8 flex-1">
+                <span aria-hidden className="absolute inset-y-0 left-0 rounded-[calc(var(--radius-control)-4px)] border"
+                  style={{ width: `${36 + i * 16}%`, borderColor: `${TIER_COLORS[t.id]}55`, background: `linear-gradient(90deg, ${TIER_COLORS[t.id]}26, transparent)` }} />
+              </span>
+              <span className="w-32 shrink-0">
+                <span className="block text-sm font-medium" style={{ color: TIER_COLORS[t.id] }}>{t.label}</span>
+                <span className="block text-micro text-text-dim tabular-nums">{t.minPoints.toLocaleString()}+ pts · ×{t.multiplier.toFixed(2)}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </div>
+  );
+}

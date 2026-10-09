@@ -7,7 +7,8 @@ import { Crown, Gift, Medal, Sparkles, Target } from 'lucide-react';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
-  AchievementsGrid, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, ReferralCard, RewardsHero, RewardsSkeleton,
+  AchievementsGrid, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, ReferralCard, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
+  RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
@@ -118,6 +119,7 @@ export default function RewardsPage() {
         <>
           <h1 className="sr-only">Rewards</h1>
           <RewardsHero profile={profile} />
+          <RewardsStatsStrip profile={profile} />
           <div className="grid gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
             <ReferralCard profile={profile} />
@@ -141,6 +143,7 @@ export default function RewardsPage() {
       ) : (
         <>
           <JoinPanel />
+          <RewardsHowItWorks />
           <Leaderboard />
           <HowPointsWork />
         </>

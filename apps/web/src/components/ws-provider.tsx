@@ -5,6 +5,7 @@ import type { Market } from '@polyperp/shared';
 import { getPublicClient } from '@/lib/polymarket/session';
 import { instrumentToMarket } from '@/lib/polymarket/adapters';
 import { useStore } from '@/lib/store';
+import { useFeedStatus } from '@/lib/feed-status';
 import { captureException } from '@/lib/observability';
 import { isRateLimited, isRateLimitError, noteRateLimited, rateLimitWaitMs, retryAfterSeconds } from '@/lib/rate-limit';
 
@@ -25,6 +26,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     let delay = BASE_POLL_MS;
     let usingWs = false;
     const pending = new Map<string, Market>();
+    const feed = useFeedStatus.getState();
 
     const flushPending = () => {
       flushTimer = null;
@@ -32,6 +34,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       const batch = [...pending.values()];
       pending.clear();
       mergeMarkets(batch);
+      feed.markUpdated();
     };
 
     const queueMarkets = (markets: Market[]) => {
@@ -61,6 +64,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       const current = useStore.getState().markets;
       if (current.length === 0) {
         setMarkets(next);
+        feed.markUpdated();
         return;
       }
       queueMarkets(next);
@@ -72,6 +76,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         try {
           await ingestTickers();
           delay = BASE_POLL_MS;
+          feed.setMode('poll');
           setOffline(false);
           setRetrySec(0);
         } catch (err) {
@@ -80,6 +85,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
           if (rateLimited) noteRateLimited(retryAfterSeconds(err));
           delay = Math.min(MAX_POLL_MS, Math.max(delay, BASE_POLL_MS) * (rateLimited ? 3 : 2));
           setOffline(true);
+          feed.setMode('offline');
           setRetrySec(Math.ceil(delay / 1000));
           if (!rateLimited) captureException(err, { source: 'market-poll' });
         }
@@ -93,6 +99,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         const handle = await client.subscribe([{ topic: 'perps.tickers' as const }]);
         if (ac.signal.aborted) return;
         usingWs = true;
+        feed.setMode('stream');
         setOffline(false);
         setRetrySec(0);
         try {
@@ -136,6 +143,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         usingWs = false;
+        feed.setMode('poll');
         try {
           await ingestTickers();
         } catch {

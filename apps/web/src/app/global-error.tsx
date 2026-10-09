@@ -22,7 +22,7 @@ export default function GlobalError({
         <p className="text-xs uppercase tracking-widest text-neutral-500 mb-3">Critical error</p>
         <h1 className="text-2xl font-semibold mb-2">PerpsX failed to load</h1>
         <p className="text-sm text-neutral-400 max-w-md mb-8">
-          {error.message || 'A fatal error occurred. Please reload the page.'}
+          {process.env.NODE_ENV === 'development' && error.message ? error.message : 'A fatal error occurred. Please reload the page.'}
         </p>
         <button
           type="button"

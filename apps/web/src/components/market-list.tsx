@@ -1,84 +1,175 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Search, SearchX, Star } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
-import { Badge, EmptyState, Skeleton } from '@/components/ui';
-import { fmtUsd } from '@/lib/format-market';
+import { EmptyState, Skeleton, Tabs } from '@/components/ui';
+import { fmtFundingRate, fmtPrice, fmtUsd, openInterestNotional } from '@/lib/format-market';
+import { useWatchlist } from '@/lib/watchlist';
 
-const TABS: { id: AssetClass | 'all'; label: string }[] = [
+type Category = AssetClass | 'all' | 'watchlist';
+type SortKey = 'symbol' | 'price' | 'change' | 'funding' | 'oi' | 'volume' | 'leverage';
+
+const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'watchlist', label: 'Starred' },
   { id: 'crypto', label: 'Crypto' },
   { id: 'equity', label: 'Stocks' },
   { id: 'index', label: 'Indices' },
   { id: 'commodity', label: 'Commodities' },
 ];
 
+export const CLASS_TONE: Record<AssetClass, string> = {
+  crypto: 'text-amber-300 bg-amber-300/10 border-amber-300/20',
+  equity: 'text-sky-300 bg-sky-300/10 border-sky-300/20',
+  index: 'text-violet-300 bg-violet-300/10 border-violet-300/20',
+  commodity: 'text-orange-300 bg-orange-300/10 border-orange-300/20',
+};
+const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity' };
+
+const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className?: string }[] = [
+  { key: 'symbol', label: 'Market', align: 'left' },
+  { key: 'price', label: 'Price', align: 'right' },
+  { key: 'change', label: '24h', align: 'right' },
+  { key: 'funding', label: 'Funding', align: 'right', className: 'hidden lg:flex' },
+  { key: 'oi', label: 'Open interest', align: 'right', className: 'hidden lg:flex' },
+  { key: 'volume', label: '24h volume', align: 'right' },
+  { key: 'leverage', label: 'Max lev.', align: 'right', className: 'hidden xl:flex' },
+];
+const GRID = 'grid grid-cols-[2.2fr_1.1fr_0.8fr_1fr] lg:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr] xl:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr_0.7fr] items-center gap-3';
 
 /** No reported 24h open means the change is unknown, not zero. */
 function fmtChange(m: Market): string {
   if (m.openPrice24h == null) return '—';
   return `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)}%`;
 }
-export function MarketList({
-  markets,
-  activeTab,
-  onTabChange,
-  loading = false,
-}: {
-  markets: Market[];
-  activeTab: AssetClass | 'all';
-  onTabChange: (tab: AssetClass | 'all') => void;
-  loading?: boolean;
-}) {
-  const filtered = activeTab === 'all'
-    ? markets
-    : markets.filter((m) => m.assetClass === activeTab);
+
+function sortValue(m: Market, key: SortKey): number | string {
+  switch (key) {
+    case 'symbol': return m.symbol;
+    case 'price': return m.markPrice;
+    // Unknown change sorts last in either direction.
+    case 'change': return m.openPrice24h == null ? Number.NEGATIVE_INFINITY : m.change24h;
+    case 'funding': return m.fundingRate;
+    case 'oi': return openInterestNotional(m.openInterest, m.markPrice);
+    case 'volume': return m.volume24h;
+    case 'leverage': return m.maxLeverage;
+  }
+}
+
+function Monogram({ m }: { m: Market }) {
+  const label = (m.displaySymbol ?? m.symbol).replace(/-.*$/, '');
+  return (
+    <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold', CLASS_TONE[m.assetClass])}>
+      {label.slice(0, 3)}
+    </span>
+  );
+}
+
+function StarButton({ id, symbol }: { id: string; symbol: string }) {
+  const starred = useWatchlist((s) => s.ids.includes(id));
+  const toggle = useWatchlist((s) => s.toggle);
+  return (
+    <button
+      type="button"
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(id); }}
+      aria-pressed={starred}
+      aria-label={starred ? `Remove ${symbol} from starred` : `Star ${symbol}`}
+      className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring',
+        starred ? 'text-amber-300' : 'text-text-ghost hover:text-text-muted')}
+    >
+      <Star aria-hidden="true" size={14} fill={starred ? 'currentColor' : 'none'} />
+    </button>
+  );
+}
+
+export function MarketList({ markets, loading = false }: { markets: Market[]; loading?: boolean }) {
+  const [category, setCategory] = useState<Category>('all');
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'volume', dir: 'desc' });
+  const watch = useWatchlist((s) => s.ids);
+  const hydrate = useWatchlist((s) => s.hydrate);
+  useEffect(() => { hydrate(); }, [hydrate]);
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { all: markets.length, watchlist: markets.filter((m) => watch.includes(m.id)).length };
+    for (const m of markets) c[m.assetClass] = (c[m.assetClass] ?? 0) + 1;
+    return c;
+  }, [markets, watch]);
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = markets.filter((m) =>
+      (category === 'all' || (category === 'watchlist' ? watch.includes(m.id) : m.assetClass === category))
+      && (!q || m.symbol.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || (m.displaySymbol ?? '').toLowerCase().includes(q)));
+    const dir = sort.dir === 'asc' ? 1 : -1;
+    return [...list].sort((a, b) => {
+      const va = sortValue(a, sort.key);
+      const vb = sortValue(b, sort.key);
+      if (typeof va === 'string' && typeof vb === 'string') return va.localeCompare(vb) * dir;
+      if (va === vb) return a.symbol.localeCompare(b.symbol);
+      // Unknown values (−∞) stay at the bottom regardless of direction.
+      if (va === Number.NEGATIVE_INFINITY) return 1;
+      if (vb === Number.NEGATIVE_INFINITY) return -1;
+      return ((va as number) - (vb as number)) * dir;
+    });
+  }, [markets, category, query, sort, watch]);
+
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'symbol' ? 'asc' : 'desc' }));
 
   return (
     <div>
-      <div className="flex flex-wrap gap-2 mb-6">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onTabChange(tab.id)}
-            className={clsx(
-              'px-4 py-1.5 rounded-full text-sm font-medium transition-all border',
-              activeTab === tab.id
-                ? 'bg-white text-black border-white'
-                : 'bg-transparent text-text-muted border-border hover:border-border-hover hover:text-white',
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="-mx-4 overflow-x-auto px-4 scrollbar-none lg:mx-0 lg:px-0">
+          <Tabs
+            label="Market category"
+            active={category}
+            onChange={(id) => setCategory(id as Category)}
+            tabs={CATEGORIES.map((c) => ({ id: c.id, label: `${c.label}${counts[c.id] != null && !loading ? ` · ${counts[c.id] ?? 0}` : ''}` }))}
+          />
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="relative flex-1 lg:w-64 lg:flex-none">
+            <span className="sr-only">Search markets</span>
+            <Search aria-hidden="true" size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search markets"
+              className="h-10 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] pl-9 pr-3 text-sm text-white placeholder:text-text-dim transition-[border-color,box-shadow] focus:border-brand/50 focus:shadow-[0_0_0_4px_rgba(201,255,51,0.08)] focus:outline-none"
+            />
+          </label>
+          {/* Mobile has no column headers, so sorting lives in a select. */}
+          <label className="lg:hidden">
+            <span className="sr-only">Sort markets</span>
+            <select
+              value={`${sort.key}:${sort.dir}`}
+              onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort({ key: key as SortKey, dir: dir as 'asc' | 'desc' }); }}
+              className="h-10 rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] px-3 text-sm text-white focus:border-brand/50 focus:outline-none"
+            >
+              <option value="volume:desc">Volume</option>
+              <option value="change:desc">Top gainers</option>
+              <option value="change:asc">Top losers</option>
+              <option value="oi:desc">Open interest</option>
+              <option value="funding:desc">Funding</option>
+              <option value="symbol:asc">Name</option>
+            </select>
+          </label>
+        </div>
       </div>
 
       {loading && markets.length === 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          aria-label="Loading markets"
-          aria-busy="true"
-          className="overflow-hidden rounded-[var(--radius-panel)] border border-border bg-surface/40"
-        >
-          <div className="hidden sm:grid grid-cols-6 gap-4 border-b border-border bg-surface px-4 py-3">
-            <Skeleton className="col-span-2 h-3" />
-            <Skeleton className="h-3" />
-            <Skeleton className="h-3" />
-            <Skeleton className="h-3" />
-            <Skeleton className="h-3" />
-          </div>
+        <div role="status" aria-live="polite" aria-busy="true" className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
           <div className="divide-y divide-border">
-            {Array.from({ length: 6 }, (_, i) => (
+            {Array.from({ length: 8 }, (_, i) => (
               <div key={i} className="flex items-center justify-between gap-4 px-4 py-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-3 w-28" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2"><Skeleton className="h-3 w-28" /><Skeleton className="h-3 w-16" /></div>
                 </div>
                 <Skeleton className="h-4 w-20" />
               </div>
@@ -86,82 +177,102 @@ export function MarketList({
           </div>
           <span className="sr-only">Loading markets…</span>
         </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-[var(--radius-panel)] border border-border">
-          <EmptyState
-            title="No markets in this category"
-            description="Choose another asset category to browse available markets."
-          />
+      ) : rows.length === 0 ? (
+        <div className="surface-card rounded-[var(--radius-panel)] border border-border">
+          {category === 'watchlist' && !query
+            ? <EmptyState icon={Star} title="No starred markets yet" description="Tap the star on any market to keep it here." />
+            : <EmptyState icon={SearchX} title="No markets match" description="Try another name, ticker or category." />}
         </div>
       ) : (
-        <div className="border border-border rounded-[var(--radius-panel)] overflow-hidden">
-          <div className="hidden sm:grid grid-cols-6 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">
-            <span className="col-span-2">Market</span>
-            <span className="text-right">Price</span>
-            <span className="text-right">24h</span>
-            <span className="text-right">Funding</span>
-            <span className="text-right">Volume</span>
+        <div className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
+          <div role="row" className={clsx('hidden sm:grid border-b border-border bg-white/[0.015] py-2.5 pl-11 pr-4', GRID)}>
+            {COLUMNS.map((c) => {
+              const active = sort.key === c.key;
+              const Icon = !active ? ArrowUpDown : sort.dir === 'desc' ? ArrowDown : ArrowUp;
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  role="columnheader"
+                  aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
+                  onClick={() => toggleSort(c.key)}
+                  className={clsx(
+                    'group items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors focus-ring rounded',
+                    c.className ?? 'flex',
+                    c.align === 'right' ? 'justify-end' : 'justify-start',
+                    active ? 'text-white' : 'text-text-dim hover:text-text-muted',
+                  )}
+                >
+                  {c.label}
+                  <Icon aria-hidden="true" size={11} className={clsx(!active && 'opacity-0 group-hover:opacity-60')} />
+                </button>
+              );
+            })}
           </div>
-          {filtered.map((m) => (
-            <Link
-              key={m.id}
-              href={`/trade/${m.id}`}
-              className="block sm:grid sm:grid-cols-6 px-4 py-3.5 hover:bg-surface-2 transition-colors border-b border-border last:border-0 group"
-            >
-              {/* Mobile card */}
-              <div className="sm:hidden space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 shrink-0 rounded-full bg-surface-2 border border-border flex items-center justify-center text-xs font-bold">
-                      {m.symbol.slice(0, 2)}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{m.symbol}</p>
-                      <p className="text-xs text-text-muted truncate">{m.name}</p>
-                    </div>
-                  </div>
-                  <span className="text-sm tabular-nums font-medium shrink-0">
-                    ${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between text-xs">
-                  <Badge>{m.assetClass}</Badge>
-                  <div className="flex gap-3 tabular-nums">
-                    <span className={clsx(m.openPrice24h == null ? 'text-text-dim' : m.change24h >= 0 ? 'text-green' : 'text-red')}>
-                      {fmtChange(m)}
-                    </span>
-                    <span className="text-text-muted">{fmtUsd(m.volume24h)}</span>
-                  </div>
-                </div>
-              </div>
 
-              {/* Desktop row */}
-              <div className="hidden sm:contents">
-                <div className="col-span-2 flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-surface-2 border border-border flex items-center justify-center text-xs font-bold group-hover:border-border-hover">
-                    {m.symbol.slice(0, 2)}
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium whitespace-nowrap">{m.symbol}</p>
-                    <p className="text-xs text-text-muted truncate">{m.name}</p>
-                  </div>
-                  <span className="hidden lg:inline-flex"><Badge>{m.assetClass}</Badge></span>
-                </div>
-                <span className="text-right text-sm tabular-nums">
-                  ${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-                </span>
-                <span className={clsx('text-right text-sm tabular-nums', m.openPrice24h == null ? 'text-text-dim' : m.change24h >= 0 ? 'text-green' : 'text-red')}>
-                  {fmtChange(m)}
-                </span>
-                <span className={clsx('text-right text-sm tabular-nums', m.fundingRate >= 0 ? 'text-red' : 'text-green')}>
-                  {(m.fundingRate * 100).toFixed(4)}%
-                </span>
-                <span className="text-right text-sm tabular-nums text-text-muted">
-                  {fmtUsd(m.volume24h)}
-                </span>
-              </div>
-            </Link>
-          ))}
+          <ul className="divide-y divide-border">
+            {rows.map((m) => {
+              const up = m.change24h >= 0;
+              const known = m.openPrice24h != null;
+              const oi = openInterestNotional(m.openInterest, m.markPrice);
+              return (
+                <li key={m.id} className="group relative">
+                  <Link href={`/trade/${m.id}`} className="block py-3 pl-11 pr-4 transition-colors hover:bg-white/[0.025] focus-ring">
+                    {/* Mobile card */}
+                    <div className="flex items-center justify-between gap-3 sm:hidden">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Monogram m={m} />
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-semibold">{m.symbol}</p>
+                          <p className="truncate text-xs text-text-dim">{fmtUsd(m.volume24h)} vol · {m.maxLeverage}×</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-data text-sm font-medium tabular-nums">${fmtPrice(m.markPrice, m.priceDecimals)}</p>
+                        <p className={clsx('font-data text-xs tabular-nums', !known ? 'text-text-dim' : up ? 'text-green' : 'text-red')}>{fmtChange(m)}</p>
+                      </div>
+                    </div>
+                    {/* Desktop row */}
+                    <div className={clsx('hidden sm:grid', GRID)}>
+                      <div className="flex min-w-0 items-center gap-3">
+                        <Monogram m={m} />
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-2 text-sm font-semibold">
+                            <span className="whitespace-nowrap">{m.symbol}</span>
+                            <span className={clsx('hidden xl:inline-flex rounded-full border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider', CLASS_TONE[m.assetClass])}>
+                              {CLASS_LABEL[m.assetClass]}
+                            </span>
+                          </p>
+                          <p className="truncate text-xs text-text-dim">{m.name}</p>
+                        </div>
+                      </div>
+                      <span className="text-right font-data text-sm tabular-nums">${fmtPrice(m.markPrice, m.priceDecimals)}</span>
+                      <span className="text-right">
+                        <span className={clsx('inline-block rounded-md px-1.5 py-0.5 font-data text-xs font-medium tabular-nums',
+                          !known ? 'text-text-dim' : up ? 'bg-green/10 text-green' : 'bg-red/10 text-red')}>
+                          {fmtChange(m)}
+                        </span>
+                      </span>
+                      <span className={clsx('hidden lg:block text-right font-data text-xs tabular-nums',
+                        m.fundingRate > 0 ? 'text-red' : m.fundingRate < 0 ? 'text-green' : 'text-text-muted')}>
+                        {fmtFundingRate(m.fundingRate)}
+                      </span>
+                      <span className="hidden lg:block text-right font-data text-sm tabular-nums text-text-muted">{oi > 0 ? fmtUsd(oi) : '—'}</span>
+                      <span className="text-right font-data text-sm tabular-nums text-text-muted">{m.volume24h > 0 ? fmtUsd(m.volume24h) : '—'}</span>
+                      <span className="hidden xl:block text-right font-data text-xs tabular-nums text-text-muted">{m.maxLeverage}×</span>
+                    </div>
+                  </Link>
+                  {/* Star sits over the row, outside the link, so it has its own focus target. */}
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2">
+                    <StarButton id={m.id} symbol={m.symbol} />
+                  </span>
+                  <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-black opacity-0 shadow-[0_0_20px_rgba(201,255,51,0.35)] transition-opacity group-hover:opacity-100 2xl:flex">
+                    Trade<ArrowUpRight size={12} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </div>
