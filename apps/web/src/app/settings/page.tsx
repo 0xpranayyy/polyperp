@@ -7,6 +7,8 @@ import { Check, ChevronDown, ChevronRight, RotateCcw, Wallet } from 'lucide-reac
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
+import { useAutoCancelState } from '@/components/auto-cancel-guard';
+import { api } from '@/lib/api';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui';
 import { Card, Tabs } from '@/components/ui';
@@ -119,6 +121,23 @@ const CHART_INTERVALS = [
   { id: '4h', label: '4H' },
   { id: '1d', label: '1D' },
 ] as const;
+
+function AutoCancelStatusLine({ enabled }: { enabled: boolean }) {
+  const armed = useAutoCancelState((s) => s.armed);
+  const error = useAutoCancelState((s) => s.error);
+  const [status, setStatus] = useState<{ triggered: number; dailyLimit: number } | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    api.autoCancelStatus().then((st) => setStatus({ triggered: st.triggered, dailyLimit: st.dailyLimit })).catch(() => setStatus(null));
+  }, [enabled, armed]);
+  if (!enabled) return null;
+  return (
+    <p className="px-1 pb-1 text-xs text-text-dim" aria-live="polite">
+      {error ? <span className="text-amber-300">{error}</span> : armed ? 'Armed. Renewing every 20 seconds.' : 'Arms when your trading session is active.'}
+      {status && <> · Fired {status.triggered} of {status.dailyLimit} times today</>}
+    </p>
+  );
+}
 
 export default function SettingsPage() {
   const { token, user } = useStore(useShallow((s) => ({ token: s.token, user: s.user })));
@@ -321,6 +340,13 @@ export default function SettingsPage() {
                   checked={settings.trading.confirmOrders}
                   onChange={(v) => patchTrading({ confirmOrders: v })}
                 />
+                <SettingToggle
+                  label="Cancel orders if PerpsX disconnects"
+                  desc="While on, PerpsX renews a 60-second cancel-all with Polymarket every 20 seconds. If the app closes, crashes or loses connection, all your open orders are cancelled about a minute later. Polymarket limits how many times this can fire per day."
+                  checked={!!settings.trading.autoCancel}
+                  onChange={(v) => patchTrading({ autoCancel: v })}
+                />
+                <AutoCancelStatusLine enabled={!!settings.trading.autoCancel} />
               </SettingSection>
             </>
           )}

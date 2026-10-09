@@ -4,6 +4,7 @@ import { Spinner } from '@/components/ui';
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import {
+  LineStyle,
   createChart,
   ColorType,
   CrosshairMode,
@@ -13,6 +14,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import type { Candle } from '@polyperp/shared';
+import type { ChartLine } from '@/lib/trading-tools';
 
 const CHART_GREEN = '#00e676';
 const CHART_RED = '#ff5252';
@@ -41,12 +43,15 @@ export function PriceChart({
   symbol,
   interval,
   onIntervalChange,
+  lines = [],
 }: {
   candles: Candle[];
   symbol: string;
   interval: ChartInterval;
   onIntervalChange: (interval: ChartInterval) => void;
   compact?: boolean;
+  /** Position entry, liquidation and resting-order price lines. */
+  lines?: ChartLine[];
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -115,6 +120,23 @@ export function PriceChart({
   useEffect(() => {
     fitNextRef.current = true;
   }, [interval]);
+
+  // Price lines: rebuilt when the set changes (keyed so live ticks do not churn them).
+  const linesKey = lines.map((l) => `${l.title}@${l.price}`).join('|');
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    const created = lines.map((l) => series.createPriceLine({
+      price: l.price,
+      color: l.color,
+      lineWidth: 1,
+      lineStyle: l.style === 'solid' ? LineStyle.Solid : l.style === 'dashed' ? LineStyle.Dashed : LineStyle.Dotted,
+      axisLabelVisible: true,
+      title: l.title,
+    }));
+    return () => { for (const pl of created) { try { series.removePriceLine(pl); } catch { /* chart already removed */ } } };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linesKey, symbol, hasData]);
 
   useEffect(() => {
     const series = seriesRef.current;

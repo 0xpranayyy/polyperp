@@ -12,29 +12,87 @@ import { Button } from './ui/button';
 import { Badge, EmptyState, Input } from '@/components/ui';
 import { liqDistancePct, isNearLiquidation } from '@/lib/risk';
 import { fmtPrice } from '@/lib/format-market';
-import { usePriceDecimals } from '@/hooks/use-price-decimals';
+import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
+import { CloseSizeError } from '@/lib/trading-tools';
 
 export function PositionsTable({ positions, embedded = false }: { positions: Position[]; embedded?: boolean }) {
   const decimalsFor = usePriceDecimals();
-  const { token, refreshWallet, refreshPositions } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions })));
+  const precision = useMarketPrecision();
+  const { token, refreshWallet, refreshPositions, available } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, available: s.wallet?.availableBalance ?? 0 })));
   const [tpslFor, setTpslFor] = useState<string | null>(null);
+  // One inline tool open at a time: TP/SL, close, or margin.
+  const [panel, setPanel] = useState<{ id: string; kind: 'close' | 'margin' } | null>(null);
+  const [limitClose, setLimitClose] = useState('');
+  const [marginDir, setMarginDir] = useState<'add' | 'remove'>('add');
+  const [marginAmt, setMarginAmt] = useState('');
+  const [confirmCloseAll, setConfirmCloseAll] = useState(false);
   const [tp, setTp] = useState('');
   const [sl, setSl] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const handleClose = async (positionId: string) => {
+  const handleClose = async (p: Position, pct = 1, limitPrice?: number) => {
     if (!token) return;
+    setBusy(true);
     try {
-      await api.closePosition(token, positionId);
+      await api.closePosition(token, p.id, { pct, limitPrice });
       await refreshWallet();
       await refreshPositions();
-      pushToast('Position close submitted', 'success');
+      setPanel(null);
+      pushToast(limitPrice
+        ? `Reduce-only limit to close ${Math.round(pct * 100)}% of ${p.symbol} placed at $${fmtPrice(limitPrice, decimalsFor(p.marketId))}`
+        : pct === 1 ? `Close submitted for ${p.symbol}` : `Close ${Math.round(pct * 100)}% of ${p.symbol} submitted`, 'success');
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Close failed', 'error');
+      pushToast(e instanceof CloseSizeError || e instanceof Error ? e.message : 'Close failed', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
+  const closeAll = async () => {
+    if (!token) return;
+    setBusy(true);
+    let failed = 0;
+    // Sequential: each close is its own signed order; a failure does not stop the rest.
+    for (const p of positions) {
+      try { await api.closePosition(token, p.id); } catch { failed += 1; }
+    }
+    await refreshWallet();
+    await refreshPositions();
+    setBusy(false);
+    setConfirmCloseAll(false);
+    pushToast(failed ? `Close submitted for ${positions.length - failed} of ${positions.length} positions. Check the rest.` : `Close submitted for all ${positions.length} positions`, failed ? 'error' : 'success');
+  };
+
+  const submitMargin = async (p: Position) => {
+    if (!token) return;
+    const amt = Number(marginAmt);
+    if (!(amt > 0)) { pushToast('Enter an amount', 'error'); return; }
+    if (marginDir === 'add' && amt > available) { pushToast(`Only $${available.toFixed(2)} is available to add`, 'error'); return; }
+    if (marginDir === 'remove' && amt >= p.margin) { pushToast('You cannot remove all of a position\'s margin', 'error'); return; }
+    setBusy(true);
+    try {
+      await api.updateMargin(token, p.marketId, marginDir === 'add' ? amt : -amt);
+      await refreshWallet();
+      await refreshPositions();
+      setPanel(null);
+      setMarginAmt('');
+      pushToast(`${marginDir === 'add' ? 'Added' : 'Removed'} $${amt} ${marginDir === 'add' ? 'to' : 'from'} ${p.symbol} margin`, 'success');
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : 'Margin update failed', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const togglePanel = (p: Position, kind: 'close' | 'margin') => {
+    setTpslFor(null);
+    setPanel((cur) => (cur?.id === p.id && cur.kind === kind ? null : { id: p.id, kind }));
+    setLimitClose('');
+    setMarginAmt('');
+  };
+
   const openTpSl = (p: Position) => {
+    setPanel(null);
     setTpslFor(p.id);
     setTp('');
     setSl('');
@@ -59,27 +117,6 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
     }
   };
 
-  const partialClose = async (p: Position, pct: number) => {
-    if (!token) return;
-    try {
-      const side = p.side === 'long' ? 'sell' : 'buy';
-      await api.placeOrder(token, {
-        marketId: p.marketId,
-        side,
-        type: 'market',
-        size: Number((p.size * pct).toFixed(6)),
-        leverage: p.leverage,
-        marginMode: p.marginMode,
-        reduceOnly: true,
-      });
-      pushToast(`Closed ${(pct * 100).toFixed(0)}% of ${p.symbol}`, 'success');
-      await refreshWallet();
-      await refreshPositions();
-    } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Partial close failed', 'error');
-    }
-  };
-
   if (positions.length === 0) {
     return (
       <EmptyState icon={Layers} title="No open positions yet" description="Filled orders appear here while you have exposure in a market." />
@@ -90,6 +127,18 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
 
   return (
     <div className={wrapperClass}>
+      {positions.length > 1 && (
+        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+          <span className="text-xs text-text-dim">{positions.length} open positions</span>
+          <div className="flex items-center gap-2">
+            {confirmCloseAll && <Button size="sm" variant="ghost" onClick={() => setConfirmCloseAll(false)}>Keep them</Button>}
+            <Button size="sm" variant={confirmCloseAll ? 'primary' : 'ghost'} disabled={busy}
+              onClick={() => (confirmCloseAll ? void closeAll() : setConfirmCloseAll(true))}>
+              {confirmCloseAll ? `Close all ${positions.length} at market` : 'Close all'}
+            </Button>
+          </div>
+        </div>
+      )}
       <div className="hidden md:grid grid-cols-9 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">
         <span className="col-span-2">Market</span>
         <span>Side</span>
@@ -114,7 +163,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
               <div>
                 <p className="text-text-dim">Size</p>
-                <p className="tabular-nums font-medium">{p.size.toFixed(4)}</p>
+                <p className="tabular-nums font-medium">{p.size.toFixed(precision(p.marketId).qty)}</p>
               </div>
               <div className="text-right">
                 <p className="text-text-dim">Entry</p>
@@ -151,8 +200,8 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             </div>
             <div className="flex gap-1.5 flex-wrap">
               <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
-              <Button variant="ghost" size="sm" onClick={() => void partialClose(p, 0.5)}>50%</Button>
-              <Button variant="secondary" size="sm" onClick={() => void handleClose(p.id)}>Close</Button>
+              {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
+              <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
             </div>
           </div>
 
@@ -163,7 +212,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
               <p className="text-xs text-text-muted">{p.leverage}x · {p.marginMode}</p>
             </div>
             <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
-            <span className="text-right text-sm tabular-nums">{p.size.toFixed(4)}</span>
+            <span className="text-right text-sm tabular-nums">{p.size.toFixed(precision(p.marketId).qty)}</span>
             <span className="text-right text-sm tabular-nums text-text-muted">${fmtPrice(p.entryPrice, decimalsFor(p.marketId))}</span>
             <span className="text-right text-sm tabular-nums">${fmtPrice(p.markPrice, decimalsFor(p.marketId))}</span>
             <span className="text-right text-sm tabular-nums text-text-muted">
@@ -188,10 +237,54 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             </span>
             <div className="flex justify-end gap-1.5 flex-wrap">
               <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
-              <Button variant="ghost" size="sm" onClick={() => void partialClose(p, 0.5)}>50%</Button>
-              <Button variant="secondary" size="sm" onClick={() => void handleClose(p.id)}>Close</Button>
+              {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
+              <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
             </div>
           </div>
+
+          {panel?.id === p.id && panel.kind === 'close' && (
+            <div className="px-4 pb-4 bg-surface/50">
+              <p className="mb-2 pt-1 text-xs text-text-muted">Close at market (reduce-only, your slippage limit applies)</p>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[0.25, 0.5, 0.75, 1].map((pct) => {
+                  const pr = precision(p.marketId);
+                  let qty: string;
+                  try { qty = pct === 1 ? String(p.size) : String(Math.floor(p.size * pct * 10 ** pr.qty + 1e-9) / 10 ** pr.qty); } catch { qty = '—'; }
+                  return (
+                    <Button key={pct} size="sm" variant={pct === 1 ? 'primary' : 'secondary'} disabled={busy} onClick={() => void handleClose(p, pct)}>
+                      <span className="flex flex-col leading-tight"><span>{pct * 100}%</span><span className="text-[10px] font-normal opacity-70 tabular-nums">{qty}</span></span>
+                    </Button>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <Input label="Or close all at a limit price" type="number" inputMode="decimal" placeholder={fmtPrice(p.markPrice, decimalsFor(p.marketId))} value={limitClose} onChange={(e) => setLimitClose(e.target.value)} />
+                </div>
+                <Button size="sm" variant="secondary" disabled={busy || !(Number(limitClose) > 0)} onClick={() => void handleClose(p, 1, Number(limitClose))}>Place limit close</Button>
+              </div>
+            </div>
+          )}
+
+          {panel?.id === p.id && panel.kind === 'margin' && (
+            <div className="px-4 pb-4 bg-surface/50">
+              <div className="flex items-center justify-between pt-1 text-xs text-text-muted">
+                <span>Isolated margin <span className="tabular-nums text-white">${p.margin.toFixed(2)}</span></span>
+                <span>Available <span className="tabular-nums text-white">${available.toFixed(2)}</span></span>
+              </div>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div role="radiogroup" aria-label="Margin direction" className="grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-2 p-1">
+                  {(['add', 'remove'] as const).map((d) => (
+                    <button key={d} type="button" role="radio" aria-checked={marginDir === d} onClick={() => setMarginDir(d)}
+                      className={clsx('rounded-[calc(var(--radius-control)-4px)] px-3 py-2 text-xs font-medium capitalize focus-ring md:py-1.5', marginDir === d ? 'bg-white/[0.1] text-white' : 'text-text-muted hover:text-white')}>{d}</button>
+                  ))}
+                </div>
+                <div className="flex-1"><Input label="Amount" type="number" inputMode="decimal" suffix="pUSD" value={marginAmt} onChange={(e) => setMarginAmt(e.target.value)} /></div>
+                <Button size="sm" disabled={busy || !(Number(marginAmt) > 0)} onClick={() => void submitMargin(p)}>{marginDir === 'add' ? 'Add margin' : 'Remove margin'}</Button>
+              </div>
+              <p className="mt-2 text-xs text-text-dim">Adding margin moves the liquidation price away from the mark; removing it moves it closer.</p>
+            </div>
+          )}
 
           {tpslFor === p.id && (
             <div className="px-4 pb-4 flex flex-col sm:flex-row gap-2 sm:items-end bg-surface/50">

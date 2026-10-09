@@ -15,6 +15,8 @@ export const DEFAULT_SETTINGS: UserSettings = {
   },
   trading: {
     confirmOrders: true,
+    maxSlippagePct: 1,
+    autoCancel: false,
     showPnlInHeader: true,
     chartInterval: '1h',
   },

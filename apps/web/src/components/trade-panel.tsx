@@ -14,6 +14,8 @@ import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client'
 import { getAccountRole } from '@/lib/accounts';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { fmtPrice } from '@/lib/format-market';
+import { DEFAULT_SLIPPAGE_PCT, SLIPPAGE_PRESETS } from '@/lib/trading-tools';
+import { worstMarketPrice } from '@/lib/polymarket/orders';
 import { Button } from './ui/button';
 import { Card, Input, Tabs } from '@/components/ui';
 import { Dialog, DialogActions } from './ui/dialog';
@@ -67,6 +69,11 @@ export function TradePanel({
   const [error, setError] = useState('');
   const [lastFill, setLastFill] = useState<string | null>(null);
   const [confirmOrders, setConfirmOrders] = useState(true);
+  const [slippage, setSlippage] = useState(DEFAULT_SLIPPAGE_PCT);
+  // Best price on the side this order would take, for the worst-price preview.
+  const bestTake = useStore((s) => (s.orderBook?.marketId === market.id
+    ? (side === 'buy' ? s.orderBook.asks[0]?.price : s.orderBook.bids[0]?.price)
+    : undefined));
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [useTpSl, setUseTpSl] = useState(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
@@ -79,6 +86,7 @@ export function TradePanel({
     if (!token) return;
     api.getSettings(token).then((s) => {
       setConfirmOrders(s.trading.confirmOrders);
+      if (s.trading.maxSlippagePct > 0) setSlippage(s.trading.maxSlippagePct);
       setLeverage(s.defaultLeverage);
       setMarginMode(s.defaultMarginMode);
     });
@@ -93,6 +101,10 @@ export function TradePanel({
   }, [orderPrefill, setOrderPrefill]);
 
   const priceNum = orderType === 'limit' ? parseFloat(price) || market.markPrice : market.markPrice;
+  const worstPrice = (() => {
+    // Same function the order builder uses, so the preview is exactly what is sent.
+    try { return Number(worstMarketPrice(side, bestTake ?? market.markPrice, slippage, market.priceDecimals ?? 2)); } catch { return null; }
+  })();
   const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
   const margin = calcInitialMargin(notional, leverage);
@@ -150,6 +162,7 @@ export function TradePanel({
         reduceOnly,
         ...(useTpSl && takeProfitPrice ? { takeProfitPrice: parseFloat(takeProfitPrice) } : {}),
         ...(useTpSl && stopLossPrice ? { stopLossPrice: parseFloat(stopLossPrice) } : {}),
+        ...(orderType === 'market' ? { maxSlippagePct: slippage } : {}),
       } as const;
 
       const result = await api.placeOrder(token!, orderReq);
@@ -368,6 +381,30 @@ export function TradePanel({
           </div>
         )}
 
+        {orderType === 'market' && (
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between text-xs">
+              <span className="text-text-muted" title="The order fills up to this distance from the best price; anything beyond is cancelled.">Max slippage</span>
+              <span className="tabular-nums text-text-dim">
+                {worstPrice != null ? <>Worst fill ${fmtPrice(worstPrice, market.priceDecimals ?? 2)}</> : '—'}
+              </span>
+            </div>
+            <div role="radiogroup" aria-label="Max slippage" className="grid grid-cols-5 gap-1">
+              {SLIPPAGE_PRESETS.map((p) => (
+                <button key={p} type="button" role="radio" aria-checked={slippage === p}
+                  onClick={() => {
+                    setSlippage(p);
+                    if (token) void api.updateSettings(token, { trading: { maxSlippagePct: p } } as never).catch(() => {});
+                  }}
+                  className={clsx('rounded-[calc(var(--radius-control)-4px)] border py-2 text-xs font-medium tabular-nums transition-colors focus-ring md:py-1',
+                    slippage === p ? 'border-white/[0.2] bg-white/[0.08] text-white' : 'border-border text-text-muted hover:text-white')}>
+                  {p}%
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-1.5 py-2.5 px-3 rounded-[var(--radius-control)] bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
@@ -454,7 +491,7 @@ export function TradePanel({
           </div>
           <Row label="Market" value={market.symbol} />
           <Row label="Type" value={orderType} />
-          <Row label="Price" value={orderType === 'limit' ? `$${fmtPrice(priceNum)}` : 'Market'} />
+          <Row label="Price" value={orderType === 'limit' ? `$${fmtPrice(priceNum, market.priceDecimals ?? 2)}` : `Market, worst $${worstPrice != null ? fmtPrice(worstPrice, market.priceDecimals ?? 2) : '—'} (${slippage}% max slippage)`} />
           <Row label="Size" value={`${sizeNum.toFixed(qtyDecimals(market))} ${market.symbol}`} />
           <Row label="Notional" value={`$${notional.toFixed(2)}`} />
           <Row label="Leverage" value={`${leverage}x`} />

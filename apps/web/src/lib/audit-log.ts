@@ -7,6 +7,8 @@ export type AuditAction =
   | 'session.close'
   | 'order.place'
   | 'order.cancel'
+  | 'margin.update'
+  | 'autocancel'
   | 'order.cancel_all'
   | 'position.close'
   | 'position.tpsl'

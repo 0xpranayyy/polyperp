@@ -23,6 +23,7 @@ import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
 import { runSignedOnce, withRetry } from '@/lib/retry';
 import { PUSD_ADDRESS } from '@/lib/bridge/assets';
+import { closeQuantity } from '@/lib/trading-tools';
 import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
@@ -707,20 +708,57 @@ export const api = {
     }
   },
 
-  closePosition: async (token: string, positionId: string) => {
+  /**
+   * Close all or part of a position. Market closes are reduce-only IOC with the
+   * user's slippage limit; `limitPrice` instead rests a reduce-only GTC order.
+   * Partial sizes round down to the market's lot precision.
+   */
+  closePosition: async (token: string, positionId: string, opts: { pct?: number; limitPrice?: number } = {}) => {
     const positions = await api.getPositions(token);
     const pos = positions.find((p) => p.id === positionId);
     if (!pos) throw new Error('Position not found');
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(pos.marketId);
+    const size = closeQuantity(pos.size, opts.pct ?? 1, market?.quantityDecimals ?? 4, opts.pct != null && opts.pct < 1 ? market?.minOrderSize ?? 0 : 0);
     const side = pos.side === 'long' ? 'sell' : 'buy';
+    const settings = loadSettings(token);
     return api.placeOrder(token, {
       marketId: pos.marketId,
       side,
-      type: 'market',
-      size: pos.size,
+      type: opts.limitPrice ? 'limit' : 'market',
+      ...(opts.limitPrice ? { price: opts.limitPrice, timeInForce: 'GTC' as const } : { maxSlippagePct: settings.trading.maxSlippagePct || 1 }),
+      size,
       leverage: pos.leverage,
       marginMode: pos.marginMode,
       reduceOnly: true,
     });
+  },
+
+  /** Dead-man switch: cancel all open orders at `cancelAt` unless re-armed (one-shot; ≥5s ahead). */
+  armAutoCancel: async (cancelAt: number) => {
+    await requireSession().armAutoCancel({ cancelAt });
+  },
+  disarmAutoCancel: async () => {
+    await requireSession().disarmAutoCancel();
+  },
+  autoCancelStatus: async () => {
+    const s = await requireSession().fetchAutoCancelStatus();
+    return { deadline: s.deadline == null ? null : Number(s.deadline), triggered: s.triggered, dailyLimit: s.dailyLimit, nextReset: Number(s.nextReset) };
+  },
+
+  /** Add (positive) or remove (negative) isolated margin on a position. */
+  updateMargin: async (_token: string, marketId: string, amount: number) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(marketId);
+    if (!market?.instrumentId) throw new Error('Unknown market');
+    if (!Number.isFinite(amount) || amount === 0) throw new Error('Enter an amount to add or remove');
+    // Signed by the session: not retried automatically.
+    await runSignedOnce('Margin update', () => session.updateMargin({
+      instrumentId: market.instrumentId!,
+      amount: formatPerpsDecimal(amount, 6, amount > 0 ? 'down' : 'up'),
+    }));
+    logAudit('margin.update', `${amount > 0 ? '+' : ''}${amount} pUSD isolated margin on ${market.symbol}`, { ok: true });
   },
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {

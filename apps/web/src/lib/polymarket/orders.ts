@@ -16,6 +16,7 @@ import {
   type RoundingDirection,
 } from '@polyperp/shared';
 import { TradingError } from '@/lib/trading-errors';
+import { slippageLimit } from '@/lib/trading-tools';
 
 /**
  * Format a price or quantity for the wire.
@@ -76,6 +77,19 @@ export function aggressiveLimitPrice(
   return formatPerpsDecimal(markPrice, priceDecimals, direction);
 }
 
+/**
+ * Wire-format worst price for a slippage-limited market order. Venue precision
+ * (decimals and 5 significant figures) can be coarser than the tolerance:
+ * round inward so the cap is never looser than chosen, but outward if inward
+ * rounding would stop the order crossing the reference price.
+ */
+export function worstMarketPrice(side: 'buy' | 'sell', reference: number, slippagePct: number, priceDecimals: number): string {
+  const raw = slippageLimit(side, reference, slippagePct, priceDecimals);
+  const inward = formatPerpsDecimal(raw, priceDecimals, priceDirection(side));
+  const crosses = side === 'buy' ? parseFloat(inward) >= reference : parseFloat(inward) <= reference;
+  return crosses ? inward : formatPerpsDecimal(raw, priceDecimals, side === 'buy' ? 'up' : 'down');
+}
+
 export function buildPlaceOrderRequest(
   market: Market,
   order: PlaceOrderRequest,
@@ -92,9 +106,19 @@ export function buildPlaceOrderRequest(
   const cloid = clientOrderId ?? newClientOrderId();
 
   if (order.type === 'market') {
+    // With a tolerance set, the market order becomes an IOC limit at the worst
+    // acceptable price: it fills against the book up to that price and the rest
+    // is cancelled, instead of sweeping the book without a bound.
+    let worst: string | undefined;
+    if (order.maxSlippagePct != null && order.maxSlippagePct > 0) {
+      const best = order.side === 'buy' ? book?.asks?.[0]?.price : book?.bids?.[0]?.price;
+      const reference = best != null && Number.isFinite(parseFloat(String(best))) ? parseFloat(String(best)) : market.markPrice;
+      worst = worstMarketPrice(order.side, reference, order.maxSlippagePct, priceDecimals);
+    }
     return attachTpSl({
       instrumentId,
       side,
+      ...(worst ? { price: worst } : {}),
       quantity,
       timeInForce: PerpsTimeInForce.IOC,
       reduceOnly,

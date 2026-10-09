@@ -1,6 +1,8 @@
 'use client';
 
+import { useEffect, useMemo, useState } from 'react';
 import type { OrderBook, Trade } from '@polyperp/shared';
+import { groupingSteps, groupLevels } from '@/lib/trading-tools';
 import clsx from 'clsx';
 import { fmtPrice } from '@/lib/format-market';
 import { EmptyState } from '@/components/ui';
@@ -20,16 +22,33 @@ function bookSpread(book: OrderBook) {
 }
 
 export function OrderBookPanel({
-  book,
+  book: rawBook,
   onPriceClick,
   updatedAt,
   live,
+  priceDecimals = 2,
+  quantityDecimals = 4,
+  tickSize = 0,
 }: {
   book: OrderBook | null;
   onPriceClick?: (price: number, side: 'buy' | 'sell') => void;
   updatedAt?: number | null;
   live?: boolean;
+  priceDecimals?: number;
+  quantityDecimals?: number;
+  tickSize?: number;
 }) {
+  const steps = useMemo(() => groupingSteps(tickSize), [tickSize]);
+  const [step, setStep] = useState(0);
+  useEffect(() => { setStep(0); }, [tickSize]);
+  const groupStep = steps[step] ?? 0;
+  // Grouped book: bids round down, asks round up (never a better price than real).
+  const book = useMemo(() => (rawBook && groupStep > 0 && step > 0
+    ? { ...rawBook, bids: groupLevels(rawBook.bids, groupStep, 'bid'), asks: groupLevels(rawBook.asks, groupStep, 'ask') }
+    : rawBook), [rawBook, groupStep, step]);
+  const stepDecimals = groupStep > 0 ? Math.max(0, Math.min(priceDecimals, (groupStep.toString().split('.')[1] ?? '').length)) : priceDecimals;
+  const shownDecimals = step > 0 ? stepDecimals : priceDecimals;
+
   if (!book) {
     return <div className="flex flex-1 items-center justify-center p-4 text-sm text-text-muted">Loading…</div>;
   }
@@ -64,6 +83,15 @@ export function OrderBookPanel({
 
   return (
     <div className="flex flex-col h-full text-xs font-data min-h-0">
+      {steps.length > 1 && (
+        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 font-sans shrink-0">
+          <span className="text-text-dim">Group</span>
+          <select aria-label="Group order book prices" value={step} onChange={(e) => setStep(Number(e.target.value))}
+            className="rounded-md border border-border bg-surface-2 px-2 py-1 text-xs tabular-nums text-white focus-ring">
+            {steps.map((s, i) => <option key={s} value={i}>{s.toFixed(Math.max(0, (s.toString().split('.')[1] ?? '').length))}</option>)}
+          </select>
+        </div>
+      )}
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span className="flex items-center gap-1.5">
           Price
@@ -82,15 +110,17 @@ export function OrderBookPanel({
             total={level.total}
             side="ask"
             maxSize={maxSize}
+            priceDecimals={shownDecimals}
+            quantityDecimals={quantityDecimals}
             onClick={onPriceClick ? () => onPriceClick(level.price, 'buy') : undefined}
           />
         ))}
         <div className="py-2 px-3 text-center border-y border-border bg-surface-2 shrink-0">
           <p className="text-sm font-medium text-white tabular-nums">
-            {mid != null ? `$${fmtPrice(mid)}` : '—'}
+            {mid != null ? `$${fmtPrice(mid, priceDecimals)}` : '—'}
           </p>
           <p className="text-micro text-text-dim mt-0.5 tabular-nums">
-            Spread {spread != null ? `$${fmtPrice(spread)}` : '—'}
+            Spread {spread != null ? `$${fmtPrice(spread, priceDecimals)}` : '—'}
             {spreadPct != null ? ` · ${spreadPct.toFixed(3)}%` : ''}
           </p>
           {onPriceClick && mid != null && (
@@ -120,6 +150,8 @@ export function OrderBookPanel({
             total={level.total}
             side="bid"
             maxSize={maxSize}
+            priceDecimals={shownDecimals}
+            quantityDecimals={quantityDecimals}
             onClick={onPriceClick ? () => onPriceClick(level.price, 'sell') : undefined}
           />
         ))}
@@ -135,6 +167,8 @@ function BookRow({
   side,
   maxSize,
   onClick,
+  priceDecimals,
+  quantityDecimals,
 }: {
   price: number;
   size: number;
@@ -142,6 +176,8 @@ function BookRow({
   side: 'bid' | 'ask';
   maxSize: number;
   onClick?: () => void;
+  priceDecimals: number;
+  quantityDecimals: number;
 }) {
   const pct = (size / maxSize) * 100;
   const Tag = onClick ? 'button' : 'div';
@@ -159,10 +195,10 @@ function BookRow({
         style={{ width: `${pct}%` }}
       />
       <span className={clsx('relative tabular-nums', side === 'bid' ? 'text-green' : 'text-red')}>
-        {fmtPrice(price)}
+        {fmtPrice(price, priceDecimals)}
       </span>
-      <span className="relative text-right tabular-nums text-text-muted">{size.toFixed(4)}</span>
-      <span className="relative text-right tabular-nums text-text-dim">{total.toFixed(4)}</span>
+      <span className="relative text-right tabular-nums text-text-muted">{size.toFixed(quantityDecimals)}</span>
+      <span className="relative text-right tabular-nums text-text-dim">{total.toFixed(quantityDecimals)}</span>
     </Tag>
   );
 }
@@ -170,9 +206,13 @@ function BookRow({
 export function TradesPanel({
   trades,
   markPrice,
+  priceDecimals = 2,
+  quantityDecimals = 4,
 }: {
   trades: Trade[];
   markPrice?: number;
+  priceDecimals?: number;
+  quantityDecimals?: number;
 }) {
   if (trades.length === 0) {
     return <div className="flex flex-1 items-center justify-center p-4 text-sm text-text-muted">No trades</div>;
@@ -193,9 +233,9 @@ export function TradesPanel({
           return (
             <div key={t.id} className="grid grid-cols-3 px-3 py-1 hover:bg-surface-2/50">
               <span className={clsx('tabular-nums', buy ? 'text-green' : 'text-red')}>
-                {fmtPrice(t.price)}
+                {fmtPrice(t.price, priceDecimals)}
               </span>
-              <span className="text-right tabular-nums text-text-muted">{t.size.toFixed(4)}</span>
+              <span className="text-right tabular-nums text-text-muted">{t.size.toFixed(quantityDecimals)}</span>
               <span className="text-right tabular-nums text-text-dim">
                 {new Date(t.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>

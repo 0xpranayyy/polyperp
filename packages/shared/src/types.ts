@@ -239,6 +239,10 @@ export interface UserSettings {
     confirmOrders: boolean;
     showPnlInHeader: boolean;
     chartInterval: string;
+    /** Worst-price tolerance for market orders, in percent. */
+    maxSlippagePct: number;
+    /** Dead-man switch: cancel all open orders if PerpsX stops re-arming it. */
+    autoCancel: boolean;
   };
   display: {
     compactMode: boolean;
@@ -331,6 +335,8 @@ export interface PlaceOrderRequest {
   takeProfitPrice?: number;
   /** SL trigger price (pUSD per unit) */
   stopLossPrice?: number;
+  /** Market orders only: maximum slippage in percent from the best price. Sent as an IOC limit. */
+  maxSlippagePct?: number;
   signature?: string;
   signedOrder?: SignedOrderPayload;
 }

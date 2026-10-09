@@ -9,7 +9,7 @@ const DEFAULT_SETTINGS: UserSettings = {
   defaultLeverage: 5,
   defaultMarginMode: 'isolated',
   notifications: { priceAlerts: true, liquidationWarnings: true, fillNotifications: true, fundingReminders: false },
-  trading: { confirmOrders: true, showPnlInHeader: true, chartInterval: '1h' },
+  trading: { confirmOrders: true, showPnlInHeader: true, chartInterval: '1h', maxSlippagePct: 1, autoCancel: false },
   display: { compactMode: false, showFundingOverlay: true },
 };
 

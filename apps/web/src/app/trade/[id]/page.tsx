@@ -22,6 +22,9 @@ import { Card, PanelTabs } from '@/components/ui';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 import { saveSettings, loadSettings } from '@/lib/settings-store';
 import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
+import { refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
+import { chartLines } from '@/lib/trading-tools';
+import { fmtPrice } from '@/lib/format-market';
 
 import type { Candle } from '@polyperp/shared';
 
@@ -49,6 +52,19 @@ export default function TradePage() {
     token,
     setOrderPrefill,
   } = useStore();
+  const openOrders = useOpenOrdersStore((s) => s.orders);
+
+  // One poll for open orders, shared by the chart lines and the Orders panel.
+  useEffect(() => {
+    if (!token) return;
+    void refreshOpenOrders(token, true);
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshOpenOrders(token);
+    }, 20_000);
+    const onOrders = () => { void refreshOpenOrders(token, true); };
+    window.addEventListener('perpsx:orders', onOrders);
+    return () => { clearInterval(t); window.removeEventListener('perpsx:orders', onOrders); };
+  }, [token]);
   const { compact, chartInterval: savedInterval } = useDisplaySettings();
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
@@ -163,6 +179,7 @@ export default function TradePage() {
   }
 
   const gap = compact ? 'gap-2' : 'gap-3';
+  const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
 
   return (
     <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
@@ -197,6 +214,7 @@ export default function TradePage() {
             symbol={market.symbol}
             interval={chartInterval}
             onIntervalChange={handleIntervalChange}
+            lines={chartLineSet}
           />
         </Card>
 
@@ -217,8 +235,8 @@ export default function TradePage() {
           />
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             {sidePanel === 'overview' && <MarketOverviewPanel market={market} candles={candles} />}
-            {sidePanel === 'book' && <OrderBookPanel book={orderBook} onPriceClick={handleBookPrice} updatedAt={bookUpdatedAt} live={depthFeedLive} />}
-            {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} />}
+            {sidePanel === 'book' && <OrderBookPanel book={orderBook} onPriceClick={handleBookPrice} updatedAt={bookUpdatedAt} live={depthFeedLive} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} tickSize={market.tickSize} />}
+            {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} />}
           </div>
         </Card>
       </div>

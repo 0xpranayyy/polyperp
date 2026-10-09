@@ -9,7 +9,8 @@ import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
-import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
+import { refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
+import { useAutoCancelState } from './auto-cancel-guard';
 import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
 import { fmtPrice } from '@/lib/format-market';
@@ -18,18 +19,13 @@ import { usePriceDecimals } from '@/hooks/use-price-decimals';
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const decimalsFor = usePriceDecimals();
   const { token, refreshWallet, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, pendingOrders: s.pendingOrders })));
-  const [orders, setOrders] = useState<Order[]>([]);
+  const allOrders = useOpenOrdersStore((s) => s.orders);
+  const autoCancelArmed = useAutoCancelState((s) => s.armed);
+  const orders = marketId ? allOrders.filter((o) => o.marketId === marketId) : allOrders;
   const [cancellingAll, setCancellingAll] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!token || isRateLimited()) return;
-    try {
-      const all = await api.getOpenOrders(token);
-      setOrders(marketId ? all.filter((o) => o.marketId === marketId) : all);
-    } catch (err) {
-      if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
-    }
-  }, [token, marketId]);
+  // Shared with the chart; the trade page owns the 20s poll (lib/open-orders.ts).
+  const load = useCallback(() => refreshOpenOrders(token, true), [token]);
 
   const visiblePending = (marketId
     ? pendingOrders.filter((o) => o.marketId === marketId)
@@ -57,11 +53,9 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   }, [token, marketId, orders.length, load, refreshWallet]);
 
   useEffect(() => {
-    const interval = setInterval(() => { if (!isRateLimited()) void load(); }, 20_000);
     const onOrders = () => { void load(); };
     window.addEventListener('perpsx:orders', onOrders);
     return () => {
-      clearInterval(interval);
       window.removeEventListener('perpsx:orders', onOrders);
     };
   }, [load]);
@@ -100,7 +94,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   return (
     <div>
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-xs text-text-dim">{displayOrders.length} open</span>
+        <span className="text-xs text-text-dim">{displayOrders.length} open{autoCancelArmed && <span className="ml-2 text-green/80" title="Open orders are cancelled about a minute after PerpsX disconnects">· Auto-cancel on</span>}</span>
         <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
           {cancellingAll ? 'Cancelling…' : 'Cancel all'}
         </Button>
