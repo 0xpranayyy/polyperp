@@ -60,16 +60,10 @@ export const HeroShowcase = memo(function HeroShowcase({
 
   return (
     <div className="relative">
-      <div className="terminal-panel relative overflow-hidden shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.02)]">
-        <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/50 to-transparent" />
+      <div className="terminal-panel relative overflow-hidden shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)]">
 
-        {/* Window bar + market chips */}
+        {/* Market chips */}
         <div className="flex items-center gap-3 border-b border-border px-3 py-2.5">
-          <div aria-hidden className="hidden items-center gap-1.5 sm:flex">
-            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-            <span className="h-2.5 w-2.5 rounded-full bg-white/10" />
-          </div>
           <div role="tablist" aria-label="Preview market" className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none">
             {markets.map((m) => (
               <button
@@ -94,7 +88,7 @@ export const HeroShowcase = memo(function HeroShowcase({
           <div className="p-4 sm:border-r sm:border-border">
             <div className="flex items-end justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate text-[11px] uppercase tracking-[0.12em] text-text-dim">{active.symbol} · Mark</p>
+                <p className="truncate text-xs text-text-dim">{active.symbol} mark price</p>
                 <p className="mt-1 font-data text-2xl sm:text-[1.75rem] font-semibold tracking-tight tabular-nums">${fmt(active.markPrice, active.priceDecimals)}</p>
               </div>
               <span className={clsx('mb-1 rounded-full px-2 py-0.5 font-data text-xs font-semibold tabular-nums',
@@ -113,7 +107,7 @@ export const HeroShowcase = memo(function HeroShowcase({
           {/* Order book */}
           {!compact && (
             <div className="hidden flex-col border-t border-border py-3 sm:flex sm:border-t-0">
-              <p className="mb-1.5 flex justify-between px-2.5 text-[10px] uppercase tracking-[0.12em] text-text-dim"><span>Price</span><span>Size</span></p>
+              <p className="mb-1.5 flex justify-between px-2.5 text-[11px] text-text-dim"><span>Price</span><span>Size</span></p>
               {asks.length + bids.length === 0 ? (
                 <p className="px-2.5 py-6 text-center text-[11px] text-text-dim">Order book loading…</p>
               ) : (
@@ -132,10 +126,10 @@ export const HeroShowcase = memo(function HeroShowcase({
         {/* Order ticket preview */}
         <div className="border-t border-border bg-white/[0.012] p-3">
           <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
-            <Link href={`/trade/${active.id}`} className="flex h-9 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-green/15 text-sm font-semibold text-green shadow-[inset_0_0_0_1px_rgba(0,230,118,0.35)] transition-colors hover:bg-green/20 focus-ring">
+            <Link href={`/trade/${active.id}`} className="flex h-9 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-green/15 text-sm font-semibold text-green transition-colors hover:bg-green/20 focus-ring">
               Long
             </Link>
-            <Link href={`/trade/${active.id}`} className="flex h-9 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-red/10 text-sm font-semibold text-red shadow-[inset_0_0_0_1px_rgba(255,82,82,0.3)] transition-colors hover:bg-red/15 focus-ring">
+            <Link href={`/trade/${active.id}`} className="flex h-9 items-center justify-center rounded-[calc(var(--radius-control)-4px)] bg-red/15 text-sm font-semibold text-red transition-colors hover:bg-red/20 focus-ring">
               Short
             </Link>
             <Link href={`/trade/${active.id}`} aria-label={`Open ${active.symbol} in The Terminal`}

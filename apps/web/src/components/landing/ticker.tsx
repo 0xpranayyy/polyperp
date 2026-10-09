@@ -53,7 +53,7 @@ export const LandingTicker = memo(function LandingTicker({ markets }: { markets:
         </div>
       </div>
 
-      <div className="hidden md:block group relative border-y border-border/60 bg-gradient-to-r from-surface/80 via-surface/50 to-surface/80 backdrop-blur-md overflow-hidden">
+      <div className="hidden md:block group relative border-y border-border/60 bg-bg overflow-hidden">
         <div className="absolute left-0 top-0 bottom-0 w-40 bg-gradient-to-r from-bg via-bg/80 to-transparent z-10 pointer-events-none" />
         <div className="absolute right-0 top-0 bottom-0 w-40 bg-gradient-to-l from-bg via-bg/80 to-transparent z-10 pointer-events-none" />
         <div className="flex animate-marquee group-hover:[animation-play-state:paused] whitespace-nowrap py-3.5">

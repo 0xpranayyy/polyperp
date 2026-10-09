@@ -1,10 +1,10 @@
 import Link from 'next/link';
-import { ArrowRight, KeyRound, Landmark, Wallet } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 const POINTS = [
-  { icon: Landmark, title: 'Execution on Polymarket Perps', body: 'Matching, margin, funding and liquidation run on Polymarket. PerpsX is the interface.' },
-  { icon: KeyRound, title: 'You sign every session', body: 'Your wallet signs a trading session that expires after 7 days and can be revoked at any time.' },
-  { icon: Wallet, title: 'PerpsX never holds your funds', body: 'Collateral sits in your Polymarket Perps account. PerpsX never sees your private key.' },
+  { title: 'Execution on Polymarket Perps', body: 'Matching, margin, funding and liquidation run on Polymarket. PerpsX is the interface.' },
+  { title: 'You sign every session', body: 'Your wallet signs a trading session that expires after 7 days and can be revoked at any time.' },
+  { title: 'PerpsX never holds your funds', body: 'Collateral sits in your Polymarket Perps account. PerpsX never sees your private key.' },
 ];
 
 export function TrustBand() {
@@ -20,13 +20,10 @@ export function TrustBand() {
             </div>
           </div>
           <ul className="relative grid gap-6 md:grid-cols-3">
-            {POINTS.map(({ icon: Icon, title, body }) => (
-              <li key={title} className="flex gap-4">
-                <Icon aria-hidden="true" size={18} className="mt-0.5 shrink-0 text-text-dim" />
-                <div>
-                  <h3 className="text-sm font-semibold">{title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-text-muted">{body}</p>
-                </div>
+            {POINTS.map(({ title, body }) => (
+              <li key={title} className="border-t border-white/[0.08] pt-4">
+                <h3 className="text-sm font-semibold">{title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-text-muted">{body}</p>
               </li>
             ))}
           </ul>

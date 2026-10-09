@@ -163,31 +163,15 @@ input[type="range"] { accent-color: white; }
   }
 }
 
-/* Hero stagger entrance */
+/* Hero entrance: one short fade, no stagger. */
 .hero-stagger-item {
   opacity: 0;
-  animation: hero-stagger-in 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: hero-stagger-in 0.4s ease-out forwards;
 }
 
-.hero-stagger-item:nth-child(1) { animation-delay: 0.05s; }
-.hero-stagger-item:nth-child(2) { animation-delay: 0.12s; }
-.hero-stagger-item:nth-child(3) { animation-delay: 0.2s; }
-.hero-stagger-item:nth-child(4) { animation-delay: 0.28s; }
-.hero-stagger-item:nth-child(5) { animation-delay: 0.36s; }
-.hero-stagger-item:nth-child(6) { animation-delay: 0.44s; }
-.hero-stagger-item:nth-child(7) { animation-delay: 0.52s; }
-
 @keyframes hero-stagger-in {
-  from {
-    opacity: 0;
-    transform: translateY(20px);
-    filter: blur(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
-  }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes symbol-enter {

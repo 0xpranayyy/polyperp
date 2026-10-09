@@ -397,7 +397,8 @@ export function portfolioToWallet(portfolio: PerpsPortfolio): Wallet {
   };
 }
 
-function depositStatusToSettlement(status: string): LedgerEntry['status'] {
+/** Deposit statuses: pending | confirmed | removed (chain reorg). */
+export function depositStatusToSettlement(status: string): LedgerEntry['status'] {
   const s = status.toLowerCase();
   if (s === 'confirmed') return 'confirmed';
   if (s === 'pending') return 'pending';
@@ -405,7 +406,21 @@ function depositStatusToSettlement(status: string): LedgerEntry['status'] {
   return 'submitted';
 }
 
+/**
+ * Withdrawal statuses (docs: perps/account-management#withdrawals):
+ * pending, confirmed, removed (reorg) and failed (reverted, credited back).
+ * The set can grow; unknown values stay "submitted" rather than being guessed.
+ */
+export function withdrawalStatusToSettlement(status: string): LedgerEntry['status'] {
+  const s = status.toLowerCase();
+  if (s === 'confirmed') return 'confirmed';
+  if (s === 'pending') return 'pending';
+  if (s === 'failed' || s === 'removed') return 'failed';
+  return 'submitted';
+}
+
 export function perpsDepositToLedgerEntry(d: PerpsDeposit): LedgerEntry {
+  const status = String(d.status).toLowerCase();
   return {
     id: String(d.hash),
     userId: '',
@@ -413,25 +428,37 @@ export function perpsDepositToLedgerEntry(d: PerpsDeposit): LedgerEntry {
     amount: Number(d.amount) / 1e6,
     refId: String(d.hash),
     timestamp: new Date(Number(d.createdTimestamp)).toISOString(),
-    description: `Deposit · ${d.confirmations}/${d.requiredConfirmations} confirmations`,
-    status: depositStatusToSettlement(String(d.status)),
+    description: status === 'removed'
+      ? 'Removed by a chain reorganization'
+      : status === 'confirmed'
+        ? 'Credited to Perps'
+        : `${d.confirmations}/${d.requiredConfirmations} confirmations`,
+    status: depositStatusToSettlement(status),
   };
 }
 
 export function perpsWithdrawalToLedgerEntry(w: PerpsWithdrawal): LedgerEntry {
+  const status = String(w.status).toLowerCase();
+  // `amount` is base units; `fee` is a decimal string. How the fee applies is
+  // not documented, so it is shown alongside the amount rather than summed.
   const fee = parseFloat(String(w.fee ?? 0));
-  const gross = Number(w.amount) / 1e6;
+  const feeNote = fee > 0 ? ` · fee $${fee.toFixed(2)}` : '';
+  const detail = status === 'failed'
+    ? 'Reverted on-chain, credited back'
+    : status === 'removed'
+      ? 'Removed by a chain reorganization'
+      : status === 'confirmed'
+        ? 'Sent to your wallet'
+        : w.hash ? `${w.confirmations}/${w.requiredConfirmations} confirmations` : 'Awaiting on-chain transaction';
   return {
     id: `wd-${w.withdrawalId}`,
     userId: '',
     type: 'withdraw',
-    amount: -(gross + fee),
+    amount: -(Number(w.amount) / 1e6),
     refId: w.hash ? String(w.hash) : String(w.withdrawalId),
     timestamp: new Date(Number(w.createdTimestamp)).toISOString(),
-    description: w.hash
-      ? `Withdrawal · ${w.confirmations}/${w.requiredConfirmations} confirmations`
-      : `Withdrawal · ${String(w.status)}`,
-    status: depositStatusToSettlement(String(w.status)),
+    description: `${detail}${feeNote}`,
+    status: withdrawalStatusToSettlement(status),
   };
 }
 

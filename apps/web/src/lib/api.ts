@@ -28,6 +28,7 @@ import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import {
+  FundingOutcomeError,
   normalizeFundingError,
   pusdToBaseUnits,
   validateDepositAmount,
@@ -156,6 +157,26 @@ async function ensureMarketLeverage(
 }
 
 export { orderStatusMessage };
+
+/** This deposit's ledger record, matched by transaction hash (server-side filter). */
+async function findDeposit(session: ReturnType<typeof requireSession>, hash: string) {
+  const want = hash.toLowerCase();
+  for await (const page of session.listDeposits({ hash })) {
+    const hit = page.items.find((d) => String(d.hash).toLowerCase() === want);
+    if (hit) return hit;
+    break;
+  }
+  return null;
+}
+
+/** This withdrawal's ledger record, matched by the id `withdrawFromPerps` returned. */
+async function findWithdrawal(session: ReturnType<typeof requireSession>, id: string, since: number) {
+  for await (const page of session.listWithdrawals({ start: since - 120_000 })) {
+    const hit = page.items.find((w) => String(w.withdrawalId) === id);
+    if (hit) return hit;
+  }
+  return null;
+}
 
 export const api = {
   getNonce: async (_address: string) => ({ nonce: 'polymarket', message: 'Polymarket session' }),
@@ -705,7 +726,7 @@ export const api = {
   },
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
-    requireSession();
+    const session = requireSession();
     const client = requireSecureClient();
 
     try {
@@ -719,36 +740,43 @@ export const api = {
         { retries: 2, onRetry: (n) => onProgress?.(`Retrying approvals (${n})…`) },
       );
 
-      const before = await api.getBalance(_token);
-      const baseUnits = pusdToBaseUnits(amount);
-      onProgress?.('Submitting deposit to Perps…');
+      onProgress?.('Confirm the deposit in your wallet…');
       // Signed: a retry would sign a second deposit that can also be applied.
-      const deposit = await runSignedOnce('Deposit', () => client.depositToPerps({
-        amount: baseUnits,
+      const handle = await runSignedOnce('Deposit', () => client.depositToPerps({
+        amount: pusdToBaseUnits(amount),
         metadata: 'PerpsX deposit',
       }));
       onProgress?.('Waiting for on-chain confirmation…');
-      await deposit.wait();
-      onProgress?.('Crediting Perps account…');
+      const { transactionHash } = await handle.wait();
 
-      const deadline = Date.now() + 120_000;
-      let lastWallet = before;
+      // wait() only confirms the chain transaction; Perps credits the account
+      // afterwards (docs: perps/fund-your-account). Match this deposit by its
+      // hash instead of inferring it from a balance change, which PnL also moves.
+      const deadline = Date.now() + 180_000;
       while (Date.now() < deadline) {
-        lastWallet = await api.getBalance(_token);
-        if (lastWallet.balancePusd >= before.balancePusd + amount * 0.95) {
-          onProgress?.('Deposit credited');
-          logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
-          return lastWallet;
+        const record = await findDeposit(session, transactionHash);
+        if (record) {
+          const status = String(record.status).toLowerCase();
+          if (status === 'confirmed') {
+            onProgress?.('Deposit credited');
+            logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
+            return { wallet: await api.getBalance(_token), settled: true as boolean };
+          }
+          if (status === 'removed') {
+            throw new FundingOutcomeError(
+              'A chain reorganization removed the deposit transaction. Check your wallet balance and Activity before depositing again.',
+              false,
+            );
+          }
+          onProgress?.(`Confirming deposit · ${record.confirmations}/${record.requiredConfirmations} confirmations`);
+        } else {
+          onProgress?.('Waiting for Perps to register the deposit…');
         }
-        const pending = (await api.getLedger(_token)).some(
-          (e) => e.type === 'deposit' && (e.status === 'pending' || e.status === 'submitted'),
-        );
-        onProgress?.(pending ? 'Confirming deposit…' : 'Waiting for account credit…');
-        await new Promise((r) => setTimeout(r, 3000));
+        await new Promise((r) => setTimeout(r, 4000));
       }
-      logAudit('deposit', `+${amount} pUSD submitted — credit pending`, { wallet: _token, ok: true });
-      onProgress?.('On-chain confirmed — Perps balance credit still pending. Check activity below.');
-      return lastWallet;
+      logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
+      onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
+      return { wallet: await api.getBalance(_token), settled: false as boolean };
     } catch (err) {
       const normalized = normalizeFundingError(err);
       logAudit('deposit', normalized.message, { wallet: _token, ok: false });
@@ -759,39 +787,57 @@ export const api = {
   depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
 
   withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
-    requireSession();
+    const session = requireSession();
     const client = requireSecureClient();
     const before = await api.getBalance(_token);
 
     try {
+      // `withdrawable` already reflects the 10% reserve on open-position notional.
       validateWithdrawAmount(amount, before.withdrawable ?? before.availableBalance);
-      const baseUnits = pusdToBaseUnits(amount);
+      const baseUnits = pusdToBaseUnits(amount, 'down');
 
-      onProgress?.('Submitting withdrawal…');
+      onProgress?.('Confirm the withdrawal in your wallet…');
+      const since = Date.now();
       // Signed: never retried — see runSignedOnce.
-      await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits }));
-      onProgress?.('Waiting for withdrawal to settle…');
+      const withdrawalId = await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits }));
 
-      const deadline = Date.now() + 90_000;
+      // Track this withdrawal by the id the SDK returns. Statuses per
+      // docs: perps/account-management#withdrawals.
+      const deadline = Date.now() + 180_000;
       while (Date.now() < deadline) {
-        const wallet = await api.getBalance(_token);
-        const ledger = await api.getLedger(_token);
-        const pendingWd = ledger.some(
-          (e) => e.type === 'withdraw' && (e.status === 'pending' || e.status === 'submitted'),
-        );
-        if (wallet.availableBalance <= before.availableBalance - amount * 0.95 && !pendingWd) {
-          onProgress?.('Withdrawal settled');
-          logAudit('withdraw', `-${amount} pUSD`, { wallet: _token, ok: true });
-          return wallet;
+        const record = await findWithdrawal(session, String(withdrawalId), since);
+        if (record) {
+          const status = String(record.status).toLowerCase();
+          if (status === 'confirmed') {
+            onProgress?.('Withdrawal sent to your wallet');
+            logAudit('withdraw', `-${amount} pUSD sent`, { wallet: _token, ok: true });
+            return { wallet: await api.getBalance(_token), settled: true as boolean, withdrawalId: String(withdrawalId) };
+          }
+          if (status === 'failed') {
+            throw new FundingOutcomeError(
+              'The withdrawal could not be executed on-chain and was reverted. The amount was credited back to your Perps account.',
+              true,
+            );
+          }
+          if (status === 'removed') {
+            throw new FundingOutcomeError(
+              'A chain reorganization removed the withdrawal transaction. Check your wallet and Activity before withdrawing again.',
+              false,
+            );
+          }
+          onProgress?.(record.hash
+            ? `Confirming withdrawal · ${record.confirmations}/${record.requiredConfirmations} confirmations`
+            : 'Withdrawal accepted, waiting for the on-chain transaction…');
+        } else {
+          onProgress?.('Waiting for Perps to register the withdrawal…');
         }
-        onProgress?.(pendingWd ? 'Withdrawal pending confirmation…' : 'Refreshing balances…');
-        await new Promise((r) => setTimeout(r, 3000));
+        await new Promise((r) => setTimeout(r, 4000));
       }
-      logAudit('withdraw', `-${amount} pUSD submitted — settlement pending`, { wallet: _token, ok: true });
-      onProgress?.('Submitted — check activity for status');
-      return api.getBalance(_token);
+      logAudit('withdraw', `-${amount} pUSD requested (#${withdrawalId}) — still pending`, { wallet: _token, ok: true });
+      onProgress?.(`Withdrawal #${withdrawalId} is still pending; track it in Activity.`);
+      return { wallet: await api.getBalance(_token), settled: false as boolean, withdrawalId: String(withdrawalId) };
     } catch (err) {
-      const normalized = normalizeFundingError(err);
+      const normalized = normalizeFundingError(err, 'withdraw');
       logAudit('withdraw', normalized.message, { wallet: _token, ok: false });
       throw normalized;
     }

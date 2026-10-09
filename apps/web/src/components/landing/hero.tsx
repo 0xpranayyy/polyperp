@@ -45,18 +45,12 @@ export function LandingHero({
 
   return (
     <section aria-labelledby="hero-title" className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-40 left-[8%] h-[34rem] w-[34rem] rounded-full bg-brand/[0.045] blur-[120px]" />
-        <div className="footer-grid absolute inset-0 opacity-70" />
-        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-bg" />
-      </div>
 
       <div className="relative mx-auto grid max-w-[1280px] items-center gap-12 px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pt-16">
         <div className="hero-stagger text-center lg:text-left">
 
           <h1 id="hero-title" className="hero-stagger-item text-[2.3rem] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem]">
-            Trade stocks, indices, commodities and crypto.
-            <span className="mt-1 block text-white/40">One perpetual terminal.</span>
+            Trade stocks, indices, commodities and crypto from one perpetual terminal.
           </h1>
 
           <p className="hero-stagger-item mx-auto mt-6 max-w-xl text-base leading-relaxed text-text-muted sm:text-lg lg:mx-0">
@@ -68,10 +62,10 @@ export function LandingHero({
           <div className="hero-stagger-item mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start sm:justify-center">
             <Link
               href={tradeHref}
-              className="group inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-8 text-[15px] font-semibold text-black transition-all hover:brightness-105 active:scale-[0.98] sm:w-auto focus-ring"
+              className="group inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-8 text-[15px] font-semibold text-black transition-[filter] hover:brightness-105 sm:w-auto focus-ring"
             >
               Launch app
-              <ArrowUpRight aria-hidden="true" size={17} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+              <ArrowUpRight aria-hidden="true" size={17} />
             </Link>
             <Link
               href="/markets"

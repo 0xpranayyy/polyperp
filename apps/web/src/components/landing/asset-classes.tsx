@@ -2,16 +2,16 @@
 
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ArrowRight, BarChart3, Bitcoin, Building2, Gem } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { AssetClass, Market } from '@polyperp/shared';
 import { fmtPrice, fmtUsd } from '@/lib/format-market';
 import { Reveal } from './reveal';
 
-const CLASSES: { id: AssetClass; title: string; blurb: string; icon: typeof Bitcoin; tone: string; glow: string }[] = [
-  { id: 'crypto', title: 'Crypto', blurb: 'Majors and long-tail tokens', icon: Bitcoin, tone: 'text-amber-300', glow: 'rgba(252,211,77,0.18)' },
-  { id: 'equity', title: 'Stocks', blurb: 'Single-name equity perps', icon: Building2, tone: 'text-sky-300', glow: 'rgba(125,211,252,0.18)' },
-  { id: 'index', title: 'Indices', blurb: 'Broad market exposure', icon: BarChart3, tone: 'text-violet-300', glow: 'rgba(196,181,253,0.18)' },
-  { id: 'commodity', title: 'Commodities', blurb: 'Metals and energy', icon: Gem, tone: 'text-orange-300', glow: 'rgba(253,186,116,0.18)' },
+const CLASSES: { id: AssetClass; title: string; blurb: string }[] = [
+  { id: 'crypto', title: 'Crypto', blurb: 'Majors and long-tail tokens' },
+  { id: 'equity', title: 'Stocks', blurb: 'Single-name equity perps' },
+  { id: 'index', title: 'Indices', blurb: 'Broad market exposure' },
+  { id: 'commodity', title: 'Commodities', blurb: 'Metals and energy' },
 ];
 
 /** One card per asset class with its most active markets by 24h volume. */
@@ -31,18 +31,16 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
         </Reveal>
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {CLASSES.map((c, i) => {
+          {CLASSES.map((c) => {
             const list = markets.filter((m) => m.assetClass === c.id);
             const top = [...list].sort((a, b) => b.volume24h - a.volume24h).slice(0, 4);
-            const Icon = c.icon;
             return (
-              <Reveal key={c.id} delay={i * 70}>
+              <Reveal key={c.id}>
                 <article className="surface-card surface-card--interactive relative flex h-full flex-col overflow-hidden rounded-[var(--radius-panel)] border border-border p-5">
-                  <div className="relative mb-5 flex items-start justify-between">
-                    <Icon aria-hidden="true" size={20} className={c.tone} />
-                    <span className="rounded-full border border-white/[0.08] px-2 py-0.5 font-data text-xs tabular-nums text-text-muted">{list.length} markets</span>
+                  <div className="relative flex items-baseline justify-between gap-2">
+                    <h3 className="text-lg font-semibold">{c.title}</h3>
+                    <span className="font-data text-xs tabular-nums text-text-dim">{list.length} markets</span>
                   </div>
-                  <h3 className="relative text-lg font-semibold">{c.title}</h3>
                   <p className="relative mb-4 text-xs text-text-dim">{c.blurb}</p>
                   <ul className="relative mt-auto divide-y divide-white/[0.05]">
                     {top.map((m) => {
@@ -52,7 +50,7 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
                         <li key={m.id}>
                           <Link href={`/trade/${m.id}`} className="group flex items-center justify-between gap-2 py-2 text-sm">
                             <span className="min-w-0">
-                              <span className="block truncate font-medium transition-colors group-hover:text-brand">{m.symbol}</span>
+                              <span className="block truncate font-medium text-white/85 transition-colors group-hover:text-white">{m.symbol}</span>
                               <span className="block text-[11px] text-text-dim tabular-nums">{m.volume24h > 0 ? `${fmtUsd(m.volume24h)} vol` : '—'}</span>
                             </span>
                             <span className="shrink-0 text-right">

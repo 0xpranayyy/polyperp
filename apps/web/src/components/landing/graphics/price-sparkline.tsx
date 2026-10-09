@@ -68,16 +68,9 @@ export function PriceSparkline({
     >
       <defs>
         <linearGradient id={`${id}-fill`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.28" />
+          <stop offset="0%" stopColor={color} stopOpacity="0.14" />
           <stop offset="100%" stopColor={color} stopOpacity="0" />
         </linearGradient>
-        <filter id={`${id}-glow`}>
-          <feGaussianBlur stdDeviation="1.5" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
       </defs>
       {showGrid &&
         [0.25, 0.5, 0.75].map((f) => (
@@ -96,10 +89,9 @@ export function PriceSparkline({
         d={show.line}
         fill="none"
         stroke={color}
-        strokeWidth="2"
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
-        filter={`url(#${id}-glow)`}
         vectorEffect="non-scaling-stroke"
       />
       <circle cx={show.last.x} cy={show.last.y} r="3" fill={color} />

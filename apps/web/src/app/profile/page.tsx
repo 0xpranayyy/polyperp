@@ -1,11 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import clsx from 'clsx';
 import Link from 'next/link';
-import {
-  Activity, Check, ChevronRight, Copy, ExternalLink, History, KeyRound, Layers, PieChart, Receipt, Settings, User, Wallet,
-} from 'lucide-react';
+import { Check, ChevronRight, Copy, ExternalLink, Settings } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { getAccountRole } from '@/lib/accounts';
@@ -105,32 +102,28 @@ export default function ProfilePage() {
   };
 
   const addresses = [
-    { label: 'Signer wallet', value: user.walletAddress, hint: 'The wallet you connected. It signs your trading session.', icon: Wallet },
+    { label: 'Signer wallet', value: user.walletAddress, hint: 'The wallet you connected. It signs your trading session.' },
     ...(tradingAccount && tradingAccount.toLowerCase() !== user.walletAddress.toLowerCase()
-      ? [{ label: 'Polymarket account', value: tradingAccount, hint: 'Where your collateral and positions live. Orders trade as this account.', icon: User }]
+      ? [{ label: 'Polymarket account', value: tradingAccount, hint: 'Where your collateral and positions live. Orders trade as this account.' }]
       : []),
     ...(user.proxyWalletAddress && user.proxyWalletAddress.toLowerCase() !== user.walletAddress.toLowerCase()
-      ? [{ label: 'Session key', value: user.proxyWalletAddress, hint: 'Delegated key for this trading session. It expires and can be revoked.', icon: KeyRound }]
+      ? [{ label: 'Session key', value: user.proxyWalletAddress, hint: 'Delegated key for this trading session. It expires and can be revoked.' }]
       : []),
   ];
 
   return (
     <div className="max-w-[880px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
       <PageHeader
-                title="Profile"
+        title="Profile"
         actions={<Button asChild variant="ghost" size="sm"><Link href="/settings"><Settings aria-hidden="true" size={14} />Settings</Link></Button>}
       />
 
       {/* Identity */}
-      <Card className="relative mb-4 overflow-hidden !p-0">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-brand/[0.08] to-transparent" />
-        <div className="relative flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-7">
-          <div className="relative shrink-0">
-            <span aria-hidden className="absolute inset-0 rounded-full bg-brand/20 blur-xl" />
-            <span className="relative block rounded-full p-1 ring-1 ring-white/10">
-              <AddressAvatar address={user.walletAddress} size={72} />
-            </span>
-          </div>
+      <Card className="mb-4 !p-0">
+        <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
+          <span className="block shrink-0 rounded-full ring-1 ring-white/10">
+            <AddressAvatar address={user.walletAddress} size={64} />
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="truncate text-2xl font-semibold tracking-tight">{user.displayName}</h2>
@@ -154,29 +147,27 @@ export default function ProfilePage() {
       </Card>
 
       {/* Account snapshot */}
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[
-          { label: 'Account value', value: stats ? usd(stats.balance) : null, icon: Wallet },
-          { label: 'Unrealized PnL', value: stats ? (stats.openPositions ? signedUsd(stats.unrealizedPnl) : '—') : null, icon: Activity,
-            positive: stats && stats.openPositions ? stats.unrealizedPnl >= 0 : undefined },
-          { label: 'Fills', value: stats ? stats.totalTrades.toLocaleString() : null, icon: Receipt },
-          { label: 'Open positions', value: stats ? String(stats.openPositions) : null, icon: Layers },
-        ].map(({ label, value, icon: Icon, positive }) => (
-          <Card key={label} className="relative">
-            <Icon aria-hidden="true" size={15} className="absolute right-4 top-4 text-text-ghost" />
-            {statsState === 'loading'
-              ? <><Skeleton className="h-3 w-20" /><Skeleton className="mt-2.5 h-6 w-24" /></>
-              : <Stat label={label} value={statsState === 'error' ? '—' : (value ?? '—')} positive={positive ?? undefined} />}
-          </Card>
-        ))}
-      </div>
+      <Card padding={false} className="mb-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 [&>div]:border-border max-md:[&>div:nth-child(-n+2)]:border-b max-md:[&>div:nth-child(odd)]:border-r md:[&>div:not(:last-child)]:border-r">
+          {[
+            { label: 'Account value', value: stats ? usd(stats.balance) : null },
+            { label: 'Unrealized PnL', value: stats ? (stats.openPositions ? signedUsd(stats.unrealizedPnl) : '—') : null,
+              positive: stats && stats.openPositions ? stats.unrealizedPnl >= 0 : undefined },
+            { label: 'Fills', value: stats ? stats.totalTrades.toLocaleString() : null },
+            { label: 'Open positions', value: stats ? String(stats.openPositions) : null },
+          ].map(({ label, value, positive }) => (
+            <div key={label} className="px-5 py-4">
+              {statsState === 'loading'
+                ? <><Skeleton className="h-3 w-20" /><Skeleton className="mt-2.5 h-6 w-24" /></>
+                : <Stat label={label} value={statsState === 'error' ? '—' : (value ?? '—')} positive={positive ?? undefined} />}
+            </div>
+          ))}
+        </div>
+      </Card>
       {statsState === 'error' && <p className="-mt-2 mb-4 text-xs text-text-dim">Account stats are unavailable right now.</p>}
 
       {rewardsMine && (
         <Link href="/rewards" className="surface-card surface-card--interactive mb-4 flex items-center gap-4 rounded-[var(--radius-panel)] border border-border p-4 focus-ring">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-black/30" style={{ color: TIER_COLORS[rewardsMine.tier.tier] }}>
-            <PieChart aria-hidden="true" size={16} />
-          </span>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-medium">{fmtPts(rewardsMine.lifetimePoints)} points · {rewardsMine.tier.label}</p>
             <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.08]">
@@ -216,9 +207,8 @@ export default function ProfilePage() {
         <Card padding={false}>
           <h3 className="px-5 pt-5 pb-1 text-sm font-semibold">Addresses</h3>
           <ul className="divide-y divide-border">
-            {addresses.map(({ label, value, hint, icon: Icon }) => (
+            {addresses.map(({ label, value, hint }) => (
               <li key={label} className="flex items-start gap-3 px-5 py-3.5">
-                <Icon aria-hidden="true" size={15} className="mt-0.5 shrink-0 text-text-dim" />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-text-muted">{label}</p>
                   <p className="mt-0.5 truncate font-mono text-sm">{value}</p>
@@ -232,17 +222,16 @@ export default function ProfilePage() {
       </div>
 
       {/* Quick links */}
-      <nav aria-label="Account pages" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <nav aria-label="Account pages" className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
         {[
-          { href: '/portfolio', label: 'Portfolio', icon: PieChart },
-          { href: '/wallet', label: 'Wallet', icon: Wallet },
-          { href: '/history', label: 'History', icon: History },
-          { href: '/settings', label: 'Settings', icon: Settings },
-        ].map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href}
-            className={clsx('surface-card surface-card--interactive group flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border px-4 py-3 text-sm focus-ring')}>
-            <span className="flex items-center gap-2.5"><Icon aria-hidden="true" size={15} className="text-text-dim group-hover:text-brand transition-colors" />{label}</span>
-            <ChevronRight aria-hidden="true" size={14} className="text-text-dim transition-transform group-hover:translate-x-0.5" />
+          { href: '/portfolio', label: 'Portfolio' },
+          { href: '/wallet', label: 'Wallet' },
+          { href: '/history', label: 'History' },
+          { href: '/settings', label: 'Settings' },
+        ].map(({ href, label }) => (
+          <Link key={href} href={href} className="group inline-flex items-center gap-1 text-text-muted transition-colors hover:text-white focus-ring rounded-sm">
+            {label}
+            <ChevronRight aria-hidden="true" size={13} className="text-text-dim transition-transform group-hover:translate-x-0.5" />
           </Link>
         ))}
       </nav>

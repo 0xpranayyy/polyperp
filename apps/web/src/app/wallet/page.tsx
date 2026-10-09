@@ -13,10 +13,21 @@ import { Card, Input, Badge, PageHeader, EmptyState, Skeleton } from '@/componen
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Clock, Download, Wallet } from 'lucide-react';
 import { signedUsd, timeAgo, usd } from '@/lib/format-account';
 import { WalletBalance } from '@/components/account/wallet-balance';
-import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
+import { FundingOutcomeError, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
+import { IndeterminateResultError } from '@/lib/retry';
 import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
 
+
+/**
+ * A one-click retry is only safe when nothing could have been applied. After an
+ * indeterminate signed request or a reorg, the user must check Activity first.
+ */
+function retryAllowed(e: unknown): boolean {
+  if (e instanceof IndeterminateResultError) return false;
+  if (e instanceof FundingOutcomeError) return e.retryable;
+  return true;
+}
 
 function statusBadge(status?: LedgerEntry['status']) {
   if (!status || status === 'confirmed') return null;
@@ -97,15 +108,19 @@ export default function WalletPage() {
     setRetryAction(null);
     setStatus('Approving…');
     try {
-      await api.deposit(account.token, amount, setStatus);
+      const result = await api.deposit(account.token, amount, setStatus);
       await refresh();
       await loadLedger();
-      setStatus('Deposit complete');
-      pushToast('Deposit credited to Perps', 'success');
+      if (result.settled) {
+        setStatus(null);
+        pushToast(`${amount} pUSD credited to your Perps account`, 'success');
+      } else {
+        pushToast('Deposit sent on-chain. Perps has not credited it yet; it will show in Activity.', 'info');
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Deposit failed';
       setLastError(msg);
-      setRetryAction('deposit');
+      setRetryAction(retryAllowed(e) ? 'deposit' : null);
       setStatus(null);
       pushToast(msg, 'error');
     }
@@ -129,15 +144,19 @@ export default function WalletPage() {
     setRetryAction(null);
     setStatus('Withdrawing…');
     try {
-      await api.withdraw(account.token, amount, setStatus);
+      const result = await api.withdraw(account.token, amount, setStatus);
       await refresh();
       await loadLedger();
-      setStatus(null);
-      pushToast('Withdrawal submitted', 'success');
+      if (result.settled) {
+        setStatus(null);
+        pushToast(`${amount} pUSD sent to your wallet`, 'success');
+      } else {
+        pushToast(`Withdrawal #${result.withdrawalId} requested. It is still pending; track it in Activity.`, 'info');
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Withdraw failed';
       setLastError(msg);
-      setRetryAction('withdraw');
+      setRetryAction(retryAllowed(e) ? 'withdraw' : null);
       setStatus(null);
       pushToast(msg, 'error');
     }

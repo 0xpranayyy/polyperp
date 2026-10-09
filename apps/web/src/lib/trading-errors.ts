@@ -41,6 +41,11 @@ function validationCopy(raw: string): TradingErrorPresentation {
   if (notional) return { title: 'Order is below minimum', detail: `Minimum order notional is $${notional[1]}.`, action: 'Increase the order size.', retryable: false };
   const deposit = normalized.match(/^minimum (?:perps )?deposit is ([0-9]+(?:\.[0-9]+)?) pUSD$/i);
   if (deposit) return { title: 'Deposit is below minimum', detail: `Minimum deposit is ${deposit[1]} pUSD.`, action: 'Enter at least the minimum amount.', retryable: false };
+  const withdrawable = normalized.match(/^insufficient withdrawable balance \(\$([0-9,]+(?:\.[0-9]+)?) available\)$/i);
+  if (withdrawable) return { title: 'Amount exceeds withdrawable balance', detail: `$${withdrawable[1]} is available to withdraw.`, action: 'Enter a smaller amount.', retryable: false };
+  if (/^amount exceeds withdrawable balance$/i.test(normalized)) return { title: 'Amount exceeds withdrawable balance', detail: 'Perps rejected the amount. Open positions and orders reserve part of your balance.', action: 'Refresh your balance and enter a smaller amount.', retryable: false };
+  if (/^insufficient pUSD in your polymarket wallet/i.test(normalized)) return { title: 'Not enough pUSD', detail: 'Your Polymarket wallet does not hold enough pUSD for this deposit.', action: `Add pUSD on Polygon, then deposit at least the minimum.`, retryable: false };
+  if (/^transaction cancelled in wallet$/i.test(normalized)) return { title: 'Cancelled in wallet', detail: 'You cancelled the request in your wallet. Nothing was sent.', action: 'Try again when you are ready.', retryable: true };
   if (/^post-only applies to GTC limit orders(?: only)?$/i.test(normalized)) return { title: 'Invalid order options', detail: 'Post-only is available on GTC limit orders.', action: 'Choose a GTC limit order or turn off post-only.', retryable: false };
   if (/^[A-Z0-9-]{2,20} supports isolated margin only$/i.test(normalized)) return { title: 'Margin mode unavailable', detail: 'This market supports isolated margin only.', action: 'Select isolated margin.', retryable: false };
   if (/^[A-Z0-9-]{2,20} has settled and no longer accepts orders$/i.test(normalized)) return { title: 'Market is settled', detail: 'This market no longer accepts orders.', action: 'Choose another market.', retryable: false };
