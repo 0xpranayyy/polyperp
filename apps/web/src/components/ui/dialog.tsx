@@ -142,7 +142,7 @@ export function DialogActions({
   confirmLabel?: string;
   cancelLabel?: string;
   loading?: boolean;
-  confirmVariant?: 'primary' | 'danger';
+  confirmVariant?: 'primary' | 'danger' | 'buy' | 'sell';
 }) {
   return (
     <div className="flex gap-2">

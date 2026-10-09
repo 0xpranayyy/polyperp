@@ -52,37 +52,46 @@ export function Tabs({
   );
 }
 
+/**
+ * Tabs for the header strip of a panel. Segments are inset 8px from the panel
+ * edge with a radius 8px smaller than the panel, so they never collide with the
+ * panel's rounded corners. Left-aligned by default; `fill` spreads them evenly.
+ */
 export function PanelTabs({
   tabs,
   active,
   onChange,
   className,
+  fill = false,
 }: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
   className?: string;
+  fill?: boolean;
 }) {
   return (
-    <div
-      role="tablist"
-      className={clsx('flex border-b border-border shrink-0 overflow-x-auto', className)}
-    >
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={active === tab.id}
-          onClick={() => onChange(tab.id)}
-          className={clsx(
-            'flex-1 min-w-[4.5rem] py-2.5 px-2 text-xs font-medium transition-colors whitespace-nowrap focus-ring',
-            active === tab.id ? 'text-white border-b-2 border-brand' : 'text-text-muted hover:text-white',
-          )}
-        >
-          {tab.label}
-        </button>
-      ))}
+    <div className={clsx('shrink-0 border-b border-border bg-white/[0.012] p-2', className)}>
+      <div role="tablist" className={clsx('flex gap-1 overflow-x-auto scrollbar-none', fill && 'w-full')}>
+        {tabs.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={active === tab.id}
+            onClick={() => onChange(tab.id)}
+            className={clsx(
+              'rounded-[calc(var(--radius-panel)-8px)] px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-200 focus-ring',
+              fill && 'flex-1',
+              active === tab.id
+                ? 'bg-white/[0.08] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]'
+                : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
+            )}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

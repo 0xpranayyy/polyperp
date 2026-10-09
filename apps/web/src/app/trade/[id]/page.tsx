@@ -10,17 +10,15 @@ import { api } from '@/lib/api';
 import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { PriceChart, type ChartInterval } from '@/components/price-chart';
 import { OrderBookPanel, TradesPanel } from '@/components/orderbook';
-import { MarketOverviewBar } from '@/components/market-overview-bar';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import { MarketOverviewPanel } from '@/components/market-overview-panel';
-import { MarketSwitcher } from '@/components/market-switcher';
+import { MarketHeader } from '@/components/market-header';
 import { TradePanel } from '@/components/trade-panel';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
 import { PositionsTable } from '@/components/positions-table';
 import { Card, PanelTabs } from '@/components/ui';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
-import { fmtPct, fmtPrice } from '@/lib/format-market';
 import { saveSettings, loadSettings } from '@/lib/settings-store';
 import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
 
@@ -175,18 +173,7 @@ export default function TradePage() {
       */}
       <h1 className="sr-only">{market.symbol} perpetual futures — The Terminal</h1>
 
-      {/* Header — compact on mobile */}
-      <div className="flex items-center justify-between gap-3 mb-3">
-        <MarketSwitcher market={market} />
-        <div className="text-right shrink-0">
-          <p className="text-lg sm:text-2xl font-semibold tabular-nums tracking-tight">${fmtPrice(market.markPrice)}</p>
-          <p className={clsx('text-label sm:text-xs tabular-nums font-medium', market.change24h >= 0 ? 'text-green' : 'text-red')}>
-            {fmtPct(market.change24h)} 24h
-          </p>
-        </div>
-      </div>
-
-      <MarketOverviewBar market={market} />
+      <MarketHeader market={market} />
 
       {/*
         Mobile: scroll stack (Trade → Chart → Book) — no hide/show tabs (prevents chart blink).
@@ -217,6 +204,7 @@ export default function TradePage() {
           padding={false}
         >
           <PanelTabs
+            fill
             tabs={[
               { id: 'overview', label: 'Overview' },
               { id: 'book', label: 'Book' },

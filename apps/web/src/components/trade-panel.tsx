@@ -228,9 +228,28 @@ export function TradePanel({
   return (
     <>
       <Card className={clsx('flex flex-col', compact ? 'gap-3 p-3' : 'gap-4')}>
-        <div className="flex gap-2">
-          <Button variant={side === 'buy' ? 'long' : 'ghost'} className={clsx('flex-1', side === 'buy' && 'ring-1 ring-green/50')} onClick={() => setSide('buy')}>Long</Button>
-          <Button variant={side === 'sell' ? 'short' : 'ghost'} className={clsx('flex-1', side === 'sell' && 'ring-1 ring-red/50')} onClick={() => setSide('sell')}>Short</Button>
+        {/* Two-tone side switch: one track, the active half lights up in its side's colour. */}
+        <div role="radiogroup" aria-label="Order side" className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-control)] border border-border bg-surface-2">
+          {(['buy', 'sell'] as const).map((s) => {
+            const on = side === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                onClick={() => setSide(s)}
+                className={clsx(
+                  'h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-all duration-200 focus-ring',
+                  on && s === 'buy' && 'bg-green/15 text-green shadow-[inset_0_0_0_1px_rgba(0,230,118,0.4),0_0_20px_-6px_rgba(0,230,118,0.5)]',
+                  on && s === 'sell' && 'bg-red/15 text-red shadow-[inset_0_0_0_1px_rgba(255,82,82,0.4),0_0_20px_-6px_rgba(255,82,82,0.5)]',
+                  !on && 'text-text-muted hover:text-white hover:bg-white/[0.04]',
+                )}
+              >
+                {s === 'buy' ? 'Long' : 'Short'}
+              </button>
+            );
+          })}
         </div>
 
         <Tabs fill label="Order type" tabs={[{ id: 'market', label: 'Market' }, { id: 'limit', label: 'Limit' }]} active={orderType} onChange={(id) => setOrderType(id as 'market' | 'limit')} />
@@ -403,7 +422,7 @@ export function TradePanel({
                 {renewing ? 'Renewing…' : 'Renew session'}
               </button>
             )}
-            <Button variant={side === 'buy' ? 'primary' : 'danger'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
+            <Button variant={side === 'buy' ? 'buy' : 'sell'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
               {loading ? 'Submitting…' : `${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
             </Button>
             <p className="text-micro text-text-dim text-center">Press ? for keyboard shortcuts</p>
@@ -421,7 +440,7 @@ export function TradePanel({
             onConfirm={() => void submitOrder()}
             confirmLabel={`${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
             loading={loading}
-            confirmVariant={side === 'buy' ? 'primary' : 'danger'}
+            confirmVariant={side === 'buy' ? 'buy' : 'sell'}
           />
         }
       >

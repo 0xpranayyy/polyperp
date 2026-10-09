@@ -2,7 +2,7 @@ import * as React from 'react';
 import clsx from 'clsx';
 import { Spinner } from './spinner';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'long' | 'short' | 'danger';
+type Variant = 'primary' | 'secondary' | 'ghost' | 'long' | 'short' | 'danger' | 'buy' | 'sell';
 type Size = 'sm' | 'md' | 'lg';
 type ButtonOptions = {
   variant?: Variant;
@@ -22,6 +22,9 @@ const variants: Record<Variant, string> = {
   long: 'bg-gradient-to-b from-green/[0.16] to-green/[0.08] text-green border border-green/30 hover:from-green/[0.22] hover:to-green/[0.12] hover:border-green/45',
   short: 'bg-gradient-to-b from-red/[0.16] to-red/[0.08] text-red border border-red/30 hover:from-red/[0.22] hover:to-red/[0.12] hover:border-red/45',
   danger: 'bg-red text-white shadow-[0_6px_24px_-12px_rgba(255,82,82,0.7)] hover:brightness-110',
+  /** Solid side-coloured submit buttons for the order ticket. */
+  buy: 'bg-gradient-to-b from-[#1bf08a] to-green text-black font-semibold shadow-[0_8px_28px_-12px_rgba(0,230,118,0.75)] hover:brightness-105',
+  sell: 'bg-gradient-to-b from-[#ff6b6b] to-red text-white font-semibold shadow-[0_8px_28px_-12px_rgba(255,82,82,0.75)] hover:brightness-105',
 };
 const sizes: Record<Size, string> = {
   sm: 'h-8 px-3 text-xs',
