@@ -3,9 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import {
-  Check, Copy, Crown, Flame, Gift, Lock, Medal, Sparkles, Target, Trophy, Users, Zap,
-} from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import { REWARDS_CONFIG, TIERS } from '@polyperp/shared';
 import { Card, EmptyState, Skeleton, Tabs } from '@/components/ui';
 import { rewardsApi, shortAddress, useRewardsStore, type LeaderboardRow, type RewardsProfile } from '@/lib/rewards-client';
@@ -36,14 +34,8 @@ function useCountdown(end: number) {
 export function TierBadge({ tier, label, size = 'md' }: { tier: string; label: string; size?: 'sm' | 'md' }) {
   const color = TIER_COLORS[tier] ?? TIER_COLORS.bronze;
   return (
-    <span
-      className={clsx(
-        'inline-flex items-center gap-1.5 rounded-full font-semibold border',
-        size === 'sm' ? 'px-2 py-0.5 text-micro' : 'px-3 py-1 text-xs',
-      )}
-      style={{ color, borderColor: `${color}55`, background: `${color}14` }}
-    >
-      <Crown aria-hidden="true" size={size === 'sm' ? 10 : 12} />
+    <span className={clsx('inline-flex items-center gap-1.5 font-medium text-white/85', size === 'sm' ? 'text-xs' : 'text-sm')}>
+      <span aria-hidden className={clsx('rounded-[2px]', size === 'sm' ? 'h-2 w-2' : 'h-2.5 w-2.5')} style={{ background: color }} />
       {label}
     </span>
   );
@@ -53,7 +45,7 @@ function ProgressBar({ value, color, label }: { value: number; color?: string; l
   const pct = Math.round(Math.max(0, Math.min(1, value)) * 100);
   return (
     <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
-      className="h-2 rounded-full bg-surface-3 overflow-hidden">
+      className="h-1.5 rounded-full bg-white/[0.07] overflow-hidden">
       <div
         className="h-full rounded-full transition-[width] duration-700"
         style={{ width: `${pct}%`, background: color ?? 'var(--color-brand)' }}
@@ -72,12 +64,10 @@ export function RewardsHero({ profile }: { profile: RewardsProfile }) {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <TierBadge tier={tier.tier} label={tier.label} />
-            <span className="text-micro uppercase tracking-[var(--tracking-eyebrow)] text-text-dim">
-              Season {season.id} · ends in {endsIn}
-            </span>
+            <span className="text-sm text-text-dim">Season {season.id} · ends in {endsIn}</span>
           </div>
-          <p className="text-xs text-text-muted">Points this season</p>
-          <p className="font-data text-4xl sm:text-5xl font-semibold tracking-[var(--tracking-display)] tabular-nums mt-1">
+          <p className="text-sm text-text-muted">Points this season</p>
+          <p className="text-[2.6rem] sm:text-[3.25rem] font-semibold leading-none tracking-[-0.02em] tabular-nums mt-1">
             {fmtPts(season.points)}
           </p>
           <div className="mt-5 max-w-md">
@@ -90,31 +80,27 @@ export function RewardsHero({ profile }: { profile: RewardsProfile }) {
             <ProgressBar value={tier.progress} color={color} label={`Progress to ${tier.next?.label ?? 'top tier'}`} />
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 self-end">
-          <HeroStat icon={Trophy} label="Season rank" value={season.rank ? `#${season.rank}` : '—'}
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-5 self-end border-t border-border pt-5 lg:border-t-0 lg:pt-0">
+          <HeroStat label="Season rank" value={season.rank ? `#${season.rank}` : '—'}
             sub={season.participants
               ? `of ${season.participants.toLocaleString()}${profile.lifetimeRank ? ` · all-time #${profile.lifetimeRank}` : ''}`
               : 'Trade to rank'} />
-          <HeroStat icon={Flame} label="Streak" value={`${streak.current}d`} sub={`Best ${streak.best}d`}
+          <HeroStat label="Streak" value={`${streak.current}d`} sub={`Best ${streak.best}d`}
             accent={streak.current >= REWARDS_CONFIG.streakBonusFromDay ? '#ff9f43' : undefined} />
-          <HeroStat icon={Zap} label="Multiplier" value={`×${tier.multiplier.toFixed(2)}`} sub={`${tier.label} tier`} />
-          <HeroStat icon={Users} label="Referrals" value={String(profile.referrals.count)} sub={`${fmtPts(profile.referrals.points)} pts`} />
-        </div>
+          <HeroStat label="Multiplier" value={`×${tier.multiplier.toFixed(2)}`} sub={`${tier.label} tier`} />
+          <HeroStat label="Referrals" value={String(profile.referrals.count)} sub={`${fmtPts(profile.referrals.points)} pts`} />
+        </dl>
       </div>
     </Card>
   );
 }
 
-function HeroStat({ icon: Icon, label, value, sub, accent }: {
-  icon: typeof Trophy; label: string; value: string; sub: string; accent?: string;
-}) {
+function HeroStat({ label, value, sub, accent }: { label: string; value: string; sub: string; accent?: string }) {
   return (
-    <div className="rounded-[var(--radius-control)] border border-glass-border bg-glass p-3 min-w-0">
-      <p className="flex items-center gap-1.5 text-micro uppercase tracking-wider text-text-dim">
-        <Icon aria-hidden="true" size={12} style={accent ? { color: accent } : undefined} />{label}
-      </p>
-      <p className="font-data text-xl font-semibold tabular-nums mt-1 truncate" style={accent ? { color: accent } : undefined}>{value}</p>
-      <p className="text-micro text-text-dim truncate">{sub}</p>
+    <div className="min-w-0">
+      <dt className="text-xs text-text-muted">{label}</dt>
+      <dd className="mt-1 text-xl font-semibold tabular-nums truncate" style={accent ? { color: accent } : undefined}>{value}</dd>
+      <dd className="text-xs text-text-dim truncate">{sub}</dd>
     </div>
   );
 }
@@ -124,7 +110,7 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
   return (
     <Card className="!p-5">
       <div className="flex items-center justify-between mb-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><Target aria-hidden="true" size={16} className="text-brand" />Daily quests</h2>
+        <h2 className="text-sm font-semibold">Daily quests</h2>
         <span className="text-xs text-text-dim tabular-nums">{done}/{profile.quests.length} · resets 00:00 UTC</span>
       </div>
       <ul className="space-y-3">
@@ -134,7 +120,7 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
           const value = q.target >= 1000 ? `$${shown.toLocaleString()}` : shown;
           const target = q.target >= 1000 ? `$${q.target.toLocaleString()}` : q.target;
           return (
-            <li key={q.id} className={clsx('rounded-[var(--radius-control)] border p-3', q.complete ? 'border-brand/30 bg-brand-dim' : 'border-border bg-surface-2/50')}>
+            <li key={q.id} className={clsx('rounded-[var(--radius-control)] border p-3', q.complete ? 'border-white/[0.12] bg-white/[0.035]' : 'border-border bg-transparent')}>
               <div className="flex items-center justify-between gap-3 mb-2">
                 <span className="flex items-center gap-2 text-sm min-w-0">
                   {q.complete
@@ -142,7 +128,7 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
                     : <span aria-hidden="true" className="w-3.5 h-3.5 rounded-full border border-border-hover shrink-0" />}
                   <span className="truncate">{q.title}</span>
                 </span>
-                <span className="text-xs font-medium text-brand shrink-0">+{q.points}</span>
+                <span className="text-xs font-medium text-text-muted tabular-nums shrink-0">+{q.points}</span>
               </div>
               <ProgressBar value={q.value / q.target} label={`${q.title}: ${value} of ${target}`} />
               <p className="text-micro text-text-dim mt-1.5 tabular-nums">{value} / {target}</p>
@@ -156,8 +142,12 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
 
 export function ReferralCard({ profile }: { profile: RewardsProfile }) {
   const [copied, setCopied] = useState(false);
-  const link = typeof window === 'undefined' ? '' : `${window.location.origin}/?ref=${profile.referralCode}`;
+  // Built after mount: reading window during render made the server and client HTML differ.
+  const [origin, setOrigin] = useState('');
+  useEffect(() => { setOrigin(window.location.origin); }, []);
+  const link = origin ? `${origin}/?ref=${profile.referralCode}` : '';
   const copy = async () => {
+    if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -166,30 +156,33 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
   };
   return (
     <Card className="!p-5">
-      <h2 className="flex items-center gap-2 text-sm font-semibold mb-1"><Gift aria-hidden="true" size={16} className="text-brand" />Invite traders</h2>
+      <h2 className="text-sm font-semibold mb-1">Invite traders</h2>
       <p className="text-xs text-text-muted mb-4">
         Earn {Math.round(REWARDS_CONFIG.referralShare * 100)}% of the volume points your referrals earn. They get a {REWARDS_CONFIG.welcomeBonus}-point
         welcome bonus after their first ${REWARDS_CONFIG.welcomeBonusVolumeUsd} of volume.
       </p>
       <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-2 pl-3 pr-1 py-1">
         <code className="flex-1 min-w-0 truncate text-xs text-text-muted select-all">{link || profile.referralCode}</code>
-        <button type="button" onClick={copy} aria-label="Copy referral link"
-          className="flex items-center gap-1 rounded-[calc(var(--radius-control)-4px)] bg-white text-black px-2.5 py-1.5 text-xs font-medium focus-ring">
+        <button type="button" onClick={copy} aria-label="Copy referral link" disabled={!link}
+          className="flex items-center gap-1 rounded-[calc(var(--radius-control)-4px)] border border-white/[0.12] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/[0.06] disabled:opacity-40 focus-ring">
           {copied ? <Check aria-hidden="true" size={12} /> : <Copy aria-hidden="true" size={12} />}{copied ? 'Copied' : 'Copy'}
         </button>
       </div>
       <p className="sr-only" aria-live="polite">{copied ? 'Referral link copied' : ''}</p>
-      <div className="grid grid-cols-2 gap-3 mt-4 text-center">
-        <div className="rounded-[var(--radius-control)] bg-surface-2/60 py-2.5">
-          <p className="font-data text-lg font-semibold tabular-nums">{profile.referrals.count}</p>
-          <p className="text-micro text-text-dim">Traders referred</p>
+      <dl className="mt-5 grid grid-cols-3 gap-4">
+        <div>
+          <dt className="text-xs text-text-muted">Traders referred</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count}</dd>
         </div>
-        <div className="rounded-[var(--radius-control)] bg-surface-2/60 py-2.5">
-          <p className="font-data text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</p>
-          <p className="text-micro text-text-dim">Points earned</p>
+        <div>
+          <dt className="text-xs text-text-muted">Points earned</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</dd>
         </div>
-      </div>
-      <p className="text-micro text-text-dim mt-3">Code <span className="font-mono text-text-muted">{profile.referralCode}</span></p>
+        <div>
+          <dt className="text-xs text-text-muted">Your code</dt>
+          <dd className="mt-1 font-mono text-lg tabular-nums">{profile.referralCode}</dd>
+        </div>
+      </dl>
     </Card>
   );
 }
@@ -205,7 +198,7 @@ export function AchievementsGrid({ profile }: { profile: RewardsProfile }) {
   return (
     <section aria-labelledby="achievements-heading">
       <div className="flex items-center justify-between mb-3">
-        <h2 id="achievements-heading" className="flex items-center gap-2 text-sm font-semibold"><Medal aria-hidden="true" size={16} className="text-brand" />Achievements</h2>
+        <h2 id="achievements-heading" className="text-sm font-semibold">Achievements</h2>
         <span className="text-xs text-text-dim tabular-nums">{unlocked}/{profile.achievements.length} unlocked</span>
       </div>
       <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -213,23 +206,21 @@ export function AchievementsGrid({ profile }: { profile: RewardsProfile }) {
           const on = !!a.unlockedAt;
           return (
             <li key={a.id} className={clsx(
-              'relative rounded-[var(--radius-panel)] border p-4 transition-colors',
-              on ? 'border-brand/25 bg-gradient-to-br from-brand/10 to-transparent'
-                : a.id === nextUp ? 'border-white/20 bg-surface' : 'border-border bg-surface',
+              'rounded-[var(--radius-panel)] border p-4',
+              on ? 'border-white/[0.14] bg-white/[0.03]' : a.id === nextUp ? 'border-white/[0.14] bg-surface' : 'border-border bg-surface',
             )}>
-              {a.id === nextUp && (
-                <span className="absolute top-3 right-3 rounded-full bg-white/10 px-2 py-0.5 text-micro font-medium text-white">Next up</span>
-              )}
-              <span className={clsx('flex items-center justify-center w-9 h-9 rounded-full mb-3',
-                on ? 'bg-brand text-black' : 'bg-surface-3 text-text-ghost')}>
-                {on ? <Sparkles aria-hidden="true" size={16} /> : <Lock aria-hidden="true" size={14} />}
-              </span>
-              <p className={clsx('text-sm font-medium', !on && 'text-text-muted')}>{a.title}</p>
+              <div className="flex items-start justify-between gap-2">
+                <p className={clsx('text-sm font-medium', !on && 'text-text-muted')}>{a.title}</p>
+                <span className="shrink-0 text-xs tabular-nums text-text-dim">+{a.points}</span>
+              </div>
               <p className="text-xs text-text-dim mt-0.5">{a.description}</p>
-              <p className="text-micro mt-2 tabular-nums">
-                <span className={on ? 'text-brand' : 'text-text-dim'}>+{a.points} pts</span>
-                {on && <span className="text-text-dim"> · {new Date(a.unlockedAt!).toLocaleDateString()}</span>}
-              </p>
+              {on && (
+                <p className="mt-3 flex items-center gap-1.5 text-xs text-text-muted">
+                  <Check aria-hidden="true" size={13} className="text-green" />
+                  Unlocked {new Date(a.unlockedAt!).toLocaleDateString()}
+                </p>
+              )}
+              {!on && a.id === nextUp && <p className="mt-2 text-xs font-medium text-white/80">Next up</p>}
               {!on && (
                 <div className="mt-2.5">
                   <ProgressBar value={a.progress} color="rgba(255,255,255,0.55)" label={`${a.title} progress`} />
@@ -268,7 +259,7 @@ export function Leaderboard() {
     <Card padding={false} className="overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 p-4 border-b border-border">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Trophy aria-hidden="true" size={16} className="text-brand" />Leaderboard</h2>
+          <h2 className="text-sm font-semibold">Leaderboard</h2>
           <p className="text-micro text-text-dim mt-0.5">Self-reported fills, checked against Polymarket&apos;s public trades.</p>
         </div>
         <Tabs size="sm" label="Leaderboard period" tabs={[{ id: 'season', label: 'This week' }, { id: 'all', label: 'All time' }]} active={scope}
@@ -298,10 +289,7 @@ export function Leaderboard() {
                 return (
                 <tr key={`${r.rank}-${r.address}`} className={clsx(isYou && 'bg-brand-dim')}>
                   <td className="px-4 py-2.5 tabular-nums">
-                    {r.rank <= 3
-                      ? <span className="inline-flex w-6 h-6 items-center justify-center rounded-full text-micro font-bold text-black"
-                        style={{ background: ['#ffd54f', '#cfd6dc', '#d79a5b'][r.rank - 1] }}>{r.rank}</span>
-                      : <span className="text-text-muted pl-1.5">{r.rank}</span>}
+                    <span className={r.rank <= 3 ? 'font-semibold text-white' : 'text-text-muted'}>{r.rank}</span>
                   </td>
                   <td className="px-4 py-2.5 font-mono text-xs">
                     {r.address}{isYou && <span className="ml-2 font-sans text-micro font-semibold text-brand">You</span>}
@@ -316,7 +304,7 @@ export function Leaderboard() {
               {/* Outside the top rows: pin your own position so you always know where you stand. */}
               {me && profile && myRank && myPoints != null && !rows.some((r) => r.address === me) && (
                 <tr className="bg-brand-dim border-t-2 border-brand/30">
-                  <td className="px-4 py-2.5 tabular-nums"><span className="text-text-muted pl-1.5">{myRank}</span></td>
+                  <td className="px-4 py-2.5 tabular-nums"><span className="text-text-muted">{myRank}</span></td>
                   <td className="px-4 py-2.5 font-mono text-xs">{me}<span className="ml-2 font-sans text-micro font-semibold text-brand">You</span></td>
                   <td className="px-4 py-2.5 hidden sm:table-cell"><TierBadge tier={profile.tier.tier} label={profile.tier.label} size="sm" /></td>
                   <td className="px-4 py-2.5 text-right font-data tabular-nums">{fmtPts(myPoints)}</td>
@@ -447,7 +435,7 @@ export function RewardsStatsStrip({ profile }: { profile: RewardsProfile }) {
         {items.map((i) => (
           <div key={i.label} className="px-4 py-3.5">
             <dt className="text-xs text-text-muted">{i.label}</dt>
-            <dd className="mt-1 font-data text-base font-semibold tabular-nums">{i.value}</dd>
+            <dd className="mt-1 text-base font-semibold tabular-nums">{i.value}</dd>
           </div>
         ))}
       </dl>
@@ -469,7 +457,7 @@ export function RewardsHowItWorks() {
         <ol className="space-y-4">
           {steps.map((s) => (
             <li key={s.n} className="flex gap-3">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-brand/30 bg-brand/[0.08] text-xs font-semibold text-brand">{s.n}</span>
+              <span className="w-5 shrink-0 pt-px text-sm tabular-nums text-text-dim">{s.n}.</span>
               <div>
                 <p className="text-sm font-medium">{s.title}</p>
                 <p className="mt-0.5 text-xs text-text-dim">{s.body}</p>
@@ -485,7 +473,7 @@ export function RewardsHowItWorks() {
             <li key={t.id} className="flex items-center gap-3">
               <span className="relative h-8 flex-1">
                 <span aria-hidden className="absolute inset-y-0 left-0 rounded-[calc(var(--radius-control)-4px)] border"
-                  style={{ width: `${36 + i * 16}%`, borderColor: `${TIER_COLORS[t.id]}55`, background: `linear-gradient(90deg, ${TIER_COLORS[t.id]}26, transparent)` }} />
+                  style={{ width: `${36 + i * 16}%`, borderColor: `${TIER_COLORS[t.id]}40`, background: `${TIER_COLORS[t.id]}18` }} />
               </span>
               <span className="w-32 shrink-0">
                 <span className="block text-sm font-medium" style={{ color: TIER_COLORS[t.id] }}>{t.label}</span>

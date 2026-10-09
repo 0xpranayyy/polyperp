@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePrivy } from '@privy-io/react-auth';
-import { Crown, Gift, Medal, Sparkles, Target } from 'lucide-react';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
@@ -13,14 +12,6 @@ import {
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
-
-const PERKS = [
-  { icon: Sparkles, title: 'Points on every trade', body: 'Earn points for the volume you trade on PerpsX, with a bonus for maker fills.' },
-  { icon: Crown, title: 'Climb five tiers', body: 'Bronze to Diamond. Higher tiers earn a bigger multiplier on future volume.' },
-  { icon: Target, title: 'Quests and streaks', body: 'Three fresh daily quests, plus streak bonuses for trading days in a row.' },
-  { icon: Medal, title: 'Achievements', body: 'Unlock badges for milestones like your first maker fill or $100k in volume.' },
-  { icon: Gift, title: 'Invite traders', body: 'Share your link and earn a share of the points your referrals earn.' },
-];
 
 function JoinPanel() {
   const { authenticated } = usePrivy();
@@ -58,35 +49,25 @@ function JoinPanel() {
   };
 
   return (
-    <Card className="relative overflow-hidden !p-0">
-      <div className="relative px-5 py-10 sm:px-10 sm:py-14 text-center">
-        <h1 className="text-3xl sm:text-4xl font-semibold tracking-[var(--tracking-display)]">Every trade earns points.</h1>
-        <p className="text-sm text-text-muted mt-3 max-w-lg mx-auto">
-          Climb tiers, complete daily quests, keep your streak alive and race the weekly leaderboard. Joining takes one free
-          wallet signature, with no transaction and no gas.
-        </p>
-        {referral && <p className="text-xs text-brand mt-3">Referral code {referral} will be applied when you join.</p>}
-        <div className="mt-6 flex flex-col items-center gap-2">
-          {!authenticated ? (
-            <WalletConnectButton label="Connect wallet to join" />
-          ) : (
-            <Button onClick={join} loading={busy || walletLoading} disabled={!walletClient || busy}>
-              {status === 'unjoined' && !otherWallet ? 'Join Rewards' : 'Sign in & join Rewards'}
-            </Button>
-          )}
-          {walletFailed && <p className="text-xs text-red">Your wallet did not respond. Reconnect it and try again.</p>}
-          {otherWallet && <p className="text-xs text-text-dim">Rewards is signed in with a different wallet. Sign in with this one to switch.</p>}
-        </div>
-        <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-left">
-          {PERKS.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="rounded-[var(--radius-control)] border border-glass-border bg-glass p-4">
-              <Icon aria-hidden="true" size={18} className="text-brand mb-2" />
-              <p className="text-sm font-medium">{title}</p>
-              <p className="text-xs text-text-dim mt-1">{body}</p>
-            </li>
-          ))}
-        </ul>
+    <Card className="!p-6 sm:!p-8">
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Every trade earns points.</h1>
+      <p className="mt-3 max-w-xl text-text-muted">
+        Earn points for the volume you trade on PerpsX, with bonuses for daily quests, trading streaks and referrals.
+        Joining takes one wallet signature. No transaction, no gas.
+      </p>
+      {referral && <p className="mt-3 text-sm text-text-muted">Referral code <span className="font-mono text-white">{referral}</span> will be applied when you join.</p>}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        {!authenticated ? (
+          <WalletConnectButton label="Connect wallet to join" />
+        ) : (
+          <Button onClick={join} loading={busy || walletLoading} disabled={!walletClient || busy}>
+            {status === 'unjoined' && !otherWallet ? 'Join Rewards' : 'Sign in & join Rewards'}
+          </Button>
+        )}
+        <Link href="/legal/rewards" className="text-sm text-text-muted underline decoration-white/25 underline-offset-4 hover:text-white">Rewards terms</Link>
       </div>
+      {walletFailed && <p className="mt-3 text-xs text-red">Your wallet did not respond. Reconnect it and try again.</p>}
+      {otherWallet && <p className="mt-3 text-xs text-text-dim">Rewards is signed in with a different wallet. Sign in with this one to switch.</p>}
     </Card>
   );
 }

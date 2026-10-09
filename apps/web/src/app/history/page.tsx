@@ -256,10 +256,6 @@ export default function HistoryPage() {
                   {g.rows.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-white/[0.02]">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className={clsx('flex h-8 w-8 shrink-0 items-center justify-center rounded-full border',
-                          p.amount >= 0 ? 'border-green/25 bg-green/10 text-green' : 'border-red/25 bg-red/10 text-red')}>
-                          <Percent aria-hidden="true" size={13} />
-                        </span>
                         <div className="min-w-0">
                           <p className="truncate font-medium">{symbol(p.marketId)}</p>
                           <p className="text-xs text-text-dim">
