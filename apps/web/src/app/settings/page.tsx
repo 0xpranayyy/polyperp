@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Check, ChevronDown, ChevronRight, RotateCcw, Wallet } from 'lucide-react';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui';
 import { Card, Tabs } from '@/components/ui';
@@ -120,7 +121,7 @@ const CHART_INTERVALS = [
 ] as const;
 
 export default function SettingsPage() {
-  const { token, user } = useStore();
+  const { token, user } = useStore(useShallow((s) => ({ token: s.token, user: s.user })));
   const { address } = usePolymarketWalletClient();
   const [settings, setSettings] = useState<UserSettings>(() =>
     typeof window !== 'undefined' ? loadSettings(token) : DEFAULT_SETTINGS,

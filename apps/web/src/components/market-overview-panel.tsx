@@ -61,7 +61,7 @@ export function MarketOverviewPanel({
         <StatRow label="Basis" value={`${spreadBps.toFixed(1)} bps`} sub={price(spread)} />
       </OverviewSection>
 
-      <p className="text-micro uppercase tracking-wider text-text-dim px-3 pt-4 pb-1">Specs</p>
+      <p className="px-3 pt-4 pb-1 text-xs text-text-dim">Contract specs</p>
       <OverviewSection>
         <StatRow label="Max lev" value={`${market.maxLeverage}x`} />
         <StatRow label="Tick" value={String(market.tickSize)} />

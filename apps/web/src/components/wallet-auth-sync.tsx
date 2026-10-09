@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter, usePathname } from 'next/navigation';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import {
   openPolymarketSession,
   closePolymarketSession,
@@ -21,7 +22,7 @@ import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 export function WalletAuthSync() {
   const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
-  const { token, user, loginWithWallet, logout, setSessionSyncing } = useStore();
+  const { token, user, loginWithWallet, logout, setSessionSyncing } = useStore(useShallow((s) => ({ token: s.token, user: s.user, loginWithWallet: s.loginWithWallet, logout: s.logout, setSessionSyncing: s.setSessionSyncing })));
   const signing = useRef(false);
   const router = useRouter();
   const pathname = usePathname();

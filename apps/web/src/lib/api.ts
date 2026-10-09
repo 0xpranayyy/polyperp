@@ -178,6 +178,9 @@ async function findWithdrawal(session: ReturnType<typeof requireSession>, id: st
   return null;
 }
 
+/** Newest fills loaded for the fills views and portfolio stats. */
+const FILLS_PAGE_CAP = 100;
+
 export const api = {
   getNonce: async (_address: string) => ({ nonce: 'polymarket', message: 'Polymarket session' }),
 
@@ -237,30 +240,24 @@ export const api = {
   getPortfolioStats: async (token: string) => {
     const session = requireSession();
     const portfolio = await session.fetchPortfolio();
-    let volume7d = 0;
-    let makerShare7d = 0;
+    // Venue-reported 7-day stats. Null when the endpoint fails, so the UI shows
+    // "—" instead of a made-up zero.
+    let volume7d: number | null = null;
+    let makerShare7d: number | null = null;
     try {
       const stats = await session.fetchStats();
-      volume7d = parseFloat(String(stats.volume7d ?? 0));
-      makerShare7d = parseFloat(String(stats.accountMakerShare7d ?? 0));
+      const vol = parseFloat(String(stats.volume7d));
+      const makerVol = parseFloat(String(stats.makerVolume7d));
+      if (Number.isFinite(vol)) volume7d = vol;
+      if (Number.isFinite(vol) && Number.isFinite(makerVol) && vol > 0) makerShare7d = makerVol / vol;
     } catch {
       /* optional */
     }
 
+    // Fill history is paged; getFills loads at most FILLS_PAGE_CAP of the newest
+    // fills, so counts and fees describe those fills, not the account lifetime.
     const fills = await api.getFills(token);
     const totalFees = fills.reduce((s, f) => s + (f.fee || 0), 0);
-    const totalTrades = fills.length;
-    // Rough win rate: fills where side matches subsequent mark move unavailable — use fee-adjusted notional proxy:
-    // count fills with positive realized approximation unavailable; use maker ratio as secondary signal.
-    // For UI: winRate = share of fills that are maker (proxy) if no closed-pnl API; else from PnL points if present.
-    let wins = 0;
-    let scored = 0;
-    for (const f of fills) {
-      // Without closed-trade PnL we approximate "constructive" fills as makers (rebate/lower cost)
-      scored += 1;
-      if (f.isMaker) wins += 1;
-    }
-    const winRate = scored > 0 ? wins / scored : 0;
 
     return {
       balance: parseFloat(String(portfolio.margin.totalAccountValue)),
@@ -269,8 +266,8 @@ export const api = {
       unrealizedPnl: portfolio.positions.reduce((s, p) => s + parseFloat(String(p.unrealizedPnl)), 0),
       totalFees,
       openPositions: portfolio.positions.length,
-      totalTrades,
-      winRate,
+      totalTrades: fills.length,
+      fillsCapped: fills.length >= FILLS_PAGE_CAP,
       volume7d,
       makerShare7d,
     };
@@ -387,9 +384,9 @@ export const api = {
         const market = marketsCache.find((m) => m.instrumentId === f.instrumentId);
         fills.push(perpsFillToFill(f, market?.id ?? String(f.instrumentId)));
       }
-      if (fills.length >= 100) break;
+      if (fills.length >= FILLS_PAGE_CAP) break;
     }
-    return fills.slice(0, 100);
+    return fills.slice(0, FILLS_PAGE_CAP);
   },
 
   getLedger: async (_token: string): Promise<LedgerEntry[]> => {

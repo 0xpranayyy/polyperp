@@ -153,7 +153,7 @@ export default function ProfilePage() {
             { label: 'Account value', value: stats ? usd(stats.balance) : null },
             { label: 'Unrealized PnL', value: stats ? (stats.openPositions ? signedUsd(stats.unrealizedPnl) : '—') : null,
               positive: stats && stats.openPositions ? stats.unrealizedPnl >= 0 : undefined },
-            { label: 'Fills', value: stats ? stats.totalTrades.toLocaleString() : null },
+            { label: 'Recent fills', value: stats ? (stats.fillsCapped ? `${stats.totalTrades}+` : stats.totalTrades.toLocaleString()) : null },
             { label: 'Open positions', value: stats ? String(stats.openPositions) : null },
           ].map(({ label, value, positive }) => (
             <div key={label} className="px-5 py-4">

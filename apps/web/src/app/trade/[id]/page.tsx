@@ -234,7 +234,7 @@ export default function TradePage() {
         />
         {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} embedded />}
         {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
-        {bottomPanel === 'fills' && <FillsPanel fills={marketFills} />}
+        {bottomPanel === 'fills' && <FillsPanel fills={marketFills} priceDecimals={market.priceDecimals} />}
       </Card>
     </div>
   );

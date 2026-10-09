@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { REWARDS_CONFIG, utcDay } from '@polyperp/shared';
-import { createTestDb } from '@/test/pglite-db';
+import { createTestDb, resetTestDb } from '@/test/pglite-db';
 import type { Db } from './db';
 import { RewardsError, getLeaderboard, getProfile, ingestFills, joinRewards, leaveRewards } from './service';
 import { verifyAgainstTape, type ClaimedFill, type PublicTrade, type TradeVerifier } from './verify';
@@ -36,8 +36,12 @@ function trade(price: number, quantity: number, timestamp = NOW - 60_000, instru
 }
 
 let db: Db;
-beforeEach(async () => {
+// One database for the file, emptied before each test.
+beforeAll(async () => {
   db = await createTestDb();
+}, 60_000);
+beforeEach(async () => {
+  await resetTestDb(db);
 });
 
 describe('joinRewards', () => {

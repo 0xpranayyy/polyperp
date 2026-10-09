@@ -6,14 +6,18 @@ import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import type { Order } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
+import { fmtPrice } from '@/lib/format-market';
+import { usePriceDecimals } from '@/hooks/use-price-decimals';
 
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
-  const { token, refreshWallet, pendingOrders } = useStore();
+  const decimalsFor = usePriceDecimals();
+  const { token, refreshWallet, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, pendingOrders: s.pendingOrders })));
   const [orders, setOrders] = useState<Order[]>([]);
   const [cancellingAll, setCancellingAll] = useState(false);
 
@@ -96,7 +100,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   return (
     <div>
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-micro uppercase tracking-wider text-text-dim">{displayOrders.length} open</span>
+        <span className="text-xs text-text-dim">{displayOrders.length} open</span>
         <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
           {cancellingAll ? 'Cancelling…' : 'Cancel all'}
         </Button>
@@ -107,17 +111,17 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className={clsx('text-xs font-medium uppercase', o.side === 'buy' ? 'text-green' : 'text-red')}>
-                    {o.side}
+                  <span className={clsx('text-xs font-medium', o.side === 'buy' ? 'text-green' : 'text-red')}>
+                    {o.side === 'buy' ? 'Buy' : 'Sell'}
                   </span>
                   <span className="text-xs text-text-muted capitalize">{o.type}</span>
                   <span className="text-xs text-text-dim">{o.timeInForce}</span>
                   {o.status === 'pending' && (
-                    <span className="text-micro uppercase tracking-wider text-amber-400">Pending</span>
+                    <span className="text-xs text-amber-400">Pending</span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">
-                  <span>${o.price.toFixed(2)}</span>
+                  <span>${fmtPrice(o.price, decimalsFor(o.marketId))}</span>
                   <span className="text-text-muted">{o.filledSize}/{o.size}</span>
                 </div>
               </div>

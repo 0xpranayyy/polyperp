@@ -36,11 +36,12 @@ export function MarketHeader({ market }: { market: Market }) {
   const flash = useTickFlash(market.markPrice);
   const hasChange = market.openPrice24h != null;
   const up = market.change24h >= 0;
+  const dp = market.priceDecimals ?? 2;
   const oiUsd = openInterestNotional(market.openInterest, market.markPrice);
 
   const stats: { label: string; value: string; tone?: 'up' | 'down' }[] = [
-    { label: 'Oracle', value: market.indexPrice > 0 ? `$${fmtPrice(market.indexPrice)}` : '—' },
-    { label: 'Last', value: market.perpPrice > 0 ? `$${fmtPrice(market.perpPrice)}` : '—' },
+    { label: 'Oracle', value: market.indexPrice > 0 ? `$${fmtPrice(market.indexPrice, dp)}` : '—' },
+    { label: 'Last', value: market.perpPrice > 0 ? `$${fmtPrice(market.perpPrice, dp)}` : '—' },
     { label: '24h volume', value: market.volume24h > 0 ? fmtUsd(market.volume24h) : '—' },
     { label: 'Open interest', value: oiUsd > 0 ? fmtUsd(oiUsd) : '—' },
     {
@@ -64,14 +65,14 @@ export function MarketHeader({ market }: { market: Market }) {
                 flash?.dir === 'up' && 'price-flash-up',
                 flash?.dir === 'down' && 'price-flash-down',
               )}
-              aria-label={`Mark price $${fmtPrice(market.markPrice)}`}
+              aria-label={`Mark price $${fmtPrice(market.markPrice, dp)}`}
             >
-              ${fmtPrice(market.markPrice)}
+              ${fmtPrice(market.markPrice, dp)}
             </p>
             <span
               className={clsx(
-                'rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
-                !hasChange ? 'bg-white/[0.05] text-text-dim' : up ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
+                'font-data text-sm font-medium tabular-nums',
+                !hasChange ? 'text-text-dim' : up ? 'text-green' : 'text-red',
               )}
               title="24h change"
             >
@@ -85,7 +86,7 @@ export function MarketHeader({ market }: { market: Market }) {
         <dl className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none pr-6 [mask-image:linear-gradient(to_right,#000_85%,transparent)] xl:pr-0 xl:[mask-image:none] xl:justify-between">
           {stats.map((s) => (
             <div key={s.label} className="shrink-0 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-1.5 xl:px-2">
-              <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-text-dim whitespace-nowrap">{s.label}</dt>
+              <dt className="text-[11px] text-text-dim whitespace-nowrap">{s.label}</dt>
               <dd className={clsx(
                 'mt-0.5 font-data text-[13px] font-medium tabular-nums whitespace-nowrap',
                 s.tone === 'up' ? 'text-green' : s.tone === 'down' ? 'text-red' : 'text-white',

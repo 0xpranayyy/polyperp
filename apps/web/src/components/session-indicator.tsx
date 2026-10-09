@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useTradingSession } from '@/hooks/use-trading-session';
 
 /** 0x1234…cdef */
@@ -33,7 +34,7 @@ function fmtExpiry(ms: number) {
 }
 
 export function SessionIndicator({ compact = false }: { compact?: boolean }) {
-  const { token } = useStore();
+  const { token } = useStore(useShallow((s) => ({ token: s.token })));
   const {
     connected, expired, nearExpiry, expiresAt, renewing, renew, proxy,
     walletReady, walletLoading, accountWallet, signer, walletType,

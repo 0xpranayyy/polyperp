@@ -2,16 +2,18 @@
 
 import { useEffect } from 'react';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { captureException } from '@/lib/observability';
 import { notifyBrowser } from '@/lib/browser-notify';
 import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
+import { fmtPrice } from '@/lib/format-market';
 
 /** Reconcile local state from Polymarket session events (order, fill, portfolio). */
 export function PolymarketSessionSync() {
-  const { token, markets, refreshWallet, refreshPositions, refreshFills, updateOrder } = useStore();
+  const { token, markets, refreshWallet, refreshPositions, refreshFills, updateOrder } = useStore(useShallow((s) => ({ token: s.token, markets: s.markets, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, updateOrder: s.updateOrder })));
 
   useEffect(() => {
     if (!token || !getActiveSession()) return undefined;
@@ -47,15 +49,9 @@ export function PolymarketSessionSync() {
                 recentFills: [mapped, ...s.recentFills.filter((f) => f.id !== mapped.id)].slice(0, 100),
               }));
               const sym = market?.symbol ?? String(fill.instrumentId);
-              pushToast(
-                `Fill · ${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
-                'success',
-              );
-              notifyBrowser(
-                'PerpsX fill',
-                `${mapped.side} ${mapped.size} ${sym} @ $${mapped.price.toFixed(2)}`,
-                token,
-              );
+              const text = `${mapped.side === 'buy' ? 'Bought' : 'Sold'} ${mapped.size} ${sym} at $${fmtPrice(mapped.price, market?.priceDecimals ?? 2)}`;
+              pushToast(`Filled · ${text}`, 'success');
+              notifyBrowser('PerpsX fill', text, token);
             }
           });
           void refreshWallet();

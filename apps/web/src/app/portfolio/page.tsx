@@ -74,7 +74,7 @@ export default function PortfolioPage() {
     <AccountPageGate state={account}>
       <div className="max-w-[1200px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
         <PageHeader
-                    title="Portfolio"
+          title="Portfolio"
           description="Balances, open positions, equity and recent fills for your Polymarket account."
           actions={<>
             <Button asChild variant="secondary" size="sm"><Link href="/wallet"><Wallet aria-hidden="true" size={14} />Deposit</Link></Button>
@@ -100,10 +100,10 @@ export default function PortfolioPage() {
           <Card padding={false} className="mb-8">
             <dl className="grid grid-cols-2 sm:grid-cols-4 divide-white/[0.06] sm:divide-x">
               {[
-                { label: 'Total fills', value: stats.totalTrades.toLocaleString() },
-                { label: 'Fees paid', value: usd(stats.totalFees) },
-                { label: 'Maker share', value: `${(stats.winRate * 100).toFixed(0)}%` },
-                { label: '7d volume', value: `$${(stats.volume7d ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}` },
+                { label: 'Volume, 7d', value: stats.volume7d != null ? usd(stats.volume7d) : '—' },
+                { label: 'Maker share, 7d', value: stats.makerShare7d != null ? `${(stats.makerShare7d * 100).toFixed(0)}%` : '—' },
+                { label: 'Recent fills', value: stats.fillsCapped ? `${stats.totalTrades}+` : stats.totalTrades.toLocaleString() },
+                { label: stats.fillsCapped ? `Fees, last ${stats.totalTrades} fills` : 'Fees paid', value: usd(stats.totalFees) },
               ].map(({ label, value }) => (
                 <div key={label} className="px-4 py-3.5">
                   <dt className="text-xs text-text-muted">{label}</dt>
@@ -119,7 +119,7 @@ export default function PortfolioPage() {
           <div className="mb-3 flex items-center justify-between">
             <h2 id="positions-heading" className="flex items-center gap-2 text-sm font-semibold">
               Positions
-              <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-micro font-medium text-text-muted tabular-nums">{positions.length}</span>
+              <span className="font-data text-xs font-normal text-text-dim tabular-nums">{positions.length}</span>
             </h2>
           </div>
           <PositionsTable positions={positions} />
@@ -141,9 +141,9 @@ export default function PortfolioPage() {
                     <li key={f.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-white/[0.02]">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className={clsx(
-                          'w-12 shrink-0 rounded-md py-0.5 text-center text-[10px] font-bold uppercase tracking-wider',
-                          f.side === 'buy' ? 'bg-green/10 text-green' : 'bg-red/10 text-red',
-                        )}>{f.side === 'buy' ? 'Long' : 'Short'}</span>
+                          'w-10 shrink-0 text-xs font-medium',
+                          f.side === 'buy' ? 'text-green' : 'text-red',
+                        )}>{f.side === 'buy' ? 'Buy' : 'Sell'}</span>
                         <div className="min-w-0">
                           <p className="truncate font-medium">{m?.symbol ?? `Market ${f.marketId}`}</p>
                           <p className="font-data text-xs text-text-muted tabular-nums">
@@ -152,7 +152,7 @@ export default function PortfolioPage() {
                         </div>
                       </div>
                       <div className="shrink-0 text-right">
-                        <span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] font-medium text-text-muted">{f.isMaker ? 'Maker' : 'Taker'}</span>
+                        <span className="text-xs text-text-muted">{f.isMaker ? 'Maker' : 'Taker'}</span>
                         <p className="mt-1 text-micro text-text-dim" title={new Date(f.timestamp).toLocaleString()}>{timeAgo(f.timestamp)}</p>
                       </div>
                     </li>

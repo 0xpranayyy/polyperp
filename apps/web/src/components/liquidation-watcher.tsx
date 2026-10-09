@@ -2,14 +2,16 @@
 
 import { useEffect, useRef } from 'react';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { isNearLiquidation } from '@/lib/risk';
 import { pushToast } from '@/lib/toast-store';
 import { notifyBrowser } from '@/lib/browser-notify';
+import { fmtPrice } from '@/lib/format-market';
 
 /** Toast when a position is within 5% of liquidation (respects Settings). */
 export function LiquidationWatcher() {
-  const { token, positions } = useStore();
+  const { token, positions } = useStore(useShallow((s) => ({ token: s.token, positions: s.positions })));
   const warned = useRef(new Set<string>());
 
   useEffect(() => {
@@ -28,8 +30,9 @@ export function LiquidationWatcher() {
           }
           if (warned.current.has(p.id)) continue;
           warned.current.add(p.id);
+          const dp = useStore.getState().markets.find((m) => m.id === p.marketId)?.priceDecimals ?? 2;
           const dist = Math.abs(p.markPrice - p.liquidationPrice);
-          const msg = `Liquidation warning · ${p.symbol} ${p.side} — mark $${p.markPrice.toFixed(2)} · liq $${p.liquidationPrice.toFixed(2)} (distance $${dist.toFixed(2)})`;
+          const msg = `Liquidation warning · ${p.symbol} ${p.side} — mark $${fmtPrice(p.markPrice, dp)} · liq $${fmtPrice(p.liquidationPrice, dp)} (distance $${fmtPrice(dist, dp)})`;
           pushToast(msg, 'error');
           notifyBrowser('PerpsX liquidation warning', msg, token);
         }

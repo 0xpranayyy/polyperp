@@ -4,11 +4,12 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, SearchX, TrendingUp } from 'lucide-react';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { EmptyState } from '@/components/ui';
 
 export function CommandPalette() {
   const router = useRouter();
-  const { commandOpen, setCommandOpen, markets, refreshMarkets } = useStore();
+  const { commandOpen, setCommandOpen, markets, refreshMarkets } = useStore(useShallow((s) => ({ commandOpen: s.commandOpen, setCommandOpen: s.setCommandOpen, markets: s.markets, refreshMarkets: s.refreshMarkets })));
   const [query, setQuery] = useState('');
 
   useEffect(() => {

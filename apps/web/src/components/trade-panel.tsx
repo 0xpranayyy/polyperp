@@ -6,6 +6,7 @@ import type { Market, TimeInForce } from '@polyperp/shared';
 import { calcInitialMargin, calcLiquidationPrice, estimateOrderPoints } from '@polyperp/shared';
 import Link from 'next/link';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { useRewardsStore } from '@/lib/rewards-client';
 import { api } from '@/lib/api';
 import { useTradingSession } from '@/hooks/use-trading-session';
@@ -43,7 +44,7 @@ export function TradePanel({
   onSwitchBottomPanel?: (panel: 'orders' | 'positions' | 'fills') => void;
 }) {
   const { address, authenticated } = usePolymarketWalletClient();
-  const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing } = useStore();
+  const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing } = useStore(useShallow((s) => ({ token: s.token, wallet: s.wallet, orderPrefill: s.orderPrefill, setOrderPrefill: s.setOrderPrefill, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, sessionSyncing: s.sessionSyncing })));
   const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed } = useTradingSession();
   // Only for the rewards account that matches the connected wallet; the store is not tick-driven.
   const rewardsProfile = useRewardsStore((s) =>
@@ -228,7 +229,7 @@ export function TradePanel({
   return (
     <>
       <Card className={clsx('flex flex-col', compact ? 'gap-3 p-3' : 'gap-4')}>
-        {/* Two-tone side switch: one track, the active half lights up in its side's colour. */}
+        {/* Side switch: one track; the selected side is a solid fill in its colour. */}
         <div role="radiogroup" aria-label="Order side" className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-control)] border border-border bg-surface-2">
           {(['buy', 'sell'] as const).map((s) => {
             const on = side === s;
@@ -240,9 +241,9 @@ export function TradePanel({
                 aria-checked={on}
                 onClick={() => setSide(s)}
                 className={clsx(
-                  'h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-all duration-200 focus-ring',
-                  on && s === 'buy' && 'bg-green/15 text-green shadow-[inset_0_0_0_1px_rgba(0,230,118,0.4)]',
-                  on && s === 'sell' && 'bg-red/15 text-red shadow-[inset_0_0_0_1px_rgba(255,82,82,0.4)]',
+                  'h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-colors duration-150 focus-ring',
+                  on && s === 'buy' && 'bg-green text-black',
+                  on && s === 'sell' && 'bg-red text-white',
                   !on && 'text-text-muted hover:text-white hover:bg-white/[0.04]',
                 )}
               >
@@ -277,7 +278,7 @@ export function TradePanel({
 
         {orderType === 'limit' && (
           <div className="space-y-3 p-3 rounded-[var(--radius-control)] bg-surface-2/50 border border-border">
-            <Input label="Limit price" type="number" placeholder={market.markPrice.toFixed(2)} value={price} onChange={(e) => setPrice(e.target.value)} />
+            <Input label="Limit price" type="number" placeholder={market.markPrice.toFixed(market.priceDecimals ?? 2)} value={price} onChange={(e) => setPrice(e.target.value)} />
             <Tabs fill size="sm" label="Time in force" tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
             <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
               <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="rounded accent-white" />
@@ -370,11 +371,11 @@ export function TradePanel({
         <div className="space-y-1.5 py-2.5 px-3 rounded-[var(--radius-control)] bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
-          <Row label="Liquidation price" value={liqPrice > 0 ? `$${liqPrice.toFixed(2)}` : '—'} warn />
+          <Row label="Liquidation price" value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'} warn />
           {rewardsProfile && notional > 0 && (
             <div className="flex justify-between gap-3">
               <span className="text-text-muted" title="Estimate if the order fills in full now. Daily cap applies.">Est. rewards</span>
-              <Link href="/rewards" className="tabular-nums font-medium text-brand hover:underline">
+              <Link href="/rewards" className="tabular-nums font-medium text-white underline decoration-white/25 underline-offset-2 hover:decoration-white">
                 +{estimateOrderPoints(notional, orderType === 'limit' && postOnly, rewardsProfile.tier.multiplier).toLocaleString(undefined, { maximumFractionDigits: 2 })} pts
               </Link>
             </div>

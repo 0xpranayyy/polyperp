@@ -5,14 +5,18 @@ import { useState } from 'react';
 import clsx from 'clsx';
 import type { Position } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from './ui/button';
 import { Badge, EmptyState, Input } from '@/components/ui';
 import { liqDistancePct, isNearLiquidation } from '@/lib/risk';
+import { fmtPrice } from '@/lib/format-market';
+import { usePriceDecimals } from '@/hooks/use-price-decimals';
 
 export function PositionsTable({ positions, embedded = false }: { positions: Position[]; embedded?: boolean }) {
-  const { token, refreshWallet, refreshPositions } = useStore();
+  const decimalsFor = usePriceDecimals();
+  const { token, refreshWallet, refreshPositions } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions })));
   const [tpslFor, setTpslFor] = useState<string | null>(null);
   const [tp, setTp] = useState('');
   const [sl, setSl] = useState('');
@@ -114,11 +118,11 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
               </div>
               <div className="text-right">
                 <p className="text-text-dim">Entry</p>
-                <p className="tabular-nums">${p.entryPrice.toFixed(2)}</p>
+                <p className="tabular-nums">${fmtPrice(p.entryPrice, decimalsFor(p.marketId))}</p>
               </div>
               <div>
                 <p className="text-text-dim">Mark</p>
-                <p className="tabular-nums">${p.markPrice.toFixed(2)}</p>
+                <p className="tabular-nums">${fmtPrice(p.markPrice, decimalsFor(p.marketId))}</p>
               </div>
               <div className="text-right">
                 <p className="text-text-dim">PnL</p>
@@ -130,7 +134,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                 <div className="col-span-2">
                   <p className="text-text-dim">Liq price</p>
                   <p className="tabular-nums text-text-muted">
-                    ${p.liquidationPrice.toFixed(2)}
+                    ${fmtPrice(p.liquidationPrice, decimalsFor(p.marketId))}
                     {(() => {
                       const d = liqDistancePct(p.markPrice, p.liquidationPrice, p.side);
                       if (d == null) return null;
@@ -160,12 +164,12 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             </div>
             <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
             <span className="text-right text-sm tabular-nums">{p.size.toFixed(4)}</span>
-            <span className="text-right text-sm tabular-nums text-text-muted">${p.entryPrice.toFixed(2)}</span>
-            <span className="text-right text-sm tabular-nums">${p.markPrice.toFixed(2)}</span>
+            <span className="text-right text-sm tabular-nums text-text-muted">${fmtPrice(p.entryPrice, decimalsFor(p.marketId))}</span>
+            <span className="text-right text-sm tabular-nums">${fmtPrice(p.markPrice, decimalsFor(p.marketId))}</span>
             <span className="text-right text-sm tabular-nums text-text-muted">
               {p.liquidationPrice > 0 ? (
                 <>
-                  ${p.liquidationPrice.toFixed(2)}
+                  ${fmtPrice(p.liquidationPrice, decimalsFor(p.marketId))}
                   {(() => {
                     const d = liqDistancePct(p.markPrice, p.liquidationPrice, p.side);
                     if (d == null) return null;

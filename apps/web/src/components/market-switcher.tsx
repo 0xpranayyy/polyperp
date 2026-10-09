@@ -69,9 +69,6 @@ export function MarketSwitcher({ market }: { market: Market }) {
         aria-haspopup="listbox"
         className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-[var(--radius-control)] border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
       >
-        <div className="w-8 h-8 rounded-lg bg-surface-3 border border-border flex items-center justify-center text-micro font-bold shrink-0">
-          {market.symbol.slice(0, 2)}
-        </div>
         <div className="min-w-0 text-left">
           <p className="text-sm font-semibold truncate">{market.symbol}</p>
           <p className="text-micro text-text-dim truncate capitalize">{market.name}</p>
@@ -101,7 +98,7 @@ export function MarketSwitcher({ market }: { market: Market }) {
             ) : (
               [...grouped.entries()].map(([assetClass, list]) => (
                 <div key={assetClass}>
-                  <p className="px-3 py-1.5 text-micro uppercase tracking-wider text-text-dim">
+                  <p className="px-3 pt-2.5 pb-1 text-xs text-text-dim">
                     {CLASS_LABEL[assetClass]}
                   </p>
                   {list.map((m) => (
