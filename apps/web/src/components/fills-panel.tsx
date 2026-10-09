@@ -11,7 +11,7 @@ export function FillsPanel({ fills }: { fills: Fill[] }) {
   }
 
   return (
-    <div className="flex flex-col h-full text-xs font-mono">
+    <div className="flex flex-col h-full text-xs font-data">
       <div className="grid grid-cols-5 px-3 py-2 text-text-dim border-b border-border">
         <span>Side</span>
         <span className="text-right">Price</span>

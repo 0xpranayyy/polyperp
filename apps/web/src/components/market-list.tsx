@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Search, SearchX, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, SearchX, Star } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
 import { EmptyState, Skeleton, Tabs } from '@/components/ui';
 import { fmtFundingRate, fmtPrice, fmtUsd, openInterestNotional } from '@/lib/format-market';
@@ -32,11 +32,11 @@ const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Sto
 const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className?: string }[] = [
   { key: 'symbol', label: 'Market', align: 'left' },
   { key: 'price', label: 'Price', align: 'right' },
-  { key: 'change', label: '24h', align: 'right' },
+  { key: 'change', label: '24h change', align: 'right' },
   { key: 'funding', label: 'Funding', align: 'right', className: 'hidden lg:flex' },
   { key: 'oi', label: 'Open interest', align: 'right', className: 'hidden lg:flex' },
   { key: 'volume', label: '24h volume', align: 'right' },
-  { key: 'leverage', label: 'Max lev.', align: 'right', className: 'hidden xl:flex' },
+  { key: 'leverage', label: 'Max leverage', align: 'right', className: 'hidden xl:flex' },
 ];
 const GRID = 'grid grid-cols-[2.2fr_1.1fr_0.8fr_1fr] lg:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr] xl:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr_0.7fr] items-center gap-3';
 
@@ -197,7 +197,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                   aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
                   onClick={() => toggleSort(c.key)}
                   className={clsx(
-                    'group items-center gap-1 text-[10px] font-semibold uppercase tracking-[0.12em] transition-colors focus-ring rounded',
+                    'group items-center gap-1 text-xs transition-colors focus-ring rounded',
                     c.className ?? 'flex',
                     c.align === 'right' ? 'justify-end' : 'justify-start',
                     active ? 'text-white' : 'text-text-dim hover:text-text-muted',
@@ -239,9 +239,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                         <div className="min-w-0">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <span className="whitespace-nowrap">{m.symbol}</span>
-                            <span className={clsx('hidden xl:inline-flex rounded-full border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wider', CLASS_TONE[m.assetClass])}>
-                              {CLASS_LABEL[m.assetClass]}
-                            </span>
+                            <span className="hidden xl:inline text-xs font-normal text-text-dim">{CLASS_LABEL[m.assetClass]}</span>
                           </p>
                           <p className="truncate text-xs text-text-dim">{m.name}</p>
                         </div>
@@ -265,9 +263,6 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                   {/* Star sits over the row, outside the link, so it has its own focus target. */}
                   <span className="absolute left-2 top-1/2 -translate-y-1/2">
                     <StarButton id={m.id} symbol={m.symbol} />
-                  </span>
-                  <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 hidden -translate-y-1/2 items-center gap-1 rounded-full bg-brand px-2.5 py-1 text-[11px] font-semibold text-black opacity-0 transition-opacity group-hover:opacity-100 2xl:flex">
-                    Trade<ArrowUpRight size={12} />
                   </span>
                 </li>
               );

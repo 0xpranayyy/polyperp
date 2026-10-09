@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { TrendingDown, TrendingUp } from 'lucide-react';
 import type { Market } from '@polyperp/shared';
 import { MarketList } from '@/components/market-list';
 import { FeedStatusPill } from '@/components/feed-status-pill';
@@ -12,12 +11,9 @@ import { fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
 
 function Mover({ label, market, tone }: { label: string; market: Market | undefined; tone: 'up' | 'down' }) {
-  const Icon = tone === 'up' ? TrendingUp : TrendingDown;
   return (
     <div className="min-w-0 px-4 py-3.5">
-      <dt className="flex items-center gap-1.5 text-xs text-text-muted">
-        <Icon aria-hidden="true" size={12} className={tone === 'up' ? 'text-green' : 'text-red'} />{label}
-      </dt>
+      <dt className="text-xs text-text-muted">{label}</dt>
       <dd className="mt-1">
         {market ? (
           <Link href={`/trade/${market.id}`} className="flex items-baseline gap-2 hover:underline underline-offset-4">

@@ -35,8 +35,9 @@
   --color-red-dim: #ff525220;
   --color-accent: #ffffff;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, monospace;
-  --font-data: var(--font-terminal-mono), ui-monospace, SFMono-Regular, monospace;
+  --font-mono: var(--font-terminal-mono), ui-monospace, SFMono-Regular, monospace;
+  /* Numbers use Inter with tabular figures (as Polymarket Perps does); monospace is for code only. */
+  --font-data: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --radius-control: 0.875rem;
   --radius-panel: 1.25rem;
   --radius-pill: 9999px;
@@ -698,10 +699,10 @@ input[type="range"] { accent-color: white; }
   background: rgba(255, 255, 255, 0.35);
 }
 .docs-prose ol { list-style: decimal; padding-left: 1.4rem; }
-.docs-prose ol > li::marker { color: rgba(255, 255, 255, 0.45); font-family: var(--font-data); font-size: 0.85em; }
+.docs-prose ol > li::marker { color: rgba(255, 255, 255, 0.45); font-size: 0.9em; }
 .docs-prose li + li { margin-top: 0.45rem; }
 .docs-prose :not(pre) > code {
-  font-family: var(--font-data); font-size: 0.85em; color: rgba(255, 255, 255, 0.88);
+  font-family: var(--font-mono); font-size: 0.85em; color: rgba(255, 255, 255, 0.88);
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px; padding: 0.1em 0.4em;
 }
@@ -719,7 +720,7 @@ input[type="range"] { accent-color: white; }
   border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 9999px; padding: 0.15rem 0.6rem; transition: all 150ms ease;
 }
 .docs-prose .docs-copy:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
-.docs-prose pre { margin: 0; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--font-data); font-size: 0.85rem; line-height: 1.7; color: rgba(255, 255, 255, 0.85); }
+.docs-prose pre { margin: 0; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--font-mono); font-size: 0.85rem; line-height: 1.7; color: rgba(255, 255, 255, 0.85); }
 .docs-prose .docs-table {
   overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.015);
@@ -787,7 +788,7 @@ input[type="range"] { accent-color: white; }
 @keyframes toast-timer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
 /* Numbers line up in every table and stat by default. */
-table, .font-data { font-variant-numeric: tabular-nums; }
+table, .font-data { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .surface-card--interactive, .surface-card--interactive:hover { transition: none; transform: none; }

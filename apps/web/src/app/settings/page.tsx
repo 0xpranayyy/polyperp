@@ -67,7 +67,7 @@ function LeaveRewards() {
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="py-5 first:pt-0 last:pb-0 border-b border-border last:border-0">
-      <h2 className="text-label font-semibold uppercase tracking-wider text-text-muted mb-3.5">{title}</h2>
+      <h2 className="text-sm font-semibold text-white mb-3">{title}</h2>
       {children}
     </section>
   );
@@ -212,9 +212,6 @@ export default function SettingsPage() {
       {!token ? (
         <Card className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-surface-3 border border-border flex items-center justify-center shrink-0">
-              <Wallet aria-hidden="true" size={16} className="text-text-dim" />
-            </div>
             <div>
               <p className="text-sm font-medium">Not connected</p>
               <p className="text-xs text-text-dim mt-0.5">Preferences save locally. Connect for wallet roles.</p>
@@ -293,7 +290,7 @@ export default function SettingsPage() {
                           aria-pressed={settings.defaultLeverage === x}
                           className={clsx(
                             'rounded-[calc(var(--radius-control)-4px)] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-ring',
-                            settings.defaultLeverage === x ? 'border-brand/40 bg-brand/10 text-brand' : 'border-border text-text-muted hover:text-white hover:border-border-hover',
+                            settings.defaultLeverage === x ? 'border-white/[0.18] bg-white/[0.08] text-white' : 'border-border text-text-muted hover:text-white hover:border-border-hover',
                           )}
                         >
                           {x}×
@@ -479,7 +476,7 @@ export default function SettingsPage() {
               />
               {accounts.length > 1 && (
                 <div className="mt-4 pt-4 border-t border-border">
-                  <p className="text-label font-semibold uppercase tracking-wider text-text-muted mb-2">Recent wallets</p>
+                  <p className="text-sm font-semibold text-white mb-2">Recent wallets</p>
                   <div className="space-y-2">
                     {accounts.slice(0, 5).map((a) => (
                       <div key={a.address} className="flex items-center justify-between gap-2 text-xs py-1.5">

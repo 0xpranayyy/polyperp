@@ -63,7 +63,7 @@ export function OrderBookPanel({
   const stale = !live && updatedAt != null && Date.now() - updatedAt > 8000;
 
   return (
-    <div className="flex flex-col h-full text-xs font-mono min-h-0">
+    <div className="flex flex-col h-full text-xs font-data min-h-0">
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span className="flex items-center gap-1.5">
           Price
@@ -179,7 +179,7 @@ export function TradesPanel({
   }
 
   return (
-    <div className="flex flex-col h-full text-xs font-mono min-h-0">
+    <div className="flex flex-col h-full text-xs font-data min-h-0">
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span>Price</span>
         <span className="text-right">Size</span>
