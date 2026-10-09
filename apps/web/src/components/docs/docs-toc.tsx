@@ -26,7 +26,7 @@ export function DocsToc({ headings }: { headings: DocMeta['headings'] }) {
   if (headings.length < 2) return null;
   return (
     <nav aria-label="On this page" className="text-sm">
-      <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-text-dim">On this page</p>
+      <p className="mb-3 text-[13px] font-semibold text-white/85">On this page</p>
       <ul className="space-y-1 border-l border-white/[0.06]">
         {headings.map((h) => (
           <li key={h.id}>
@@ -83,7 +83,7 @@ export function DocsEnhancer() {
   }, []);
   return (
     <div aria-hidden className="fixed inset-x-0 top-0 z-[70] h-0.5">
-      <div id="docs-progress" className="h-full origin-left bg-gradient-to-r from-brand/40 via-brand to-brand" style={{ transform: 'scaleX(0)' }} />
+      <div id="docs-progress" className="h-full origin-left bg-brand/80" style={{ transform: 'scaleX(0)' }} />
     </div>
   );
 }

@@ -664,13 +664,11 @@ input[type="range"] { accent-color: white; }
   to { transform: none; }
 }
 .docs-card {
-  transition: border-color 250ms ease, background-color 250ms ease, transform 250ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 250ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease;
 }
 .docs-card:hover {
   border-color: rgba(255, 255, 255, 0.16);
-  background-color: rgba(255, 255, 255, 0.04);
-  transform: translateY(-2px);
-  box-shadow: 0 18px 50px -30px rgba(201, 255, 51, 0.35);
+  background-color: rgba(255, 255, 255, 0.035);
 }
 .docs-scroll { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.1) transparent; }
 
@@ -687,29 +685,23 @@ input[type="range"] { accent-color: white; }
 .docs-prose .docs-anchor:focus-visible { opacity: 0.8; }
 .docs-prose strong { color: #fff; font-weight: 600; }
 .docs-prose .docs-link {
-  color: #fff; text-decoration: underline; text-decoration-color: rgba(201, 255, 51, 0.45);
+  color: #fff; text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.3);
   text-underline-offset: 3px; transition: text-decoration-color 150ms ease, color 150ms ease;
 }
-.docs-prose .docs-link:hover { color: var(--color-brand); text-decoration-color: var(--color-brand); }
+.docs-prose .docs-link:hover { text-decoration-color: #fff; }
 .docs-prose .docs-link--external::after { content: '↗'; margin-left: 0.15em; font-size: 0.8em; opacity: 0.6; }
 .docs-prose ul, .docs-prose ol { padding-left: 1.35rem; }
 .docs-prose ul { list-style: none; }
 .docs-prose ul > li { position: relative; }
 .docs-prose ul > li::before {
-  content: ''; position: absolute; left: -1rem; top: 0.72em; width: 6px; height: 6px; border-radius: 9999px;
-  background: rgba(201, 255, 51, 0.65); box-shadow: 0 0 8px rgba(201, 255, 51, 0.4);
+  content: ''; position: absolute; left: -1rem; top: 0.72em; width: 5px; height: 5px; border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.35);
 }
-.docs-prose ol { list-style: none; counter-reset: docs-step; padding-left: 2.25rem; }
-.docs-prose ol > li { position: relative; counter-increment: docs-step; }
-.docs-prose ol > li::before {
-  content: counter(docs-step); position: absolute; left: -2.25rem; top: 0.2em;
-  display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 9999px;
-  font-size: 0.72rem; font-weight: 600; color: var(--color-brand);
-  background: rgba(201, 255, 51, 0.08); border: 1px solid rgba(201, 255, 51, 0.25);
-}
+.docs-prose ol { list-style: decimal; padding-left: 1.4rem; }
+.docs-prose ol > li::marker { color: rgba(255, 255, 255, 0.45); font-family: var(--font-data); font-size: 0.85em; }
 .docs-prose li + li { margin-top: 0.45rem; }
 .docs-prose :not(pre) > code {
-  font-family: var(--font-data); font-size: 0.85em; color: #e8ffb0;
+  font-family: var(--font-data); font-size: 0.85em; color: rgba(255, 255, 255, 0.88);
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 6px; padding: 0.1em 0.4em;
 }
@@ -726,8 +718,8 @@ input[type="range"] { accent-color: white; }
   font-size: 0.7rem; letter-spacing: 0.04em; text-transform: none; color: var(--color-text-muted);
   border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 9999px; padding: 0.15rem 0.6rem; transition: all 150ms ease;
 }
-.docs-prose .docs-copy:hover { color: #000; background: var(--color-brand); border-color: var(--color-brand); }
-.docs-prose pre { margin: 0; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--font-data); font-size: 0.85rem; line-height: 1.7; color: #e8ffb0; }
+.docs-prose .docs-copy:hover { color: #fff; border-color: rgba(255, 255, 255, 0.3); }
+.docs-prose pre { margin: 0; padding: 1rem 1.1rem; overflow-x: auto; font-family: var(--font-data); font-size: 0.85rem; line-height: 1.7; color: rgba(255, 255, 255, 0.85); }
 .docs-prose .docs-table {
   overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.08); border-radius: var(--radius-control);
   background: rgba(255, 255, 255, 0.015);
@@ -748,20 +740,16 @@ input[type="range"] { accent-color: white; }
 
 .docs-callout {
   --tone: 124, 196, 255;
-  position: relative; border-radius: var(--radius-control); padding: 0.9rem 1.1rem 0.95rem;
-  border: 1px solid rgba(var(--tone), 0.25);
-  background: linear-gradient(135deg, rgba(var(--tone), 0.09), rgba(var(--tone), 0.02) 60%);
-}
-.docs-callout::before {
-  content: ''; position: absolute; inset: 0.75rem auto 0.75rem 0; width: 2px; border-radius: 2px;
-  background: rgb(var(--tone)); box-shadow: 0 0 12px rgba(var(--tone), 0.6);
+  position: relative; border-radius: calc(var(--radius-control) - 4px); padding: 0.8rem 1rem 0.85rem 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.07); border-left: 2px solid rgb(var(--tone));
+  background: rgba(255, 255, 255, 0.025);
 }
 .docs-callout--tip { --tone: 201, 255, 51; }
 .docs-callout--important { --tone: 179, 157, 255; }
 .docs-callout--warning { --tone: 255, 159, 67; }
 .docs-callout-title {
   display: flex; align-items: center; gap: 0.45rem; margin: 0 0 0.3rem;
-  font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.14em; color: rgb(var(--tone));
+  font-size: 0.85rem; font-weight: 600; color: rgb(var(--tone));
 }
 .docs-callout-title svg { width: 15px; height: 15px; }
 .docs-callout-body { font-size: 0.925rem; color: rgba(255, 255, 255, 0.78); }
@@ -809,8 +797,8 @@ table, .font-data { font-variant-numeric: tabular-nums; }
 /* Terminal price tick flash (components/market-header.tsx) */
 .price-flash-up { animation: price-flash-up 700ms ease-out; }
 .price-flash-down { animation: price-flash-down 700ms ease-out; }
-@keyframes price-flash-up { 0% { color: var(--color-green); text-shadow: 0 0 18px rgba(0, 230, 118, 0.45); } 100% { color: #fff; text-shadow: none; } }
-@keyframes price-flash-down { 0% { color: var(--color-red); text-shadow: 0 0 18px rgba(255, 82, 82, 0.45); } 100% { color: #fff; text-shadow: none; } }
+@keyframes price-flash-up { 0% { color: var(--color-green); } 100% { color: #fff; } }
+@keyframes price-flash-down { 0% { color: var(--color-red); } 100% { color: #fff; } }
 @media (prefers-reduced-motion: reduce) {
   .price-flash-up, .price-flash-down { animation: none !important; }
 }

@@ -328,9 +328,9 @@ export function TradePanel({
             />
           )}
 
-          <p className="text-micro text-text-dim tabular-nums px-0.5">
-            ≈ {sizeNum > 0 ? `${sizeNum.toFixed(qtyDecimals(market))} @ $${fmtPrice(priceNum)}` : '—'}
-            {sizeNum > 0 && ` · $${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional`}
+          {/* Height is reserved so the ticket does not jump when the preview appears. */}
+          <p className="min-h-[1rem] text-micro text-text-dim tabular-nums px-0.5" aria-live="polite">
+            {sizeNum > 0 && <>≈ {sizeNum.toFixed(qtyDecimals(market))} @ ${fmtPrice(priceNum)} · ${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional</>}
           </p>
         </div>
 

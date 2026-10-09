@@ -6,7 +6,6 @@ import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { DOC_CATEGORIES, type DocMeta } from '@/lib/docs/categories';
-import { DocsIcon } from './docs-icon';
 
 function matches(doc: DocMeta, q: string) {
   if (!q) return true;
@@ -27,10 +26,7 @@ function SidebarNav({ docs, query, onNavigate }: { docs: DocMeta[]; query: strin
         if (!items.length) return null;
         return (
           <div key={cat.id}>
-            <p className="flex items-center gap-2 px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-text-dim">
-              <DocsIcon name={cat.icon} size={12} color={cat.accent} />
-              {cat.title}
-            </p>
+            <p className="px-3 mb-1.5 text-[13px] font-semibold text-white/85">{cat.title}</p>
             <ul className="relative space-y-0.5 border-l border-white/[0.06] ml-3">
               {items.map((d) => {
                 const href = `/docs/${d.slug}`;

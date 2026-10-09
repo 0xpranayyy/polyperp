@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, ArrowUpRight, Keyboard, LifeBuoy, Sparkles } from 'lucide-react';
+import { ArrowRight, Keyboard, LifeBuoy, Sparkles } from 'lucide-react';
 import { DocsIcon } from '@/components/docs/docs-icon';
 import { DOC_CATEGORIES } from '@/lib/docs/categories';
 import { getDocsMeta } from '@/lib/docs/load';
-import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 export const metadata: Metadata = { title: 'Documentation' };
 
@@ -18,29 +17,18 @@ export default function DocsHome() {
   const docs = getDocsMeta();
   return (
     <div className="docs-enter">
-      <header className="relative overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-gradient-to-br from-white/[0.05] via-white/[0.015] to-transparent px-6 py-10 sm:px-10 sm:py-14">
-        <div aria-hidden className="footer-grid absolute inset-0 -z-10 opacity-70" />
-        <h1 className="max-w-2xl text-3xl sm:text-5xl font-semibold tracking-[var(--tracking-display)] leading-[1.05]">
-          Everything you need to trade perps with confidence.
-        </h1>
-        <p className="mt-4 max-w-xl text-sm sm:text-base text-white/60">
-          Guides for your first order, the mechanics behind margin and funding, and a reference for every message and shortcut.
+      <header className="border-b border-white/[0.07] pb-8">
+        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Documentation</h1>
+        <p className="mt-3 max-w-xl text-white/60">
+          How to use PerpsX: placing orders, how margin and funding work on Polymarket Perps, and what each message in the app means.
+          New here? Start with the <Link href="/docs/quickstart" className="text-white underline decoration-white/30 underline-offset-4 hover:decoration-white">Quickstart</Link>.
         </p>
-        <div className="mt-7 flex flex-wrap gap-2.5">
-          <Link href="/docs/quickstart" className="group inline-flex h-10 items-center gap-1.5 rounded-full bg-brand px-5 text-sm font-semibold text-black focus-ring">
-            Start with the Quickstart
-            <ArrowRight aria-hidden="true" size={15} className="transition-transform group-hover:translate-x-0.5" />
-          </Link>
-          <Link href={DEFAULT_TRADE_HREF} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/[0.14] px-5 text-sm font-medium text-white hover:bg-white/[0.06] transition-colors focus-ring">
-            Open The Terminal <ArrowUpRight aria-hidden="true" size={15} />
-          </Link>
-        </div>
-        <p className="mt-6 text-xs text-text-dim">Tip: press <kbd className="rounded border border-white/[0.12] px-1.5 py-0.5 text-[10px]">/</kbd> to search the docs.</p>
+        <p className="mt-4 text-xs text-text-dim">Press <kbd className="rounded border border-white/[0.12] px-1.5 py-0.5 text-[10px]">/</kbd> to search.</p>
       </header>
 
       <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {QUICK.map(({ href, title, body, icon: Icon }, i) => (
-          <li key={href} className="docs-enter" style={{ animationDelay: `${80 + i * 60}ms` }}>
+        {QUICK.map(({ href, title, body, icon: Icon }) => (
+          <li key={href}>
             <Link href={href} className="docs-card group flex h-full items-start gap-3 rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-4 focus-ring">
               <Icon aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-text-dim transition-colors group-hover:text-brand" />
               <span className="min-w-0">
@@ -54,19 +42,18 @@ export default function DocsHome() {
         ))}
       </ul>
 
-      <h2 className="mt-12 mb-4 text-sm font-semibold uppercase tracking-[0.16em] text-text-dim">Browse by topic</h2>
+      <h2 className="mt-12 mb-4 text-lg font-semibold">Topics</h2>
       <div className="grid gap-4 md:grid-cols-2">
-        {DOC_CATEGORIES.map((cat, i) => {
+        {DOC_CATEGORIES.map((cat) => {
           const items = docs.filter((d) => d.category === cat.id);
           return (
             <section
               key={cat.id}
               aria-labelledby={`cat-${cat.id}`}
-              className="docs-card docs-enter relative overflow-hidden rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-5"
-              style={{ animationDelay: `${160 + i * 70}ms`, ['--accent' as string]: cat.accent }}
+              className="rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-5"
             >
               <div className="relative flex items-center gap-3 mb-3">
-                <DocsIcon name={cat.icon} size={18} color={cat.accent} />
+                <DocsIcon name={cat.icon} size={18} className="text-text-dim" />
                 <div>
                   <h3 id={`cat-${cat.id}`} className="text-base font-semibold">{cat.title}</h3>
                   <p className="text-xs text-text-dim">{cat.blurb}</p>

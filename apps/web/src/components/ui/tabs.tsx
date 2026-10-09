@@ -41,7 +41,7 @@ export function Tabs({
             'rounded-[calc(var(--radius-control)-4px)] font-medium transition-all duration-200 focus-ring whitespace-nowrap',
             size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-1.5 text-sm',
             active === tab.id
-              ? 'bg-white text-black shadow-[0_1px_8px_rgba(0,0,0,0.35)]'
+              ? 'bg-white/[0.1] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
               : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
           )}
         >

@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Clock } from 'lucide-react';
 import { DocsEnhancer, DocsToc } from '@/components/docs/docs-toc';
-import { DocsIcon } from '@/components/docs/docs-icon';
 import { DOC_CATEGORIES } from '@/lib/docs/categories';
 import { getAllDocs, getDoc } from '@/lib/docs/load';
 
@@ -33,7 +32,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
         <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-1.5 text-xs text-text-dim">
           <Link href="/docs" className="hover:text-white transition-colors">Docs</Link>
           <span aria-hidden>/</span>
-          <span className="inline-flex items-center gap-1.5"><DocsIcon name={category.icon} size={12} color={category.accent} />{category.title}</span>
+          <span>{category.title}</span>
         </nav>
         <header className="mb-8 border-b border-white/[0.07] pb-8">
           <h1 className="text-3xl sm:text-[2.6rem] font-semibold tracking-[var(--tracking-display)] leading-[1.1]">{doc.title}</h1>
