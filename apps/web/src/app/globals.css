@@ -787,3 +787,95 @@ table, .font-data { font-variant-numeric: tabular-nums; font-feature-settings: '
 @media (prefers-reduced-motion: reduce) {
   .price-flash-up, .price-flash-down { animation: none !important; }
 }
+
+/* ---------- Touch devices ---------- */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+/* Decorative art must never create sideways scroll on phones. clip (unlike
+   hidden) does not create a scroll container, so sticky headers keep working. */
+html, body {
+  overflow-x: clip;
+}
+a, button, input, select, textarea, label, summary, [role='button'], [role='tab'], [role='radio'] {
+  /* No 300ms double-tap-zoom delay on controls. */
+  touch-action: manipulation;
+}
+
+/* Range inputs (leverage): a consistent track, and a thumb big enough for a thumb. */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+}
+input[type='range']:focus-visible {
+  outline: none;
+}
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.2);
+}
+@media (pointer: coarse) {
+  input[type='range'] {
+    height: 40px;
+  }
+  input[type='range']::-webkit-slider-thumb {
+    width: 26px;
+    height: 26px;
+    margin-top: -11px;
+  }
+  input[type='range']::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+/* Phones: 16px form text, or iOS zooms the page into the field on focus. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea {
+    font-size: 16px;
+  }
+}
+
+/* An invisible 44px hit area around a visually small control (icon buttons, switches). */
+.hit-44 {
+  position: relative;
+}
+.hit-44::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}

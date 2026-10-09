@@ -19,7 +19,7 @@ export function TrustBand() {
               <Link href="/legal/risk" className="inline-flex items-center gap-1.5 text-text-muted transition-colors hover:text-white">Risk disclosure<ArrowRight aria-hidden="true" size={14} /></Link>
             </div>
           </div>
-          <ul className="relative grid gap-6 md:grid-cols-3">
+          <ul className="relative grid grid-cols-1 gap-6 md:grid-cols-3">
             {POINTS.map(({ title, body }) => (
               <li key={title} className="border-t border-white/[0.08] pt-4">
                 <h3 className="text-sm font-semibold">{title}</h3>

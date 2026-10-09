@@ -47,7 +47,7 @@ export default function MarketsPage() {
   }, [markets]);
 
   return (
-    <div className="max-w-[1280px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
+    <div className="max-w-[1280px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
       <PageHeader
         title="Markets"
         description="Perpetual futures on crypto, stocks, indices and commodities. Select a market to open it in the terminal."

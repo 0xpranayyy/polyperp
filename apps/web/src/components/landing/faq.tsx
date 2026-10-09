@@ -54,7 +54,7 @@ export function LandingFaq() {
           </h2>
         </Reveal>
 
-        <div className="max-w-2xl mx-auto sm:mx-0 sm:max-w-none grid lg:grid-cols-1 gap-2">
+        <div className="max-w-2xl mx-auto sm:mx-0 sm:max-w-none grid grid-cols-1 lg:grid-cols-1 gap-2">
             {FAQ.map((item, i) => (
               <Reveal key={item.q} delay={i * 50}>
                 <div className="landing-panel overflow-hidden">

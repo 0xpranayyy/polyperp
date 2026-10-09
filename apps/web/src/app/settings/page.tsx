@@ -98,7 +98,7 @@ function SettingToggle({
         aria-label={label}
         onClick={() => onChange(!checked)}
         className={clsx(
-          'relative w-11 h-6 rounded-full transition-colors shrink-0 focus-ring',
+          'hit-44 relative w-11 h-6 rounded-full transition-colors shrink-0 focus-ring',
           checked ? 'bg-brand' : 'bg-surface-3',
         )}
       >
@@ -191,7 +191,7 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="max-w-[640px] mx-auto px-4 py-6 sm:py-8 pb-24 md:pb-8">
+    <div className="max-w-[640px] mx-auto px-4 py-6 sm:pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8">
       <div className="flex items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
           <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
@@ -290,7 +290,7 @@ export default function SettingsPage() {
                           onClick={() => patch({ defaultLeverage: x })}
                           aria-pressed={settings.defaultLeverage === x}
                           className={clsx(
-                            'rounded-[calc(var(--radius-control)-4px)] border px-2.5 py-1 text-xs font-medium tabular-nums transition-colors focus-ring',
+                            'rounded-[calc(var(--radius-control)-4px)] border px-3 py-2 md:px-2.5 md:py-1 text-xs font-medium tabular-nums transition-colors focus-ring',
                             settings.defaultLeverage === x ? 'border-white/[0.18] bg-white/[0.08] text-white' : 'border-border text-text-muted hover:text-white hover:border-border-hover',
                           )}
                         >

@@ -60,7 +60,7 @@ export function RewardsHero({ profile }: { profile: RewardsProfile }) {
   const endsIn = useCountdown(season.end);
   return (
     <Card className="relative overflow-hidden !p-0">
-      <div className="relative p-5 sm:p-7 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="relative p-5 sm:p-7 grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2 mb-4">
             <TierBadge tier={tier.tier} label={tier.label} />
@@ -367,7 +367,7 @@ export function HowPointsWork() {
   return (
     <Card className="!p-5">
       <h2 className="text-sm font-semibold mb-4">How points work</h2>
-      <div className="grid gap-5 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <ul className="space-y-2.5 text-sm text-text-muted">
           <li><span className="text-white font-medium">1 point per ${REWARDS_CONFIG.usdPerPoint}</span> of notional you trade, ×{REWARDS_CONFIG.makerMultiplier} on maker fills.</li>
           <li>Up to <span className="text-white font-medium">{REWARDS_CONFIG.dailyVolumeCap.toLocaleString()}</span> volume points per day. Liquidations and settlements earn nothing.</li>
@@ -410,7 +410,7 @@ export function RewardsSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading rewards">
       <Skeleton className="h-56 w-full rounded-[var(--radius-panel)]" />
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Skeleton className="h-64 w-full rounded-[var(--radius-panel)]" />
         <Skeleton className="h-64 w-full rounded-[var(--radius-panel)]" />
       </div>
@@ -451,7 +451,7 @@ export function RewardsHowItWorks() {
     { n: 3, title: 'Earn and climb', body: 'Points from volume, quests, streaks and achievements raise your tier and multiplier.' },
   ];
   return (
-    <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1fr]">
       <Card className="!p-5">
         <h2 className="mb-4 text-sm font-semibold">How it works</h2>
         <ol className="space-y-4">

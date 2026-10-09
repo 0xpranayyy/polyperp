@@ -17,6 +17,11 @@ const mono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-terminal-mon
 export const viewport: Viewport = {
   themeColor: BRAND.colors.black,
   colorScheme: 'dark',
+  // Lets env(safe-area-inset-*) report the notch and home indicator on iOS,
+  // so the fixed bottom nav and trade bar clear them.
+  viewportFit: 'cover',
+  // On-screen keyboards shrink the layout instead of covering inputs.
+  interactiveWidget: 'resizes-content',
 };
 
 export const metadata: Metadata = {

@@ -93,18 +93,18 @@ export default function RewardsPage() {
   const showProfile = status === 'joined' && profile && (!connected || connected === sessionAddress);
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in space-y-4">
+    <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in space-y-4">
       {showProfile ? (
         <>
           <h1 className="sr-only">Rewards</h1>
           <RewardsHero profile={profile} />
           <RewardsStatsStrip profile={profile} />
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
             <ReferralCard profile={profile} />
           </div>
           <AchievementsGrid profile={profile} />
-          <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
             <Leaderboard />
             <RecentActivity profile={profile} />
           </div>

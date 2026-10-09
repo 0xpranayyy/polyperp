@@ -45,7 +45,7 @@ export default async function DocPage({ params }: { params: Promise<{ slug: stri
         {/* Generated at build time from repo Markdown we author; not user content. */}
         <div className="docs-prose" dangerouslySetInnerHTML={{ __html: doc.html }} />
 
-        <nav aria-label="Pagination" className="mt-14 grid gap-3 border-t border-white/[0.07] pt-8 sm:grid-cols-2">
+        <nav aria-label="Pagination" className="mt-14 grid grid-cols-1 gap-3 border-t border-white/[0.07] pt-8 sm:grid-cols-2">
           {prev ? (
             <Link href={`/docs/${prev.slug}`} className="docs-card group rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-4 focus-ring">
               <span className="flex items-center gap-1.5 text-xs text-text-dim"><ArrowLeft aria-hidden="true" size={12} className="transition-transform group-hover:-translate-x-0.5" />Previous</span>

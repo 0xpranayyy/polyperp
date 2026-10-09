@@ -280,8 +280,8 @@ export function TradePanel({
           <div className="space-y-3 p-3 rounded-[var(--radius-control)] bg-surface-2/50 border border-border">
             <Input label="Limit price" type="number" placeholder={market.markPrice.toFixed(market.priceDecimals ?? 2)} value={price} onChange={(e) => setPrice(e.target.value)} />
             <Tabs fill size="sm" label="Time in force" tabs={[{ id: 'GTC', label: 'GTC' }, { id: 'IOC', label: 'IOC' }, { id: 'FOK', label: 'FOK' }]} active={timeInForce} onChange={(id) => setTimeInForce(id as TimeInForce)} />
-            <label className="flex items-center gap-2 text-xs text-text-muted cursor-pointer">
-              <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="rounded accent-white" />
+            <label className="flex min-h-11 md:min-h-0 items-center gap-2 text-xs text-text-muted cursor-pointer">
+              <input type="checkbox" checked={postOnly} onChange={(e) => setPostOnly(e.target.checked)} className="h-4 w-4 rounded accent-white" />
               Post only
             </label>
           </div>
@@ -331,7 +331,7 @@ export function TradePanel({
 
           {/* Height is reserved so the ticket does not jump when the preview appears. */}
           <p className="min-h-[1rem] text-micro text-text-dim tabular-nums px-0.5" aria-live="polite">
-            {sizeNum > 0 && <>≈ {sizeNum.toFixed(qtyDecimals(market))} @ ${fmtPrice(priceNum)} · ${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional</>}
+            {sizeNum > 0 && <>≈ {sizeNum.toFixed(qtyDecimals(market))} @ ${fmtPrice(priceNum, market.priceDecimals ?? 2)} · ${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })} notional</>}
           </p>
         </div>
 
@@ -351,12 +351,12 @@ export function TradePanel({
         )}
 
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
-          <label className="flex items-center gap-2 text-text-muted cursor-pointer">
-            <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="rounded accent-white" />
+          <label className="flex min-h-11 md:min-h-0 items-center gap-2 text-text-muted cursor-pointer">
+            <input type="checkbox" checked={reduceOnly} onChange={(e) => setReduceOnly(e.target.checked)} className="h-4 w-4 rounded accent-white" />
             Reduce only
           </label>
-          <label className="flex items-center gap-2 text-text-muted cursor-pointer">
-            <input type="checkbox" checked={useTpSl} onChange={(e) => setUseTpSl(e.target.checked)} className="rounded accent-white" />
+          <label className="flex min-h-11 md:min-h-0 items-center gap-2 text-text-muted cursor-pointer">
+            <input type="checkbox" checked={useTpSl} onChange={(e) => setUseTpSl(e.target.checked)} className="h-4 w-4 rounded accent-white" />
             TP / SL
           </label>
         </div>

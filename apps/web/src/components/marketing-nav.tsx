@@ -178,7 +178,7 @@ export function MarketingNav() {
 
   return (
     <>
-      <header className="fixed top-0 inset-x-0 z-50 pointer-events-none px-4 sm:px-6 pt-5">
+      <header className="fixed top-0 inset-x-0 z-50 pointer-events-none px-4 sm:px-6 pt-[calc(1.25rem+env(safe-area-inset-top))]">
         <div
           className={clsx(
             'floating-nav relative pointer-events-auto mx-auto max-w-[1200px] transition-all duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]',

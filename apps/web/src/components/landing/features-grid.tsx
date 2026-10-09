@@ -21,7 +21,7 @@ export function FeaturesGrid() {
           </h2>
           <p className="mb-12 max-w-xl text-text-muted">Everything you need to size, enter and manage a position, on one screen.</p>
         </Reveal>
-        <ul className="grid gap-px overflow-hidden rounded-[var(--radius-panel)] border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-px overflow-hidden rounded-[var(--radius-panel)] border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((f) => (
             <li key={f.title} className="bg-bg p-6 sm:p-7">
               <h3 className="mb-2 text-base font-semibold">{f.title}</h3>

@@ -16,6 +16,7 @@ import { MarketHeader } from '@/components/market-header';
 import { TradePanel } from '@/components/trade-panel';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
+import { MobileTradeBar } from '@/components/mobile-trade-bar';
 import { PositionsTable } from '@/components/positions-table';
 import { Card, PanelTabs } from '@/components/ui';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
@@ -164,7 +165,7 @@ export default function TradePage() {
   const gap = compact ? 'gap-2' : 'gap-3';
 
   return (
-    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-6', compact && 'text-data')}>
+    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
       {/*
         The visible title is MarketSwitcher, a dropdown button, so the primary
         screen in the app had no h1 at all. Screen-reader users landed on an
@@ -176,18 +177,19 @@ export default function TradePage() {
       <MarketHeader market={market} />
 
       {/*
-        Mobile: scroll stack (Trade → Chart → Book) — no hide/show tabs (prevents chart blink).
+        Mobile: scroll stack (Chart → Trade → Book), with a pinned Long / Short
+        bar that jumps to the ticket. No hide/show tabs (prevents chart blink).
         Desktop: 12-col grid with sticky trade panel.
       */}
       <div className={clsx('flex flex-col xl:grid xl:grid-cols-12 mt-3', gap)}>
-        {/* Trade — first on mobile, sticky right on desktop */}
-        <div className="order-1 xl:order-3 xl:col-span-3 xl:sticky xl:top-[calc(3.5rem+0.5rem)] xl:self-start">
+        {/* Trade — after the chart on mobile, sticky right on desktop */}
+        <div id="order-ticket" className="order-2 xl:order-3 xl:col-span-3 xl:sticky xl:top-[calc(3.5rem+0.5rem)] xl:self-start scroll-mt-20">
           <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
         </div>
 
         {/* Chart — fixed height on mobile so layout stays stable */}
         <Card
-          className="order-2 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[260px] sm:h-[320px] xl:h-[440px] shrink-0"
+          className="order-1 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[340px] xl:h-[440px] shrink-0"
           padding={false}
         >
           <PriceChart
@@ -236,6 +238,8 @@ export default function TradePage() {
         {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
         {bottomPanel === 'fills' && <FillsPanel fills={marketFills} priceDecimals={market.priceDecimals} />}
       </Card>
+
+      <MobileTradeBar ticketId="order-ticket" />
     </div>
   );
 }

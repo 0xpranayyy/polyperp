@@ -17,7 +17,8 @@ export function Input({ label, hint, suffix, id, className, ...props }: React.In
     {label && <label htmlFor={inputId} className="text-xs text-text-muted mb-1.5 block">{label}</label>}
     <div className="relative">
       <input id={inputId} aria-describedby={hintId} {...props} className={clsx(
-        'w-full h-10 bg-white/[0.03] border border-white/[0.09] rounded-[var(--radius-control)] px-3.5 text-sm text-white tabular-nums',
+        // 16px on phones: iOS zooms the page into any input set smaller.
+        'w-full h-11 md:h-10 bg-white/[0.03] border border-white/[0.09] rounded-[var(--radius-control)] px-3.5 text-base md:text-sm text-white tabular-nums',
         'placeholder:text-text-dim transition-[border-color,box-shadow,background-color] duration-200',
         'hover:border-white/[0.16] focus:outline-none focus:border-brand/50 focus:bg-white/[0.05] focus:shadow-[0_0_0_4px_rgba(201,255,51,0.08)]',
         'aria-[invalid=true]:border-red/60 aria-[invalid=true]:focus:shadow-[0_0_0_4px_rgba(255,82,82,0.1)]',

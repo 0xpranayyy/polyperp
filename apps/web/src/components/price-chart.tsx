@@ -153,7 +153,7 @@ export function PriceChart({
               type="button"
               onClick={() => onIntervalChange(iv.id)}
               className={clsx(
-                'px-2 py-0.5 rounded-md text-micro font-medium',
+                'px-2.5 py-1.5 md:px-2 md:py-0.5 rounded-md text-xs md:text-micro font-medium',
                 interval === iv.id ? 'bg-white text-black' : 'text-text-muted hover:text-white',
               )}
             >

@@ -30,7 +30,7 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
           </div>
         </Reveal>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {CLASSES.map((c) => {
             const list = markets.filter((m) => m.assetClass === c.id);
             const top = [...list].sort((a, b) => b.volume24h - a.volume24h).slice(0, 4);

@@ -39,7 +39,8 @@ export function Tabs({
           onClick={() => onChange(tab.id)}
           className={clsx(
             'rounded-[calc(var(--radius-control)-4px)] font-medium transition-all duration-200 focus-ring whitespace-nowrap',
-            size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-1.5 text-sm',
+            // Taller on phones so every segment is a comfortable touch target.
+            size === 'sm' ? 'px-3 py-2 md:py-1 text-[13px] md:text-xs' : 'px-4 py-2 md:py-1.5 text-sm',
             active === tab.id
               ? 'bg-white/[0.1] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
               : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
@@ -81,7 +82,7 @@ export function PanelTabs({
             aria-selected={active === tab.id}
             onClick={() => onChange(tab.id)}
             className={clsx(
-              'rounded-[calc(var(--radius-panel)-8px)] px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-all duration-200 focus-ring',
+              'rounded-[calc(var(--radius-panel)-8px)] px-3 py-2 md:py-1.5 text-[13px] md:text-xs font-medium whitespace-nowrap transition-all duration-200 focus-ring',
               fill && 'flex-1',
               active === tab.id
                 ? 'bg-white/[0.08] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]'

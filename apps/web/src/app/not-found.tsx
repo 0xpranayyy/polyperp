@@ -22,7 +22,7 @@ export default function NotFound() {
       <p className="mt-2 max-w-md text-sm text-text-muted">
         The link may be old or mistyped. Markets that have settled or been delisted no longer have a trading page.
       </p>
-      <ul className="mt-8 grid w-full gap-3 sm:grid-cols-3">
+      <ul className="mt-8 grid grid-cols-1 w-full gap-3 sm:grid-cols-3">
         {LINKS.map(({ href, label, body, icon: Icon }) => (
           <li key={href}>
             <Link href={href} className="surface-card surface-card--interactive group flex h-full flex-col items-start gap-2 rounded-[var(--radius-panel)] border border-border p-4 text-left focus-ring">

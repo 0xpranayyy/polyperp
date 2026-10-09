@@ -121,7 +121,7 @@ export default function HistoryPage() {
 
   return (
     <AccountPageGate state={account}>
-      <div className="max-w-[1100px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
+      <div className="max-w-[1100px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
         <PageHeader
                     title="History"
           description="Every fill and funding payment on your account."

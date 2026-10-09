@@ -82,7 +82,7 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
         {/* Closing call to action over a scrolling candlestick band. */}
         <section aria-labelledby="footer-cta" className="relative overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-gradient-to-br from-white/[0.05] via-white/[0.02] to-transparent mb-10">
           <FooterCandles className="pointer-events-none absolute inset-x-0 bottom-0 h-[120px] overflow-hidden opacity-80 [mask-image:linear-gradient(to_top,#000_35%,transparent),linear-gradient(to_right,transparent,#000_15%,#000_85%,transparent)] [mask-composite:intersect]" />
-          <div className="relative grid gap-6 p-6 pb-32 sm:p-10 sm:pb-36 md:grid-cols-[1fr_auto] md:items-end">
+          <div className="relative grid grid-cols-1 gap-6 p-6 pb-32 sm:p-10 sm:pb-36 md:grid-cols-[1fr_auto] md:items-end">
             <div className="max-w-xl">
               <h2 id="footer-cta" className="text-2xl sm:text-4xl font-semibold tracking-[var(--tracking-display)] leading-tight">
                 Crypto, stocks, indices and commodities.{' '}

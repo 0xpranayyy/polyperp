@@ -77,7 +77,7 @@ function StarButton({ id, symbol }: { id: string; symbol: string }) {
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); toggle(id); }}
       aria-pressed={starred}
       aria-label={starred ? `Remove ${symbol} from starred` : `Star ${symbol}`}
-      className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring',
+      className={clsx('hit-44 flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring',
         starred ? 'text-amber-300' : 'text-text-ghost hover:text-text-muted')}
     >
       <Star aria-hidden="true" size={14} fill={starred ? 'currentColor' : 'none'} />

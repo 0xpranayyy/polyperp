@@ -112,7 +112,7 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="max-w-[880px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
+    <div className="max-w-[880px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
       <PageHeader
         title="Profile"
         actions={<Button asChild variant="ghost" size="sm"><Link href="/settings"><Settings aria-hidden="true" size={14} />Settings</Link></Button>}
@@ -181,7 +181,7 @@ export default function ProfilePage() {
         </Link>
       )}
 
-      <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">
         {/* Display name */}
         <Card className="!p-5">
           <h3 className="text-sm font-semibold">Display name</h3>

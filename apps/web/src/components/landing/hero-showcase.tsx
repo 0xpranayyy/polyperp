@@ -73,7 +73,7 @@ export const HeroShowcase = memo(function HeroShowcase({
                 aria-selected={m.id === active.id}
                 onClick={() => onSelect(m)}
                 className={clsx(
-                  'shrink-0 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-1 text-xs font-medium transition-colors focus-ring',
+                  'shrink-0 rounded-[calc(var(--radius-control)-4px)] px-3 py-2 md:px-2.5 md:py-1 text-xs font-medium transition-colors focus-ring',
                   m.id === active.id ? 'bg-white/[0.08] text-white' : 'text-text-dim hover:text-white',
                 )}
               >

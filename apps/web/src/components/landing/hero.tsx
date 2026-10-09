@@ -46,7 +46,7 @@ export function LandingHero({
   return (
     <section aria-labelledby="hero-title" className="relative overflow-hidden">
 
-      <div className="relative mx-auto grid max-w-[1280px] items-center gap-12 px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pt-16">
+      <div className="relative mx-auto grid grid-cols-1 max-w-[1280px] items-center gap-12 px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pt-16">
         <div className="hero-stagger text-center lg:text-left">
 
           <h1 id="hero-title" className="hero-stagger-item text-[2.3rem] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem]">

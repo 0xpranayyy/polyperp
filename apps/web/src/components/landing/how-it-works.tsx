@@ -30,7 +30,7 @@ export function HowItWorks() {
           </p>
         </Reveal>
 
-        <ol className="grid gap-10 md:grid-cols-3 md:gap-8">
+        <ol className="grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8">
           {STEPS.map((step, i) => (
             <li key={step.title}>
               <Reveal instant={i === 0}>

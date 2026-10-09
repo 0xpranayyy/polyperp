@@ -26,7 +26,7 @@ export default function DocsHome() {
         <p className="mt-4 text-xs text-text-dim">Press <kbd className="rounded border border-white/[0.12] px-1.5 py-0.5 text-[10px]">/</kbd> to search.</p>
       </header>
 
-      <ul className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {QUICK.map(({ href, title, body, icon: Icon }) => (
           <li key={href}>
             <Link href={href} className="docs-card group flex h-full items-start gap-3 rounded-[var(--radius-panel)] border border-white/[0.08] bg-white/[0.02] p-4 focus-ring">
@@ -43,7 +43,7 @@ export default function DocsHome() {
       </ul>
 
       <h2 className="mt-12 mb-4 text-lg font-semibold">Topics</h2>
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {DOC_CATEGORIES.map((cat) => {
           const items = docs.filter((d) => d.category === cat.id);
           return (
