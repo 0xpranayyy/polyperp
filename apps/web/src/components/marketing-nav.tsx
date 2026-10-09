@@ -24,6 +24,7 @@ const PRIMARY_LINKS = [
 ];
 
 const LEARN_LINKS = [
+  { href: '/docs', label: 'Documentation', desc: 'Guides, mechanics and reference', icon: BookOpen },
   { href: '#features', label: 'Features', desc: 'Order types, risk tools and the terminal', icon: Sparkles },
   { href: '#faq', label: 'FAQ', desc: 'Funding, margin, wallets and sessions', icon: HelpCircle },
   { href: '/legal/fees', label: 'Fees', desc: 'Trading fees and network costs', icon: Receipt },

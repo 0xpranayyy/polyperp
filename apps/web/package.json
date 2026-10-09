@@ -19,6 +19,7 @@
     "jose": "^6.2.12",
     "lightweight-charts": "^4.2.2",
     "lucide-react": "^0.469.0",
+    "marked": "^18.0.14",
     "next": "^15.1.4",
     "postgres": "^3.4.9",
     "react": "^19.0.0",
