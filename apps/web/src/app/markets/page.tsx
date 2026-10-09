@@ -15,7 +15,7 @@ function Mover({ label, market, tone }: { label: string; market: Market | undefi
   const Icon = tone === 'up' ? TrendingUp : TrendingDown;
   return (
     <div className="min-w-0 px-4 py-3.5">
-      <dt className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">
+      <dt className="flex items-center gap-1.5 text-xs text-text-muted">
         <Icon aria-hidden="true" size={12} className={tone === 'up' ? 'text-green' : 'text-red'} />{label}
       </dt>
       <dd className="mt-1">
@@ -67,7 +67,7 @@ export default function MarketsPage() {
           ].map(({ label, value }, i) => (
             // On two columns the first tile spans the row so the five tiles pair up evenly.
             <div key={label} className={clsx('px-4 py-3.5', i === 0 && 'col-span-2 md:col-span-1')}>
-              <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{label}</dt>
+              <dt className="text-xs text-text-muted">{label}</dt>
               <dd className="mt-1 font-data text-lg font-semibold tabular-nums">{value ?? <Skeleton className="mt-1 h-5 w-16" />}</dd>
             </div>
           ))}

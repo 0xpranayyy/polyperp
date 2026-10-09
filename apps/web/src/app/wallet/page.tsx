@@ -12,6 +12,7 @@ import { Button } from '@/components/ui';
 import { Card, Input, Badge, PageHeader, EmptyState, Skeleton } from '@/components/ui';
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Clock, Download, Wallet } from 'lucide-react';
 import { signedUsd, timeAgo, usd } from '@/lib/format-account';
+import { WalletBalance } from '@/components/account/wallet-balance';
 import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
@@ -150,9 +151,9 @@ export default function WalletPage() {
   // What is neither withdrawable nor posted as margin: held back by the open-position floor.
   const reserved = Math.max(0, balance - withdrawable - inMargin);
   const breakdown = [
-    { label: 'Withdrawable', value: withdrawable, hint: 'Free to move out now', bar: 'bg-brand' },
-    { label: 'In margin', value: inMargin, hint: 'Backing open positions', bar: 'bg-[#7cc4ff]' },
-    { label: 'Reserved', value: reserved, hint: 'Held by the open-position floor', bar: 'bg-white/25' },
+    { label: 'Withdrawable', value: withdrawable, hint: 'Free to move out now', tone: 'bg-brand' },
+    { label: 'In margin', value: inMargin, hint: 'Backing open positions', tone: 'bg-[#7cc4ff]' },
+    { label: 'Reserved', value: reserved, hint: 'Held by the open-position floor', tone: 'bg-white/30' },
   ];
 
   const exportLedger = () => {
@@ -172,32 +173,9 @@ export default function WalletPage() {
           actions={gasless ? <Badge variant="default">Gasless</Badge> : undefined}
         />
 
-        {/* Balance hero with a breakdown of where the collateral sits. */}
-        <Card className="relative mb-4 overflow-hidden !p-0">
-          <div className="relative p-5 sm:p-7">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-dim">Account value</p>
-            <p className="mt-2 font-data text-4xl sm:text-5xl font-semibold tracking-[-0.03em] tabular-nums">
-              {usd(balance)}<span className="ml-2 text-base font-medium text-text-dim">pUSD</span>
-            </p>
-            <div className="mt-5 flex h-2 overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
-              {breakdown.map((b) => b.value > 0 && (
-                <div key={b.label} className={clsx('h-full transition-[width] duration-700', b.bar)} style={{ width: `${(b.value / Math.max(balance, 1e-9)) * 100}%` }} />
-              ))}
-            </div>
-            <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {breakdown.map((b) => (
-                <div key={b.label} className="flex items-start gap-2.5">
-                  <span aria-hidden className={clsx('mt-1.5 h-2 w-2 shrink-0 rounded-full', b.bar)} />
-                  <div>
-                    <dt className="text-xs text-text-muted">{b.label}</dt>
-                    <dd className="font-data text-sm font-medium tabular-nums">{usd(b.value)}</dd>
-                    <p className="text-micro text-text-dim">{b.hint}</p>
-                  </div>
-                </div>
-              ))}
-            </dl>
-          </div>
-        </Card>
+        <div className="mb-4">
+          <WalletBalance balance={wallet ? balance : null} parts={breakdown} />
+        </div>
 
         {!fundingReady && (
           <div role="status" className="mb-4 flex items-start gap-3 rounded-[var(--radius-control)] border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3">

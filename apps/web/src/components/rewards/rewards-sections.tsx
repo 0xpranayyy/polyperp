@@ -446,7 +446,7 @@ export function RewardsStatsStrip({ profile }: { profile: RewardsProfile }) {
       <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x divide-white/[0.06]">
         {items.map((i) => (
           <div key={i.label} className="px-4 py-3.5">
-            <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{i.label}</dt>
+            <dt className="text-xs text-text-muted">{i.label}</dt>
             <dd className="mt-1 font-data text-base font-semibold tabular-nums">{i.value}</dd>
           </div>
         ))}

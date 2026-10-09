@@ -16,15 +16,15 @@ import {
 const CHART_GREEN = '#00e676';
 const CHART_RED = '#ff5252';
 
-const RANGES = [
+export const EQUITY_RANGES = [
   { id: '7d', label: '7D', days: 7, interval: '1h' as const },
   { id: '30d', label: '30D', days: 30, interval: '4h' as const },
   { id: '90d', label: '90D', days: 90, interval: '1d' as const },
 ] as const;
 
-export type EquityRange = (typeof RANGES)[number]['id'];
+export type EquityRange = (typeof EQUITY_RANGES)[number]['id'];
 export const rangeToQuery = (range: EquityRange) => {
-  const r = RANGES.find((x) => x.id === range) ?? RANGES[0];
+  const r = EQUITY_RANGES.find((x) => x.id === range) ?? EQUITY_RANGES[0];
   return { days: r.days, interval: r.interval };
 };
 
@@ -40,11 +40,14 @@ export function EquityChart({
   loading,
   range,
   onRangeChange,
+  bare = false,
 }: {
   points: { timestamp: number; equity: number }[];
   loading: boolean;
   range: EquityRange;
   onRangeChange: (range: EquityRange) => void;
+  /** Chart only; the host renders its own title and range control. */
+  bare?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -62,25 +65,26 @@ export function EquityChart({
         fontSize: 11,
       },
       grid: {
-        vertLines: { color: '#141414' },
-        horzLines: { color: '#141414' },
+        vertLines: { visible: false },
+        horzLines: { color: 'rgba(255,255,255,0.04)' },
       },
       crosshair: {
         mode: CrosshairMode.Normal,
         vertLine: { color: '#333', labelBackgroundColor: '#1a1a1a' },
         horzLine: { color: '#333', labelBackgroundColor: '#1a1a1a' },
       },
-      rightPriceScale: { borderColor: '#1a1a1a' },
-      timeScale: { borderColor: '#1a1a1a', timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderVisible: false },
+      timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false },
       width: el.clientWidth,
       height: el.clientHeight || 240,
     });
 
     const series = chart.addAreaSeries({
       lineColor: CHART_GREEN,
-      topColor: 'rgba(0, 230, 118, 0.25)',
+      topColor: 'rgba(0, 230, 118, 0.16)',
       bottomColor: 'rgba(0, 230, 118, 0)',
       lineWidth: 2,
+      priceLineVisible: false,
     });
 
     chartRef.current = chart;
@@ -117,7 +121,7 @@ export function EquityChart({
     const positive = last >= first;
     series.applyOptions({
       lineColor: positive ? CHART_GREEN : CHART_RED,
-      topColor: positive ? 'rgba(0, 230, 118, 0.25)' : 'rgba(255, 82, 82, 0.25)',
+      topColor: positive ? 'rgba(0, 230, 118, 0.16)' : 'rgba(255, 82, 82, 0.16)',
       bottomColor: positive ? 'rgba(0, 230, 118, 0)' : 'rgba(255, 82, 82, 0)',
     });
     series.setData(data);
@@ -129,27 +133,27 @@ export function EquityChart({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="terminal-panel-header shrink-0">
+      {!bare && <div className="terminal-panel-header shrink-0">
         <span className="text-xs font-medium text-white">Equity</span>
         <div className="flex gap-0.5 p-0.5 bg-surface-3 rounded-lg border border-border shrink-0">
-          {RANGES.map((r) => (
+          {EQUITY_RANGES.map((r) => (
             <button
               key={r.id}
               type="button"
               onClick={() => onRangeChange(r.id)}
               className={clsx(
                 'px-2 py-0.5 rounded-md text-micro font-medium',
-                range === r.id ? 'bg-white text-black' : 'text-text-muted hover:text-white',
+                range === r.id ? 'bg-white/[0.1] text-white' : 'text-text-muted hover:text-white',
               )}
             >
               {r.label}
             </button>
           ))}
         </div>
-      </div>
+      </div>}
       <div className="relative flex-1 min-h-0">
         {loading && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
+          <div className="absolute inset-0 z-10 flex items-center justify-center">
             <Spinner size="md" />
           </div>
         )}

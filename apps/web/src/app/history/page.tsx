@@ -147,7 +147,7 @@ export default function HistoryPage() {
               { label: 'Net funding', value: historyLoading ? null : signedUsdPrecise(summary.funding), tone: summary.funding > 0 ? 'text-green' : summary.funding < 0 ? 'text-red' : '' },
             ].map(({ label, value, tone }) => (
               <div key={label} className="px-4 py-3.5">
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{label}</dt>
+                <dt className="text-xs text-text-muted">{label}</dt>
                 <dd className={clsx('mt-1 font-data text-base font-semibold tabular-nums', tone)}>
                   {value ?? <Skeleton className="mt-1 h-5 w-20" />}
                 </dd>
@@ -205,13 +205,13 @@ export default function HistoryPage() {
                 : <EmptyState icon={Percent} title="No funding payments yet" description="Funding is paid or received while you hold an open position." />
           ) : tab === 'fills' ? (
             <>
-              <div className="hidden md:grid grid-cols-[1.4fr_0.7fr_1fr_1fr_1fr_0.9fr_0.7fr_0.8fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">
+              <div className="hidden md:grid grid-cols-[1.4fr_0.7fr_1fr_1fr_1fr_0.9fr_0.7fr_0.8fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
                 <span>Market</span><span>Side</span><span className="text-right">Size</span><span className="text-right">Price</span>
                 <span className="text-right">Notional</span><span className="text-right">Fee</span><span className="text-center">Role</span><span className="text-right">Time</span>
               </div>
               {groupByDay(filteredFills.slice(0, limit)).map((g) => (
                 <section key={g.day} aria-label={g.day}>
-                  <p className="sticky top-0 z-10 border-b border-border bg-[#0a0a0a]/95 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim backdrop-blur">{g.day}</p>
+                  <p className="sticky top-0 z-10 border-b border-border bg-[#0a0a0a]/95 px-4 py-1.5 text-xs text-text-muted backdrop-blur">{g.day}</p>
                   <ul className="divide-y divide-border">
                     {g.rows.map((f) => {
                       const m = bySymbol.get(f.marketId);
@@ -251,7 +251,7 @@ export default function HistoryPage() {
           ) : (
             groupByDay(filteredFunding.slice(0, limit)).map((g) => (
               <section key={g.day} aria-label={g.day}>
-                <p className="sticky top-0 z-10 border-b border-border bg-[#0a0a0a]/95 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim backdrop-blur">{g.day}</p>
+                <p className="sticky top-0 z-10 border-b border-border bg-[#0a0a0a]/95 px-4 py-1.5 text-xs text-text-muted backdrop-blur">{g.day}</p>
                 <ul className="divide-y divide-border">
                   {g.rows.map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm transition-colors hover:bg-white/[0.02]">

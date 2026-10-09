@@ -85,7 +85,7 @@ export function LandingHero({
           <dl className="hero-stagger-item mx-auto mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-white/[0.07] pt-6 lg:mx-0">
             {proof.map((p) => (
               <div key={p.label}>
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{p.label}</dt>
+                <dt className="text-xs text-text-muted">{p.label}</dt>
                 <dd className="mt-1 font-data text-lg font-semibold tabular-nums sm:text-xl">{p.value ?? <Skeleton className="mx-auto mt-1 h-5 w-14 lg:mx-0" />}</dd>
               </div>
             ))}

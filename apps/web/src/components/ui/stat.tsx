@@ -14,7 +14,7 @@ export function Stat({ label, value, sub, positive, className, size = 'md' }: {
     <div className={clsx('min-w-0', className)}>
       <p className={clsx(
         'truncate',
-        size === 'md' ? 'text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim mb-1.5' : 'text-xs text-text-muted mb-0.5',
+        size === 'md' ? 'text-xs text-text-muted mb-1.5' : 'text-xs text-text-muted mb-0.5',
       )}>{label}</p>
       <Num as="p" className={clsx(
         'truncate',
