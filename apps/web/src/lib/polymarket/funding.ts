@@ -18,6 +18,11 @@ export function normalizeFundingError(err: unknown, kind: 'deposit' | 'withdraw'
   if (/connect wallet|session|expired|unauthorized/i.test(lower)) {
     return new TradingError('Connect wallet and renew your Perps session before funding', 'SESSION');
   }
+  // The wallet cannot pay network fees. Checked first: these messages also say
+  // "insufficient funds", which would otherwise read as a pUSD shortfall.
+  if (/insufficient funds for (gas|intrinsic|transfer)|gas required exceeds|intrinsic gas too low|exceeds balance.*gas/i.test(lower)) {
+    return new TradingError('Not enough POL for gas', 'VALIDATION');
+  }
   if (kind === 'withdraw' && /insufficient|balance|not enough/i.test(lower)) {
     return new TradingError('Amount exceeds withdrawable balance', 'VALIDATION');
   }

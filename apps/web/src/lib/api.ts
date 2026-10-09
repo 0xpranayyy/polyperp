@@ -22,6 +22,7 @@ import { USE_LOCAL_API, API_URL } from '@/lib/config';
 import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
 import { runSignedOnce, withRetry } from '@/lib/retry';
+import { PUSD_ADDRESS } from '@/lib/bridge/assets';
 import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
@@ -757,7 +758,7 @@ export const api = {
           if (status === 'confirmed') {
             onProgress?.('Deposit credited');
             logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
-            return { wallet: await api.getBalance(_token), settled: true as boolean };
+            return { wallet: await api.getBalance(_token), settled: true as boolean, transactionHash: String(transactionHash) };
           }
           if (status === 'removed') {
             throw new FundingOutcomeError(
@@ -773,7 +774,7 @@ export const api = {
       }
       logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
       onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
-      return { wallet: await api.getBalance(_token), settled: false as boolean };
+      return { wallet: await api.getBalance(_token), settled: false as boolean, transactionHash: String(transactionHash) };
     } catch (err) {
       const normalized = normalizeFundingError(err);
       logAudit('deposit', normalized.message, { wallet: _token, ok: false });
@@ -847,6 +848,68 @@ export const api = {
   deleteAlgoBot: async (_token: string, _id: string) => { throw new Error('Algo bots not available on Polymarket mainnet'); },
   setBotStatus: async (_token: string, _id: string, _status: 'active' | 'paused' | 'stopped'): Promise<AlgoBot> => {
     throw new Error('Algo bots not available on Polymarket mainnet');
+  },
+};
+
+/**
+ * Funding primitives used by the bridge flows (lib/bridge/flows.ts). They act
+ * on the resolved Polymarket ACCOUNT wallet from the secure client, never on
+ * the connected EOA by assumption.
+ */
+export const fundingApi = {
+  /** The Polymarket wallet this session trades and funds as. */
+  polymarketWallet(): string | null {
+    try { return String(requireSecureClient().account.wallet); } catch { return null; }
+  },
+
+  /** pUSD from the Polymarket wallet to `to`, signed by the account's owner signer. Resolves with the tx hash. */
+  async transferPusd(to: string, amountBase: bigint): Promise<string> {
+    const client = requireSecureClient();
+    // Signed: never retried (a retry could send twice).
+    const handle = await runSignedOnce('Transfer to bridge', () => client.transferErc20({
+      amount: amountBase,
+      recipientAddress: to,
+      // pUSD collateral token (docs: perps/fund-your-account).
+      tokenAddress: PUSD_ADDRESS,
+      metadata: 'PerpsX withdrawal to bridge',
+    }));
+    const { transactionHash } = await handle.wait();
+    logAudit('withdraw', `${Number(amountBase) / 1e6} pUSD sent to bridge ${to}`, { ok: true });
+    return String(transactionHash);
+  },
+
+  async depositStatus(hash: string): Promise<'confirmed' | 'pending' | 'removed' | 'unknown'> {
+    const rec = await findDeposit(requireSession(), hash);
+    if (!rec) return 'unknown';
+    const s = String(rec.status).toLowerCase();
+    return s === 'confirmed' || s === 'removed' ? s : 'pending';
+  },
+
+  async withdrawalStatus(id: string, since: number): Promise<'confirmed' | 'pending' | 'failed' | 'removed' | 'unknown'> {
+    const rec = await findWithdrawal(requireSession(), id, since);
+    if (!rec) return 'unknown';
+    const s = String(rec.status).toLowerCase();
+    return s === 'confirmed' || s === 'failed' || s === 'removed' ? s : 'pending';
+  },
+
+  /** A Perps deposit of exactly this amount since `since`, for recovery after a refresh. */
+  async findRecentDeposit(amountBase: bigint, since: number): Promise<string | null> {
+    for await (const page of requireSession().listDeposits({ start: since })) {
+      const hit = page.items.find((d) => String(d.amount) === amountBase.toString() && Number(d.createdTimestamp) >= since);
+      if (hit) return String(hit.hash);
+      break;
+    }
+    return null;
+  },
+
+  /** A Perps withdrawal of exactly this amount since `since`, for recovery after a refresh. */
+  async findRecentWithdrawal(amountBase: bigint, since: number): Promise<string | null> {
+    for await (const page of requireSession().listWithdrawals({ start: since })) {
+      const hit = page.items.find((w) => String(w.amount) === amountBase.toString() && Number(w.createdTimestamp) >= since);
+      if (hit) return String(hit.withdrawalId);
+      break;
+    }
+    return null;
   },
 };
 

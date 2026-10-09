@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PrivyProvider } from '@privy-io/react-auth';
 import { polygon } from 'viem/chains';
+import { EVM_CHAINS } from '@/lib/bridge/evm';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
 import { LiquidationWatcher } from '@/components/liquidation-watcher';
@@ -40,7 +41,10 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
           createOnLogin: 'users-without-wallets',
         },
         defaultChain: polygon,
-        supportedChains: [polygon],
+        // Polygon stays the default (the Perps session signs there). The other
+        // EVM networks the Polymarket bridge accepts are listed so the wallet
+        // can switch to them for connected-wallet deposits.
+        supportedChains: EVM_CHAINS,
       }}
     >
       <QueryClientProvider client={queryClient}>

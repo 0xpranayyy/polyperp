@@ -1,0 +1,376 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import liveAssets from './__fixtures__/supported-assets.live-2026-10-09.json';
+import liveQuote from './__fixtures__/quote.live-2026-10-09.json';
+import liveStatus from './__fixtures__/status.live-2026-10-09.json';
+import { parseSupportedAssets, PUSD_ADDRESS, type BridgeAddresses, type BridgeAsset } from './assets';
+import { parseQuote, parseStatus, type BridgeQuote, type BridgeTransaction, type QuoteRequest } from './client';
+import {
+  continueWithdraw,
+  executeWithdraw,
+  FlowError,
+  moveDepositToPerps,
+  pollBridge,
+  quoteDeposit,
+  reconcile,
+  refreshPerpsWithdrawal,
+  reviewWithdraw,
+  sendConnectedDeposit,
+  startQrDeposit,
+  type FundingDeps,
+} from './flows';
+import { deserialize, type DepositOp, type FundingOp, type OpAction, type WithdrawOp } from './ops';
+import { validateDepositAmount } from '@/lib/polymarket/funding';
+
+const assets = parseSupportedAssets(liveAssets);
+const find = (chainId: string, symbol: string) => assets.find((a) => a.chainId === chainId && a.symbol === symbol)!;
+const USDC_BASE = find('8453', 'USDC');
+const USDC_SOL = find('1151111081099710', 'USDC');
+const USDT_TRON = find('728126428', 'USDT');
+
+const WALLET = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
+const ADDRS: BridgeAddresses = {
+  evm: '0x23566f8b2E82aDfCf01846E54899d110e97AC053',
+  svm: 'CrvTBvzryYxBHbWu2TiQpcqD5M7Le7iBKzVmEj3f36Jb',
+  btc: 'bc1q8eau83qffxcj8ht4hsjdza3lha9r3egfqysj3g',
+  tron: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+};
+const WD_ADDRS: BridgeAddresses = { evm: '0x9156dd10bea4c8d7e2d591b633d1694b1d764756', svm: ADDRS.svm };
+const SOL_RECIPIENT = 'So11111111111111111111111111111111111111112';
+const pusd = (n: number) => BigInt(Math.round(n * 1e6));
+const rejection = () => Object.assign(new Error('User rejected the request.'), { code: 4001 });
+
+interface Harness {
+  deps: FundingDeps;
+  calls: string[];
+  state: {
+    t: number;
+    walletPusd: bigint;
+    status: BridgeTransaction[];
+    quote: BridgeQuote;
+    depositResult: 'credited' | 'pending' | 'reject' | 'error';
+    withdrawResult: 'confirmed' | 'pending' | 'reject' | 'reverted';
+    withdrawalStatus: 'confirmed' | 'pending' | 'failed';
+    transferResult: 'ok' | 'reject' | 'error';
+    pusdArrivesOnWithdraw: bigint;
+    recentDeposit: string | null;
+    recentWithdrawal: string | null;
+  };
+  ops: Map<string, FundingOp>;
+}
+
+function harness(): Harness {
+  const calls: string[] = [];
+  const ops = new Map<string, FundingOp>();
+  const state: Harness['state'] = {
+    t: 1_790_161_700_000,
+    walletPusd: pusd(0),
+    status: [],
+    quote: parseQuote(liveQuote, 1_790_161_700_000),
+    depositResult: 'credited',
+    withdrawResult: 'confirmed',
+    withdrawalStatus: 'confirmed',
+    transferResult: 'ok',
+    pusdArrivesOnWithdraw: BigInt(0),
+    recentDeposit: null,
+    recentWithdrawal: null,
+  };
+  const deps: FundingDeps = {
+    bridge: {
+      async createDepositAddresses(w) { calls.push(`deposit-addresses:${w}`); return ADDRS; },
+      async createWithdrawalAddresses(r) { calls.push(`withdraw-addresses:${r.toChainId}:${r.recipient}`); return WD_ADDRS; },
+      async getQuote(r: QuoteRequest) { calls.push(`quote:${r.fromChainId}->${r.toChainId}:${r.fromAmountBaseUnit}`); return { ...state.quote, at: state.t }; },
+      async getStatus(a) { calls.push(`status:${a}`); return { transactions: state.status }; },
+    },
+    perps: {
+      async deposit(amount) {
+        calls.push(`perps-deposit:${amount}`);
+        validateDepositAmount(amount); // the real 10 pUSD Perps minimum
+        if (state.depositResult === 'reject') throw rejection();
+        if (state.depositResult === 'error') throw new Error('relayer timeout');
+        state.walletPusd -= pusd(amount);
+        return { settled: state.depositResult === 'credited', transactionHash: '0xdeposit' };
+      },
+      async withdraw(amount) {
+        calls.push(`perps-withdraw:${amount}`);
+        if (state.withdrawResult === 'reject') throw rejection();
+        if (state.withdrawResult === 'reverted') throw new Error('The withdrawal could not be executed on-chain and was reverted. The amount was credited back to your Perps account.');
+        state.walletPusd += state.pusdArrivesOnWithdraw;
+        return { settled: state.withdrawResult === 'confirmed', withdrawalId: '42' };
+      },
+      async depositStatus() { return 'confirmed'; },
+      async withdrawalStatus() { return state.withdrawalStatus; },
+      async findRecentDeposit() { return state.recentDeposit; },
+      async findRecentWithdrawal() { return state.recentWithdrawal; },
+    },
+    wallet: {
+      async readPusd() { return state.walletPusd; },
+      async transferPusd(to, amount) {
+        calls.push(`transfer:${to}:${amount}`);
+        if (state.transferResult === 'reject') throw rejection();
+        if (state.transferResult === 'error') throw new Error('network error after broadcast');
+        state.walletPusd -= amount;
+        return '0xtransfer';
+      },
+    },
+    ops: {
+      get: (id) => ops.get(id),
+      all: () => [...ops.values()],
+      add: (op) => { ops.set(op.id, op); },
+      update: (id, patch) => { const o = ops.get(id); if (!o) return null; const n = { ...o, ...patch, updatedAt: state.t } as FundingOp; ops.set(id, n); return n; },
+      begin: (id, name: OpAction) => { const o = ops.get(id); if (!o || o.action || o.needsCheck) return false; ops.set(id, { ...o, action: { name, startedAt: state.t }, error: null }); return true; },
+      end: (id, patch) => { const o = ops.get(id); if (o) ops.set(id, { ...o, ...patch, action: null } as FundingOp); },
+    },
+    now: () => state.t,
+    sleep: async (ms) => { state.t += ms; },
+  };
+  return { deps, calls, state, ops };
+}
+
+const tx = (over: Partial<BridgeTransaction>): BridgeTransaction => ({
+  fromChainId: '8453', fromTokenAddress: USDC_BASE.address, fromAmountBaseUnit: '25000000', toChainId: '137',
+  toTokenAddress: PUSD_ADDRESS, status: 'PROCESSING', txHash: null, createdTimeMs: null, ...over,
+});
+
+let h: Harness;
+beforeEach(() => { h = harness(); });
+
+describe('deposit from another wallet or exchange (QR)', () => {
+  it('creates bridge addresses for the Polymarket wallet and picks the chain family', async () => {
+    const sol = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_SOL, family: 'svm' });
+    expect(sol.bridgeAddress).toBe(ADDRS.svm);
+    expect(h.calls).toContain(`deposit-addresses:${WALLET}`);
+    const tron = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDT_TRON, family: 'tron' });
+    expect(tron.bridgeAddress).toBe(ADDRS.tron);
+  });
+
+  it('reuses the open operation for the same asset instead of stacking duplicates', async () => {
+    const a = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    const b = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    expect(b.id).toBe(a.id);
+    expect(h.ops.size).toBe(1);
+  });
+
+  it('follows the bridge from detection to the wallet, then to Perps exactly once', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = [tx({ status: 'DEPOSIT_DETECTED' })];
+    expect((await pollBridge(h.deps, op.id) as DepositOp).stage).toBe('bridging');
+    h.state.status = [tx({ status: 'COMPLETED', txHash: '0xdest', createdTimeMs: h.state.t + 1000 })];
+    h.state.walletPusd = pusd(24.9);
+    const done = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(done.stage).toBe('in-wallet');
+    expect(done.bridgeTxHash).toBe('0xdest');
+
+    const credited = await moveDepositToPerps(h.deps, op.id, 24.9);
+    expect(credited.stage).toBe('credited');
+    await expect(moveDepositToPerps(h.deps, op.id, 24.9)).rejects.toMatchObject({ code: 'busy' });
+    expect(h.calls.filter((c) => c.startsWith('perps-deposit'))).toHaveLength(1);
+  });
+
+  it('marks a bridge FAILED as failed and says where the funds are', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = [tx({ status: 'FAILED', createdTimeMs: h.state.t })];
+    const failed = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(failed.stage).toBe('failed');
+    expect(failed.error?.where).toMatch(/bridge provider/);
+  });
+
+  it('ignores older transfers and transfers already claimed by another operation (live status fixture)', async () => {
+    const live = parseStatus(liveStatus).transactions;
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = live; // all Polygon/Arbitrum, none from Base
+    expect((await pollBridge(h.deps, op.id) as DepositOp).stage).toBe('awaiting-funds');
+  });
+});
+
+describe('bridge minimum versus Perps minimum', () => {
+  it('allows a bridge deposit above the bridge minimum but below the 10 pUSD Perps minimum', async () => {
+    h.state.quote = { ...h.state.quote, estInputUsd: 5 };
+    const { amountBase } = await quoteDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amount: '5' });
+    expect(amountBase).toBe(BigInt(5_000_000));
+  });
+
+  it('rejects an amount below the bridge minimum (USD)', async () => {
+    h.state.quote = { ...h.state.quote, estInputUsd: 1.5 };
+    await expect(quoteDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amount: '1.5' })).rejects.toMatchObject({ code: 'below-minimum' });
+  });
+
+  it('enforces the Perps minimum at stage 2 and leaves the pUSD in the wallet', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.ops.set(op.id, { ...h.ops.get(op.id)!, stage: 'in-wallet' } as DepositOp);
+    await expect(moveDepositToPerps(h.deps, op.id, 5)).rejects.toThrow(/10 pUSD/i);
+    expect((h.ops.get(op.id) as DepositOp).stage).toBe('in-wallet');
+  });
+});
+
+describe('deposit from the connected wallet', () => {
+  it('records the send, then matches the bridge transfer by exact amount', async () => {
+    const op = await sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => '0xsource' });
+    expect(op.sourceTxHash).toBe('0xsource');
+    expect(op.bridgeAddress).toBe(ADDRS.evm);
+    h.state.status = [tx({ fromAmountBaseUnit: '99000000', status: 'COMPLETED', createdTimeMs: h.state.t }), tx({ status: 'PROCESSING', createdTimeMs: h.state.t })];
+    const polled = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(polled.stage).toBe('bridging'); // the 99 USDC transfer is someone else's
+  });
+
+  it('a rejected signature fails cleanly with nothing sent', async () => {
+    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(1), send: async () => { throw rejection(); } }))
+      .rejects.toMatchObject({ code: 'rejected' });
+    const op = [...h.ops.values()][0] as DepositOp;
+    expect(op.stage).toBe('failed');
+    expect(op.needsCheck).toBe(false);
+  });
+
+  it('an ambiguous failure requires a check before any resend', async () => {
+    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => { throw new Error('timeout'); } })).rejects.toThrow('timeout');
+    const op = [...h.ops.values()][0] as DepositOp;
+    expect(op.needsCheck).toBe(true);
+    expect(h.deps.ops.begin(op.id, 'source-transfer')).toBe(false);
+    // The bridge saw it after all: reconcile finds it and resumes tracking.
+    h.state.status = [tx({ status: 'PROCESSING', createdTimeMs: h.state.t })];
+    const { found, op: after } = await reconcile(h.deps, op.id);
+    expect(found).toBe(true);
+    expect((after as DepositOp).stage).toBe('bridging');
+  });
+});
+
+describe('withdraw to an external chain', () => {
+  const review = () => reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 });
+
+  it('validates recipient, withdrawable limit, bridge minimum and family before quoting', async () => {
+    await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', amount: '25', withdrawable: 100 }))
+      .rejects.toMatchObject({ code: 'invalid' });
+    await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '150', withdrawable: 100 }))
+      .rejects.toMatchObject({ code: 'insufficient' });
+    await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '1', withdrawable: 100 }))
+      .rejects.toMatchObject({ code: 'below-minimum' });
+    await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: null, recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 }))
+      .rejects.toMatchObject({ code: 'unsupported' });
+    expect(h.calls.some((c) => c.startsWith('withdraw-addresses'))).toBe(false);
+  });
+
+  it('reviewing creates no withdrawal address (docs: do not pre-generate)', async () => {
+    const r = await review();
+    expect(r.quote.estToTokenBaseUnit).toBe('9998226');
+    expect(h.calls.some((c) => c.startsWith('withdraw-addresses'))).toBe(false);
+  });
+
+  it('runs both stages and sends Polygon pUSD to the EVM bridge address even for a Solana destination', async () => {
+    h.state.pusdArrivesOnWithdraw = pusd(25);
+    const op = await executeWithdraw(h.deps, await review());
+    expect(op.stage).toBe('bridging');
+    expect(op.bridgeAddress).toBe(WD_ADDRS.evm);
+    expect(h.calls).toContain(`transfer:${WD_ADDRS.evm}:${pusd(25)}`);
+    // Order: Perps withdraw → (arrival) → fresh quote → /withdraw → transfer.
+    const order = h.calls.filter((c) => /^(perps-withdraw|quote|withdraw-addresses|transfer)/.test(c)).map((c) => c.split(':')[0]);
+    expect(order).toEqual(['quote', 'perps-withdraw', 'quote', 'withdraw-addresses', 'transfer']);
+
+    h.state.status = [tx({ fromChainId: '137', fromTokenAddress: PUSD_ADDRESS, fromAmountBaseUnit: String(pusd(25)), toChainId: USDC_SOL.chainId, status: 'COMPLETED', txHash: '5sol', createdTimeMs: h.state.t })];
+    const delivered = await pollBridge(h.deps, op.id) as WithdrawOp;
+    expect(delivered.stage).toBe('delivered');
+    expect(delivered.bridgeTxHash).toBe('5sol');
+  });
+
+  it('sends only the pUSD that actually arrived when a fee was deducted', async () => {
+    h.state.pusdArrivesOnWithdraw = pusd(24.95);
+    await executeWithdraw(h.deps, await review());
+    expect(h.calls).toContain(`transfer:${WD_ADDRS.evm}:${pusd(24.95)}`);
+  });
+
+  it('never sends more than requested even if the wallet held other pUSD', async () => {
+    h.state.walletPusd = pusd(500);
+    h.state.pusdArrivesOnWithdraw = pusd(25);
+    await executeWithdraw(h.deps, await review());
+    expect(h.calls).toContain(`transfer:${WD_ADDRS.evm}:${pusd(25)}`);
+  });
+
+  it('stops before generating an address when the fresh quote is materially worse', async () => {
+    h.state.pusdArrivesOnWithdraw = pusd(25);
+    const r = await review();
+    h.state.quote = { ...h.state.quote, estToTokenBaseUnit: '9000000' }; // 10% worse
+    await expect(executeWithdraw(h.deps, r)).rejects.toMatchObject({ code: 'quote-changed' });
+    const op = [...h.ops.values()][0] as WithdrawOp;
+    expect(op.stage).toBe('in-wallet');
+    expect(h.calls.some((c) => c.startsWith('withdraw-addresses'))).toBe(false);
+    // The user accepts the new quote: it proceeds.
+    const after = await continueWithdraw(h.deps, op.id, { acceptQuote: h.state.quote });
+    expect(after.stage).toBe('bridging');
+  });
+
+  it('a rejected bridge transfer leaves the pUSD in the wallet with a targeted retry', async () => {
+    h.state.pusdArrivesOnWithdraw = pusd(25);
+    h.state.transferResult = 'reject';
+    await expect(executeWithdraw(h.deps, await review())).rejects.toMatchObject({ code: 'rejected' });
+    const op = [...h.ops.values()][0] as WithdrawOp;
+    expect(op.stage).toBe('in-wallet');
+    expect(op.error?.where).toMatch(/Polymarket wallet/);
+    h.state.transferResult = 'ok';
+    expect((await continueWithdraw(h.deps, op.id)).stage).toBe('bridging');
+    expect(h.calls.filter((c) => c.startsWith('perps-withdraw'))).toHaveLength(1);
+  });
+
+  it('waits for the pUSD to arrive and reports when it has not', async () => {
+    h.state.pusdArrivesOnWithdraw = BigInt(0);
+    await expect(executeWithdraw(h.deps, await review())).rejects.toMatchObject({ code: 'not-arrived' });
+    expect(h.calls.some((c) => c.startsWith('transfer'))).toBe(false);
+  });
+
+  it('a reverted Perps withdrawal is shown as failed with funds still in Perps', async () => {
+    h.state.withdrawResult = 'reverted';
+    await expect(executeWithdraw(h.deps, await review())).rejects.toThrow(/reverted/);
+    const op = [...h.ops.values()][0] as WithdrawOp;
+    expect(op.stage).toBe('failed');
+    expect(op.error?.where).toBe('In your Perps account.');
+  });
+
+  it('a pending Perps withdrawal resumes once Perps confirms it', async () => {
+    h.state.withdrawResult = 'pending';
+    const op = await executeWithdraw(h.deps, await review());
+    expect(op.stage).toBe('perps-withdrawing');
+    expect((await refreshPerpsWithdrawal(h.deps, op.id)).stage).toBe('in-wallet');
+  });
+});
+
+describe('wallet rejection detection', () => {
+  it('recognises raw EIP-1193 rejections and the app\'s normalised funding error', async () => {
+    const { isUserRejection } = await import('./flows');
+    const { normalizeFundingError } = await import('@/lib/polymarket/funding');
+    expect(isUserRejection(rejection())).toBe(true);
+    expect(isUserRejection(normalizeFundingError(new Error('User rejected the request.')))).toBe(true);
+    expect(isUserRejection(new Error('execution reverted'))).toBe(false);
+  });
+});
+
+describe('refresh recovery', () => {
+  it('an operation reloaded mid-signature is flagged for a check and cannot start another action', () => {
+    const op = { id: 'x', kind: 'withdraw', action: { name: 'bridge-transfer', startedAt: 1 }, needsCheck: false } as unknown as FundingOp;
+    const [loaded] = deserialize(JSON.stringify([op]));
+    expect(loaded.action).toBeNull();
+    expect(loaded.needsCheck).toBe(true);
+  });
+
+  it('reconciles a Perps deposit that went through before the refresh', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.ops.set(op.id, { ...h.ops.get(op.id)!, stage: 'in-wallet', perpsAmount: '24', needsCheck: true, error: { stage: 'perps-deposit', message: '', where: '' } } as DepositOp);
+    h.state.recentDeposit = '0xfound';
+    const { found, op: after } = await reconcile(h.deps, op.id);
+    expect(found).toBe(true);
+    expect((after as DepositOp).stage).toBe('perps-pending');
+    expect((after as DepositOp).perpsTxHash).toBe('0xfound');
+  });
+
+  it('a Perps withdrawal that never happened is resolved as failed, not retried silently', async () => {
+    h.state.withdrawResult = 'confirmed';
+    const r = await reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 });
+    h.state.withdrawResult = 'reject';
+    await expect(executeWithdraw(h.deps, r)).rejects.toBeInstanceOf(FlowError);
+    const id = [...h.ops.keys()][0];
+    h.ops.set(id, { ...h.ops.get(id)!, stage: 'perps-withdrawing', needsCheck: true, error: { stage: 'perps-withdraw', message: '', where: '' } } as WithdrawOp);
+    const { found, op } = await reconcile(h.deps, id);
+    expect(found).toBe(false);
+    expect((op as WithdrawOp).stage).toBe('failed');
+  });
+});
+
+// Keep the fixture typed: every withdrawal destination used above is a real listed asset.
+const _check: BridgeAsset[] = [USDC_BASE, USDC_SOL, USDT_TRON];
+void _check;

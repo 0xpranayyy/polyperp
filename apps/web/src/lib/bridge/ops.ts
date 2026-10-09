@@ -1,0 +1,253 @@
+/**
+ * Multi-stage funding operations, persisted per Polymarket wallet so a refresh
+ * or reconnect resumes tracking where it left off.
+ *
+ * Deposit via bridge:  source asset → (bridge) → wallet pUSD → (depositToPerps) → Perps collateral
+ * Withdraw via bridge: Perps collateral → (withdrawFromPerps) → wallet pUSD → (transfer) → bridge → recipient
+ *
+ * Any step that asks for a signature records `action` BEFORE the wallet prompt
+ * and clears it after. An operation reloaded with `action` still set may or may
+ * not have been submitted, so it is shown as "needs a check" and reconciled
+ * against the bridge / Perps records instead of being retried blindly.
+ */
+import { create } from 'zustand';
+import type { AddressFamily } from './assets';
+import type { BridgeQuote, BridgeStatus, BridgeTransaction } from './client';
+
+export interface AssetRef { chainId: string; chainName: string; address: string; symbol: string; decimals: number }
+
+export type DepositStage =
+  | 'awaiting-funds' // bridge address shown, nothing detected yet
+  | 'bridging' // bridge reports a transfer in progress
+  | 'in-wallet' // bridge COMPLETED: pUSD should be in the Polymarket wallet
+  | 'perps-pending' // depositToPerps sent, waiting for Perps credit
+  | 'credited' // Perps confirmed the deposit — ready to trade
+  | 'failed';
+
+export type WithdrawStage =
+  | 'perps-withdrawing' // withdrawFromPerps requested
+  | 'in-wallet' // Perps withdrawal confirmed: pUSD in the Polymarket wallet
+  | 'bridging' // pUSD sent to the bridge address
+  | 'delivered' // bridge COMPLETED to the recipient
+  | 'failed';
+
+export type OpAction =
+  | 'source-transfer' // connected wallet sending the source asset to the bridge
+  | 'perps-deposit'
+  | 'perps-withdraw'
+  | 'bridge-transfer'; // Polymarket wallet sending pUSD to the withdrawal bridge address
+
+interface OpBase {
+  id: string;
+  polymarketWallet: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Set while a signature/submission is in flight. */
+  action: { name: OpAction; startedAt: number } | null;
+  /** Reloaded with an in-flight action: must be reconciled before any retry. */
+  needsCheck: boolean;
+  bridgeAddress: string | null;
+  bridgeStatus: BridgeStatus | null;
+  /** Destination tx hash reported by the bridge once COMPLETED. */
+  bridgeTxHash: string | null;
+  /** Identity of the bridge transaction this operation claimed, so two operations never claim the same one. */
+  matchedTx: string | null;
+  error: { stage: string; message: string; where: string } | null;
+}
+
+export interface DepositOp extends OpBase {
+  kind: 'deposit';
+  method: 'qr' | 'connected-wallet';
+  family: AddressFamily;
+  source: AssetRef;
+  /** Base units sent from the connected wallet (connected-wallet method only). */
+  sourceAmountBase: string | null;
+  sourceTxHash: string | null;
+  /** Polymarket wallet pUSD balance (base units) when the operation started, to confirm arrival. */
+  walletPusdBefore: string | null;
+  stage: DepositStage;
+  perpsAmount: string | null;
+  perpsTxHash: string | null;
+}
+
+export interface WithdrawOp extends OpBase {
+  kind: 'withdraw';
+  destination: AssetRef;
+  recipient: string;
+  /** pUSD requested from Perps, decimal string. */
+  amount: string;
+  perpsWithdrawalId: string | null;
+  walletPusdBefore: string | null;
+  /** pUSD (base units) actually sent to the bridge. */
+  transferAmountBase: string | null;
+  transferTxHash: string | null;
+  reviewedQuote: BridgeQuote | null;
+  stage: WithdrawStage;
+}
+
+export type FundingOp = DepositOp | WithdrawOp;
+
+const KEY = 'perpsx:funding-ops:v1';
+const MAX_OPS = 30;
+
+export interface OpsStorage { get(): string | null; set(v: string): void }
+
+const browserStorage: OpsStorage = {
+  get: () => { try { return localStorage.getItem(KEY); } catch { return null; } },
+  set: (v) => { try { localStorage.setItem(KEY, v); } catch { /* storage unavailable: in-memory only */ } },
+};
+
+export function deserialize(raw: string | null): FundingOp[] {
+  if (!raw) return [];
+  try {
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return [];
+    return list.filter((o) => o && typeof o.id === 'string' && (o.kind === 'deposit' || o.kind === 'withdraw'))
+      // Anything that was mid-signature when the page went away needs a check.
+      .map((o: FundingOp) => (o.action ? { ...o, action: null, needsCheck: true } : o));
+  } catch {
+    return [];
+  }
+}
+
+export const isFinished = (op: FundingOp) =>
+  op.kind === 'deposit' ? op.stage === 'credited' : op.stage === 'delivered';
+
+interface OpsState {
+  ops: FundingOp[];
+  loaded: boolean;
+  load(storage?: OpsStorage): void;
+  add(op: FundingOp): void;
+  update(id: string, patch: Partial<FundingOp>): FundingOp | null;
+  remove(id: string): void;
+  /** Atomically claim an action; false if this op already has one in flight. */
+  begin(id: string, name: OpAction): boolean;
+  end(id: string, patch?: Partial<FundingOp>): void;
+}
+
+let storage: OpsStorage = browserStorage;
+const persist = (ops: FundingOp[]) => storage.set(JSON.stringify(ops.slice(0, MAX_OPS)));
+
+export const useFundingOps = create<OpsState>((set, get) => ({
+  ops: [],
+  loaded: false,
+  load(s) {
+    if (s) storage = s;
+    const ops = deserialize(storage.get());
+    set({ ops, loaded: true });
+    persist(ops);
+  },
+  add(op) {
+    const ops = [op, ...get().ops.filter((o) => o.id !== op.id)];
+    set({ ops });
+    persist(ops);
+  },
+  update(id, patch) {
+    let next: FundingOp | null = null;
+    const ops = get().ops.map((o) => {
+      if (o.id !== id) return o;
+      next = { ...o, ...patch, updatedAt: Date.now() } as FundingOp;
+      return next;
+    });
+    set({ ops });
+    persist(ops);
+    return next;
+  },
+  remove(id) {
+    const ops = get().ops.filter((o) => o.id !== id);
+    set({ ops });
+    persist(ops);
+  },
+  begin(id, name) {
+    const op = get().ops.find((o) => o.id === id);
+    if (!op || op.action || op.needsCheck) return false;
+    get().update(id, { action: { name, startedAt: Date.now() }, error: null });
+    return true;
+  },
+  end(id, patch) {
+    get().update(id, { ...patch, action: null });
+  },
+}));
+
+export function newOpId() {
+  try { return crypto.randomUUID(); } catch { return `op-${Date.now()}-${Math.random().toString(36).slice(2)}`; }
+}
+
+export function opsForWallet(ops: FundingOp[], wallet: string | null | undefined) {
+  if (!wallet) return [];
+  const w = wallet.toLowerCase();
+  return ops.filter((o) => o.polymarketWallet.toLowerCase() === w);
+}
+
+// ---------- Bridge transaction matching ----------
+
+export const txIdentity = (t: BridgeTransaction) =>
+  t.txHash ?? `${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:${t.createdTimeMs ?? 'detected'}`;
+
+/** Clock skew and bridge latency allowance when matching transfers to an operation. */
+const MATCH_WINDOW_MS = 10 * 60_000;
+
+/**
+ * The bridge transaction belonging to this operation, from the newest page of
+ * /status. A deposit bridge address is reused for every deposit to the wallet,
+ * so a match must come from the operation's source chain, start after the
+ * operation, not be claimed by another operation, and — when the amount sent is
+ * known — carry exactly that amount.
+ */
+export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedByOthers: Set<string>): BridgeTransaction | null {
+  if (op.matchedTx) {
+    const same = txs.find((t) => txIdentity(t) === op.matchedTx
+      // A DEPOSIT_DETECTED entry gains a createdTimeMs later; follow it by chain + amount.
+      || (op.matchedTx!.endsWith(':detected') && op.matchedTx!.startsWith(`${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:`)));
+    if (same) return same;
+  }
+  const fromChain = op.kind === 'deposit' ? op.source.chainId : '137';
+  const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
+  const candidates = txs.filter((t) =>
+    t.fromChainId === fromChain
+    && !claimedByOthers.has(txIdentity(t))
+    && (t.createdTimeMs == null || t.createdTimeMs >= op.createdAt - MATCH_WINDOW_MS)
+    && (!amount || t.fromAmountBaseUnit === amount));
+  // /status is newest first; the oldest unclaimed candidate after the op started is this op's.
+  return candidates.length ? candidates[candidates.length - 1] : null;
+}
+
+/** Deposit stage implied by the bridge status (never moves a deposit backwards). */
+export function depositStageFromBridge(current: DepositStage, status: BridgeStatus): DepositStage {
+  if (current === 'perps-pending' || current === 'credited') return current;
+  if (status === 'COMPLETED') return 'in-wallet';
+  if (status === 'FAILED') return 'failed';
+  return 'bridging';
+}
+
+/** Re-quote tolerance: if the fresh estimate is this much worse than the reviewed one, ask again. */
+export const STALE_QUOTE_TOLERANCE = 0.01;
+export const QUOTE_MAX_AGE_MS = 60_000;
+
+export function quoteWorsened(reviewed: BridgeQuote, fresh: BridgeQuote): boolean {
+  const a = reviewed.estToTokenBaseUnit && fresh.estToTokenBaseUnit
+    ? Number(BigInt(fresh.estToTokenBaseUnit)) / Math.max(1, Number(BigInt(reviewed.estToTokenBaseUnit)))
+    : reviewed.estOutputUsd && fresh.estOutputUsd ? fresh.estOutputUsd / reviewed.estOutputUsd : 1;
+  return a < 1 - STALE_QUOTE_TOLERANCE;
+}
+
+/** Where the money is right now, in plain words, for each stage. */
+export function fundsLocation(op: FundingOp): string {
+  if (op.kind === 'deposit') {
+    switch (op.stage) {
+      case 'awaiting-funds': return op.sourceTxHash ? `Sent from your wallet on ${op.source.chainName}; waiting for the bridge to detect it.` : `Nothing received yet. Send ${op.source.symbol} on ${op.source.chainName} to the address shown.`;
+      case 'bridging': return 'With the bridge, being converted to pUSD.';
+      case 'in-wallet': return 'In your Polymarket wallet as pUSD. Move it to Perps to trade.';
+      case 'perps-pending': return 'Sent from your Polymarket wallet to Perps; waiting for Perps to credit it.';
+      case 'credited': return 'In your Perps account. Ready to trade.';
+      case 'failed': return op.error?.where ?? 'The bridge reported a failure.';
+    }
+  }
+  switch (op.stage) {
+    case 'perps-withdrawing': return 'Leaving your Perps account; waiting for the withdrawal to confirm.';
+    case 'in-wallet': return 'In your Polymarket wallet as pUSD. Not yet sent to the bridge.';
+    case 'bridging': return `With the bridge, on its way to ${op.destination.symbol} on ${op.destination.chainName}.`;
+    case 'delivered': return `Delivered to ${op.recipient}.`;
+    case 'failed': return op.error?.where ?? 'The bridge reported a failure.';
+  }
+}

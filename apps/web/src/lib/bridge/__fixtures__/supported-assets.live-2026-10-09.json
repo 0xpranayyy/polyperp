@@ -1,0 +1,444 @@
+{
+ "supportedAssets": [
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "POL",
+    "symbol": "MATIC",
+    "address": "0x0000000000000000000000000000000000001010",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "WETH (Wormhole)",
+    "symbol": "WETH",
+    "address": "0x11CD37bb86F65419713f30673A480EA33c826872",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "CRV",
+    "symbol": "CRV",
+    "address": "0x172370d5Cd63279eFa6d502DAB29171933a610AF",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "(PoS) Wrapped BTC",
+    "symbol": "WBTC",
+    "address": "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "USD Coin (PoS) (USDC.e)",
+    "symbol": "USDC.e",
+    "address": "0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "USDC",
+    "symbol": "USDC",
+    "address": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "Bridged USD Coin (Wormhole Ethereum)",
+    "symbol": "USDCET",
+    "address": "0x4318CB63A2b8edf2De971E2F17F77097e499459D",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "axlUSDC",
+    "symbol": "axlUSDC",
+    "address": "0x750e4C4984a9e0f12978eA6742Bc1c5D248f40ed",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "Wrapped Ether",
+    "symbol": "WETH",
+    "address": "0x7ceB23fD6bC0adD59E62ac25578270cFf1b9f619",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "(PoS) Dai Stablecoin",
+    "symbol": "DAI",
+    "address": "0x8f3Cf7ad23Cd3CaDbD9735AFf958023239c6A063",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "Wormhole Bridged USDT",
+    "symbol": "USDT",
+    "address": "0x9417669fBF23357D2774e9D421307bd5eA1006d2",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "SAND",
+    "symbol": "SAND",
+    "address": "0xBbba073C31bF03b8ACf7c28EF0738DeCF3695683",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "Polymarket USD",
+    "symbol": "pUSD",
+    "address": "0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "Polygon",
+    "symbol": "POL",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "137",
+   "chainName": "Polygon",
+   "token": {
+    "name": "USDT0",
+    "symbol": "USDT0",
+    "address": "0xc2132D05D31c914a87C6611C10748AEb04B58e8F",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "8453",
+   "chainName": "Base",
+   "token": {
+    "name": "USDC",
+    "symbol": "USDC",
+    "address": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "8453",
+   "chainName": "Base",
+   "token": {
+    "name": "Ether",
+    "symbol": "ETH",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1",
+   "chainName": "Ethereum",
+   "token": {
+    "name": "USDC",
+    "symbol": "USDC",
+    "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 3
+  },
+  {
+   "chainId": "1",
+   "chainName": "Ethereum",
+   "token": {
+    "name": "Ether",
+    "symbol": "ETH",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 3
+  },
+  {
+   "chainId": "1",
+   "chainName": "Ethereum",
+   "token": {
+    "name": "Tether USD",
+    "symbol": "USDT",
+    "address": "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 3
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "Solana SOL",
+    "symbol": "SOL",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 9
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "SOL",
+    "symbol": "SOL",
+    "address": "11111111111111111111111111111111",
+    "decimals": 9
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "OFFICIAL TRUMP",
+    "symbol": "TRUMP",
+    "address": "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "Token Wrapped Ether (Wormhole)",
+    "symbol": "WETH",
+    "address": "7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "The Black Bull",
+    "symbol": "ANSEM",
+    "address": "9cRCn9rGT8V2imeM2BaKs13yhMEais3ruM3rPvTGpump",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "CASH",
+    "symbol": "CASH",
+    "address": "CASHx9KJUStyftLFWGvEVf59SGeG9sh5FfcnZMVPCASH",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "USDe",
+    "symbol": "USDe",
+    "address": "DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT",
+    "decimals": 9
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "USDT",
+    "symbol": "USDT",
+    "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "JupUSD",
+    "symbol": "JupUSD",
+    "address": "JuprjznTrTSp2UFa3ZBUFgwdAmtZCq4MQCwysN55USD",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1151111081099710",
+   "chainName": "Solana",
+   "token": {
+    "name": "Wrapped SOL",
+    "symbol": "WSOL",
+    "address": "So11111111111111111111111111111111111111112",
+    "decimals": 9
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "1337",
+   "chainName": "Hypercore",
+   "token": {
+    "name": "USDC (Perps)",
+    "symbol": "USDC",
+    "address": "0x00000000000000000000000000000000",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "29780",
+   "chainName": "Lightning",
+   "token": {
+    "name": "Bitcoin",
+    "symbol": "BTC",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "29780",
+   "chainName": "Lightning",
+   "token": {
+    "name": "Bitcoin",
+    "symbol": "BTC",
+    "address": "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "728126428",
+   "chainName": "Tron",
+   "token": {
+    "name": "TRX",
+    "symbol": "TRX",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "728126428",
+   "chainName": "Tron",
+   "token": {
+    "name": "Tether USD",
+    "symbol": "USDT",
+    "address": "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "8253038",
+   "chainName": "Bitcoin",
+   "token": {
+    "name": "Bitcoin",
+    "symbol": "BTC",
+    "address": "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 3.6
+  },
+  {
+   "chainId": "8253038",
+   "chainName": "Bitcoin",
+   "token": {
+    "name": "Bitcoin",
+    "symbol": "BTC",
+    "address": "bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqmql8k8",
+    "decimals": 8
+   },
+   "minCheckoutUsd": 3.6
+  },
+  {
+   "chainId": "56",
+   "chainName": "BNB Smart Chain",
+   "token": {
+    "name": "USD Coin (PoS)",
+    "symbol": "USDC",
+    "address": "0x672147dD47674757C457eB155BAA382cc10705Dd",
+    "decimals": 6
+   },
+   "minCheckoutUsd": 2
+  },
+  {
+   "chainId": "56",
+   "chainName": "BNB Smart Chain",
+   "token": {
+    "name": "USD Coin",
+    "symbol": "USDC",
+    "address": "0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",
+    "decimals": 18
+   },
+   "minCheckoutUsd": 2
+  }
+ ]
+}

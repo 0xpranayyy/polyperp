@@ -17,6 +17,13 @@ import { FundingOutcomeError, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding'
 import { IndeterminateResultError } from '@/lib/retry';
 import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
+import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
+import { formatEther } from 'viem';
+import { BridgeDeposit } from '@/components/funding/bridge-deposit';
+import { WithdrawExternal } from '@/components/funding/withdraw-external';
+import { OperationCard } from '@/components/funding/operation-card';
+import { fromBaseUnits, PUSD_DECIMALS } from '@/lib/bridge/assets';
+import type { DepositOp } from '@/lib/bridge/ops';
 
 
 /**
@@ -33,6 +40,32 @@ function statusBadge(status?: LedgerEntry['status']) {
   if (!status || status === 'confirmed') return null;
   const variant = status === 'pending' || status === 'submitted' ? 'default' : 'red';
   return <Badge variant={variant}>{status}</Badge>;
+}
+
+function MethodSwitch({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) {
+  return (
+    <div className="mb-5">
+      <p className="mb-1.5 text-xs text-text-muted">{label}</p>
+      <div role="radiogroup" aria-label={label} className="grid gap-1 rounded-[var(--radius-control)] border border-border bg-surface-2 p-1" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+        {options.map((o) => (
+          <button key={o.id} type="button" role="radio" aria-checked={value === o.id} onClick={() => onChange(o.id)}
+            className={clsx('rounded-[calc(var(--radius-control)-4px)] px-2 py-2 text-[12.5px] font-medium leading-tight transition-colors focus-ring',
+              value === o.id ? 'bg-white/[0.1] text-white' : 'text-text-muted hover:text-white')}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function BridgeUnavailable({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="rounded-[var(--radius-control)] border border-red/30 bg-red/[0.06] px-4 py-3 text-sm text-red">
+      <p>The Polymarket bridge is unavailable: {message}</p>
+      <Button size="sm" variant="secondary" className="mt-2" onClick={onRetry}>Try again</Button>
+    </div>
+  );
 }
 
 export default function WalletPage() {
@@ -52,6 +85,19 @@ export default function WalletPage() {
   const [gasless, setGasless] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
+  const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr'>('wallet');
+  const [withdrawDest, setWithdrawDest] = useState<'wallet' | 'external'>('wallet');
+  const polymarketWallet = usePolymarketWallet();
+  const fundingDeps = useFundingDeps();
+  const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
+  const bridgeAssets = useBridgeAssets();
+  const evmWallet = useConnectedEvmWallet();
+  // New users without a Polymarket Deposit Wallet trade as their own wallet (see
+  // openPolymarketSession). Every funding step is then a Polygon transaction
+  // they pay for in POL, unless the relayer covers it.
+  const selfCustodyAccount = !!polymarketWallet && !!token && polymarketWallet.toLowerCase() === token.toLowerCase();
+  const pol = usePolBalance(selfCustodyAccount && !gasless ? polymarketWallet : null, ledger.length);
+  const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
 
   const fundingReady = !!token && canTrade;
 
@@ -187,10 +233,26 @@ export default function WalletPage() {
     <AccountPageGate state={account}>
       <div className="max-w-[880px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
         <PageHeader
-                    title="Wallet"
+          title="Wallet"
           description={<>Move pUSD collateral in and out of Polymarket Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.</>}
           actions={gasless ? <Badge variant="default">Gasless</Badge> : undefined}
         />
+
+        {polymarketWallet && (
+          <p className="mb-3 text-xs text-text-dim">
+            Funding Polymarket wallet <span className="font-mono text-text-muted" title={polymarketWallet}>{polymarketWallet.slice(0, 6)}…{polymarketWallet.slice(-4)}</span>
+            {token && polymarketWallet.toLowerCase() !== token.toLowerCase() && <> · signed by <span className="font-mono text-text-muted" title={token}>{token.slice(0, 6)}…{token.slice(-4)}</span></>}
+          </p>
+        )}
+
+        {selfCustodyAccount && !gasless && pol != null && (
+          <div role="status" className={clsx('mb-4 rounded-[var(--radius-control)] border px-4 py-3 text-sm',
+            pol < BigInt('100000000000000000') ? 'border-amber-400/25 bg-amber-400/[0.06] text-amber-200/90' : 'border-white/[0.08] text-text-muted')}>
+            Your Perps account is your own wallet, so approvals, deposits and withdrawals are Polygon transactions paid in POL.
+            {' '}Balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>
+            {pol < BigInt('100000000000000000') && ' — add a little POL on Polygon before funding.'}
+          </div>
+        )}
 
         <div className="mb-4">
           <WalletBalance balance={wallet ? balance : null} parts={breakdown} />
@@ -222,6 +284,18 @@ export default function WalletPage() {
           <div className="p-5 sm:p-6">
             {mode === 'deposit' ? (
               <>
+                <MethodSwitch label="Deposit from" value={depositMethod} onChange={(v) => setDepositMethod(v as typeof depositMethod)} options={[
+                  { id: 'wallet', label: 'Polymarket wallet' },
+                  { id: 'connected', label: 'Your wallet' },
+                  { id: 'qr', label: 'Another wallet or exchange' },
+                ]} />
+                {depositMethod !== 'wallet' ? (
+                  bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
+                  : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
+                  : <BridgeDeposit key={depositMethod} mode={depositMethod} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
+                      polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
+                      existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
+                ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={MIN_DEPOSIT_PUSD} suffix="pUSD"
                   value={depositAmt} onChange={(e) => setDepositAmt(e.target.value)}
                   aria-invalid={depositAmt !== '' && !(parseFloat(depositAmt) >= MIN_DEPOSIT_PUSD)} />
@@ -237,14 +311,26 @@ export default function WalletPage() {
                 <dl className="mt-5 space-y-2 rounded-[var(--radius-control)] border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs">
                   <div className="flex justify-between"><dt className="text-text-muted">Minimum</dt><dd className="tabular-nums">{MIN_DEPOSIT_PUSD} pUSD</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Source</dt><dd>Your Polymarket wallet</dd></div>
+                  <div className="flex justify-between"><dt className="text-text-muted">pUSD in that wallet</dt><dd className="tabular-nums">{walletPusd.value != null ? `${Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)).toLocaleString(undefined, { maximumFractionDigits: 2 })} pUSD` : walletPusd.failed ? 'Unavailable' : '…'}</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
                 <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady} onClick={() => void handleDeposit()}>
                   {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit {depositAmt ? `${depositAmt} pUSD` : ''}</>}
                 </Button>
+                </>)}
               </>
             ) : (
               <>
+                <MethodSwitch label="Withdraw to" value={withdrawDest} onChange={(v) => setWithdrawDest(v as typeof withdrawDest)} options={[
+                  { id: 'wallet', label: 'Polymarket wallet' },
+                  { id: 'external', label: 'Another network' },
+                ]} />
+                {withdrawDest === 'external' ? (
+                  bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
+                  : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
+                  : <WithdrawExternal chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate} polymarketWallet={polymarketWallet}
+                      deps={fundingDeps} withdrawable={withdrawable} disabled={!fundingReady} />
+                ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={0} suffix="pUSD"
                   value={withdrawAmt} onChange={(e) => setWithdrawAmt(e.target.value)}
                   aria-invalid={withdrawAmt !== '' && (!(parseFloat(withdrawAmt) > 0) || parseFloat(withdrawAmt) > withdrawable)}
@@ -266,6 +352,7 @@ export default function WalletPage() {
                 <Button variant="secondary" className="mt-5 w-full" size="lg" disabled={loading || !fundingReady} onClick={() => void handleWithdraw()}>
                   {busyAction === 'withdraw' ? (status ?? 'Withdrawing…') : <><ArrowUpRight aria-hidden="true" size={16} />Withdraw {withdrawAmt ? `${withdrawAmt} pUSD` : ''}</>}
                 </Button>
+                </>)}
               </>
             )}
             {status && !lastError && (
@@ -275,6 +362,15 @@ export default function WalletPage() {
             )}
           </div>
         </Card>
+
+        {fundingOps.length > 0 && (
+          <Card className="mb-4 !p-0">
+            <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">Transfers in progress</h2>
+            <ul className="space-y-3 p-3">
+              {fundingOps.map((op) => <OperationCard key={op.id} op={op} deps={fundingDeps} walletPusd={walletPusd.value} />)}
+            </ul>
+          </Card>
+        )}
 
         {lastError && (
           <div role="alert" className="mb-4 flex flex-col gap-3 rounded-[var(--radius-control)] border border-red/30 bg-red/[0.06] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

@@ -76,4 +76,12 @@ describe('funding error copy', () => {
     expect(err.message).toMatch(/withdrawable balance/);
     expect(err.message).not.toMatch(/deposit/i);
   });
+
+  it('reports missing gas as POL, not as a pUSD shortfall', () => {
+    for (const kind of ['deposit', 'withdraw'] as const) {
+      const err = normalizeFundingError(new Error('insufficient funds for gas * price + value'), kind);
+      expect(err.message).toMatch(/Not enough POL for gas/);
+      expect(err.message).not.toMatch(/pUSD/);
+    }
+  });
 });
