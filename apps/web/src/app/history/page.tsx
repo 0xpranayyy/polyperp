@@ -5,6 +5,7 @@ import Link from 'next/link';
 import clsx from 'clsx';
 import { Download, Percent, Receipt, RefreshCw, Search } from 'lucide-react';
 import type { Fill, FundingPayment, Market } from '@polyperp/shared';
+import { FUNDING_RANGES, summarizeFunding, type FundingRange } from '@/lib/funding-history';
 import { api } from '@/lib/api';
 import { downloadCsv } from '@/lib/csv';
 import { getFeatureFlags } from '@/lib/feature-flags';
@@ -37,6 +38,10 @@ export default function HistoryPage() {
   const [tab, setTab] = useState<'fills' | 'funding'>('fills');
   const [fills, setFills] = useState<Fill[]>([]);
   const [funding, setFunding] = useState<FundingPayment[]>([]);
+  const [fundingRange, setFundingRange] = useState<FundingRange>('30d');
+  const [fundingTruncated, setFundingTruncated] = useState(false);
+  const [fundingLoading, setFundingLoading] = useState(true);
+  const fundingDays = FUNDING_RANGES.find((r) => r.id === fundingRange)!.days;
   const [historyLoading, setHistoryLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [side, setSide] = useState<SideFilter>('all');
@@ -56,14 +61,28 @@ export default function HistoryPage() {
   const load = useCallback(async () => {
     if (!account.token || !account.canTrade) return;
     try {
-      const { fills: f, funding: fp } = await api.getHistory(account.token);
-      setFills(f);
-      setFunding(fp);
+      setFills(await api.getFills(account.token));
     } catch {
       setFills(fallbackFills.current);
-      setFunding([]);
     }
   }, [account.token, account.canTrade]);
+
+  const loadFunding = useCallback(async () => {
+    if (!account.token || !account.canTrade) return;
+    setFundingLoading(true);
+    try {
+      const r = await api.getFundingPayments(account.token, fundingDays);
+      setFunding(r.payments);
+      setFundingTruncated(r.truncated);
+    } catch {
+      setFunding([]);
+      setFundingTruncated(false);
+    } finally {
+      setFundingLoading(false);
+    }
+  }, [account.token, account.canTrade, fundingDays]);
+
+  useEffect(() => { void loadFunding(); }, [loadFunding]);
 
   useEffect(() => {
     if (!account.token || !account.canTrade) return;
@@ -73,7 +92,7 @@ export default function HistoryPage() {
 
   const refresh = async () => {
     setRefreshing(true);
-    await load();
+    await Promise.all([load(), loadFunding()]);
     setRefreshing(false);
   };
 
@@ -94,6 +113,8 @@ export default function HistoryPage() {
     fees: filteredFills.reduce((s, f) => s + (f.fee || 0), 0),
     funding: filteredFunding.reduce((s, p) => s + p.amount, 0),
   };
+  const fundingSummary = summarizeFunding(filteredFunding);
+  const fundingRangeLabel = FUNDING_RANGES.find((r) => r.id === fundingRange)!.label;
   const marketOptions = useMemo(() => {
     const ids = new Set([...fills.map((f) => f.marketId), ...funding.map((p) => p.marketId)]);
     return [...ids].map((id) => ({ id, label: symbol(id) })).sort((a, b) => a.label.localeCompare(b.label));
@@ -110,14 +131,53 @@ export default function HistoryPage() {
     } else {
       downloadCsv(
         `perpsx-funding-${stamp}.csv`,
-        ['id', 'market', 'rate', 'amount', 'timestamp'],
-        filteredFunding.map((p) => [p.id, symbol(p.marketId), p.rate, p.amount, p.timestamp]),
+        ['id', 'market', 'direction', 'position_side', 'position_size', 'rate', 'amount_usd', 'asset', 'timestamp'],
+        filteredFunding.map((p) => [p.id, symbol(p.marketId), p.direction ?? '', p.size == null ? '' : p.size >= 0 ? 'long' : 'short', p.size == null ? '' : Math.abs(p.size), p.rate, p.amount, p.asset ?? '', p.timestamp]),
       );
     }
   };
 
   const filtersActive = side !== 'all' || market !== 'all' || q !== '';
   const rows = tab === 'fills' ? filteredFills : filteredFunding;
+
+  const fundingHeader = (
+            <div className="border-b border-border">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4">
+                <p className="text-xs text-text-dim">Positive rates mean longs pay shorts. Paid or received is worked out from the rate and your position side.</p>
+                <Tabs size="sm" label="Funding range" tabs={FUNDING_RANGES.map((r) => ({ id: r.id, label: r.label }))} active={fundingRange} onChange={(id) => setFundingRange(id as FundingRange)} />
+              </div>
+              <dl className="mt-3 grid grid-cols-2 border-t border-border sm:grid-cols-4 [&>div]:border-border [&>div]:px-4 [&>div]:py-3 max-sm:[&>div:nth-child(-n+2)]:border-b max-sm:[&>div:nth-child(odd)]:border-r sm:[&>div:not(:last-child)]:border-r">
+                {[
+                  { label: 'Paid', value: fundingLoading ? null : `$${fundingSummary.paid.toFixed(2)}`, tone: fundingSummary.paid > 0 ? 'text-red' : '' },
+                  { label: 'Received', value: fundingLoading ? null : `$${fundingSummary.received.toFixed(2)}`, tone: fundingSummary.received > 0 ? 'text-green' : '' },
+                  { label: 'Net', value: fundingLoading ? null : signedUsdPrecise(fundingSummary.net), tone: fundingSummary.net > 0 ? 'text-green' : fundingSummary.net < 0 ? 'text-red' : '' },
+                  { label: 'Payments', value: fundingLoading ? null : fundingSummary.count.toLocaleString(), tone: '' },
+                ].map((st) => (
+                  <div key={st.label}>
+                    <dt className="text-xs text-text-muted">{st.label}, {fundingRangeLabel}</dt>
+                    <dd className={clsx('mt-1 font-data text-base font-semibold tabular-nums', st.tone)}>{st.value ?? <Skeleton className="h-5 w-16" />}</dd>
+                  </div>
+                ))}
+              </dl>
+              {fundingTruncated && (
+                <p className="border-t border-border px-4 py-2 text-xs text-amber-300">This range has more payments than PerpsX loads at once, so these totals cover only the newest {funding.length.toLocaleString()}. Choose a shorter range for complete totals.</p>
+              )}
+              {!fundingLoading && fundingSummary.byMarket.length > 1 && (
+                <div className="border-t border-border px-4 py-3">
+                  <p className="mb-2 text-xs text-text-muted">By market</p>
+                  <ul className="space-y-1.5">
+                    {fundingSummary.byMarket.slice(0, 6).map((m) => (
+                      <li key={m.marketId} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 text-sm">
+                        <span className="truncate">{symbol(m.marketId)} <span className="text-xs text-text-dim">· {m.count}</span></span>
+                        <span className="hidden font-data text-xs tabular-nums text-text-dim sm:block">paid ${m.paid.toFixed(2)} · received ${m.received.toFixed(2)}</span>
+                        <span className={clsx('font-data tabular-nums', m.net > 0 ? 'text-green' : m.net < 0 ? 'text-red' : 'text-text-muted')}>{signedUsdPrecise(m.net)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+  );
 
   return (
     <AccountPageGate state={account}>
@@ -144,7 +204,7 @@ export default function HistoryPage() {
               { label: 'Fills', value: historyLoading ? null : summary.fills.toLocaleString() },
               { label: 'Volume', value: historyLoading ? null : usd(summary.volume) },
               { label: 'Fees paid', value: historyLoading ? null : usd(summary.fees) },
-              { label: 'Net funding', value: historyLoading ? null : signedUsdPrecise(summary.funding), tone: summary.funding > 0 ? 'text-green' : summary.funding < 0 ? 'text-red' : '' },
+              { label: `Net funding, ${fundingRangeLabel}`, value: fundingLoading ? null : signedUsdPrecise(summary.funding), tone: summary.funding > 0 ? 'text-green' : summary.funding < 0 ? 'text-red' : '' },
             ].map(({ label, value, tone }) => (
               <div key={label} className="px-4 py-3.5">
                 <dt className="text-xs text-text-muted">{label}</dt>
@@ -193,7 +253,8 @@ export default function HistoryPage() {
         </div>
 
         <Card padding={false} className="overflow-hidden">
-          {historyLoading ? (
+          {tab === 'funding' && fundingHeader}
+          {(tab === 'funding' ? fundingLoading : historyLoading) ? (
             <div className="space-y-2 p-4">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>
           ) : rows.length === 0 ? (
             filtersActive
@@ -202,7 +263,7 @@ export default function HistoryPage() {
               : tab === 'fills'
                 ? <EmptyState icon={Receipt} title="No fills yet" description="Your executions appear here after your first order fills."
                   action={<Button asChild size="sm"><Link href={DEFAULT_TRADE_HREF}>Open The Terminal</Link></Button>} />
-                : <EmptyState icon={Percent} title="No funding payments yet" description="Funding is paid or received while you hold an open position." />
+                : <EmptyState icon={Percent} title={`No funding payments in the last ${fundingDays} days`} description="Funding is paid or received while you hold an open position. Try a longer range." />
           ) : tab === 'fills' ? (
             <>
               <div className="hidden md:grid grid-cols-[1.4fr_0.7fr_1fr_1fr_1fr_0.9fr_0.7fr_0.8fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
@@ -249,7 +310,8 @@ export default function HistoryPage() {
               ))}
             </>
           ) : (
-            groupByDay(filteredFunding.slice(0, limit)).map((g) => (
+            <>
+            {groupByDay(filteredFunding.slice(0, limit)).map((g) => (
               <section key={g.day} aria-label={g.day}>
                 <p className="sticky top-0 z-10 border-b border-border bg-[#0a0a0a]/95 px-4 py-1.5 text-xs text-text-muted backdrop-blur">{g.day}</p>
                 <ul className="divide-y divide-border">
@@ -259,18 +321,23 @@ export default function HistoryPage() {
                         <div className="min-w-0">
                           <p className="truncate font-medium">{symbol(p.marketId)}</p>
                           <p className="text-xs text-text-dim">
+                            {p.size != null && p.size !== 0 && <>{p.size > 0 ? 'Long' : 'Short'} {Math.abs(p.size)} · </>}
                             Rate {(p.rate * 100).toFixed(4)}% · {new Date(p.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
                           </p>
                         </div>
                       </div>
-                      <span className={clsx('shrink-0 font-data font-medium tabular-nums', p.amount >= 0 ? 'text-green' : 'text-red')}>
-                        {signedUsdPrecise(p.amount)}
+                      <span className="shrink-0 text-right">
+                        <span className={clsx('block font-data font-medium tabular-nums', p.amount > 0 ? 'text-green' : p.amount < 0 ? 'text-red' : 'text-text-muted')}>
+                          {signedUsdPrecise(p.amount)}
+                        </span>
+                        <span className="block text-[11px] text-text-dim">{p.direction === 'paid' ? 'Paid' : p.direction === 'received' ? 'Received' : '—'}</span>
                       </span>
                     </li>
                   ))}
                 </ul>
               </section>
-            ))
+            ))}
+            </>
           )}
           {!historyLoading && rows.length > limit && (
             <div className="border-t border-border p-3 text-center">

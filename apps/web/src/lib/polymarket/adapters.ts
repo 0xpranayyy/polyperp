@@ -1,6 +1,7 @@
 import type { PerpsAccountFill, PerpsBook, PerpsCandle, PerpsInstrument, PerpsOrder, PerpsPortfolio, PerpsPublicTrade, PerpsTicker } from '@polymarket/client';
 import type { PerpsAccountFundingPayment, PerpsDeposit, PerpsWithdrawal } from '@polymarket/bindings/perps';
 import type { AssetClass, Candle, Fill, FundingPayment, LedgerEntry, Market, Order, OrderBook, Position, Trade, Wallet } from '@polyperp/shared';
+import { signedFunding } from '@/lib/funding-history';
 
 function mapCategory(c: string): AssetClass {
   if (c === 'crypto') return 'crypto';
@@ -466,14 +467,23 @@ export function perpsFundingPaymentToFundingPayment(
   p: PerpsAccountFundingPayment,
   marketId: string,
 ): FundingPayment {
+  const rate = parseFloat(String(p.fundingRate));
+  const size = parseFloat(String(p.size));
+  // Direction from rate × signed size (positive rate: longs pay shorts), not from
+  // the sign of `funding`, which the API only describes as "funding paid".
+  const { amount, direction } = signedFunding(rate, size, parseFloat(String(p.funding)));
   return {
-    id: `${p.instrumentId}-${p.timestamp}`,
+    // The API's own id is unique per payment; instrument + timestamp is not.
+    id: String(p.id),
     marketId,
     positionId: String(p.instrumentId),
     userId: '',
-    rate: parseFloat(String(p.fundingRate)),
-    amount: parseFloat(String(p.funding)),
+    rate,
+    amount,
     timestamp: new Date(Number(p.timestamp)).toISOString(),
+    size,
+    asset: p.fundingAsset,
+    direction,
   };
 }
 

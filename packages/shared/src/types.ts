@@ -362,8 +362,14 @@ export interface FundingPayment {
   positionId: string;
   userId: string;
   rate: number;
+  /** From the account's point of view: negative = paid, positive = received. */
   amount: number;
   timestamp: string;
+  /** Signed position size at the payment (positive = long, negative = short). */
+  size?: number;
+  /** Settlement asset reported by the venue (e.g. USDC). */
+  asset?: string;
+  direction?: 'paid' | 'received' | 'none';
 }
 
 export interface LiquidationRecord {

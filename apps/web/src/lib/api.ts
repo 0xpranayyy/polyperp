@@ -183,6 +183,8 @@ async function findWithdrawal(session: ReturnType<typeof requireSession>, id: st
 
 /** Newest fills loaded for the fills views and portfolio stats. */
 const FILLS_PAGE_CAP = 100;
+/** 50 pages × 100 payments: about 50 days of hourly funding on ~3 positions. */
+const FUNDING_PAGE_CAP = 50;
 
 export const api = {
   getNonce: async (_address: string) => ({ nonce: 'polymarket', message: 'Polymarket session' }),
@@ -420,26 +422,35 @@ export const api = {
     return entries.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   },
 
-  getFundingPayments: async (_token: string): Promise<FundingPayment[]> => {
+  /**
+   * Funding payments in the last `days` (docs: GET /v1/account/funding, 100 per
+   * page). Capped at FUNDING_PAGE_CAP pages; `truncated` says when the cap was
+   * hit so totals can be labelled as partial instead of shown as complete.
+   */
+  getFundingPayments: async (_token: string, days = 30): Promise<{ payments: FundingPayment[]; truncated: boolean }> => {
     const session = requireSession();
     if (marketsCache.length === 0) await loadMarkets();
+    const start = Date.now() - days * 24 * 60 * 60 * 1000;
     const payments: FundingPayment[] = [];
-    for await (const page of session.listFundingPayments()) {
+    let pages = 0;
+    let truncated = false;
+    for await (const page of session.listFundingPayments({ start })) {
       for (const p of page.items) {
         const market = marketsCache.find((m) => m.instrumentId === p.instrumentId);
         payments.push(perpsFundingPaymentToFundingPayment(p, market?.id ?? String(p.instrumentId)));
       }
-      if (payments.length >= 100) break;
+      if (++pages >= FUNDING_PAGE_CAP) { truncated = true; break; }
     }
-    return payments.slice(0, 100);
+    const unique = new Map(payments.map((p) => [p.id, p]));
+    return { payments: [...unique.values()].sort((a, b) => b.timestamp.localeCompare(a.timestamp)), truncated };
   },
 
   getHistory: async (token: string) => {
     const [fills, funding] = await Promise.all([
       api.getFills(token),
-      api.getFundingPayments(token),
+      api.getFundingPayments(token, 30),
     ]);
-    return { fills, funding };
+    return { fills, funding: funding.payments, fundingTruncated: funding.truncated };
   },
 
   placeOrder: async (_token: string, order: PlaceOrderRequest) => {
