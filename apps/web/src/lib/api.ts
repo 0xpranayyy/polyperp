@@ -1,4 +1,5 @@
 import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
+import { displayNameFor, setAccountLabel } from '@/lib/accounts';
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
@@ -163,7 +164,7 @@ export const api = {
     user: {
       id: data.address,
       email: `${data.address.toLowerCase()}@wallet.polyperp`,
-      displayName: `${data.address.slice(0, 6)}…${data.address.slice(-4)}`,
+      displayName: displayNameFor(data.address),
       walletAddress: data.address,
       proxyWalletAddress: data.address,
       kycTier: 0 as const,
@@ -185,9 +186,15 @@ export const api = {
 
   getMe: async (token: string) => api.walletAuth({ address: token }).then((r) => r.user),
 
+  // There is no server-side profile on Polymarket mode: the display name is a
+  // local account label (disclosed in the privacy policy). This previously
+  // returned the edit without storing it, so every save silently reverted.
   updateProfile: async (token: string, data: { displayName?: string; bio?: string; region?: string }) => {
-    const user = await api.getMe(token);
-    return { ...user, ...data };
+    if (data.displayName !== undefined) {
+      const name = data.displayName.trim().slice(0, 32);
+      setAccountLabel(token, name || `${token.slice(0, 6)}…${token.slice(-4)}`);
+    }
+    return api.getMe(token);
   },
 
   completeOnboarding: async (token: string, _kycTier?: number) => api.getMe(token),

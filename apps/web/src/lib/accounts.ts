@@ -42,6 +42,21 @@ export function upsertAccount(address: string, patch: Partial<Pick<AccountProfil
   return next;
 }
 
+const shortAddress = (addr: string) => `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+
+/** The display name a user chose for this address, or null if they never set one. */
+export function getAccountLabel(address?: string | null): string | null {
+  if (!address) return null;
+  const addr = address.toLowerCase();
+  const label = listAccounts().find((a) => a.address === addr)?.label?.trim();
+  return label && label !== shortAddress(addr) ? label : null;
+}
+
+/** Display name for an address: the saved label, else the short address. */
+export function displayNameFor(address: string): string {
+  return getAccountLabel(address) ?? `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
 export function getAccountRole(address?: string | null): AccountRole {
   if (!address) return 'trader';
   return listAccounts().find((a) => a.address === address.toLowerCase())?.role ?? 'trader';

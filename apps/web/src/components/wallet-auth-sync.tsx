@@ -13,7 +13,7 @@ import {
   renewPolymarketSession,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
-import { upsertAccount } from '@/lib/accounts';
+import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { logAudit } from '@/lib/audit-log';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -69,7 +69,7 @@ export function WalletAuthSync() {
           user: {
             id: address,
             email: `${address.toLowerCase()}@wallet.polyperp`,
-            displayName: `${address.slice(0, 6)}…${address.slice(-4)}`,
+            displayName: displayNameFor(address),
             walletAddress: address,
             proxyWalletAddress: session.credentials.proxy,
             kycTier: 0,

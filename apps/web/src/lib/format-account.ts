@@ -24,3 +24,21 @@ export function timeAgo(ts: string | number | Date, now = Date.now()): string {
   if (d < 7) return `${d}d ago`;
   return new Date(t).toLocaleDateString();
 }
+
+/** Signed amount that keeps sub-cent values readable (funding payments are often tiny). */
+export function signedUsdPrecise(n: number | undefined | null): string {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const abs = Math.abs(n);
+  const digits = abs > 0 && abs < 0.01 ? 4 : 2;
+  return `${n >= 0 ? '+' : '−'}$${abs.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** "Today", "Yesterday", or a short weekday/date label for grouping lists by day. */
+export function dayLabel(ts: string | number | Date, now = Date.now()): string {
+  const d = new Date(ts);
+  const startOf = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((startOf(new Date(now)) - startOf(d)) / 86_400_000);
+  if (diff === 0) return 'Today';
+  if (diff === 1) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: diff > 300 ? 'numeric' : undefined });
+}

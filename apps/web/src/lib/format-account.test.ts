@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedUsd, timeAgo, usd } from './format-account';
+import { dayLabel, signedUsd, signedUsdPrecise, timeAgo, usd } from './format-account';
 
 describe('usd / signedUsd', () => {
   it('formats with two decimals and a true minus sign', () => {
@@ -27,5 +27,20 @@ describe('timeAgo', () => {
   it('falls back to a date after a week and tolerates junk', () => {
     expect(timeAgo(now - 10 * 86_400_000, now)).toMatch(/\d/);
     expect(timeAgo('not a date', now)).toBe('');
+  });
+});
+
+describe('signedUsdPrecise / dayLabel', () => {
+  it('keeps tiny funding amounts readable', () => {
+    expect(signedUsdPrecise(-0.0012)).toBe('−$0.0012');
+    expect(signedUsdPrecise(1.5)).toBe('+$1.50');
+    expect(signedUsdPrecise(0)).toBe('+$0.00');
+  });
+
+  it('labels today and yesterday', () => {
+    const now = new Date(2026, 9, 9, 15).getTime();
+    expect(dayLabel(new Date(2026, 9, 9, 1), now)).toBe('Today');
+    expect(dayLabel(new Date(2026, 9, 8, 23), now)).toBe('Yesterday');
+    expect(dayLabel(new Date(2026, 9, 1), now)).not.toMatch(/Today|Yesterday/);
   });
 });
