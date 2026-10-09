@@ -24,6 +24,7 @@ import { loadSettings, saveSettings } from '@/lib/settings-store';
 import { runSignedOnce, withRetry } from '@/lib/retry';
 import { PUSD_ADDRESS } from '@/lib/bridge/assets';
 import { closeQuantity } from '@/lib/trading-tools';
+import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
@@ -285,6 +286,22 @@ export const api = {
       }
     }
     return points.sort((a, b) => a.timestamp - b.timestamp);
+  },
+
+  /**
+   * Realized PnL per bucket (docs: GET /v1/account/pnl — each point is PnL
+   * realized inside its bucket, not a running total; empty buckets omitted).
+   */
+  getRealizedPnl: async (_token: string, interval: '1h' | '4h' | '1d' | '1w', days: number): Promise<PnlPoint[]> => {
+    const session = requireSession();
+    const start = Date.now() - days * 24 * 60 * 60 * 1000;
+    const raw: { timestamp: number; pnl: string }[] = [];
+    let pages = 0;
+    for await (const page of session.listPnlHistory({ interval: interval as PerpsPnlInterval, start })) {
+      for (const p of page.items) raw.push({ timestamp: Number(p.timestamp), pnl: String(p.pnl) });
+      if (++pages >= 10) break; // 10 × 1000 buckets is far beyond any range offered
+    }
+    return parsePnlPoints(raw);
   },
 
   getMarkets: async (assetClass?: string) => {

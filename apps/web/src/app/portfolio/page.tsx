@@ -10,6 +10,7 @@ import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { PositionsTable } from '@/components/positions-table';
 import { EquityChart, rangeToQuery, type EquityRange } from '@/components/equity-chart';
+import { RealizedPnl } from '@/components/account/realized-pnl';
 import { PortfolioHero } from '@/components/account/portfolio-hero';
 import { Card, PageHeader, Stat } from '@/components/ui';
 import { Button } from '@/components/ui';
@@ -114,6 +115,8 @@ export default function PortfolioPage() {
           </Card>
         )}
 
+
+        {account.token && <RealizedPnl token={account.token} />}
 
         <section aria-labelledby="positions-heading" className="mb-8">
           <div className="mb-3 flex items-center justify-between">
