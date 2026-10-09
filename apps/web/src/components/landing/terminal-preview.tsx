@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { ArrowUpRight } from 'lucide-react';
@@ -15,6 +15,19 @@ export const PREVIEW_MARGIN = 1_000;
 
 export function previewLeverage(m: Market) {
   return Math.max(1, Math.min(10, m.maxLeverage || 1));
+}
+
+/** Flash the price green or red when it ticks; keyed so each tick restarts. */
+function useTick(price: number) {
+  const prev = useRef(price);
+  const [tick, setTick] = useState<{ dir: 'up' | 'down'; n: number } | null>(null);
+  useEffect(() => {
+    if (price !== prev.current && prev.current > 0 && price > 0) {
+      setTick((t) => ({ dir: price > prev.current ? 'up' : 'down', n: (t?.n ?? 0) + 1 }));
+    }
+    prev.current = price;
+  }, [price]);
+  return tick;
 }
 
 const short = (m: Market) => (m.displaySymbol ?? m.symbol).replace(/-USD$/, '');
@@ -56,6 +69,9 @@ export const TerminalPreview = memo(function TerminalPreview({
   compact: boolean;
 }) {
   const dp = active.priceDecimals ?? 2;
+  const tick = useTick(active.markPrice);
+  const [hovered, setHovered] = useState<Candle | null>(null);
+  useEffect(() => { setHovered(null); }, [active.id]);
   const hasChange = active.openPrice24h != null;
   const up = active.change24h >= 0;
   const href = `/trade/${active.id}`;
@@ -92,11 +108,16 @@ export const TerminalPreview = memo(function TerminalPreview({
         <div role="tablist" aria-label="Preview market" className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto scrollbar-none">
           {markets.map((m) => {
             const on = m.id === active.id;
+            const known = m.openPrice24h != null;
             return (
               <button key={m.id} type="button" role="tab" aria-selected={on} onClick={() => onSelect(m)}
-                className={clsx('shrink-0 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-ring md:py-1.5',
-                  on ? 'bg-white/[0.08] text-white' : 'text-white/45 hover:text-white')}>
+                className={clsx('flex shrink-0 items-baseline gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus-ring md:py-1.5',
+                  on ? 'bg-white/[0.08] text-white' : 'text-white/50 hover:bg-white/[0.03] hover:text-white')}>
                 {short(m)}
+                <span className={clsx('hidden font-data text-[11.5px] font-normal tabular-nums sm:inline',
+                  !known ? 'text-white/30' : m.change24h >= 0 ? 'text-green/90' : 'text-red/90')}>
+                  {known ? `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)}%` : '—'}
+                </span>
               </button>
             );
           })}
@@ -111,7 +132,8 @@ export const TerminalPreview = memo(function TerminalPreview({
             <div className="min-w-0">
               <p className="text-[13px] text-white/50">{active.symbol} <span className="text-white/30">· {active.name}</span></p>
               <p className="mt-1 flex items-baseline gap-2.5">
-                <span className="font-data text-[28px] font-semibold leading-none tracking-tight tabular-nums sm:text-[32px]">${fmtPrice(mark, dp)}</span>
+                <span key={tick?.n ?? 0} className={clsx('font-data text-[28px] font-semibold leading-none tracking-tight tabular-nums sm:text-[32px]',
+                  tick?.dir === 'up' && 'price-flash-up', tick?.dir === 'down' && 'price-flash-down')}>${fmtPrice(mark, dp)}</span>
                 <span className={clsx('font-data text-sm font-medium tabular-nums', !hasChange ? 'text-white/40' : up ? 'text-green' : 'text-red')}>
                   {hasChange ? `${up ? '+' : ''}${active.change24h.toFixed(2)}%` : '—'}
                 </span>
@@ -119,7 +141,13 @@ export const TerminalPreview = memo(function TerminalPreview({
             </div>
             {!compact && (
               <dl className="hidden gap-6 sm:flex">
-                {stats.map((s) => (
+                {(hovered ? [
+                  { label: new Date(hovered.time).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }), value: '', tone: 'text-white/50' },
+                  { label: 'Open', value: `$${fmtPrice(hovered.open, dp)}`, tone: '' },
+                  { label: 'High', value: `$${fmtPrice(hovered.high, dp)}`, tone: '' },
+                  { label: 'Low', value: `$${fmtPrice(hovered.low, dp)}`, tone: '' },
+                  { label: 'Close', value: `$${fmtPrice(hovered.close, dp)}`, tone: hovered.close >= hovered.open ? 'text-green' : 'text-red' },
+                ] : stats).map((s) => (
                   <div key={s.label}>
                     <dt className="text-[11px] text-white/40">{s.label}</dt>
                     <dd className={clsx('mt-0.5 font-data text-[13px] tabular-nums text-white/85', s.tone)}>{s.value}</dd>
@@ -128,8 +156,8 @@ export const TerminalPreview = memo(function TerminalPreview({
               </dl>
             )}
           </div>
-          <CandleChart candles={candles} height={compact ? 190 : 316} priceDecimals={dp} maxCandles={compact ? 44 : 72}
-            className="mt-3 px-2 pb-3 sm:px-3" />
+          <CandleChart candles={candles} height={compact ? 200 : 330} priceDecimals={dp} maxCandles={compact ? 44 : 72}
+            className="mt-3 px-2 pb-3 sm:px-3" onHover={compact ? undefined : setHovered} />
         </div>
 
         {/* Order book */}

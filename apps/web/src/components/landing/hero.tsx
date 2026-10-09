@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import type { Candle, Market, OrderBook } from '@polyperp/shared';
@@ -36,6 +37,36 @@ export function LandingHero({
   const maxLev = ready ? Math.max(...markets.map((m) => m.maxLeverage || 0)) : 0;
   const tradeHref = active ? `/trade/${active.id}` : DEFAULT_TRADE_HREF;
 
+  const known = markets.filter((m) => m.openPrice24h != null && Number.isFinite(m.change24h));
+  const up = known.filter((m) => m.change24h >= 0).length;
+  const down = known.length - up;
+
+  // The terminal frame starts tilted back and settles flat as it scrolls into view.
+  const tiltRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = tiltRef.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // 0 when the frame's top is at the bottom of the screen, 1 once it reaches 35% from the top.
+      const p = Math.min(1, Math.max(0, (vh - r.top) / (vh * 0.65)));
+      const eased = 1 - Math.pow(1 - p, 3);
+      el.style.transform = `perspective(1800px) rotateX(${(1 - eased) * 12}deg) scale(${0.955 + eased * 0.045})`;
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
   const figures = [
     { label: 'markets', value: ready ? String(markets.length) : null },
     { label: '24h volume', value: ready ? (volume > 0 ? fmtUsd(volume) : '—') : null },
@@ -46,7 +77,7 @@ export function LandingHero({
     <section aria-labelledby="hero-title" className="relative">
       <div className="mx-auto max-w-[1240px] px-4 pb-20 pt-8 sm:px-8 sm:pb-28 sm:pt-16 lg:pt-20">
         <div className="hero-stagger-item mx-auto max-w-[1060px] text-center">
-          <h1 id="hero-title" className="text-balance text-[2.35rem] font-semibold leading-[1.04] tracking-[-0.045em] sm:text-[3.5rem] lg:text-[4.25rem]">
+          <h1 id="hero-title" className="text-balance text-[2.4rem] font-semibold leading-[1.02] tracking-[-0.05em] sm:text-[3.6rem] lg:text-[4.5rem]">
             One terminal for stocks, indices, commodities and crypto.
           </h1>
           <p className="mx-auto mt-6 max-w-[620px] text-pretty text-[16px] leading-relaxed text-white/55 sm:text-[18px]">
@@ -73,9 +104,21 @@ export function LandingHero({
               </div>
             ))}
           </dl>
+
+          {known.length > 0 && (
+            <div className="mx-auto mt-5 flex max-w-[360px] items-center gap-3 text-[12px] text-white/40">
+              <span className="font-data tabular-nums text-red/80">{down} down</span>
+              <span className="flex h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]"
+                role="img" aria-label={`Market breadth over 24 hours: ${down} markets down, ${up} up`}>
+                <span className="h-full bg-red/80" style={{ width: `${(down / known.length) * 100}%` }} />
+                <span className="h-full flex-1 bg-green/80" />
+              </span>
+              <span className="font-data tabular-nums text-green/80">{up} up</span>
+            </div>
+          )}
         </div>
 
-        <div className="hero-stagger-item mx-auto mt-14 sm:mt-16">
+        <div ref={tiltRef} className="hero-stagger-item mx-auto mt-14 origin-top will-change-transform sm:mt-16">
           {active ? (
             <TerminalPreview markets={showcaseMarkets} active={active} onSelect={onSelect} orderbook={orderbook} candles={candles} compact={compact} />
           ) : (
