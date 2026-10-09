@@ -53,7 +53,6 @@ export default function MarketsPage() {
   return (
     <div className="max-w-[1280px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
       <PageHeader
-        eyebrow="Polymarket Perps"
         title="Markets"
         description="Perpetual futures on crypto, stocks, indices and commodities. Select a market to open it in the terminal."
         actions={<FeedStatusPill />}

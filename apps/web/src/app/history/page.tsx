@@ -123,8 +123,7 @@ export default function HistoryPage() {
     <AccountPageGate state={account}>
       <div className="max-w-[1100px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
         <PageHeader
-          eyebrow="Account"
-          title="History"
+                    title="History"
           description="Every fill and funding payment on your account."
           actions={<>
             <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={refreshing || historyLoading} aria-label="Refresh history">

@@ -49,7 +49,6 @@ export function LandingFaq() {
     <section id="faq" className="landing-section relative border-t border-border/40">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-24 md:py-28">
         <Reveal instant>
-          <p className="landing-section-label mb-3 text-center sm:text-left">FAQ</p>
           <h2 className="text-2xl sm:text-4xl font-semibold tracking-display text-center sm:text-left mb-8 sm:mb-10">
             Common questions
           </h2>

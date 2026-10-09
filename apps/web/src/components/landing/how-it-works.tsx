@@ -23,37 +23,32 @@ const STEPS = [
 
 export function HowItWorks() {
   return (
-    <section className="relative border-y border-border/60 overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-b from-brand/[0.03] via-transparent to-transparent pointer-events-none" />
-      <div className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-14 sm:py-28">
+    <section aria-labelledby="how-title" className="relative border-t border-white/[0.06]">
+      <div className="relative mx-auto max-w-[1280px] px-4 py-16 sm:px-6 sm:py-24">
         <Reveal instant>
-          <p className="landing-section-label mb-3 text-center">How it works</p>
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-display text-center mb-3 sm:mb-4">
+          <h2 id="how-title" className="mb-3 text-3xl font-semibold tracking-[-0.03em] sm:text-[2.75rem] sm:leading-[1.08]">
             From wallet to first position
           </h2>
-          <p className="text-text-muted text-center max-w-md mx-auto mb-10 sm:mb-16 text-sm sm:text-base px-2">
+          <p className="mb-12 max-w-md text-text-muted">
             Browse first. Connect a wallet and add collateral when you’re ready to trade.
           </p>
         </Reveal>
 
-        <div className="relative grid md:grid-cols-3 gap-3 sm:gap-6">
-          <div
-            className="hidden md:block absolute top-[2.75rem] left-[16.666%] right-[16.666%] h-px bg-gradient-to-r from-transparent via-border to-transparent"
-            aria-hidden
-          />
+        <ol className="grid gap-10 md:grid-cols-3 md:gap-8">
           {STEPS.map((step, i) => (
-            <Reveal key={step.title} delay={i * 60} instant={i === 0}>
-              <div className="relative glass gradient-border rounded-xl sm:rounded-2xl p-5 sm:p-8 h-full text-center md:text-left hover:bg-white/[0.02] transition-colors">
-                <div className="relative z-10 w-12 h-12 rounded-2xl bg-gradient-to-br from-brand/20 to-brand/5 border border-brand/25 flex items-center justify-center mx-auto md:mx-0 mb-5 shadow-[0_0_24px_-8px_rgba(201,255,51,0.4)]">
-                  <step.icon size={22} className="text-brand" />
+            <li key={step.title}>
+              <Reveal delay={i * 60} instant={i === 0}>
+                <div className="border-t border-white/[0.1] pt-5">
+                  <p className="mb-4 font-data text-sm tabular-nums text-text-dim">{String(i + 1).padStart(2, '0')}</p>
+                  <h3 className="mb-2 flex items-center gap-2.5 text-lg font-semibold tracking-tight">
+                    <step.icon aria-hidden="true" size={17} className="text-text-dim" />{step.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-text-muted">{step.desc}</p>
                 </div>
-                <p className="text-micro uppercase tracking-eyebrow text-brand/80 mb-2">Step {i + 1}</p>
-                <h3 className="text-xl font-semibold mb-2 tracking-tight">{step.title}</h3>
-                <p className="text-sm text-text-muted leading-relaxed">{step.desc}</p>
-              </div>
-            </Reveal>
+              </Reveal>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
     </section>
   );

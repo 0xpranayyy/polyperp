@@ -1,174 +1,110 @@
 'use client';
 
 import Link from 'next/link';
-import { Spinner } from '@/components/ui';
-import { useCallback, useMemo, useState } from 'react';
-import { ArrowUpRight, ChevronDown } from 'lucide-react';
-import clsx from 'clsx';
-import type { Market, OrderBook, Candle } from '@polyperp/shared';
-import { SETTLEMENT_ASSET } from '@polyperp/shared';
-import { findFeaturedMarket } from '@/lib/polymarket/adapters';
+import { ArrowUpRight } from 'lucide-react';
+import type { Candle, Market, OrderBook } from '@polyperp/shared';
+import { Skeleton } from '@/components/ui';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
-import { useIsMobile } from '@/hooks/use-media-query';
-import { HeroBentoGrid } from './graphics/hero-bento-grid';
-import { RotatingMarketSymbol } from './rotating-market-symbol';
-import { HeroMarketChips } from './hero-market-chips';
-import { AuroraBackground } from './graphics/aurora-background';
+import { fmtUsd, openInterestNotional } from '@/lib/format-market';
+import { FeedStatusPill } from '@/components/feed-status-pill';
+import { HeroShowcase } from './hero-showcase';
 
-function fmtPrice(n: number, decimals = 2) {
-  return n.toLocaleString(undefined, { maximumFractionDigits: Math.min(Math.max(decimals, 2), 8) });
-}
-
+/**
+ * Landing hero: what PerpsX is in one line, two actions, live proof figures,
+ * and a live preview of The Terminal. Figures come from the loaded market
+ * catalog; nothing here is a fixed marketing number.
+ */
 export function LandingHero({
   markets,
+  showcaseMarkets,
+  active,
+  onSelect,
   orderbook,
-  candles = [],
+  candles,
+  compact,
 }: {
   markets: Market[];
-  orderbook?: OrderBook | null;
-  candles?: Candle[];
+  showcaseMarkets: Market[];
+  active: Market | undefined;
+  onSelect: (m: Market) => void;
+  orderbook: OrderBook | null;
+  candles: Candle[];
+  compact: boolean;
 }) {
-  const isMobile = useIsMobile();
-  const fallback = findFeaturedMarket(markets) ?? markets[0];
-  const [activeMarketId, setActiveMarketId] = useState<string | null>(fallback?.id ?? null);
+  const ready = markets.length > 0;
+  const volume = markets.reduce((s, m) => s + (m.volume24h > 0 ? m.volume24h : 0), 0);
+  const oi = markets.reduce((s, m) => s + openInterestNotional(m.openInterest, m.markPrice), 0);
+  const maxLev = ready ? Math.max(...markets.map((m) => m.maxLeverage || 0)) : 0;
+  const tradeHref = active ? `/trade/${active.id}` : DEFAULT_TRADE_HREF;
 
-  const activeMarket = useMemo(
-    () => markets.find((m) => m.id === activeMarketId) ?? fallback,
-    [markets, activeMarketId, fallback],
-  );
-
-  const onMarketChange = useCallback((m: Market | null) => {
-    if (m) setActiveMarketId(m.id);
-  }, []);
-
-  const onChipSelect = useCallback((m: Market) => {
-    setActiveMarketId(m.id);
-  }, []);
-
-  const maxLeverage = markets.length ? Math.max(...markets.map((m) => m.maxLeverage ?? 0)) : 0;
-  const tradeHref = activeMarket ? `/trade/${activeMarket.id}` : DEFAULT_TRADE_HREF;
-  const change = activeMarket?.change24h ?? 0;
-  const up = change >= 0;
+  const proof = [
+    { label: 'Markets', value: ready ? String(markets.length) : null },
+    { label: '24h volume', value: ready ? (volume > 0 ? fmtUsd(volume) : '—') : null },
+    { label: 'Open interest', value: ready ? (oi > 0 ? fmtUsd(oi) : '—') : null },
+  ];
 
   return (
-    <section className="relative flex flex-col overflow-hidden pt-2 sm:pt-6 pb-6 sm:pb-10">
-      <div className="absolute inset-0 landing-spotlight pointer-events-none" />
-      <AuroraBackground />
-      <div className="absolute inset-0 dot-grid-fine opacity-[0.28] pointer-events-none" />
-      <div className="absolute inset-0 bg-gradient-to-b from-white/[0.03] via-transparent to-bg pointer-events-none" />
+    <section aria-labelledby="hero-title" className="relative overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <div className="absolute -top-40 left-[8%] h-[34rem] w-[34rem] rounded-full bg-brand/[0.045] blur-[120px]" />
+        <div className="footer-grid absolute inset-0 opacity-70" />
+        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-bg" />
+      </div>
 
-      <div className="relative max-w-[1200px] mx-auto px-4 sm:px-6 w-full text-center flex-1 flex flex-col">
-        <div className="hero-stagger flex-1 flex flex-col justify-center">
-          <p className="hero-stagger-item inline-flex items-center gap-2 px-3.5 py-1.5 mb-5 sm:mb-7 rounded-full border border-white/[0.08] bg-white/[0.04] backdrop-blur-sm text-micro sm:text-label uppercase tracking-[0.14em] text-text-muted mx-auto">
-            <span className="relative flex h-2 w-2 shrink-0" aria-hidden>
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-brand opacity-40" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-brand" />
-            </span>
-            Powered by Polymarket Perps
-          </p>
+      <div className="relative mx-auto grid max-w-[1280px] items-center gap-12 px-4 pb-16 pt-6 sm:px-6 sm:pb-24 sm:pt-12 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:pt-16">
+        <div className="hero-stagger text-center lg:text-left">
 
-          <h1 className="hero-stagger-item text-[1.65rem] sm:text-4xl md:text-[2.75rem] lg:text-[3.25rem] font-semibold tracking-[-0.035em] leading-[1.14] max-w-4xl mx-auto px-1">
-            <span className="block whitespace-nowrap">
-              {activeMarket?.symbol ? (
-                <>Trade{' '}
-                  <RotatingMarketSymbol
-                    markets={markets}
-                    activeMarketId={activeMarketId}
-                    onMarketChange={onMarketChange}
-                  />{' '}perps</>
-              ) : 'Trade perpetual markets'}
-            </span>
-            <span className="block">
-              with <span className="text-green font-medium">{SETTLEMENT_ASSET}</span> collateral
-            </span>
+          <h1 id="hero-title" className="hero-stagger-item text-[2.3rem] font-semibold leading-[1.05] tracking-[-0.04em] sm:text-5xl lg:text-[3.35rem] xl:text-[3.85rem]">
+            Trade stocks, indices, commodities and crypto.
+            <span className="mt-1 block text-white/40">One perpetual terminal.</span>
           </h1>
 
-          {activeMarket && activeMarket.markPrice > 0 && markets.length > 0 && (
-            <div className="hero-stagger-item mt-4 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-              <span className="text-xl sm:text-2xl font-semibold tabular-nums tracking-tight">
-                ${fmtPrice(activeMarket.markPrice, activeMarket.priceDecimals)}
-              </span>
-              {activeMarket.openPrice24h && activeMarket.openPrice24h > 0 && <span
-                className={clsx(
-                  'text-xs sm:text-sm font-medium tabular-nums px-2.5 py-1 rounded-full border',
-                  up ? 'text-green bg-green/10 border-green/25' : 'text-red bg-red/10 border-red/25',
-                )}
-              >
-                {up ? '+' : ''}{change.toFixed(2)}%
-              </span>}
-              <span className="hidden sm:inline text-micro uppercase tracking-widest text-text-dim">
-                Mark price
-              </span>
-            </div>
-          )}
-
-          <p className="hero-stagger-item mt-4 sm:mt-5 text-sm sm:text-base md:text-lg text-text-muted max-w-2xl mx-auto leading-relaxed px-1">
-            Perpetual markets have no expiry. Review each instrument’s mark and index prices, funding interval, order book, and trading limits in the terminal.
+          <p className="hero-stagger-item mx-auto mt-6 max-w-xl text-base leading-relaxed text-text-muted sm:text-lg lg:mx-0">
+            Go long or short {ready ? <>on <span className="text-white">{markets.length} markets</span></> : 'across asset classes'}
+            {maxLev > 0 && <> with up to <span className="text-white">{maxLev}× leverage</span> on select markets</>}, from a fast,
+            keyboard-friendly terminal. Execution, margin and funding run on Polymarket Perps.
           </p>
 
-          <div className="hero-stagger-item mt-7 sm:mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="hero-stagger-item mt-8 flex flex-col items-center gap-3 sm:flex-row lg:justify-start sm:justify-center">
             <Link
               href={tradeHref}
-              className="group btn-primary-shine inline-flex items-center justify-center gap-2 min-h-[48px] px-8 sm:px-10 text-sm sm:text-base font-semibold rounded-[var(--radius-control)] bg-brand text-bg hover:brightness-105 active:scale-[0.98] transition-all duration-300 w-full sm:w-auto max-w-xs shadow-[0_8px_30px_-14px_rgba(201,255,51,0.75)]"
+              className="group btn-primary-shine inline-flex h-12 w-full max-w-xs items-center justify-center gap-2 rounded-[var(--radius-control)] bg-brand px-8 text-[15px] font-semibold text-black shadow-[0_10px_40px_-12px_rgba(201,255,51,0.7)] transition-all hover:brightness-105 active:scale-[0.98] sm:w-auto focus-ring"
             >
-              Open terminal
+              Launch app
               <ArrowUpRight aria-hidden="true" size={17} className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
             </Link>
             <Link
               href="/markets"
-              className="inline-flex items-center justify-center min-h-[48px] px-6 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted hover:text-white hover:border-white/[0.22] hover:bg-white/[0.04] transition-all duration-300 w-full sm:w-auto max-w-xs"
+              className="inline-flex h-12 w-full max-w-xs items-center justify-center rounded-[var(--radius-control)] border border-white/[0.14] px-7 text-[15px] font-medium text-white transition-colors hover:bg-white/[0.06] sm:w-auto focus-ring"
             >
               Explore markets
             </Link>
           </div>
+          <p className="hero-stagger-item mt-3 text-xs text-text-dim">Browse without a wallet. Connect when you are ready to place an order.</p>
 
-          <p className="hero-stagger-item mt-3 text-xs sm:text-sm text-text-muted">
-            Connect your wallet in the terminal when you’re ready to place an order.
-          </p>
+          <dl className="hero-stagger-item mx-auto mt-10 grid max-w-md grid-cols-3 gap-4 border-t border-white/[0.07] pt-6 lg:mx-0">
+            {proof.map((p) => (
+              <div key={p.label}>
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">{p.label}</dt>
+                <dd className="mt-1 font-data text-lg font-semibold tabular-nums sm:text-xl">{p.value ?? <Skeleton className="mx-auto mt-1 h-5 w-14 lg:mx-0" />}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="hero-stagger-item mt-4 flex justify-center lg:justify-start"><FeedStatusPill /></div>
+        </div>
 
-          {markets.length > 0 && (
-            <div className="hero-stagger-item">
-              <HeroMarketChips
-                markets={markets}
-                activeId={activeMarketId}
-                onSelect={onChipSelect}
-              />
+        <div className="hero-stagger-item mx-auto w-full max-w-[560px] lg:max-w-none">
+          {active ? (
+            <HeroShowcase markets={showcaseMarkets} active={active} onSelect={onSelect} orderbook={orderbook} candles={candles} compact={compact} />
+          ) : (
+            <div className="terminal-panel space-y-3 p-4" aria-busy="true" aria-label="Loading market preview">
+              <Skeleton className="h-6 w-40" />
+              <Skeleton className="h-10 w-48" />
+              <Skeleton className="h-32 w-full" />
+              <Skeleton className="h-9 w-full" />
             </div>
           )}
         </div>
-
-        {markets.length > 0 && (
-          <HeroBentoGrid
-            markets={markets}
-            featured={activeMarket}
-            orderbook={orderbook}
-            candles={candles}
-            maxLeverage={maxLeverage}
-            compact={isMobile}
-          />
-        )}
-
-        {markets.length === 0 && (
-          <div className="mt-12 flex flex-col items-center gap-4 hero-stagger-item max-w-sm mx-auto">
-            <div className="relative w-10 h-10">
-              <div className="absolute inset-0 rounded-full border-2 border-brand/20" />
-              <Spinner size="lg" tone="brand" className="absolute inset-0" />
-            </div>
-            <p className="text-sm text-text-dim">Connecting to Polymarket markets…</p>
-            <Link
-              href={DEFAULT_TRADE_HREF}
-              className="text-sm text-brand hover:underline"
-            >
-              Open The Terminal anyway →
-            </Link>
-          </div>
-        )}
-
-        {markets.length > 0 && (
-          <div className="hidden sm:flex justify-center mt-8 pb-2 animate-bounce-subtle" aria-hidden>
-            <ChevronDown aria-hidden="true" size={20} className="text-text-dim" />
-          </div>
-        )}
       </div>
     </section>
   );

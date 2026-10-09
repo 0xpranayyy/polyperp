@@ -117,8 +117,7 @@ export default function ProfilePage() {
   return (
     <div className="max-w-[880px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
       <PageHeader
-        eyebrow="Account"
-        title="Profile"
+                title="Profile"
         actions={<Button asChild variant="ghost" size="sm"><Link href="/settings"><Settings aria-hidden="true" size={14} />Settings</Link></Button>}
       />
 

@@ -167,8 +167,7 @@ export default function WalletPage() {
     <AccountPageGate state={account}>
       <div className="max-w-[880px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
         <PageHeader
-          eyebrow="Account"
-          title="Wallet"
+                    title="Wallet"
           description={<>Move pUSD collateral in and out of Polymarket Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.</>}
           actions={gasless ? <Badge variant="default">Gasless</Badge> : undefined}
         />

@@ -86,7 +86,6 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
           <FooterCandles className="pointer-events-none absolute inset-x-0 bottom-0 h-[120px] overflow-hidden opacity-80 [mask-image:linear-gradient(to_top,#000_35%,transparent),linear-gradient(to_right,transparent,#000_15%,#000_85%,transparent)] [mask-composite:intersect]" />
           <div className="relative grid gap-6 p-6 pb-32 sm:p-10 sm:pb-36 md:grid-cols-[1fr_auto] md:items-end">
             <div className="max-w-xl">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand/80 mb-3">Perpetual markets</p>
               <h2 id="footer-cta" className="text-2xl sm:text-4xl font-semibold tracking-[var(--tracking-display)] leading-tight">
                 Crypto, stocks, indices and commodities.{' '}
                 <span className="text-white/45">One terminal.</span>

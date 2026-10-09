@@ -20,10 +20,6 @@ export default function DocsHome() {
     <div className="docs-enter">
       <header className="relative overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-gradient-to-br from-white/[0.05] via-white/[0.015] to-transparent px-6 py-10 sm:px-10 sm:py-14">
         <div aria-hidden className="footer-grid absolute inset-0 -z-10 opacity-70" />
-        <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/[0.07] px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-brand">
-          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand shadow-[0_0_10px_rgba(201,255,51,0.8)]" />
-          PerpsX Docs
-        </p>
         <h1 className="max-w-2xl text-3xl sm:text-5xl font-semibold tracking-[var(--tracking-display)] leading-[1.05]">
           Everything you need to trade perps with confidence.
         </h1>

@@ -76,8 +76,7 @@ export default function PortfolioPage() {
     <AccountPageGate state={account}>
       <div className="max-w-[1200px] mx-auto px-4 py-8 pb-24 md:pb-8 animate-fade-in">
         <PageHeader
-          eyebrow="Account"
-          title="Portfolio"
+                    title="Portfolio"
           description="Balances, open positions, equity and recent fills for your Polymarket account."
           actions={<>
             <Button asChild variant="secondary" size="sm"><Link href="/wallet"><Wallet aria-hidden="true" size={14} />Deposit</Link></Button>
