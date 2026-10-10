@@ -19,6 +19,9 @@ import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
 import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
 import { formatEther } from 'viem';
+import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
+import { renewPolymarketSession, setupPolymarketWallet } from '@/lib/polymarket/session';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { BridgeDeposit } from '@/components/funding/bridge-deposit';
 import { WithdrawExternal } from '@/components/funding/withdraw-external';
 import { OperationCard } from '@/components/funding/operation-card';
@@ -40,6 +43,40 @@ function statusBadge(status?: LedgerEntry['status']) {
   if (!status || status === 'confirmed') return null;
   const variant = status === 'pending' || status === 'submitted' ? 'default' : 'red';
   return <Badge variant={variant}>{status}</Badge>;
+}
+
+/**
+ * For accounts that trade as the bare connected wallet (opened before PerpsX
+ * could create Polymarket wallets): create the Polymarket wallet and switch the
+ * session to it. Funds in the old wallet stay there until moved.
+ */
+function UpgradeToPolymarketWallet() {
+  const { walletClient } = usePolymarketWalletClient();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const run = async () => {
+    if (!walletClient) return;
+    setBusy(true);
+    try {
+      const wallet = await setupPolymarketWallet(walletClient, setMsg);
+      setMsg('Switching your session…');
+      await renewPolymarketSession(walletClient, wallet);
+      pushToast('Switched to your Polymarket wallet. Move pUSD from your old wallet to fund it.', 'success');
+      window.location.reload();
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : 'Could not set up the Polymarket wallet', 'error');
+      setMsg(null);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-2">
+      <span className="text-text-muted">Prefer gas-free funding like polymarket.com?</span>
+      <Button size="sm" variant="secondary" loading={busy} onClick={() => void run()}>{busy ? (msg ?? 'Setting up…') : 'Create a Polymarket wallet'}</Button>
+      <span className="w-full text-xs text-text-dim">Your current balance stays in this wallet until you move it.</span>
+    </span>
+  );
 }
 
 function MethodSwitch({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) {
@@ -96,6 +133,8 @@ export default function WalletPage() {
   // openPolymarketSession). Every funding step is then a Polygon transaction
   // they pay for in POL, unless the relayer covers it.
   const selfCustodyAccount = !!polymarketWallet && !!token && polymarketWallet.toLowerCase() === token.toLowerCase();
+  const [setupAvailable, setSetupAvailable] = useState(false);
+  useEffect(() => { void walletSetupAvailable().then(setSetupAvailable); }, []);
   const pol = usePolBalance(selfCustodyAccount && !gasless ? polymarketWallet : null, ledger.length);
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
 
@@ -251,6 +290,7 @@ export default function WalletPage() {
             Your Perps account is your own wallet, so approvals, deposits and withdrawals are Polygon transactions paid in POL.
             {' '}Balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>
             {pol < BigInt('100000000000000000') && ' — add a little POL on Polygon before funding.'}
+            {setupAvailable && <UpgradeToPolymarketWallet />}
           </div>
         )}
 

@@ -10,6 +10,7 @@ import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, loadStoredCredentials, saveResolvedAccount, saveStoredCredentials } from '@/lib/polymarket/credentials';
+import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 
 const SESSION_LABEL = 'polyperp-web';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -19,6 +20,20 @@ export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
 let publicClient: ReturnType<typeof createPublicClient> | null = null;
 let secureClient: SecureClient | null = null;
 let activeSession: PerpsSession | null = null;
+/** The wallet client the current session was opened with (for the funding client). */
+let lastWalletClient: WalletClient | null = null;
+
+/**
+ * A new signer has no Polymarket Deposit Wallet yet, and PerpsX can create one
+ * (gasless, via the funding client). The UI asks the user to set it up instead
+ * of silently trading as the bare EOA.
+ */
+export class WalletSetupRequiredError extends Error {
+  constructor() {
+    super('Set up your Polymarket wallet to start trading');
+    this.name = 'WalletSetupRequiredError';
+  }
+}
 let sessionListenerAbort: AbortController | null = null;
 const sessionHandlers = new Set<(event: PerpsSessionEvent) => void>();
 const metaListeners = new Set<() => void>();
@@ -240,11 +255,16 @@ export async function openPolymarketSession(
     // Only retried for this one cause, only when we picked the wallet
     // ourselves, and only once.
     if (preferred === signerAddress || accountWallet || !needsWalletDeployment(err)) throw err;
+    // Create the user's Polymarket Deposit Wallet when the server can (the way
+    // polymarket.com does). Only fall back to trading as the bare EOA when it
+    // cannot, e.g. no Builder credentials configured.
+    if (await walletSetupAvailable()) throw new WalletSetupRequiredError();
     opened = await openWith(signerAddress, false);
   }
 
   secureClient = opened.client;
   activeSession = opened.session;
+  lastWalletClient = walletClient;
   saveResolvedAccount(signerAddress, opened.resolved);
 
   // Credentials belong to the resolved Polymarket ACCOUNT wallet, not the
@@ -300,7 +320,43 @@ export async function closePolymarketSession() {
   }
   activeSession = null;
   secureClient = null;
+  lastWalletClient = null;
   notifySessionMeta();
+}
+
+/**
+ * Create the signer's Polymarket Deposit Wallet through the funding client
+ * (gasless; the relayer deploys it) and make it this signer's account. The
+ * caller then opens the trading session as usual, which now resolves to it.
+ * Returns the Deposit Wallet address.
+ */
+export async function setupPolymarketWallet(walletClient: WalletClient, onProgress?: (msg: string) => void): Promise<string> {
+  const signer = walletClient.account?.address;
+  if (!signer) throw new Error('Wallet address unavailable');
+  onProgress?.('Sign in to set up your wallet…');
+  await ensureFundingSession(walletClient);
+  onProgress?.('Creating your Polymarket wallet…');
+  const client = await getFundingClient(walletClient);
+  const wallet = String(client.account.wallet);
+  if (wallet.toLowerCase() === signer.toLowerCase()) throw new Error('The SDK resolved your own wallet instead of a Polymarket wallet');
+  saveResolvedAccount(signer, wallet);
+  return wallet;
+}
+
+/**
+ * Funding client for the current account when it is a Polymarket Deposit
+ * Wallet and the server can sign relayer requests; null otherwise (own-wallet
+ * accounts, or setup unavailable), in which case the trading client is used
+ * and the user pays gas.
+ */
+export async function getFundingClientForActiveAccount(): Promise<SecureClient | null> {
+  if (!secureClient || !lastWalletClient) return null;
+  const wallet = String(secureClient.account.wallet);
+  const signer = lastWalletClient.account?.address;
+  if (!signer || wallet.toLowerCase() === signer.toLowerCase()) return null;
+  if (!(await walletSetupAvailable())) return null;
+  await ensureFundingSession(lastWalletClient);
+  return getFundingClient(lastWalletClient, wallet);
 }
 
 export async function ensureTradingApprovals() {

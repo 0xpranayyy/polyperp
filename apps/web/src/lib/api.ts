@@ -3,7 +3,7 @@ import { displayNameFor, setAccountLabel } from '@/lib/accounts';
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
-import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals } from '@/lib/polymarket/session';
+import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -791,7 +791,10 @@ export const api = {
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
     const session = requireSession();
-    const client = requireSecureClient();
+    // Gasless through the funding client for Deposit Wallet accounts; otherwise
+    // the trading client (own-wallet accounts pay Polygon gas).
+    const funding = await getFundingClientForActiveAccount().catch(() => null);
+    const client = funding ?? requireSecureClient();
 
     try {
       validateDepositAmount(amount);
@@ -799,7 +802,8 @@ export const api = {
       await withRetry(
         async () => {
           onProgress?.('Setting up pUSD approvals…');
-          await ensureTradingApprovals();
+          if (funding) await funding.setupTradingApprovals();
+          else await ensureTradingApprovals();
         },
         { retries: 2, onRetry: (n) => onProgress?.(`Retrying approvals (${n})…`) },
       );
@@ -930,7 +934,7 @@ export const fundingApi = {
 
   /** pUSD from the Polymarket wallet to `to`, signed by the account's owner signer. Resolves with the tx hash. */
   async transferPusd(to: string, amountBase: bigint): Promise<string> {
-    const client = requireSecureClient();
+    const client = (await getFundingClientForActiveAccount().catch(() => null)) ?? requireSecureClient();
     // Signed: never retried (a retry could send twice).
     const handle = await runSignedOnce('Transfer to bridge', () => client.transferErc20({
       amount: amountBase,

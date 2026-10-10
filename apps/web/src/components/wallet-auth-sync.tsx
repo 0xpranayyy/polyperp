@@ -19,10 +19,11 @@ import { logAudit } from '@/lib/audit-log';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 
 export function WalletAuthSync() {
   const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
-  const { token, user, loginWithWallet, logout, setSessionSyncing } = useStore(useShallow((s) => ({ token: s.token, user: s.user, loginWithWallet: s.loginWithWallet, logout: s.logout, setSessionSyncing: s.setSessionSyncing })));
+  const { token, user, loginWithWallet, logout, setSessionSyncing, walletSetupRequired } = useStore(useShallow((s) => ({ token: s.token, user: s.user, loginWithWallet: s.loginWithWallet, logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired })));
   const signing = useRef(false);
   const router = useRouter();
   const pathname = usePathname();
@@ -50,6 +51,8 @@ export function WalletAuthSync() {
 
     if (sameWallet && meta.connected && !meta.expired && !meta.nearExpiry) return;
     if (signing.current) return;
+    // Waiting for the user to set up their Polymarket wallet (WalletSetupPrompt).
+    if (walletSetupRequired) return;
 
     (async () => {
       signing.current = true;
@@ -85,6 +88,11 @@ export function WalletAuthSync() {
           router.push(DEFAULT_TRADE_HREF);
         }
       } catch (err) {
+        if (err instanceof WalletSetupRequiredError) {
+          // Not a failure: a new user needs their Polymarket wallet created first.
+          useStore.getState().setWalletSetupRequired(true);
+          return;
+        }
         console.error('Polymarket session failed:', err);
         captureException(err, { source: 'wallet-auth-sync' });
         pushToast(
@@ -106,6 +114,7 @@ export function WalletAuthSync() {
     loginWithWallet,
     logout,
     setSessionSyncing,
+    walletSetupRequired,
     router,
     pathname,
     privyReady,

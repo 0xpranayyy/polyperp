@@ -13,6 +13,9 @@ interface AppState {
   setHasHydrated: () => void;
   sessionSyncing: boolean;
   setSessionSyncing: (syncing: boolean) => void;
+  /** A new signer needs a Polymarket wallet created before a session can open. */
+  walletSetupRequired: boolean;
+  setWalletSetupRequired: (v: boolean) => void;
   wallet: Wallet | null;
   markets: Market[];
   positions: Position[];
@@ -62,6 +65,8 @@ export const useStore = create<AppState>()(
       setHasHydrated: () => set({ _hasHydrated: true }),
       sessionSyncing: false,
       setSessionSyncing: (syncing) => set({ sessionSyncing: syncing }),
+      walletSetupRequired: false,
+      setWalletSetupRequired: (v) => set({ walletSetupRequired: v }),
       wallet: null,
       markets: [],
       positions: [],

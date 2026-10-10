@@ -10,7 +10,8 @@ const NONCE_TTL_S = 10 * 60;
 export const SESSION_TTL_S = 30 * 24 * 60 * 60;
 /** Polygon mainnet. Not imported from `viem/chains`, which drags every chain definition into the server bundle. */
 const POLYGON_CHAIN_ID = 137;
-const POLYGON_RPC = 'https://polygon-rpc.com';
+// polygon-rpc.com now rejects requests ("API key disabled"); viem's default Polygon RPC works.
+const POLYGON_RPC = 'https://polygon.drpc.org';
 
 /** Rewards needs all three; any missing value disables every rewards route. */
 export function rewardsServerEnabled(): boolean {
