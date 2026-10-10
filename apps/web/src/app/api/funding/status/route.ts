@@ -6,5 +6,5 @@ import { readOpsFlags } from '@/lib/server/ops';
 export async function GET() {
   // Paused still reports enabled, so new users wait for setup instead of
   // falling back to trading as their bare wallet.
-  return NextResponse.json({ walletSetupEnabled: walletSetupEnabled(), paused: readOpsFlags().walletSetupPaused }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json({ walletSetupEnabled: walletSetupEnabled(), paused: (await readOpsFlags()).walletSetupPaused }, { headers: { 'Cache-Control': 'no-store' } });
 }

@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /** Public operational status: pause switches and the site-wide notice. */
 export async function GET() {
-  return NextResponse.json(readOpsFlags(), {
+  return NextResponse.json(await readOpsFlags(), {
     headers: { 'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30' },
   });
 }
