@@ -17,7 +17,9 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Multichain bridge deposits and withdrawals.
 - Optional cross-device sync of drawings, alerts and indicators.
 - Optional Rewards program (points, tiers, quests, referrals).
-- Operator pause switches for trading and wallet setup, with a site-wide notice.
+- Operator pause switches for trading and wallet setup, with a site-wide notice; instant through Vercel Edge Config, or through environment variables.
+- Shared rate limiting through Upstash Redis for the funding signer and sync.
+- Security headers on every response (HSTS, frame denial, content-type and referrer policies).
 - In-app documentation.
 
 ### Changed

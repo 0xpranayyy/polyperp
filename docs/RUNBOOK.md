@@ -4,15 +4,20 @@ Procedures for running PerpsX in production. Keep this document short and curren
 
 ## Pause switches
 
-Server environment variables, read on each request. In Vercel: **Project → Settings → Environment Variables**, change the value for Production, then **Redeploy** the current deployment (about one minute). Every open tab picks up the change within a minute.
+Two ways to flip them. Either one pausing is enough.
 
-| Variable | Effect |
+1. **Instant (preferred): Vercel Edge Config.** Vercel → Storage → the project's Edge Config → Items. Set `opsPauseTrading`, `opsPauseWalletSetup` (true/false) or `opsNotice` (text). The server sees the change within about 10 seconds; no deploy.
+2. **Fallback: environment variables.** Vercel → Project → Settings → Environment Variables, change the value for Production, then **Redeploy** (about one minute).
+
+Open tabs pick up a change within a minute.
+
+| Switch (Edge Config item / env variable) | Effect |
 |---|---|
-| `OPS_PAUSE_TRADING=true` | Blocks new and position-increasing orders, including scale orders and TWAP slices. Closing positions, reduce-only orders and cancellations keep working. |
-| `OPS_PAUSE_WALLET_SETUP=true` | `/api/funding/sign` returns 503: no new Polymarket wallets and no gasless funding. New users wait instead of falling back to their bare wallet. |
-| `OPS_NOTICE="…"` | Shows a banner on every page (max 280 characters). |
+| `opsPauseTrading` / `OPS_PAUSE_TRADING=true` | Blocks new and position-increasing orders, including scale orders and TWAP slices. Closing positions, reduce-only orders and cancellations keep working. |
+| `opsPauseWalletSetup` / `OPS_PAUSE_WALLET_SETUP=true` | `/api/funding/sign` returns 503: no new Polymarket wallets and no gasless funding. New users wait instead of falling back to their bare wallet. |
+| `opsNotice` / `OPS_NOTICE="…"` | Shows a banner on every page (max 280 characters). |
 
-Check the live state at `/api/ops/status`. Remove the variables (or set them to `false`) and redeploy to resume.
+Check the live state at `/api/ops/status`. To resume, set the items to `false` (and any env switch to `false`, then redeploy).
 
 Polymarket stays reachable directly at polymarket.com, so a pause never traps a user's funds.
 

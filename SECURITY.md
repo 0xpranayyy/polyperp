@@ -36,6 +36,8 @@ Everything else is refused. The rules live in `apps/web/src/lib/server/funding/p
 - State-changing routes require a same-origin request and a valid session.
 - Rewards and sync are disabled unless their database and secret are configured.
 - `/api/ops/status` exposes only the operator pause switches.
+- Rate limits on the funding signer and sync are shared across server instances through Redis when configured.
+- Every response carries HSTS, `X-Frame-Options: DENY`, a CSP that forbids framing, plugins and `<base>` changes, `nosniff`, a strict referrer policy and a permissions policy. A full script and connect allow-list is planned once production shows every origin in use.
 
 ## Rules for contributors
 
