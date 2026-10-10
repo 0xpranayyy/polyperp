@@ -3,6 +3,8 @@ import { price } from './theme';
 
 export interface PriceAlertEmailProps {
   appUrl: string;
+  /** Link that turns off these emails. */
+  unsubscribeUrl?: string;
   marketId: string;
   symbol: string;
   direction: 'above' | 'below';
@@ -14,7 +16,7 @@ export interface PriceAlertEmailProps {
 /** Transactional: a price alert the user set has triggered. */
 export default function PriceAlertEmail(p: PriceAlertEmailProps) {
   return (
-    <Layout preview={`${p.symbol} is ${p.direction} ${price(p.targetPrice)}.`} appUrl={p.appUrl}>
+    <Layout preview={`${p.symbol} is ${p.direction} ${price(p.targetPrice)}.`} appUrl={p.appUrl} unsubscribeUrl={p.unsubscribeUrl}>
       <Eyebrow>Price alert</Eyebrow>
       <Heading>{p.symbol} is {p.direction === 'above' ? 'at or above' : 'at or below'} {price(p.targetPrice)}</Heading>
       <Paragraph muted>The alert you set has triggered. It will not fire again unless you set a new one.</Paragraph>

@@ -30,6 +30,7 @@ import { getSentryConsent, setSentryConsent, clearPerpsxBrowserData } from '@/li
 import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
 import { rewardsApi, useRewardsStore } from '@/lib/rewards-client';
 import { CloudSyncSettings } from '@/components/cloud-sync-settings';
+import { EmailSettings } from '@/components/email-settings';
 
 /** Leave Rewards: deletes the server-side rewards rows for the signed-in address. Two clicks to confirm. */
 function LeaveRewards() {
@@ -400,6 +401,10 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               )}
+              <div className="mt-6 border-t border-border pt-5">
+                <h3 className="mb-3 text-sm font-semibold">Email alerts</h3>
+                <EmailSettings />
+              </div>
             </SettingSection>
           )}
 

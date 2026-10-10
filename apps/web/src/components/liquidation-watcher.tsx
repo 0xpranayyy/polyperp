@@ -8,6 +8,7 @@ import { isNearLiquidation } from '@/lib/risk';
 import { pushToast } from '@/lib/toast-store';
 import { notifyBrowser } from '@/lib/browser-notify';
 import { fmtPrice } from '@/lib/format-market';
+import { reportLiquidationRisk } from '@/lib/email-client';
 
 /** Toast when a position is within 5% of liquidation (respects Settings). */
 export function LiquidationWatcher() {
@@ -35,6 +36,8 @@ export function LiquidationWatcher() {
           const msg = `Liquidation warning · ${p.symbol} ${p.side} — mark $${fmtPrice(p.markPrice, dp)} · liq $${fmtPrice(p.liquidationPrice, dp)} (distance $${fmtPrice(dist, dp)})`;
           pushToast(msg, 'error');
           notifyBrowser('PerpsX liquidation warning', msg, token);
+          // Email too, if the wallet has a confirmed address (the server limits how often).
+          reportLiquidationRisk({ marketId: p.marketId, symbol: p.symbol, side: p.side, size: p.size, leverage: p.leverage, markPrice: p.markPrice, liquidationPrice: p.liquidationPrice, margin: p.margin });
         }
       } catch {
         /* ignore */

@@ -23,6 +23,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Optional cookieless page-view analytics (off by default; the privacy text adapts).
 - Browser tests of the main pages on desktop and phone, run in CI.
 - Email templates (welcome, liquidation warning, price alert, weekly summary, product update) built with React Email, a server-side Resend sender with plain-text versions and one-click unsubscribe headers, and a local preview at `/emails-preview`.
+- Email alerts: add and confirm an email in Settings → Alerts, choose price alerts, liquidation warnings and product news; price alerts are emailed from the server even when PerpsX is closed (cron), liquidation warnings at most once per market every 6 hours; signed one-click unsubscribe; product updates sent from the team dashboard with a test send first.
 - Chart indicators (MA, EMA, Bollinger Bands, volume, RSI, MACD), drawing tools (horizontal lines, trendlines; select, drag, delete) and seven days of history.
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.

@@ -90,6 +90,26 @@ create table if not exists admin_audit (
   detail jsonb not null default '{}'::jsonb
 );
 
+-- Email notifications: one address per wallet, verified before use.
+create table if not exists email_subscriptions (
+  address text primary key,
+  email text not null,
+  verified_at timestamptz,
+  verify_token_hash text,
+  verify_sent_at timestamptz,
+  prefs jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists email_subscriptions_email on email_subscriptions(email);
+-- One row per notification sent, so the same event is never emailed twice.
+create table if not exists email_sends (
+  address text not null,
+  ref text not null,
+  sent_at timestamptz not null default now(),
+  primary key (address, ref)
+);
+
 create table if not exists user_prefs (
   address text not null,
   key text not null,

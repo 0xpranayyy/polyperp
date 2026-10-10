@@ -3,6 +3,8 @@ import { pct, price, usd } from './theme';
 
 export interface LiquidationWarningEmailProps {
   appUrl: string;
+  /** Link that turns off these emails. */
+  unsubscribeUrl?: string;
   marketId: string;
   symbol: string;
   side: 'long' | 'short';
@@ -18,7 +20,7 @@ export default function LiquidationWarningEmail(p: LiquidationWarningEmailProps)
   const distance = ((p.liquidationPrice - p.markPrice) / p.markPrice) * 100;
   const sideLabel = p.side === 'long' ? 'Long' : 'Short';
   return (
-    <Layout preview={`${p.symbol} ${sideLabel.toLowerCase()} is ${Math.abs(distance).toFixed(1)}% from liquidation.`} appUrl={p.appUrl}>
+    <Layout preview={`${p.symbol} ${sideLabel.toLowerCase()} is ${Math.abs(distance).toFixed(1)}% from liquidation.`} appUrl={p.appUrl} unsubscribeUrl={p.unsubscribeUrl}>
       <Eyebrow tone="warn">Liquidation warning</Eyebrow>
       <Heading>{p.symbol} {sideLabel.toLowerCase()} is close to liquidation</Heading>
       <Paragraph muted>
