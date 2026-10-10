@@ -57,9 +57,10 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
   const tickSize = Math.pow(10, -inst.priceDecimals);
   const stepSize = Math.pow(10, -inst.quantityDecimals);
   // Smallest quantity that still clears min_notional at the current mark.
-  const minOrderSize = mark > 0 && minNotional > 0
+  // Rounded to the lot precision: `13 * 0.00001` is 0.00013000000000000002 in floats.
+  const minOrderSize = Number((mark > 0 && minNotional > 0
     ? Math.max(stepSize, Math.ceil((minNotional / mark) / stepSize) * stepSize)
-    : stepSize;
+    : stepSize).toFixed(inst.quantityDecimals));
 
   return {
     id,
