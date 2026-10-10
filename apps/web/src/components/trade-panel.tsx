@@ -20,6 +20,7 @@ import { Button } from './ui/button';
 import { Card, Input, Tabs } from '@/components/ui';
 import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
+import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
 
 type AmountMode = 'usd' | 'size';
@@ -365,6 +366,18 @@ export function TradePanel({
               </button>
             ))}
           </div>
+        )}
+
+        {!reduceOnly && (
+          <RiskSizer market={market} side={side} entry={priceNum} leverage={leverage}
+            available={wallet ? wallet.availableBalance : null}
+            onApply={(qty, stop) => {
+              setAmountMode('size');
+              setSize(String(qty));
+              setUsdAmount((qty * priceNum).toFixed(2));
+              setUseTpSl(true);
+              setStopLossPrice(String(stop));
+            }} />
         )}
 
         <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs">
