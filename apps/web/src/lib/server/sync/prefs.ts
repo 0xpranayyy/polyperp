@@ -2,9 +2,9 @@ import 'server-only';
 import type { Db } from '../rewards/db';
 
 /** Preference keys that may be synced, with a size cap per value. */
-export const SYNC_KEYS = ['drawings', 'alerts', 'indicators'] as const;
+export const SYNC_KEYS = ['drawings', 'alerts', 'indicators', 'journal'] as const;
 export type SyncKey = (typeof SYNC_KEYS)[number];
-export const MAX_VALUE_BYTES = 64_000;
+export const MAX_VALUE_BYTES = 256_000;
 
 export const isSyncKey = (k: unknown): k is SyncKey => typeof k === 'string' && (SYNC_KEYS as readonly string[]).includes(k);
 

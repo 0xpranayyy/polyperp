@@ -16,6 +16,7 @@ import { useStableMarkets } from '@/hooks/use-stable-markets';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { Button, Card, EmptyState, PageHeader, Skeleton, Tabs } from '@/components/ui';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { TradeJournal } from '@/components/account/trade-journal';
 
 const PAGE = 100;
 type SideFilter = 'all' | 'buy' | 'sell';
@@ -35,7 +36,7 @@ export default function HistoryPage() {
   const account = useAccountData();
   // Debounced: live ticks must not re-render a long history list.
   const markets = useStableMarkets(5_000);
-  const [tab, setTab] = useState<'fills' | 'funding'>('fills');
+  const [tab, setTab] = useState<'fills' | 'funding' | 'journal'>('fills');
   const [fills, setFills] = useState<Fill[]>([]);
   const [funding, setFunding] = useState<FundingPayment[]>([]);
   const [fundingRange, setFundingRange] = useState<FundingRange>('30d');
@@ -189,7 +190,7 @@ export default function HistoryPage() {
             <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={refreshing || historyLoading} aria-label="Refresh history">
               <RefreshCw aria-hidden="true" size={14} className={clsx(refreshing && 'animate-spin')} />Refresh
             </Button>
-            {flags.csvExport && !historyLoading && (
+            {flags.csvExport && !historyLoading && tab !== 'journal' && (
               <Button variant="secondary" size="sm" onClick={exportCurrent} disabled={rows.length === 0}>
                 <Download aria-hidden="true" size={14} />Export CSV
               </Button>
@@ -222,11 +223,12 @@ export default function HistoryPage() {
             tabs={[
               { id: 'fills', label: `Fills · ${fills.length}` },
               { id: 'funding', label: `Funding · ${funding.length}` },
+              { id: 'journal', label: 'Journal' },
             ]}
             active={tab}
-            onChange={(id) => setTab(id as 'fills' | 'funding')}
+            onChange={(id) => setTab(id as 'fills' | 'funding' | 'journal')}
           />
-          <div className="flex flex-wrap items-center gap-2">
+          {tab !== 'journal' && <div className="flex flex-wrap items-center gap-2">
             {tab === 'fills' && (
               <Tabs size="sm" label="Side" active={side} onChange={(id) => setSide(id as SideFilter)}
                 tabs={[{ id: 'all', label: 'All' }, { id: 'buy', label: 'Long' }, { id: 'sell', label: 'Short' }]} />
@@ -249,9 +251,10 @@ export default function HistoryPage() {
             {filtersActive && (
               <Button variant="ghost" size="sm" onClick={() => { setSide('all'); setMarket('all'); setQuery(''); }}>Clear</Button>
             )}
-          </div>
+          </div>}
         </div>
 
+        {tab === 'journal' && account.token ? <TradeJournal token={account.token} markets={bySymbol} /> : (
         <Card padding={false} className="overflow-hidden">
           {tab === 'funding' && fundingHeader}
           {(tab === 'funding' ? fundingLoading : historyLoading) ? (
@@ -347,6 +350,7 @@ export default function HistoryPage() {
             </div>
           )}
         </Card>
+        )}
       </div>
     </AccountPageGate>
   );

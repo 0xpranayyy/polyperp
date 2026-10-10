@@ -434,6 +434,42 @@ export const api = {
     return fills.slice(0, FILLS_PAGE_CAP);
   },
 
+  /**
+   * Fills for the trade journal over a date range (newest first). Stops after
+   * 20 pages; `truncated` says whether older fills in the range were left out.
+   */
+  getFillsSince: async (_token: string, days: number): Promise<{ fills: Fill[]; truncated: boolean }> => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const fills: Fill[] = [];
+    let pages = 0;
+    let truncated = false;
+    for await (const page of session.listFills({ start: Date.now() - days * 86_400_000 })) {
+      for (const f of page.items) {
+        const market = marketsCache.find((m) => m.instrumentId === f.instrumentId);
+        fills.push(perpsFillToFill(f, market?.id ?? String(f.instrumentId)));
+      }
+      if (++pages >= 20) { truncated = !!page.items.length; break; }
+    }
+    return { fills, truncated };
+  },
+
+  /** Public funding rate history for a market, oldest first (hourly on Polymarket Perps). */
+  getFundingHistory: async (id: string, days = 7): Promise<{ timestamp: number; rate: number }[]> => {
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketById(id);
+    const out: { timestamp: number; rate: number }[] = [];
+    let pages = 0;
+    for await (const page of getPublicClient().listPerpsFundingHistory({ instrumentId: market.instrumentId!, start: Date.now() - days * 86_400_000 })) {
+      for (const r of page.items) {
+        const rate = parseFloat(String(r.fundingRate));
+        if (Number.isFinite(rate)) out.push({ timestamp: Number(r.timestamp), rate });
+      }
+      if (++pages >= 10) break;
+    }
+    return out.sort((a, b) => a.timestamp - b.timestamp);
+  },
+
   getLedger: async (_token: string): Promise<LedgerEntry[]> => {
     const session = requireSession();
     const entries: LedgerEntry[] = [];

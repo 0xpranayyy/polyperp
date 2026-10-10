@@ -13,12 +13,13 @@ import { createSiweMessage } from 'viem/siwe';
  * `notifyPrefsChanged(key)`; when remote data is applied, `px:prefs-applied`
  * fires so open views reload.
  */
-export type SyncKey = 'drawings' | 'alerts' | 'indicators';
-const KEYS: SyncKey[] = ['drawings', 'alerts', 'indicators'];
+export type SyncKey = 'drawings' | 'alerts' | 'indicators' | 'journal';
+const KEYS: SyncKey[] = ['drawings', 'alerts', 'indicators', 'journal'];
 const META_KEY = 'px_sync_meta';
 const DRAW_PREFIX = 'px_chart_drawings:';
 const ALERTS_KEY = 'perpsx:price-alerts:v1';
 const IND_KEY = 'px_chart_indicators';
+const JOURNAL_KEY = 'px_journal';
 
 function ls(): Storage | null { try { return typeof window === 'undefined' ? null : window.localStorage; } catch { return null; } }
 function readMeta(): Partial<Record<SyncKey, number>> {
@@ -33,6 +34,7 @@ export function collectLocal(key: SyncKey): unknown {
   if (!s) return null;
   if (key === 'alerts') return parse(s.getItem(ALERTS_KEY), []);
   if (key === 'indicators') return parse(s.getItem(IND_KEY), []);
+  if (key === 'journal') return parse(s.getItem(JOURNAL_KEY), {});
   const out: Record<string, unknown> = {};
   for (let i = 0; i < s.length; i++) {
     const k = s.key(i);
@@ -50,6 +52,7 @@ export function applyLocal(key: SyncKey, value: unknown): void {
   if (!s) return;
   if (key === 'alerts') s.setItem(ALERTS_KEY, JSON.stringify(Array.isArray(value) ? value : []));
   else if (key === 'indicators') s.setItem(IND_KEY, JSON.stringify(Array.isArray(value) ? value : []));
+  else if (key === 'journal') s.setItem(JOURNAL_KEY, JSON.stringify(value && typeof value === 'object' && !Array.isArray(value) ? value : {}));
   else {
     const map = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
     const existing: string[] = [];
