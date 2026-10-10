@@ -69,5 +69,18 @@ For any SEV1 or SEV2:
 
 ## Backups
 
-- Postgres (Neon): point-in-time recovery enabled; test a restore each quarter.
-- Code: GitHub, with branch protection on `master` (pull requests required, CI required, no force pushes).
+Two layers protect the database (Rewards, email subscriptions, synced preferences, audit log):
+
+1. **Neon point-in-time restore.** Restore the database to any moment inside the plan's history window (short on the free plan, longer on paid plans). Neon → Branches → Restore. Restore into a new branch first, check it, then switch.
+2. **Daily encrypted backup** (`.github/workflows/db-backup.yml`). A `pg_dump` at 02:30 UTC, encrypted with AES-256, kept 30 days as a private workflow artifact. Enable it with the repository variable `BACKUPS_ENABLED=true` and the secrets `BACKUP_DATABASE_URL` (a read-only role) and `BACKUP_PASSPHRASE` (stored in the password manager; without it the backups cannot be opened). Run it once by hand (Actions → Database backup → Run workflow) and check the artifact.
+
+**Restore from a backup file:**
+
+```bash
+gpg --decrypt perpsx-db-2026-10-10T0230Z.dump.gpg > db.dump
+pg_restore --no-owner --no-privileges --clean --if-exists --dbname "$TARGET_DATABASE_URL" db.dump
+```
+
+Restore into a fresh Neon branch, check it, then point `DATABASE_URL` at it. Test a restore every quarter. Delete decrypted dumps after use: they contain email addresses.
+
+**What is not in the database:** positions, balances, orders and trade history live on Polymarket and are never lost by a PerpsX outage. Browser-only data (journal notes without sync, chart drawings, alerts) lives on the user's device unless they turn on sync.

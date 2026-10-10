@@ -10,7 +10,7 @@ import {
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
-import { pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
+import { clearReferral, pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
 
 function JoinPanel() {
@@ -33,6 +33,7 @@ function JoinPanel() {
       }
       if (!joined) {
         const res = await rewardsApi.join({ referralCode: pendingReferral() });
+        clearReferral();
         if (res.created) pushToast('Welcome to PerpsX Rewards. Your fills now earn points.', 'success');
       }
       await refresh({ force: true });

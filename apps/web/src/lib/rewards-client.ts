@@ -96,6 +96,8 @@ export function captureReferral(search: string): void {
 }
 
 export const pendingReferral = () => storageGet(REF_KEY);
+/** A referral applies once, to the first wallet that joins from this browser. */
+export const clearReferral = () => storageSet(REF_KEY, null);
 
 /** Same shortening the server applies to public leaderboard addresses. */
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;

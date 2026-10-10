@@ -31,6 +31,7 @@ import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
 import { rewardsApi, useRewardsStore } from '@/lib/rewards-client';
 import { CloudSyncSettings } from '@/components/cloud-sync-settings';
 import { EmailSettings } from '@/components/email-settings';
+import { ServerDataSettings } from '@/components/server-data-settings';
 
 /** Leave Rewards: deletes the server-side rewards rows for the signed-in address. Two clicks to confirm. */
 function LeaveRewards() {
@@ -430,6 +431,9 @@ export default function SettingsPage() {
             <div className="pt-4 space-y-6">
               <SettingSection title="Sync across devices">
                 <CloudSyncSettings />
+              </SettingSection>
+              <SettingSection title="Your data on our server">
+                <ServerDataSettings />
               </SettingSection>
               <SettingSection title="Optional diagnostics">
                 <p className="text-xs leading-relaxed text-text-muted mb-3">Allow Sentry to receive scrubbed browser error reports to help diagnose failures. This is off until you opt in. {flags.analytics ? 'Page views are counted with cookieless, anonymous analytics.' : 'No product analytics are used.'}</p>

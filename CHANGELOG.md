@@ -28,6 +28,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.
 - Price alerts and fill sounds.
+- Download or delete your server data (Rewards, email alerts, synced preferences) from Settings → Privacy.
+- Daily encrypted database backups (opt-in GitHub workflow) with restore steps in the runbook, and a production environment checklist (`docs/PRODUCTION-ENV.md`).
 - Realized PnL history and funding payments with per-market totals.
 - Multichain bridge deposits and withdrawals.
 - Optional cross-device sync of drawings, alerts and indicators.
@@ -39,6 +41,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- A referral code is cleared after joining Rewards, so a second wallet on the same browser is not credited to the old referrer.
 - People who already traded on PerpsX as their wallet's own address were offered a new Polymarket wallet when the browser had no remembered account (new browser, localhost, or after clearing data). Saved credentials now reopen that account, and the setup screen offers "I already trade on PerpsX with this wallet".
 - Public market pages returned 404 when Polymarket's API was briefly unavailable.
 - Signed-in sync and Rewards failed under a local production build.

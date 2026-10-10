@@ -1,0 +1,48 @@
+name: Database backup
+
+# Daily encrypted logical backup of the production database, kept 30 days as
+# a private workflow artifact. Complements Neon's point-in-time restore.
+# Off until the repository variable BACKUPS_ENABLED is "true" and the secrets
+# BACKUP_DATABASE_URL (a read-only role is enough) and BACKUP_PASSPHRASE are set.
+
+on:
+  schedule:
+    - cron: '30 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: ${{ vars.BACKUPS_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Dump, compress and encrypt
+        id: dump
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+          PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '17' }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "BACKUP_DATABASE_URL is not set"; exit 1; }
+          test -n "$PASSPHRASE" || { echo "BACKUP_PASSPHRASE is not set"; exit 1; }
+          name="perpsx-db-$(date -u +%Y-%m-%dT%H%MZ)"
+          docker run --rm -e DATABASE_URL "postgres:${PG_MAJOR}" \
+            sh -c 'pg_dump --no-owner --no-privileges --format=custom "$DATABASE_URL"' > db.dump
+          test -s db.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
+            --symmetric --cipher-algo AES256 --output "${name}.dump.gpg" db.dump
+          rm -f db.dump
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          ls -la "${name}.dump.gpg"
+
+      - name: Keep for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.dump.outputs.name }}
+          path: ${{ steps.dump.outputs.name }}.dump.gpg
+          retention-days: 30
+          if-no-files-found: error
