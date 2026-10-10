@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest';
+import { isBlocked, isRestrictedPath, parseCountryList } from './geo';
+
+describe('geo blocking', () => {
+  it('parses an ISO country list and ignores junk', () => {
+    expect([...parseCountryList(' us, gb ,X, 12,fr')]).toEqual(['US', 'GB', 'FR']);
+    expect(parseCountryList(undefined).size).toBe(0);
+  });
+
+  it('restricts trading and funding paths only', () => {
+    expect(isRestrictedPath('/trade/6')).toBe(true);
+    expect(isRestrictedPath('/api/funding/sign')).toBe(true);
+    expect(isRestrictedPath('/markets/btc')).toBe(false);
+    expect(isRestrictedPath('/tradex')).toBe(false);
+    expect(isRestrictedPath('/legal/terms')).toBe(false);
+  });
+
+  it('blocks only listed countries and never an unknown one', () => {
+    const list = parseCountryList('US');
+    expect(isBlocked('us', list)).toBe(true);
+    expect(isBlocked('IN', list)).toBe(false);
+    expect(isBlocked(null, list)).toBe(false);
+  });
+});
