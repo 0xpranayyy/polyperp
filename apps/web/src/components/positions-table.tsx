@@ -5,6 +5,7 @@ import { useState } from 'react';
 import clsx from 'clsx';
 import type { Position } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
+import { ShareTradeButton } from '@/components/share-trade';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
@@ -199,6 +200,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
               )}
             </div>
             <div className="flex gap-1.5 flex-wrap">
+              <SharePosition position={p} />
               <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
               {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
               <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
@@ -236,6 +238,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
               {p.unrealizedPnl >= 0 ? '+' : ''}${p.unrealizedPnl.toFixed(2)}
             </span>
             <div className="flex justify-end gap-1.5 flex-wrap">
+              <SharePosition position={p} />
               <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
               {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
               <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
@@ -315,5 +318,17 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
         </div>
       ))}
     </div>
+  );
+}
+
+/** Share card for an open position; ROE is unrealized PnL over the position's margin. */
+function SharePosition({ position: p }: { position: Position }) {
+  const market = useStore((s) => s.markets.find((m) => m.id === p.marketId));
+  if (!market) return null;
+  return (
+    <ShareTradeButton market={market} card={{
+      kind: 'open', side: p.side, entryPrice: p.entryPrice, markPrice: p.markPrice, leverage: p.leverage,
+      pnl: p.unrealizedPnl, roePct: p.margin > 0 ? (p.unrealizedPnl / p.margin) * 100 : null,
+    }} />
   );
 }

@@ -34,7 +34,7 @@ export function Dialog({
   title: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -105,6 +105,7 @@ export function Dialog({
           size === 'sm' && 'sm:max-w-sm',
           size === 'md' && 'sm:max-w-md',
           size === 'lg' && 'sm:max-w-lg',
+          size === 'xl' && 'sm:max-w-2xl',
         )}
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border shrink-0">
