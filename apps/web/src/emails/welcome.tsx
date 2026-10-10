@@ -1,4 +1,4 @@
-import { Column, Row, Section, Text } from '@react-email/components';
+import { Column, Link, Row, Section, Text } from '@react-email/components';
 import { Divider, Eyebrow, Heading, Layout, Paragraph, PrimaryButton, Small } from './components';
 import { color } from './theme';
 
@@ -34,9 +34,11 @@ export default function WelcomeEmail({ appUrl, walletShort }: WelcomeEmailProps)
       <PrimaryButton href={`${appUrl}/wallet`}>Fund your account</PrimaryButton>
       <Divider />
       <Paragraph muted>New to perpetual futures? The guides explain margin, funding and liquidation in plain words.</Paragraph>
-      <Small>Read the docs at {appUrl.replace(/^https?:\/\//, '')}/docs</Small>
+      <Small>
+        Read the docs at <Link href={`${appUrl}/docs`} style={{ color: color.lime, textDecoration: 'none' }}>{appUrl.replace(/^https?:\/\/(www\.)?/, '')}/docs</Link>
+      </Small>
     </Layout>
   );
 }
 
-WelcomeEmail.PreviewProps = { appUrl: 'https://perpsx.vercel.app', walletShort: '0x8f3a…92c1' } satisfies WelcomeEmailProps;
+WelcomeEmail.PreviewProps = { appUrl: 'https://www.perpsxdex.xyz', walletShort: '0x8f3a…92c1' } satisfies WelcomeEmailProps;

@@ -36,8 +36,8 @@ export default function ProductUpdateEmail(p: ProductUpdateEmailProps) {
 }
 
 ProductUpdateEmail.PreviewProps = {
-  appUrl: 'https://perpsx.vercel.app',
-  unsubscribeUrl: 'https://perpsx.vercel.app/settings',
+  appUrl: 'https://www.perpsxdex.xyz',
+  unsubscribeUrl: 'https://www.perpsxdex.xyz/settings',
   title: 'Trade journal, risk sizing and a market screener',
   intro: 'Three tools that make the terminal faster to use and easier to learn from.',
   items: [
@@ -46,5 +46,5 @@ ProductUpdateEmail.PreviewProps = {
     { title: 'Market screener', body: 'Find the biggest movers, the highest and negative funding, and the deepest markets in one click.' },
   ],
   ctaLabel: 'Open the terminal',
-  ctaUrl: 'https://perpsx.vercel.app/trade/6',
+  ctaUrl: 'https://www.perpsxdex.xyz/trade/6',
 } satisfies ProductUpdateEmailProps;

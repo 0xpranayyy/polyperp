@@ -54,7 +54,7 @@ export default function WeeklySummaryEmail(p: WeeklySummaryEmailProps) {
 }
 
 WeeklySummaryEmail.PreviewProps = {
-  appUrl: 'https://perpsx.vercel.app', unsubscribeUrl: 'https://perpsx.vercel.app/settings', weekLabel: 'Week of 5–11 October 2026',
+  appUrl: 'https://www.perpsxdex.xyz', unsubscribeUrl: 'https://www.perpsxdex.xyz/settings', weekLabel: 'Week of 5–11 October 2026',
   netPnl: 1_284.55, volume: 214_900, trades: 37, winRate: 0.62, fundingNet: -18.4,
   bestMarket: { symbol: 'ETH-USD', pnl: 912.1 },
   movers: [{ symbol: 'WLD-USD', change: 18.4 }, { symbol: 'NVDA-USD', change: 6.2 }, { symbol: 'GOLD-USD', change: -3.1 }],

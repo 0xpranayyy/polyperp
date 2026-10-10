@@ -30,5 +30,5 @@ export default function PriceAlertEmail(p: PriceAlertEmailProps) {
 }
 
 PriceAlertEmail.PreviewProps = {
-  appUrl: 'https://perpsx.vercel.app', marketId: '6', symbol: 'ETH-USD', direction: 'above', targetPrice: 3_500, markPrice: 3_512.4, triggeredAt: '10 Oct 2026, 14:32 UTC',
+  appUrl: 'https://www.perpsxdex.xyz', marketId: '6', symbol: 'ETH-USD', direction: 'above', targetPrice: 3_500, markPrice: 3_512.4, triggeredAt: '10 Oct 2026, 14:32 UTC',
 } satisfies PriceAlertEmailProps;

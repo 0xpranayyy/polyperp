@@ -16,4 +16,4 @@ export const BRAND = {
 } as const;
 
 export const APP_URL =
-  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ?? 'https://perpsx.vercel.app';
+  process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, '') ?? 'https://www.perpsxdex.xyz';

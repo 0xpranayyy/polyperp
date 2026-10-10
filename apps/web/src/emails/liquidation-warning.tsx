@@ -38,6 +38,6 @@ export default function LiquidationWarningEmail(p: LiquidationWarningEmailProps)
 }
 
 LiquidationWarningEmail.PreviewProps = {
-  appUrl: 'https://perpsx.vercel.app', marketId: '6', symbol: 'BTC-USD', side: 'long', size: 0.25, leverage: 10,
+  appUrl: 'https://www.perpsxdex.xyz', marketId: '6', symbol: 'BTC-USD', side: 'long', size: 0.25, leverage: 10,
   markPrice: 78_420, liquidationPrice: 74_850, margin: 2_051.25,
 } satisfies LiquidationWarningEmailProps;
