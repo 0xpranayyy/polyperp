@@ -1,0 +1,36 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createTestDb } from '@/test/pglite-db';
+import type { Db } from '../rewards/db';
+import { adminAddresses, configChecklist, dbStats } from './summary';
+
+describe('admin summary', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('parses the admin allow-list strictly', () => {
+    vi.stubEnv('ADMIN_ADDRESSES', `0x${'A'.repeat(40)}, nope, 0x123`);
+    expect([...adminAddresses()]).toEqual([`0x${'a'.repeat(40)}`]);
+  });
+
+  it('reports configuration as booleans only', () => {
+    vi.stubEnv('POLY_BUILDER_API_KEY', 'SECRET-VALUE-123');
+    vi.stubEnv('POLY_BUILDER_SECRET', 's');
+    vi.stubEnv('POLY_BUILDER_PASSPHRASE', 'p');
+    vi.stubEnv('DATABASE_URL', 'pglite:.x');
+    const list = configChecklist();
+    expect(list.find((c) => c.key === 'builder')?.ok).toBe(true);
+    expect(list.find((c) => c.key === 'db')?.ok).toBe(false);
+    expect(JSON.stringify(list)).not.toContain('SECRET-VALUE-123');
+  });
+
+  describe('database stats', () => {
+    let db: Db;
+    beforeAll(async () => { db = await createTestDb(); });
+
+    it('counts accounts, recent traders, volume and sync users', async () => {
+      await db.query("insert into rewards_accounts (address, referral_code) values ('0xa', 'A1'), ('0xb', 'B1')");
+      await db.query("insert into rewards_fills (trade_id, side, address, instrument_id, price, quantity, notional_usd, is_maker, ts, day, points) values ('t1','buy','0xa',6,100,1,100,false,now(),'2026-10-10',1), ('t2','sell','0xa',6,100,2,200,true,now(),'2026-10-10',2)");
+      await db.query("insert into user_prefs (address, key, value, updated_at) values ('0xc','alerts','[]',1)");
+      expect(await dbStats(db)).toEqual({ rewardsAccounts: 2, newAccounts7d: 2, activeTraders7d: 1, reportedVolume7d: 300, syncWallets: 1 });
+    });
+  });
+});

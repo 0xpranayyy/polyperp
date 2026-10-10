@@ -1,0 +1,45 @@
+import 'server-only';
+import type { Db } from '../rewards/db';
+
+/** Wallets allowed to open the admin dashboard (ADMIN_ADDRESSES, comma separated). */
+export function adminAddresses(): Set<string> {
+  return new Set((process.env.ADMIN_ADDRESSES ?? '').split(/[\s,]+/).map((a) => a.trim().toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)));
+}
+
+/** Which pieces of configuration are present. Booleans only; never values. */
+export function configChecklist(): { key: string; label: string; ok: boolean }[] {
+  const has = (k: string) => !!process.env[k]?.trim();
+  return [
+    { key: 'privy', label: 'Privy app id', ok: has('NEXT_PUBLIC_PRIVY_APP_ID') },
+    { key: 'builder', label: 'Builder credentials (all three)', ok: has('POLY_BUILDER_API_KEY') && has('POLY_BUILDER_SECRET') && has('POLY_BUILDER_PASSPHRASE') },
+    { key: 'session', label: 'Session secret (32+ characters)', ok: (process.env.REWARDS_JWT_SECRET?.trim().length ?? 0) >= 32 },
+    { key: 'db', label: 'Database', ok: has('DATABASE_URL') && !process.env.DATABASE_URL!.startsWith('pglite:') },
+    { key: 'redis', label: 'Shared rate limits (Upstash)', ok: (has('UPSTASH_REDIS_REST_URL') && has('UPSTASH_REDIS_REST_TOKEN')) || (has('KV_REST_API_URL') && has('KV_REST_API_TOKEN')) },
+    { key: 'edge', label: 'Instant pause switches (Edge Config)', ok: has('EDGE_CONFIG') },
+    { key: 'geo', label: 'Blocked jurisdictions list', ok: has('GEO_BLOCKED_COUNTRIES') },
+    { key: 'sentry', label: 'Error reporting (Sentry)', ok: has('SENTRY_DSN') || has('NEXT_PUBLIC_SENTRY_DSN') },
+  ];
+}
+
+export interface DbStats {
+  rewardsAccounts: number;
+  newAccounts7d: number;
+  activeTraders7d: number;
+  reportedVolume7d: number;
+  syncWallets: number;
+}
+
+export async function dbStats(db: Db): Promise<DbStats> {
+  const [acc] = await db.query<{ total: string | number; recent: string | number }>(
+    "select count(*) as total, count(*) filter (where joined_at > now() - interval '7 days') as recent from rewards_accounts");
+  const [fills] = await db.query<{ traders: string | number; volume: string | number | null }>(
+    "select count(distinct address) as traders, coalesce(sum(notional_usd), 0) as volume from rewards_fills where ts > now() - interval '7 days'");
+  const [sync] = await db.query<{ wallets: string | number }>('select count(distinct address) as wallets from user_prefs');
+  return {
+    rewardsAccounts: Number(acc.total),
+    newAccounts7d: Number(acc.recent),
+    activeTraders7d: Number(fills.traders),
+    reportedVolume7d: Number(fills.volume ?? 0),
+    syncWallets: Number(sync.wallets),
+  };
+}
