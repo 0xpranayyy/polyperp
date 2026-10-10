@@ -8,6 +8,7 @@ import { setupPolymarketWallet } from '@/lib/polymarket/session';
 import { logAudit } from '@/lib/audit-log';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
+import { useOpsStatus } from '@/lib/ops-status';
 
 const STEPS = [
   'Sign in once with your wallet. No funds move and there is no gas.',
@@ -23,6 +24,7 @@ const STEPS = [
  */
 export function WalletSetupPrompt() {
   const required = useStore((s) => s.walletSetupRequired);
+  const paused = useOpsStatus((s) => s.walletSetupPaused);
   const setRequired = useStore((s) => s.setWalletSetupRequired);
   const { walletClient, address } = usePolymarketWalletClient();
   const [busy, setBusy] = useState(false);
@@ -66,8 +68,9 @@ export function WalletSetupPrompt() {
             </li>
           ))}
         </ol>
+        {paused && <p role="status" className="mt-4 text-sm text-amber-300">Wallet setup is paused for maintenance. Nothing has been created; please try again later.</p>}
         {error && <p role="alert" className="mt-4 text-sm text-red">{error}</p>}
-        <Button className="mt-6 w-full" size="lg" loading={busy} disabled={!walletClient || busy} onClick={() => void run()}>
+        <Button className="mt-6 w-full" size="lg" loading={busy} disabled={!walletClient || busy || paused} onClick={() => void run()}>
           {busy ? (status ?? 'Setting up…') : 'Create my Polymarket wallet'}
         </Button>
         <p className="mt-3 flex items-start gap-2 text-xs text-text-dim">

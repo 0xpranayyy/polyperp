@@ -848,3 +848,6 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   height: max(100%, 44px);
   transform: translate(-50%, -50%);
 }
+
+/* Operator pause banner (components/ops-banner.tsx) pushes the page down. */
+body { padding-top: var(--ops-banner-h, 0px); }

@@ -1,8 +1,9 @@
 import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
 import { displayNameFor, setAccountLabel } from '@/lib/accounts';
-import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
+import type { Market, Order, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
+import { isTradingPaused } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
@@ -98,7 +99,11 @@ function marketById(id: string): Market {
   throw new Error(`Market ${id} not found`);
 }
 
-function assertOrderSubmissionAllowed(): void {
+function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void {
+  // Operator pause (see lib/server/ops.ts): closing and reducing stay possible.
+  if (!opts.reduceOnly && isTradingPaused()) {
+    throw new TradingError('New orders are paused', 'PAUSED');
+  }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
   }
@@ -482,7 +487,7 @@ export const api = {
     leverage: number; marginMode: 'isolated' | 'cross'; postOnly: boolean; reduceOnly: boolean;
   }) => {
     const session = requireSession();
-    assertOrderSubmissionAllowed();
+    assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     if (marketsCache.length === 0) await loadMarkets(true);
     const market = marketById(input.marketId);
     const pd = market.priceDecimals ?? 2;
@@ -512,7 +517,7 @@ export const api = {
     let fingerprint: string | null = null;
     let orderCommandSent = false;
     try {
-      assertOrderSubmissionAllowed();
+      assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       if (marketsCache.length === 0) await loadMarkets(true);
       const market = marketById(order.marketId);
 
@@ -535,14 +540,14 @@ export const api = {
       // The optional book lookup may have opened the shared cooldown. A missing
       // book can use the mark price, but a known rate limit must still stop the
       // signed order from being sent.
-      assertOrderSubmissionAllowed();
+      assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
 
       const refPrice = order.type === 'limit' && order.price
         ? order.price
         : parseFloat(aggressiveLimitPrice(order.side, book, market.markPrice, market.priceDecimals ?? 2));
 
       const portfolio = await session.fetchPortfolio();
-      assertOrderSubmissionAllowed();
+      assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       const wallet = portfolioToWallet(portfolio);
       validateOrderPreTrade(order, market, wallet, refPrice);
 
@@ -582,7 +587,7 @@ export const api = {
         || (order.stopLossPrice != null && order.stopLossPrice > 0);
       // Recheck after all preflight reads/configuration and immediately before
       // crossing the point where the exchange may accept the order.
-      assertOrderSubmissionAllowed();
+      assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       orderCommandSent = true;
       const { order: perpsOrder } = hasTpSl
         ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)

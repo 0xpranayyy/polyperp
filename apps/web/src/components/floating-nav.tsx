@@ -93,7 +93,7 @@ export function FloatingNav() {
 
   return (
     <>
-      <header className="fixed top-0 inset-x-0 z-50 pointer-events-none px-4 sm:px-6 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+      <header className="fixed top-0 inset-x-0 z-50 pointer-events-none px-4 sm:px-6 pt-[calc(1.25rem+env(safe-area-inset-top)+var(--ops-banner-h,0px))]">
         <div
           className={clsx(
             'floating-nav pointer-events-auto mx-auto max-w-[1200px] transition-all duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]',

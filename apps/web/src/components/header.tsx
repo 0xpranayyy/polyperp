@@ -77,7 +77,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border/80 bg-bg/70 backdrop-blur-2xl">
+      <header className="sticky top-[var(--ops-banner-h,0px)] z-40 border-b border-border/80 bg-bg/70 backdrop-blur-2xl">
         <div className="max-w-[1600px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-4 md:gap-8 min-w-0">
             <BrandMark size="md" />

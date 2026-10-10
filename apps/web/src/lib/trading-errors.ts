@@ -9,6 +9,7 @@ export type TradingErrorCode =
   | 'REJECTED'
   | 'NETWORK'
   | 'RATE_LIMIT'
+  | 'PAUSED'
   | 'UNKNOWN';
 
 export type TradingErrorPresentation = {
@@ -28,6 +29,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   REJECTED: { title: 'Order rejected', detail: 'The venue did not accept this order.', action: 'Review the order details and try again if they are correct.', retryable: false },
   NETWORK: { title: 'Connection problem', detail: 'The request did not complete.', action: 'Check your connection and retry; verify order status before resubmitting.', retryable: true },
   RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },
+  PAUSED: { title: 'New orders are paused', detail: 'PerpsX has temporarily paused new orders. Closing positions and cancelling orders still work.', action: 'Check the notice at the top of the page and try again later.', retryable: false },
   UNKNOWN: { title: 'Something went wrong', detail: 'The order could not be completed.', action: 'Check your open orders and try again if no order was created.', retryable: true },
 };
 

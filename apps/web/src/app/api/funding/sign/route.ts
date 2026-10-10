@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { buildHmacSignature } from '@polymarket/client';
 import { getBuilderCredentials } from '@/lib/server/builder';
+import { readOpsFlags } from '@/lib/server/ops';
 import { FUND_SESSION_COOKIE, rateLimited, readFundSession, walletSetupEnabled } from '@/lib/server/funding/auth';
 import { checkRelayerRequest } from '@/lib/server/funding/policy';
 
@@ -12,11 +13,12 @@ export const runtime = 'nodejs';
  * checking the caller is signed in and the request is one PerpsX allows for
  * that wallet (lib/server/funding/policy.ts). The secret never leaves the server.
  *
- * Unlike the disabled /api/builder/sign, this is authenticated and is not a
+ * This is authenticated and is not a
  * general signing oracle: CLOB, Perps and any other relayer paths are refused.
  */
 export async function POST(req: NextRequest) {
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
+  if (readOpsFlags().walletSetupPaused) return NextResponse.json({ error: 'paused' }, { status: 503, headers: { 'Retry-After': '300' } });
   const signer = await readFundSession(req.cookies.get(FUND_SESSION_COOKIE)?.value);
   if (!signer) return NextResponse.json({ error: 'sign_in_required' }, { status: 401 });
   if (rateLimited(signer)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
