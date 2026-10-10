@@ -1,10 +1,10 @@
 import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
 import { displayNameFor, setAccountLabel } from '@/lib/accounts';
 import type { Market, Order, Position, Wallet, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
-import { PerpsKlineInterval, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
+import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
-import { buildPlaceOrderRequest, formatPerpsDecimal, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
+import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
   perpsBookToOrderBook,
@@ -466,6 +466,40 @@ export const api = {
       api.getFundingPayments(token, 30),
     ]);
     return { fills, funding: funding.payments, fundingTruncated: funding.truncated };
+  },
+
+  /**
+   * Scale (ladder) orders: GTC limit legs posted as one `postOrders` command.
+   * Returns which legs the venue accepted. Signed once: never retried, since a
+   * retry could post the ladder twice.
+   */
+  placeScaleOrders: async (_token: string, input: {
+    marketId: string; side: 'buy' | 'sell'; legs: { price: number; size: number }[];
+    leverage: number; marginMode: 'isolated' | 'cross'; postOnly: boolean; reduceOnly: boolean;
+  }) => {
+    const session = requireSession();
+    assertOrderSubmissionAllowed();
+    if (marketsCache.length === 0) await loadMarkets(true);
+    const market = marketById(input.marketId);
+    const pd = market.priceDecimals ?? 2;
+    const qd = market.quantityDecimals ?? 4;
+    await ensureMarketLeverage(session, { instrumentId: market.instrumentId!, leverage: input.leverage, crossMargin: input.marginMode === 'cross' });
+    const orders = input.legs.map((l) => ({
+      instrumentId: market.instrumentId!,
+      side: input.side === 'buy' ? OrderSide.BUY : OrderSide.SELL,
+      price: formatPerpsDecimal(l.price, pd, 'nearest'),
+      quantity: formatPerpsDecimal(l.size, qd, 'down'),
+      timeInForce: PerpsTimeInForce.GTC as const,
+      postOnly: input.postOnly,
+      reduceOnly: input.reduceOnly,
+      clientOrderId: newClientOrderId(),
+    }));
+    const acks = await runSignedOnce('Scale orders', () => session.postOrders({ orders }));
+    const accepted = acks.filter((a) => a.status === 'ok').length;
+    const errors = acks.filter((a) => a.status !== 'ok').map((a) => a.error ?? 'rejected');
+    logAudit('order.place', `Scale ${input.side} ${input.legs.length} legs on ${market.symbol}: ${accepted} accepted`, { ok: accepted > 0 });
+    window.dispatchEvent(new CustomEvent('perpsx:orders'));
+    return { accepted, rejected: errors.length, errors };
   },
 
   placeOrder: async (_token: string, order: PlaceOrderRequest) => {

@@ -14,6 +14,7 @@ import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } f
 import { MarketOverviewPanel } from '@/components/market-overview-panel';
 import { MarketHeader } from '@/components/market-header';
 import { TradePanel } from '@/components/trade-panel';
+import { AdvancedOrders } from '@/components/advanced-orders';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
 import { MobileTradeBar } from '@/components/mobile-trade-bar';
@@ -202,6 +203,7 @@ export default function TradePage() {
         {/* Trade — after the chart on mobile, sticky right on desktop */}
         <div id="order-ticket" className="order-2 xl:order-3 xl:col-span-3 xl:sticky xl:top-[calc(3.5rem+0.5rem)] xl:self-start scroll-mt-20">
           <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
+          <div className="mt-3"><AdvancedOrders market={market} /></div>
         </div>
 
         {/* Chart — fixed height on mobile so layout stays stable */}
