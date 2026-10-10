@@ -18,10 +18,10 @@ export const runtime = 'nodejs';
  */
 export async function POST(req: NextRequest) {
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
-  if (readOpsFlags().walletSetupPaused) return NextResponse.json({ error: 'paused' }, { status: 503, headers: { 'Retry-After': '300' } });
+  if ((await readOpsFlags()).walletSetupPaused) return NextResponse.json({ error: 'paused' }, { status: 503, headers: { 'Retry-After': '300' } });
   const signer = await readFundSession(req.cookies.get(FUND_SESSION_COOKIE)?.value);
   if (!signer) return NextResponse.json({ error: 'sign_in_required' }, { status: 401 });
-  if (rateLimited(signer)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+  if (await rateLimited(signer)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
 
   let input: { method?: unknown; path?: unknown; body?: unknown };
   try { input = await req.json(); } catch { return NextResponse.json({ error: 'bad_request' }, { status: 400 }); }

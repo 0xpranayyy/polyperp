@@ -1,4 +1,5 @@
 import 'server-only';
+import { rateLimited as sharedRateLimited } from '../rate-limit';
 import { SignJWT, jwtVerify } from 'jose';
 import { createPublicClient, http, type Hex } from 'viem';
 import { generateSiweNonce, parseSiweMessage } from 'viem/siwe';
@@ -91,13 +92,7 @@ export async function readFundSession(token: string | undefined): Promise<string
   }
 }
 
-// Simple per-signer limit. In-memory: per server instance, which is enough to
-// stop a runaway client; the relayer applies its own limits too.
-const hits = new Map<string, number[]>();
-export function rateLimited(signer: string, max = 40, windowMs = 60_000): boolean {
-  const now = Date.now();
-  const list = (hits.get(signer) ?? []).filter((t) => now - t < windowMs);
-  list.push(now);
-  hits.set(signer, list);
-  return list.length > max;
+/** 40 signing requests per minute per signer, shared across instances when Redis is configured. */
+export function rateLimited(signer: string): Promise<boolean> {
+  return sharedRateLimited(`fund:${signer}`, 40);
 }

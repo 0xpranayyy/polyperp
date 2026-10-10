@@ -1,4 +1,5 @@
 import 'server-only';
+import { rateLimited as sharedRateLimited } from '../rate-limit';
 import { NextResponse, type NextRequest } from 'next/server';
 import { assertSameOrigin, noStore } from '../rewards/http';
 import { RewardsError } from '../rewards/service';
@@ -8,13 +9,9 @@ export function syncServerEnabled(): boolean {
   return !!process.env.DATABASE_URL?.trim() && (process.env.REWARDS_JWT_SECRET?.trim().length ?? 0) >= 32;
 }
 
-const hits = new Map<string, number[]>();
-/** At most `limit` calls per minute per key, in this server instance. */
-export function rateLimited(key: string, limit = 60, now = Date.now()): boolean {
-  const recent = (hits.get(key) ?? []).filter((t) => now - t < 60_000);
-  recent.push(now);
-  hits.set(key, recent);
-  return recent.length > limit;
+/** 60 calls per minute per wallet, shared across instances when Redis is configured. */
+export function rateLimited(address: string): Promise<boolean> {
+  return sharedRateLimited(`sync:${address}`, 60);
 }
 
 export function syncRoute(handler: (req: NextRequest) => Promise<NextResponse>) {

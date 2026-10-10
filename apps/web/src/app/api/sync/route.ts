@@ -12,14 +12,14 @@ export const dynamic = 'force-dynamic';
 export const GET = syncRoute(async (req) => {
   const address = await sessionAddress(req);
   if (!address) return NextResponse.json({ address: null }, { headers: noStore });
-  if (rateLimited(address)) throw new RewardsError('rate_limited', 429);
+  if (await rateLimited(address)) throw new RewardsError('rate_limited', 429);
   return NextResponse.json({ address, prefs: await getPrefs(await rewardsDb(), address) }, { headers: noStore });
 });
 
 /** Store one preference: `{ key, value, updatedAt }`. Older writes are ignored. */
 export const PUT = syncRoute(async (req) => {
   const address = await requireSession(req);
-  if (rateLimited(address)) throw new RewardsError('rate_limited', 429);
+  if (await rateLimited(address)) throw new RewardsError('rate_limited', 429);
   const body = await readJson(req);
   const updatedAt = Number(body.updatedAt);
   if (!isSyncKey(body.key) || body.value === undefined) throw new RewardsError('invalid_body', 400);
