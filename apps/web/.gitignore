@@ -2,3 +2,5 @@
 .env*
 !.env.example
 .rewards-dev-db
+test-results/
+playwright-report/
