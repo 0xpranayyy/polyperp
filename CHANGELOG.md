@@ -37,6 +37,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- People who already traded on PerpsX as their wallet's own address were offered a new Polymarket wallet when the browser had no remembered account (new browser, localhost, or after clearing data). Saved credentials now reopen that account, and the setup screen offers "I already trade on PerpsX with this wallet".
 - Public market pages returned 404 when Polymarket's API was briefly unavailable.
 - Signed-in sync and Rewards failed under a local production build.
 - Trading session keys piled up at Polymarket until the wallet hit `proxy_limit_reached`: sign-out never revoked keys, renewals left the old key active, and simultaneous opens created extra keys.

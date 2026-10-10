@@ -267,7 +267,11 @@ async function openSessionOnce(
   // Wallet every time meant a signer without one asked the wallet for a fresh
   // signature on every page load, only to fail and fall back — so the user had
   // to re-sign on each refresh.
-  const preferred = accountWallet ?? loadResolvedAccount(signerAddress) ?? undefined;
+  // Saved credentials for the signer's own address mean this browser already
+  // traded as that account (the pre-wallet-setup path); keep using it.
+  const preferred = accountWallet
+    ?? loadResolvedAccount(signerAddress)
+    ?? (loadStoredCredentials(signerAddress) ? signerAddress : undefined);
 
   let opened: Awaited<ReturnType<typeof openWith>>;
   try {
@@ -370,6 +374,16 @@ export async function closePolymarketSession() {
  * caller then opens the trading session as usual, which now resolves to it.
  * Returns the Deposit Wallet address.
  */
+/**
+ * For people who already trade on PerpsX as their wallet's own address (the
+ * account PerpsX used before Polymarket wallet setup existed): remember that
+ * account so the next session opens it instead of offering a new wallet,
+ * which would be empty and split their funds.
+ */
+export function rememberOwnWalletAccount(signer: string): void {
+  saveResolvedAccount(signer, signer);
+}
+
 export async function setupPolymarketWallet(walletClient: WalletClient, onProgress?: (msg: string) => void): Promise<string> {
   const signer = walletClient.account?.address;
   if (!signer) throw new Error('Wallet address unavailable');
