@@ -1,7 +1,8 @@
 /**
  * Price alerts: one-shot alerts on a market's mark price, kept in this browser
- * (a per-device convenience, like the watchlist).
+ * and mirrored to other devices when sync is on (lib/cloud-sync.ts).
  */
+import { notifyPrefsChanged } from '@/lib/cloud-sync';
 export interface PriceAlert {
   id: string;
   marketId: string;
@@ -38,6 +39,7 @@ export function loadAlerts(): PriceAlert[] {
 
 export function saveAlerts(list: PriceAlert[]) {
   try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_ALERTS))); } catch { /* storage unavailable */ }
+  notifyPrefsChanged('alerts');
 }
 
 export function newAlert(marketId: string, symbol: string, price: number, mark: number): PriceAlert {

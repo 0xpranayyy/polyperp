@@ -4,7 +4,7 @@ export const SENTRY_CONSENT_KEY = 'perpsx:sentry-consent';
 const LOCAL_KEYS = [
   'perpsx:settings', 'perpsx:audit-log', 'perpsx:accounts',
   'polyperp:perps-credentials', 'polyperp:perps-account', 'polyperp', 'perpsx:sentry-consent', 'perpsx:storage-notice-dismissed',
-  'perpsx:watchlist',
+  'perpsx:watchlist', 'perpsx:price-alerts:v1', 'px_chart_indicators', 'px_twap_jobs', 'px_sync_meta',
 ];
 
 export function getSentryConsent(): boolean {
@@ -41,13 +41,17 @@ export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
-      if (key?.startsWith('px_rw_')) localStorage.removeItem(key);
+      if (key?.startsWith('px_rw_') || key?.startsWith('px_chart_drawings:')) localStorage.removeItem(key);
     }
   } catch { /* storage may be unavailable */ }
   // Sign this browser out of Rewards (HttpOnly cookie). Points stay on the server until the user leaves Rewards.
   try {
     await fetch('/api/rewards/session', { method: 'DELETE', credentials: 'same-origin' });
   } catch { /* rewards may be disabled */ }
+  // The same session cookie backs cross-device sync; the server copy stays until deleted in Settings.
+  try {
+    await fetch('/api/sync/session', { method: 'DELETE', credentials: 'same-origin' });
+  } catch { /* sync may be disabled */ }
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);

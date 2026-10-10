@@ -15,6 +15,7 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts';
 import { bollinger, ema, macd, rsi, sma, snapTime, type Point } from '@/lib/indicators';
+import { notifyPrefsChanged } from '@/lib/cloud-sync';
 import type { Candle } from '@polyperp/shared';
 import type { ChartLine } from '@/lib/trading-tools';
 
@@ -65,6 +66,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 function writeJson(key: string, v: unknown) {
   try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* storage unavailable */ }
+  notifyPrefsChanged(key === IND_KEY ? 'indicators' : 'drawings');
 }
 
 const toLine = (pts: Point[]) => pts.map((p) => ({ time: p.time as UTCTimestamp, value: p.value }));
@@ -115,6 +117,16 @@ export function PriceChart({
   candleTimesRef.current = candles.map((c) => Math.floor(c.time / 1000));
 
   useEffect(() => { setIndicators(readJson<IndicatorId[]>(IND_KEY, [])); }, []);
+  // Synced from another device: reload what changed.
+  useEffect(() => {
+    const onApplied = (e: Event) => {
+      const key = (e as CustomEvent<{ key: string }>).detail?.key;
+      if (key === 'indicators') setIndicators(readJson<IndicatorId[]>(IND_KEY, []));
+      if (key === 'drawings') { setDrawings(readJson<Drawing[]>(drawKey(symbol), [])); setSelected(null); }
+    };
+    window.addEventListener('px:prefs-applied', onApplied);
+    return () => window.removeEventListener('px:prefs-applied', onApplied);
+  }, [symbol]);
   useEffect(() => { setDrawings(readJson<Drawing[]>(drawKey(symbol), [])); setTool(null); setPending(null); setSelected(null); }, [symbol]);
   const saveDrawings = useCallback((next: Drawing[]) => { setDrawings(next); writeJson(drawKey(symbol), next); }, [symbol]);
   const toggleIndicator = (id: IndicatorId) => setIndicators((cur) => {

@@ -34,7 +34,10 @@ export function PriceAlertWatcher() {
       }
     };
     check(useStore.getState().markets);
-    return useStore.subscribe((s, prev) => { if (s.markets !== prev.markets) check(s.markets); });
+    const onApplied = (e: Event) => { if ((e as CustomEvent<{ key: string }>).detail?.key === 'alerts') usePriceAlerts.getState().reload(); };
+    window.addEventListener('px:prefs-applied', onApplied);
+    const unsub = useStore.subscribe((s, prev) => { if (s.markets !== prev.markets) check(s.markets); });
+    return () => { unsub(); window.removeEventListener('px:prefs-applied', onApplied); };
   }, []);
   return null;
 }

@@ -7,6 +7,7 @@ interface AlertState {
   alerts: PriceAlert[];
   loaded: boolean;
   load(): void;
+  reload(): void;
   add(marketId: string, symbol: string, price: number, mark: number): PriceAlert;
   remove(id: string): void;
   markTriggered(id: string): void;
@@ -17,6 +18,7 @@ export const usePriceAlerts = create<AlertState>((set, get) => ({
   alerts: [],
   loaded: false,
   load() { if (!get().loaded) set({ alerts: loadAlerts(), loaded: true }); },
+  reload() { set({ alerts: loadAlerts(), loaded: true }); },
   add(marketId, symbol, price, mark) {
     const a = newAlert(marketId, symbol, price, mark);
     const alerts = [a, ...get().alerts];

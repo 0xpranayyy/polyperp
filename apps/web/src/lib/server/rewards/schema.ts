@@ -71,6 +71,16 @@ create table if not exists rewards_achievements (
   unlocked_at timestamptz not null default now(),
   primary key (address, achievement_id)
 );
+
+-- Cross-device preferences (chart drawings, price alerts, indicators). Not tied
+-- to a rewards account: any signed-in wallet may store its own.
+create table if not exists user_prefs (
+  address text not null,
+  key text not null,
+  value jsonb not null,
+  updated_at bigint not null,
+  primary key (address, key)
+);
 `;
 
 export async function ensureRewardsSchema(db: Db): Promise<void> {

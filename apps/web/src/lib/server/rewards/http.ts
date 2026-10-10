@@ -25,7 +25,7 @@ export function rewardsRoute(handler: (req: NextRequest) => Promise<NextResponse
   };
 }
 
-function assertSameOrigin(req: NextRequest): void {
+export function assertSameOrigin(req: NextRequest): void {
   const origin = req.headers.get('origin');
   const host = req.headers.get('host');
   if (!origin || !host) throw new RewardsError('forbidden_origin', 403);
