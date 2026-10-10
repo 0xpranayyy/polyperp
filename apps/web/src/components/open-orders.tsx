@@ -4,7 +4,6 @@ import { ListOrdered } from 'lucide-react';
 import { EmptyState } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
-import type { Order } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';

@@ -5,13 +5,21 @@ on:
     branches: [main, master]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Public placeholder so the Privy provider can build; not a real app id.
+  NEXT_PUBLIC_PRIVY_APP_ID: clpispdty00ycl0fpooq1abcd
+  NEXT_PUBLIC_RPC_URL: https://polygon.drpc.org
+
 jobs:
-  typecheck-build:
-    name: Typecheck & build
+  checks:
+    name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -25,31 +33,38 @@ jobs:
       - name: Install
         run: npm ci
 
-      - name: Build shared
-        run: npm run build -w @polyperp/shared
+      - name: Typecheck
+        run: npm run typecheck
 
-      - name: Test shared
-        run: npm run test -w @polyperp/shared
+      - name: Lint
+        run: npm run lint
 
-      - name: Typecheck API
-        run: npm run typecheck -w @polyperp/api
-
-      - name: Typecheck web
-        run: npm run typecheck -w @polyperp/web
-        env:
-          NEXT_PUBLIC_PRIVY_APP_ID: clpispdty00ycl0fpooq1abcd
+      - name: Test
+        run: npm test
 
       - name: Build web
         run: npm run build -w @polyperp/web
-        env:
-          NEXT_PUBLIC_PRIVY_APP_ID: clpispdty00ycl0fpooq1abcd
-          NEXT_PUBLIC_RPC_URL: https://polygon-rpc.com
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=critical
 
   smoke-mainnet:
     name: Mainnet smoke
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: typecheck-build
+    needs: checks
     steps:
       - uses: actions/checkout@v4
 

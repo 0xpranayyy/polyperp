@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
-import { Check, ChevronDown, ChevronRight, RotateCcw, Wallet } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';

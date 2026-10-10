@@ -280,7 +280,7 @@ export const useStore = create<AppState>()(
         ],
       })),
 
-      reconcilePendingOrder: (clientOrderId, order) => set((s) => ({
+      reconcilePendingOrder: (clientOrderId) => set((s) => ({
         pendingOrders: s.pendingOrders.filter((o) => o.clientOrderId !== clientOrderId),
       })),
 

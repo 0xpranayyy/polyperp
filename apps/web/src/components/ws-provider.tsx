@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Market } from '@polyperp/shared';
 import { getPublicClient } from '@/lib/polymarket/session';
 import { instrumentToMarket } from '@/lib/polymarket/adapters';

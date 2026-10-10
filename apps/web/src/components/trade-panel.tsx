@@ -138,6 +138,10 @@ export function TradePanel({
     setUsdAmount(budgetUsd.toFixed(2));
     setSize(sizeFromUsd(budgetUsd, priceNum, market));
   };
+  // Keyboard shortcuts register once per wallet/leverage change; read the
+  // latest closure so a size shortcut uses the current price and market.
+  const applyNotionalBudgetRef = useRef(applyNotionalBudget);
+  applyNotionalBudgetRef.current = applyNotionalBudget;
 
   const clearAmounts = () => {
     setSize('');
@@ -214,7 +218,7 @@ export function TradePanel({
       setOrderType,
       applySizePct: (pct) => {
         if (!wallet || wallet.availableBalance <= 0) return;
-        applyNotionalBudget(wallet.availableBalance * leverage * pct);
+        applyNotionalBudgetRef.current(wallet.availableBalance * leverage * pct);
       },
       cancelAll: () => {
         window.dispatchEvent(new CustomEvent('perpsx:cancel-all'));
