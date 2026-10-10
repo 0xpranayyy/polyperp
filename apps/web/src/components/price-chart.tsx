@@ -14,7 +14,7 @@ import {
   type CandlestickData,
   type UTCTimestamp,
 } from 'lightweight-charts';
-import { bollinger, ema, sma, snapTime, type Point } from '@/lib/indicators';
+import { bollinger, ema, macd, rsi, sma, snapTime, type Point } from '@/lib/indicators';
 import type { Candle } from '@polyperp/shared';
 import type { ChartLine } from '@/lib/trading-tools';
 
@@ -35,7 +35,22 @@ const INDICATORS = [
   { id: 'ema50', label: 'EMA 50', color: '#7cc4ff' },
   { id: 'bb', label: 'BB 20', color: '#b39ddb' },
   { id: 'vol', label: 'Vol', color: '#555' },
+  { id: 'rsi', label: 'RSI 14', color: '#ce93d8' },
+  { id: 'macd', label: 'MACD', color: '#4dd0e1' },
 ] as const;
+const OSC_H = 0.18;
+const VOL_H = 0.12;
+
+/** Vertical layout as scale margins: oscillators at the bottom, volume above them, candles on top. */
+function layoutFor(ids: string[]) {
+  const osc = ids.filter((i) => i === 'rsi' || i === 'macd');
+  const margins: Record<string, { top: number; bottom: number }> = {};
+  osc.forEach((id, i) => { const bottom = i * OSC_H; margins[id] = { top: 1 - bottom - OSC_H + 0.02, bottom }; });
+  const oscTotal = osc.length * OSC_H;
+  if (ids.includes('vol')) margins.vol = { top: 1 - oscTotal - VOL_H, bottom: oscTotal };
+  const reserved = oscTotal + (ids.includes('vol') && osc.length ? VOL_H : 0);
+  return { margins, candleBottom: Math.max(0.08, reserved + 0.04) };
+}
 type IndicatorId = (typeof INDICATORS)[number]['id'];
 
 type Drawing =
@@ -88,13 +103,19 @@ export function PriceChart({
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [tool, setTool] = useState<'h' | 't' | null>(null);
   const [pending, setPending] = useState<{ time: number; price: number } | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const toolRef = useRef(tool);
   const pendingRef = useRef(pending);
+  const drawingsRef = useRef(drawings);
+  const candleTimesRef = useRef<number[]>([]);
+  const dragRef = useRef<{ index: number; part: 'h' | 'a' | 'b' } | null>(null);
   toolRef.current = tool;
   pendingRef.current = pending;
+  drawingsRef.current = drawings;
+  candleTimesRef.current = candles.map((c) => Math.floor(c.time / 1000));
 
   useEffect(() => { setIndicators(readJson<IndicatorId[]>(IND_KEY, [])); }, []);
-  useEffect(() => { setDrawings(readJson<Drawing[]>(drawKey(symbol), [])); setTool(null); setPending(null); }, [symbol]);
+  useEffect(() => { setDrawings(readJson<Drawing[]>(drawKey(symbol), [])); setTool(null); setPending(null); setSelected(null); }, [symbol]);
   const saveDrawings = useCallback((next: Drawing[]) => { setDrawings(next); writeJson(drawKey(symbol), next); }, [symbol]);
   const toggleIndicator = (id: IndicatorId) => setIndicators((cur) => {
     const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
@@ -169,6 +190,76 @@ export function PriceChart({
       setPending(null);
       setTool(null);
     };
+    // Select / drag existing drawings when no tool is active.
+    const local = (e: MouseEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const hit = (x: number, y: number): { index: number; part: 'h' | 'a' | 'b' | 'line' } | null => {
+      const times = candleTimesRef.current;
+      const list = drawingsRef.current;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const d = list[i];
+        if (d.kind === 'h') {
+          const py = series.priceToCoordinate(d.price);
+          if (py != null && Math.abs(py - y) <= 6) return { index: i, part: 'h' };
+          continue;
+        }
+        const pts = [d.a, d.b].map((p) => {
+          const t = snapTime(times, p.time);
+          return { x: t == null ? null : chart.timeScale().timeToCoordinate(t as UTCTimestamp), y: series.priceToCoordinate(p.price) };
+        });
+        if (pts.some((p) => p.x == null || p.y == null)) continue;
+        const [a, b] = pts as { x: number; y: number }[];
+        if (Math.hypot(a.x - x, a.y - y) <= 8) return { index: i, part: 'a' };
+        if (Math.hypot(b.x - x, b.y - y) <= 8) return { index: i, part: 'b' };
+        const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+        const t = len2 ? Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / len2)) : 0;
+        if (Math.hypot(a.x + t * (b.x - a.x) - x, a.y + t * (b.y - a.y) - y) <= 6) return { index: i, part: 'line' };
+      }
+      return null;
+    };
+    const onDown = (e: MouseEvent) => {
+      if (toolRef.current || e.button !== 0) return;
+      const { x, y } = local(e);
+      const h = hit(x, y);
+      setSelected(h ? h.index : null);
+      if (!h || h.part === 'line') return;
+      dragRef.current = { index: h.index, part: h.part };
+      chart.applyOptions({ handleScroll: false, handleScale: false });
+      e.stopPropagation();
+    };
+    const onMove = (e: MouseEvent) => {
+      const { x, y } = local(e);
+      const drag = dragRef.current;
+      if (!drag) {
+        if (toolRef.current) return;
+        const h = hit(x, y);
+        el.style.cursor = !h ? '' : h.part === 'h' ? 'ns-resize' : h.part === 'line' ? 'pointer' : 'move';
+        return;
+      }
+      const raw = series.coordinateToPrice(y);
+      if (raw == null) return;
+      const price = Number(raw.toPrecision(6));
+      setDrawings((cur) => cur.map((d, i) => {
+        if (i !== drag.index) return d;
+        if (d.kind === 'h') return { ...d, price };
+        const time = chart.timeScale().coordinateToTime(x) as number | null;
+        const end = { time: time ?? d[drag.part as 'a' | 'b'].time, price };
+        return drag.part === 'a' ? { ...d, a: end } : { ...d, b: end };
+      }));
+    };
+    const onUp = () => {
+      if (!dragRef.current) return;
+      dragRef.current = null;
+      chart.applyOptions({ handleScroll: true, handleScale: true });
+      setDrawings((cur) => {
+        // Keep trendline points ordered by time after a drag.
+        const next = cur.map((d) => (d.kind === 't' && d.a.time > d.b.time ? { ...d, a: d.b, b: d.a } : d));
+        writeJson(drawKey(symbol), next);
+        return next;
+      });
+    };
+    el.addEventListener('mousedown', onDown, true);
+    el.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
     el.addEventListener('click', onClick);
 
     const ro = new ResizeObserver(() => {
@@ -183,6 +274,9 @@ export function PriceChart({
     return () => {
       ro.disconnect();
       el.removeEventListener('click', onClick);
+      el.removeEventListener('mousedown', onDown, true);
+      el.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
       chart.remove();
       chartRef.current = null;
       seriesRef.current = null;
@@ -217,17 +311,32 @@ export function PriceChart({
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
+    const layout = layoutFor(indicators);
     const line = (color: string, dashed = false) => chart.addLineSeries({ color, lineWidth: 1, lineStyle: dashed ? LineStyle.Dashed : LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     indSeriesRef.current = indicators.map((id) => {
       const color = INDICATORS.find((i) => i.id === id)!.color;
       if (id === 'bb') return { id, series: [line(color, true), line(color), line(color, true)] };
       if (id === 'vol') {
         const h = chart.addHistogramSeries({ priceFormat: { type: 'volume' }, priceScaleId: 'vol', priceLineVisible: false, lastValueVisible: false });
-        h.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+        h.priceScale().applyOptions({ scaleMargins: layout.margins.vol });
         return { id, series: [h] };
+      }
+      if (id === 'rsi') {
+        const r = chart.addLineSeries({ color, lineWidth: 1, priceScaleId: 'rsi', priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) });
+        r.priceScale().applyOptions({ scaleMargins: layout.margins.rsi });
+        for (const level of [30, 70]) r.createPriceLine({ price: level, color: '#444', lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false, title: '' });
+        return { id, series: [r] };
+      }
+      if (id === 'macd') {
+        const hist = chart.addHistogramSeries({ priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false });
+        const m = chart.addLineSeries({ color, lineWidth: 1, priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        const sig = chart.addLineSeries({ color: '#ffb74d', lineWidth: 1, priceScaleId: 'macd', priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+        hist.priceScale().applyOptions({ scaleMargins: layout.margins.macd });
+        return { id, series: [hist, m, sig] };
       }
       return { id, series: [line(color)] };
     });
+    chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.08, bottom: layout.candleBottom } });
     const created = indSeriesRef.current;
     return () => {
       for (const g of created) for (const x of g.series) { try { chart.removeSeries(x); } catch { /* chart already removed */ } }
@@ -243,6 +352,13 @@ export function PriceChart({
       if (g.id === 'ma20') g.series[0].setData(toLine(sma(bars, 20)));
       if (g.id === 'ema50') g.series[0].setData(toLine(ema(bars, 50)));
       if (g.id === 'bb') { const b = bollinger(bars, 20, 2); g.series[0].setData(toLine(b.upper)); g.series[1].setData(toLine(b.middle)); g.series[2].setData(toLine(b.lower)); }
+      if (g.id === 'rsi') g.series[0].setData(toLine(rsi(bars, 14)));
+      if (g.id === 'macd') {
+        const m = macd(bars);
+        g.series[0].setData(m.histogram.map((p) => ({ time: p.time as UTCTimestamp, value: p.value, color: p.value >= 0 ? 'rgba(0,230,118,0.4)' : 'rgba(255,82,82,0.4)' })));
+        g.series[1].setData(toLine(m.macd));
+        g.series[2].setData(toLine(m.signal));
+      }
       if (g.id === 'vol') g.series[0].setData(candles.map((c) => ({ time: Math.floor(c.time / 1000) as UTCTimestamp, value: c.volume, color: c.close >= c.open ? 'rgba(0,230,118,0.28)' : 'rgba(255,82,82,0.28)' })));
     }
   }, [candles, indKey, symbol]);
@@ -255,16 +371,17 @@ export function PriceChart({
     const series = seriesRef.current;
     if (!chart || !series || !hasData) return;
     const times = candles.map((c) => Math.floor(c.time / 1000));
-    const lines = drawings.filter((d) => d.kind === 'h').map((d) => series.createPriceLine({
-      price: (d as { price: number }).price, color: '#e0e0e0', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: '',
-    }));
+    const style = (i: number) => (i === selected ? { color: '#ffffff', lineWidth: 2 as const } : { color: '#bdbdbd', lineWidth: 1 as const });
+    const lines = drawings.flatMap((d, i) => (d.kind === 'h' ? [series.createPriceLine({
+      price: d.price, ...style(i), lineStyle: LineStyle.Solid, axisLabelVisible: true, title: '',
+    })] : []));
     const trends: ISeriesApi<'Line'>[] = [];
-    for (const d of drawings) {
+    for (const [i, d] of drawings.entries()) {
       if (d.kind !== 't') continue;
       const ta = snapTime(times, d.a.time);
       const tb = snapTime(times, d.b.time);
       if (ta == null || tb == null || ta === tb) continue;
-      const s = chart.addLineSeries({ color: '#e0e0e0', lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const s = chart.addLineSeries({ ...style(i), priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, pointMarkersVisible: i === selected });
       s.setData([{ time: ta as UTCTimestamp, value: d.a.price }, { time: tb as UTCTimestamp, value: d.b.price }]);
       trends.push(s);
     }
@@ -273,7 +390,24 @@ export function PriceChart({
       for (const s of trends) { try { chart.removeSeries(s); } catch { /* removed */ } }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drawings, barTimesKey, hasData, symbol]);
+  }, [drawings, barTimesKey, hasData, symbol, selected]);
+
+  const deleteSelected = useCallback(() => {
+    if (selected == null) return;
+    saveDrawings(drawings.filter((_, i) => i !== selected));
+    setSelected(null);
+  }, [selected, drawings, saveDrawings]);
+  useEffect(() => {
+    if (selected == null) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); }
+      if (e.key === 'Escape') setSelected(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected, deleteSelected]);
 
   useEffect(() => {
     const series = seriesRef.current;
@@ -340,8 +474,14 @@ export function PriceChart({
             <Icon aria-hidden="true" size={13} />
           </button>
         ))}
+        {selected != null && (
+          <button type="button" onClick={deleteSelected}
+            className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-white/[0.08] px-1.5 text-white transition-colors hover:bg-white/[0.14] focus-ring">
+            <Trash2 aria-hidden="true" size={12} />Delete line
+          </button>
+        )}
         {drawings.length > 0 && (
-          <button type="button" aria-label="Clear drawings" title="Clear drawings" onClick={() => saveDrawings([])}
+          <button type="button" aria-label="Clear drawings" title="Clear drawings" onClick={() => { saveDrawings([]); setSelected(null); }}
             className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-dim transition-colors hover:text-white focus-ring">
             <Trash2 aria-hidden="true" size={12} />{drawings.length}
           </button>
@@ -351,6 +491,7 @@ export function PriceChart({
             {tool === 'h' ? 'Click a price to place the line' : pending ? 'Click the second point' : 'Click the first point'}
           </span>
         )}
+        {!tool && selected != null && <span className="ml-auto shrink-0 pl-2 text-text-dim" role="status">Drag or press Delete</span>}
       </div>
       <div className={clsx('relative flex-1 min-h-0', tool && 'cursor-crosshair')}>
         {showLoader && (

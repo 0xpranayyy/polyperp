@@ -373,10 +373,14 @@ export const api = {
       '4h': PerpsKlineInterval.FourHours,
       '1d': PerpsKlineInterval.OneDay,
     } as const;
-    const limit = interval === '15m' ? 96 : interval === '1h' ? 48 : interval === '4h' ? 42 : 30;
+    // Enough history for the indicators (MACD needs 34 bars). The SDK defaults
+    // to the last 24h without `start`; one request still returns all of these.
+    const limit = interval === '15m' ? 192 : interval === '1h' ? 168 : 180;
+    const barMs = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 }[interval];
     const pages = getPublicClient().listPerpsCandles({
       instrumentId: market.instrumentId!,
       interval: intervalMap[interval],
+      start: Date.now() - limit * barMs,
     });
     const candles: Candle[] = [];
     for await (const page of pages) {

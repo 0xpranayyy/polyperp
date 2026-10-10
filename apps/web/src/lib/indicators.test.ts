@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bollinger, depthCurve, ema, sma, snapTime } from './indicators';
+import { bollinger, depthCurve, ema, macd, rsi, sma, snapTime } from './indicators';
 
 const bars = [1, 2, 3, 4, 5, 6].map((close, i) => ({ time: i, close }));
 
@@ -36,5 +36,31 @@ describe('depth', () => {
   it('snaps drawing anchors to the nearest bar', () => {
     expect(snapTime([0, 60, 120], 100)).toBe(120);
     expect(snapTime([], 5)).toBeNull();
+  });
+});
+
+describe('oscillators', () => {
+  it('rsi is 100 on a straight rise, 0 on a straight fall, 50 when flat', () => {
+    const up = Array.from({ length: 20 }, (_, i) => ({ time: i, close: 100 + i }));
+    expect(rsi(up, 14).every((p) => p.value === 100)).toBe(true);
+    expect(rsi(up.map((b) => ({ ...b, close: 200 - b.close })), 14)[0].value).toBe(0);
+    expect(rsi(up.map((b) => ({ ...b, close: 5 })), 14)[0].value).toBe(50);
+    expect(rsi(up.slice(0, 14), 14)).toEqual([]);
+  });
+
+  it('rsi matches a hand-computed value', () => {
+    // changes: +1, -1, +2 with period 2 -> avg gain (1+0)/2=0.5, loss 0.5 -> 50; then gain (0.5+2)/2=1.25, loss 0.25 -> 83.33
+    const r = rsi([10, 11, 10, 12].map((close, i) => ({ time: i, close })), 2);
+    expect(r[0].value).toBe(50);
+    expect(r[1].value).toBeCloseTo(83.333, 2);
+  });
+
+  it('macd is zero on a flat series and aligns signal with histogram', () => {
+    const flat = Array.from({ length: 60 }, (_, i) => ({ time: i, close: 10 }));
+    const m = macd(flat);
+    expect(m.macd[0].time).toBe(25);
+    expect(m.signal[0].time).toBe(33);
+    expect(m.histogram.length).toBe(m.signal.length);
+    expect(m.macd.every((p) => Math.abs(p.value) < 1e-12)).toBe(true);
   });
 });

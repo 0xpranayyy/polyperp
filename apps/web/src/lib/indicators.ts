@@ -64,3 +64,35 @@ export function snapTime(times: number[], t: number): number | null {
   for (const x of times) if (Math.abs(x - t) < Math.abs(best - t)) best = x;
   return best;
 }
+
+/** RSI with Wilder smoothing; first value after `period` changes. */
+export function rsi(bars: Bar[], period = 14): Point[] {
+  if (bars.length <= period) return [];
+  let gain = 0;
+  let loss = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = bars[i].close - bars[i - 1].close;
+    if (d > 0) gain += d; else loss -= d;
+  }
+  gain /= period;
+  loss /= period;
+  const value = () => (loss === 0 ? (gain === 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss));
+  const out: Point[] = [{ time: bars[period].time, value: value() }];
+  for (let i = period + 1; i < bars.length; i++) {
+    const d = bars[i].close - bars[i - 1].close;
+    gain = (gain * (period - 1) + Math.max(0, d)) / period;
+    loss = (loss * (period - 1) + Math.max(0, -d)) / period;
+    out.push({ time: bars[i].time, value: value() });
+  }
+  return out;
+}
+
+/** MACD (fast EMA − slow EMA), its signal EMA, and the histogram. */
+export function macd(bars: Bar[], fast = 12, slow = 26, signal = 9): { macd: Point[]; signal: Point[]; histogram: Point[] } {
+  const f = new Map(ema(bars, fast).map((p) => [p.time, p.value]));
+  const line = ema(bars, slow).map((p) => ({ time: p.time, value: (f.get(p.time) ?? p.value) - p.value }));
+  const sig = ema(line.map((p) => ({ time: p.time, close: p.value })), signal);
+  const sigMap = new Map(sig.map((p) => [p.time, p.value]));
+  const histogram = line.filter((p) => sigMap.has(p.time)).map((p) => ({ time: p.time, value: p.value - sigMap.get(p.time)! }));
+  return { macd: line, signal: sig, histogram };
+}

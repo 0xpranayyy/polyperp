@@ -75,6 +75,7 @@ export function AdvancedOrders({ market }: { market: Market }) {
     catch (e) { return { plan: null, error: e instanceof Error ? e.message : 'Invalid TWAP' }; }
   }, [twapSize, slices, minutes, qd, market.minOrderSize]);
   const jobs = useTwap((s) => s.jobs);
+  useEffect(() => { useTwap.getState().hydrate(); }, []);
   const marketJobs = useMemo(() => jobs.filter((j) => j.marketId === market.id), [jobs, market.id]);
   const running = marketJobs.some((j) => j.status === 'running');
   const [now, setNow] = useState(() => Date.now());
@@ -152,7 +153,7 @@ export function AdvancedOrders({ market }: { market: Market }) {
               {twapPlan.plan.sliceSizes.length} market orders of about {twapPlan.plan.sliceSizes[0]} every {Math.round(twapPlan.plan.intervalMs / 1000)}s, each capped by your slippage limit.
             </p>
           )}
-          <p className="text-xs text-text-dim">Runs in this browser tab. Closing or reloading the tab stops it; slices already filled stay filled. It stops at the first rejected slice.</p>
+          <p className="text-xs text-text-dim">Runs in this browser tab. Closing or reloading the tab pauses it (you can resume); slices already filled stay filled. It stops at the first rejected slice. Background tabs may run slices late.</p>
           <Button disabled={!token || !twapPlan.plan || running} onClick={startTwap}>{running ? 'TWAP running on this market' : 'Start TWAP'}</Button>
           {marketJobs.map((j) => (
             <div key={j.id} className="rounded-[var(--radius-control)] border border-border p-2.5 text-xs">
@@ -162,10 +163,14 @@ export function AdvancedOrders({ market }: { market: Market }) {
               </div>
               <div className="mt-2 h-1 overflow-hidden rounded-full bg-white/[0.08]"><div className="h-full bg-white/70" style={{ width: `${(j.done / j.sliceSizes.length) * 100}%` }} /></div>
               {j.error && <p className="mt-1.5 text-red">{j.error}</p>}
+              {j.status === 'interrupted' && <p className="mt-1.5 text-amber-300">Paused when the page closed. Prices may have moved; nothing is sent until you resume.</p>}
               <div className="mt-2 flex justify-end gap-2">
                 {j.status === 'running'
                   ? <Button size="sm" variant="secondary" onClick={() => useTwap.getState().stop(j.id)}>Stop</Button>
-                  : <Button size="sm" variant="ghost" onClick={() => useTwap.getState().dismiss(j.id)}>Dismiss</Button>}
+                  : <>
+                      {j.status === 'interrupted' && token && <Button size="sm" onClick={() => useTwap.getState().resume(j.id, token)}>Resume {j.sliceSizes.length - j.done} slices</Button>}
+                      <Button size="sm" variant="ghost" onClick={() => useTwap.getState().dismiss(j.id)}>Dismiss</Button>
+                    </>}
               </div>
             </div>
           ))}
