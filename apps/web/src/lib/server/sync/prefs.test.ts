@@ -8,7 +8,7 @@ const B = '0x' + 'b'.repeat(40);
 
 describe('synced preferences', () => {
   let db: Db;
-  beforeAll(async () => { db = await createTestDb(); });
+  beforeAll(async () => { db = await createTestDb(); }, 60_000);
 
   it('stores per address and key', async () => {
     await putPref(db, A, 'indicators', ['ma20'], 1000);

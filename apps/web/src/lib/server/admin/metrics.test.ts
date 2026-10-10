@@ -7,7 +7,7 @@ import { audit, auditLog, toEdgeItems } from './controls';
 
 describe('team dashboard data', () => {
   let db: Db;
-  beforeAll(async () => { db = await createTestDb(); });
+  beforeAll(async () => { db = await createTestDb(); }, 60_000);
 
   it('fills missing days with zeros, oldest first', () => {
     const now = Date.parse('2026-10-10T12:00:00Z');

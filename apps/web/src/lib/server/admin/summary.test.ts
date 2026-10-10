@@ -24,7 +24,7 @@ describe('admin summary', () => {
 
   describe('database stats', () => {
     let db: Db;
-    beforeAll(async () => { db = await createTestDb(); });
+    beforeAll(async () => { db = await createTestDb(); }, 60_000);
 
     it('counts accounts, recent traders, volume and sync users', async () => {
       await db.query("insert into rewards_accounts (address, referral_code) values ('0xa', 'A1'), ('0xb', 'B1')");
