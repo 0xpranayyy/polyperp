@@ -79,7 +79,7 @@ export default async function MarketPage({ params }: { params: Promise<{ slug: s
 
   return (
     <div className="mx-auto max-w-[1100px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:pt-8 md:pb-12">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
       <nav aria-label="Breadcrumb" className="mb-5 flex items-center gap-1 text-xs text-text-muted">
         <Link href="/markets" className="hover:text-white">Markets</Link>
         <ChevronRight aria-hidden="true" size={12} />
