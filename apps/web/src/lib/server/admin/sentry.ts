@@ -90,7 +90,11 @@ export async function sentrySummary(now = Date.now()): Promise<SentrySummary> {
     if (statsRes.status === 401 || statsRes.status === 403) {
       return empty('forbidden', 'The Sentry token cannot read this organization. Use a personal token with org:read, project:read and event:read.');
     }
-    if (!statsRes.ok) return empty('error', `Sentry stats returned ${statsRes.status}`);
+    if (!statsRes.ok) {
+      const detail = await statsRes.json().then((b: { detail?: string }) => b.detail).catch(() => undefined);
+      if (/no projects/i.test(detail ?? '')) return empty('no_token', 'The Sentry organization has no project yet. Create a Next.js project in Sentry, then set SENTRY_PROJECT.');
+      return empty('error', `Sentry stats returned ${statsRes.status}${detail ? `: ${detail}` : ''}`);
+    }
     const value: SentrySummary = {
       status: 'ok',
       ...parseStats(await statsRes.json()),
