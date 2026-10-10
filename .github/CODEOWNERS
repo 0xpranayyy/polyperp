@@ -1,0 +1,7 @@
+# Default owner for everything in the repository.
+*                                   @0xpranayyy
+
+# Routes that sign or authorize on behalf of users need an explicit owner review.
+/apps/web/src/lib/server/           @0xpranayyy
+/apps/web/src/app/api/              @0xpranayyy
+/.github/workflows/                 @0xpranayyy

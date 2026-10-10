@@ -1,4 +1,4 @@
-# Dependencies & build
+# Dependencies and build output
 node_modules/
 .npm/
 .pnpm-store/
@@ -11,7 +11,7 @@ coverage/
 .cache/
 *.tsbuildinfo
 
-# Env & secrets
+# Environment and secrets
 .env
 .env.*
 !.env.example
@@ -19,21 +19,23 @@ coverage/
 deployed-vault.env
 *.pem
 *.key
+.sentryclirc
 
-# Logs & OS
+# Local databases
+.rewards-dev-db/
+data/
+
+# Logs and OS files
 *.log
 npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# IDE
+# Editors
 .idea/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json.example
-
-# App data
-data/
 
 # Foundry
 contracts/cache/
@@ -41,10 +43,5 @@ contracts/out/
 contracts/broadcast/
 contracts/artifacts/
 
-# Sentry / Next
-.sentryclirc
-.vercel
-.env*
-
-# Vercel CLI
+# Vercel
 .vercel

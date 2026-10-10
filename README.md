@@ -1,159 +1,108 @@
 # PerpsX
 
-**Institutional-grade perpetual futures interface for Polymarket Perps on Polygon mainnet.**
+**A professional trading terminal for Polymarket Perps.**
 
-PerpsX is a production web terminal: wallet session auth, live markets, CLOB order entry (including TP/SL), portfolio & funding history, deposits/withdrawals, risk controls, observability, and CI against Polymarket production APIs.
+PerpsX is a web interface for trading perpetual futures on [Polymarket Perps](https://polymarket.com): crypto, equities, indices and commodities, from one pUSD account. It is non-custodial: users sign with their own wallet, orders execute on Polymarket, and PerpsX never holds keys or funds.
 
-> Trading perpetuals involves substantial risk of loss. PerpsX is a frontend — it does not custody funds or operate the matching engine. Execution is via Polymarket Perps.
+> Trading perpetual futures carries a substantial risk of loss. PerpsX is an interface; matching, margin and settlement are operated by Polymarket.
 
 ---
 
-## Product surface
+## Product
 
 | Area | Capabilities |
 |---|---|
-| **Markets** | Live instruments, tickers (WS with poll fallback), asset-class sparklines |
-| **Trade** | Market / limit · GTC / IOC / FOK · post-only · reduce-only · leverage · isolated/cross · attach TP/SL · size % presets |
-| **Positions** | Close / 50% reduce · position TP/SL · liq price & distance · near-liq alerts |
-| **Orders** | Cancel · cancel-all (market or account) |
-| **Wallet** | pUSD deposit / withdraw with retries, status polling, ledger CSV |
-| **History** | Fills + funding · CSV export |
-| **Risk & ops** | Session expiry + renew · Viewer/Trader roles · local audit trail · Sentry · staging banner · feature flags |
+| **Markets** | Live instruments and tickers, asset-class overview, watchlist, search |
+| **Terminal** | Market and limit orders, GTC / IOC / FOK, post-only, reduce-only, leverage, isolated or cross margin, attached TP/SL, slippage cap |
+| **Advanced orders** | Scale (ladder) orders, TWAP with pause and resume |
+| **Chart** | Candles with MA, EMA, Bollinger Bands, volume, RSI and MACD; horizontal lines and trendlines; entry, liquidation, order and TP/SL lines |
+| **Order book** | Price grouping, depth chart, recent trades |
+| **Positions** | Partial and limit close, margin add / remove, liquidation distance, dead-man switch |
+| **Account** | Realized PnL history, funding payments, fills, CSV export, Polymarket notifications |
+| **Funding** | pUSD deposits and withdrawals, multichain bridge deposits, gasless Polymarket wallet setup for new users |
+| **Alerts** | Price alerts, fill and liquidation sounds, browser notifications |
+| **Rewards** | Optional points program with tiers, quests and referrals (feature-flagged) |
+| **Sync** | Optional cross-device sync of chart drawings, alerts and indicators |
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────┐     HTTPS / WSS      ┌──────────────────────────────┐
-│  PerpsX (Next.js)   │ ──────────────────▶  │  Polymarket Perps API        │
-│  Privy + wagmi      │                      │  api.perpetuals.polymarket.com│
-│  @polymarket/client │ ◀──────────────────  │  Matching · margin · funding │
-└─────────────────────┘                      └──────────────────────────────┘
-         │
-         │ optional (local demo)
-         ▼
-┌─────────────────────┐
-│  @polyperp/api      │  Local CLOB + margin engine (dev / smoke only)
-└─────────────────────┘
+ Browser (Next.js app)                      PerpsX server routes (Next.js, Node)
+ ─────────────────────                      ────────────────────────────────────
+ Privy wallet login                         /api/funding/*   wallet sign-in + relayer request signer
+ @polymarket/client  ───── trading ─────▶   /api/rewards/*   points ledger (optional)
+   Perps session (REST + WebSocket)         /api/sync/*      synced preferences (optional)
+                                            /api/ops/status  operator pause switches
+          │                                          │
+          ▼                                          ▼
+ Polymarket Perps API, relayer               Postgres (Neon) · Builder credentials
 ```
 
-**Default mode:** mainnet Polymarket Perps (no local API required).  
-**Optional:** `NEXT_PUBLIC_USE_LOCAL_API=true` for the in-repo CLOB stack.
+- **Trading** goes straight from the browser to Polymarket with the user's own session. The PerpsX server is not in the order path.
+- **Wallet setup and gasless funding** use a separate client whose relayer requests are signed by `/api/funding/sign`. The route requires a wallet sign-in and only signs a fixed allow-list of operations for that user's own wallet (see `apps/web/src/lib/server/funding/policy.ts`). Builder secrets never reach the browser.
+- **Rewards and sync** are optional server features backed by Postgres and a wallet sign-in (SIWE) session cookie.
 
 ---
 
-## Monorepo layout
+## Repository layout
 
 ```
-apps/web/                 Next.js 15 trading UI (PerpsX)
-apps/api/                 Optional local CLOB API
-packages/shared/          Types, margin math, EIP-712 helpers
-packages/sdk/             Thin TS client for the local API
-contracts/                Foundry — MockPUSD / CollateralVault (local settlement experiments)
-scripts/                  Mainnet smoke test, vault deploy helpers
-.github/workflows/        CI — typecheck, build, mainnet smoke
+apps/web/            Next.js 15 application (UI and server routes)
+apps/api/            Local CLOB and margin engine for development
+packages/shared/     Shared types, precision and margin math, rewards scoring
+packages/sdk/        TypeScript client for the local API
+contracts/           Foundry experiments (local settlement helpers)
+scripts/             Mainnet smoke test, database migration, deploy helpers
+docs/                Product documentation and the operations runbook
 ```
 
 ---
 
-## Requirements
+## Getting started
 
-- Node.js **20+**
-- npm 10+ (workspaces)
-- Optional: [Foundry](https://book.getfoundry.sh/) for contracts
-
----
-
-## Quick start
+Requirements: Node.js 20+, npm 10+.
 
 ```bash
-git clone <your-remote>
-cd polyperp
 npm install
-cp apps/web/.env.local.example apps/web/.env.local
-# Edit apps/web/.env.local — at minimum NEXT_PUBLIC_PRIVY_APP_ID
-npm run dev -w @polyperp/web
+cp apps/web/.env.example apps/web/.env.local   # set NEXT_PUBLIC_PRIVY_APP_ID at minimum
+npm run dev -w @polyperp/web                     # http://localhost:3000
 ```
 
-| Service | URL |
+The app runs against Polymarket mainnet by default. `npm run dev` also starts the optional local API on port 4000.
+
+Configuration is documented inline in [`apps/web/.env.example`](apps/web/.env.example). Variables prefixed `NEXT_PUBLIC_` are shipped to the browser; all credentials are server-only.
+
+---
+
+## Quality gates
+
+| Command | What it checks |
 |---|---|
-| Web | http://localhost:3000 |
-| Local API (optional) | http://localhost:4000 |
-| Relayer status | http://localhost:3000/api/relayer/status |
+| `npm run typecheck` | TypeScript across shared, API and web |
+| `npm run lint` | ESLint (Next.js rules), zero warnings allowed |
+| `npm test` | Unit tests for shared math and the web app, including server routes on an in-memory Postgres |
+| `npm run build -w @polyperp/web` | Production build |
+| `npm run smoke:mainnet` | Read-only health check against Polymarket's public API |
+| `npm run ci` | All of the above |
 
-Full stack (local API + web):
-
-```bash
-npm run dev
-```
-
----
-
-## Environment
-
-Copy `apps/web/.env.local.example` → `apps/web/.env.local`.
-
-| Variable | Exposure | Purpose |
-|---|---|---|
-| `NEXT_PUBLIC_PRIVY_APP_ID` | Client | Privy wallet login |
-| `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_DSN` | Optional | Error reporting |
-| `NEXT_PUBLIC_STAGING` | Optional | Staging banner |
-| `NEXT_PUBLIC_FF_*` | Optional | Feature flags (advanced orders, multi-account, audit, CSV, notifications) |
-| `POLYMARKET_RELAYER_KEY` | **Server only** | Gasless relayer (never `NEXT_PUBLIC_*`) |
-| `POLYMARKET_RELAYER_ADDRESS` | **Server only** | Relayer key owner |
-| `POLY_BUILDER_API_KEY` / `POLY_BUILDER_SECRET` / `POLY_BUILDER_PASSPHRASE` | **Server only** | Polymarket Builders Program order attribution — signs requests in `/api/builder/sign` (never `NEXT_PUBLIC_*`) |
-| `POLYMARKET_BUILDER_CODE` | **Server only** | PerpsX's builder identifier |
-| `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED` | Client | Flips attribution on once the `POLY_BUILDER_*` vars above are set |
-| `NEXT_PUBLIC_USE_LOCAL_API` | Optional | Point UI at local `@polyperp/api` |
-
-**Security rule:** Relayer and builder credentials must never be bundled into the browser. Status is exposed only as `{ gaslessEnabled }` via `GET /api/relayer/status` and `{ attributionEnabled }` via `GET /api/builder/status`.
+GitHub Actions runs these on every pull request, plus a production dependency audit. Dependabot proposes dependency updates weekly.
 
 ---
 
-## Scripts
+## Operations
 
-| Command | Description |
-|---|---|
-| `npm run dev` | Local API + web |
-| `npm run build` | Build shared, API, web |
-| `npm run typecheck` | Shared build + API/web `tsc --noEmit` |
-| `npm run smoke:mainnet` | Public Polymarket Perps health (instruments + BTC book) |
-| `npm run ci` | typecheck → web build → mainnet smoke |
+Operators can pause new orders or wallet setup and show a site-wide notice without a code change. See [`docs/RUNBOOK.md`](docs/RUNBOOK.md) for incident procedures, key rotation and releases.
 
----
+## Security
 
-## CI / CD
+See [`SECURITY.md`](SECURITY.md) for the trust model and how to report a vulnerability.
 
-GitHub Actions (`.github/workflows/ci.yml`) on every push and pull request:
+## Contributing
 
-1. Install (`npm ci`)
-2. Typecheck shared / API / web
-3. Production build of `@polyperp/web`
-4. `smoke:mainnet` against Polymarket production
-
----
-
-## Security & compliance
-
-- Wallet-only mainnet auth (Privy); no email/password for production path
-- Session credentials stored locally with expiry; trade blocked when expired; renew path in UI
-- Server-only relayer secrets; optional Sentry
-- Terms / Privacy pages; onboarding risk + ToS acknowledgment
-- Honest KYC posture: PerpsX does not perform identity verification
-
-See [SECURITY.md](./SECURITY.md) for reporting guidance.
-
----
-
-## Development standards
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md).
-
----
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 
-Proprietary — © PerpsX / 0xPranayy. All rights reserved unless otherwise stated in a separate license grant.
-
-Contracts under `contracts/lib/` retain their upstream licenses (MIT / Apache-2.0 as applicable).
+Proprietary. © PerpsX. All rights reserved. Third-party code under `contracts/lib/` keeps its upstream license.

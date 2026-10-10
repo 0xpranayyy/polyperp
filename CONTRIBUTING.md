@@ -1,59 +1,59 @@
-# Contributing to PerpsX
-
-## Principles
-
-1. **Mainnet-first** — default path is Polymarket Perps production; local API is optional.
-2. **No secrets in git** — use `.env.local` (gitignored) and server-only env vars for relayer keys.
-3. **Typed & CI-clean** — `npm run typecheck` and `npm run ci` must pass before merge.
-4. **Honest UX** — no fake KYC, no silent auth failures; session expiry must block trading.
+# Contributing
 
 ## Setup
 
 ```bash
 npm install
-cp apps/web/.env.local.example apps/web/.env.local
-npm run typecheck
-npm run smoke:mainnet
+cp apps/web/.env.example apps/web/.env.local
+npm run dev -w @polyperp/web
 ```
 
-## Branching
+## Principles
 
-- `master` / `main` — stable
-- Feature branches: `feat/…`, `fix/…`, `chore/…`
+1. **Non-custodial.** Keys and funds never touch PerpsX servers. Any server route that signs or authorizes must be authenticated and allow-listed.
+2. **Accurate over impressive.** Show `—` when a number is unknown; never estimate a value the venue reports.
+3. **Mainnet is production.** Real-value testing only with an approved test wallet and amount.
+4. **No secrets in git.** Configuration goes in `.env.local`; see `apps/web/.env.example`.
+
+## Workflow
+
+- Branch from `master`: `feat/…`, `fix/…`, `chore/…`, `docs/…`.
+- Open a pull request early; keep it focused on one change.
+- CI must pass (`npm run ci` locally runs the same checks) and one reviewer must approve.
+- Changes to `apps/web/src/lib/server/funding/` or any other route that signs or authorizes need a second reviewer.
+- Squash-merge with a clear title.
 
 ## Commit messages
 
-Use concise, imperative subjects:
+Imperative subject, 72 characters or fewer, with a body that explains why when it is not obvious:
 
 ```
-feat(web): add cancel-all for open orders
-fix(session): block trade when credentials expired
-chore(ci): add mainnet smoke job
+Pause new orders from an operator switch
+
+Closing and reduce-only orders stay available so a pause never traps a
+position. Read from server env so no code change is needed in an incident.
 ```
 
-Do not add tooling co-author trailers unless you personally intend to.
+## Code
 
-## Pull requests
+- TypeScript strict; no `any`. ESLint must report zero warnings.
+- Pure logic goes in `lib/` with unit tests next to it (`*.test.ts`).
+- Server-only modules import `server-only`.
+- Zustand selectors must return stable values (select the array, filter in `useMemo`).
+- Match the surrounding code: naming, comment density and idiom.
 
-- Summary of **why**
-- Test plan checklist (`typecheck`, smoke, manual wallet/session if auth-related)
-- Screenshots for UI changes when useful
-
-## Code layout
-
-| Path | Own |
+| Path | Contents |
 |---|---|
-| `apps/web/src/lib/polymarket/` | SDK session, orders, adapters |
-| `apps/web/src/lib/api.ts` | UI-facing API façade |
-| `apps/web/src/components/` | Presentational + panels |
-| `packages/shared` | Cross-package types & math |
+| `apps/web/src/app/` | Routes and server route handlers |
+| `apps/web/src/components/` | UI components |
+| `apps/web/src/lib/` | Client logic, Polymarket adapters, stores |
+| `apps/web/src/lib/server/` | Server-only modules (funding signer, rewards, sync, ops) |
+| `packages/shared/` | Types and math shared across packages |
 
 ## Contracts
 
 ```bash
 cd contracts
-forge install   # if submodules missing
+forge install
 forge test
 ```
-
-Do not commit `out/` or `cache/`.

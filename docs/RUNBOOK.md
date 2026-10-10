@@ -1,0 +1,64 @@
+# Operations runbook
+
+Procedures for running PerpsX in production. Keep this document short and current; update it after every incident.
+
+## Pause switches
+
+Server environment variables, read on each request. In Vercel: **Project → Settings → Environment Variables**, change the value for Production, then **Redeploy** the current deployment (about one minute). Every open tab picks up the change within a minute.
+
+| Variable | Effect |
+|---|---|
+| `OPS_PAUSE_TRADING=true` | Blocks new and position-increasing orders, including scale orders and TWAP slices. Closing positions, reduce-only orders and cancellations keep working. |
+| `OPS_PAUSE_WALLET_SETUP=true` | `/api/funding/sign` returns 503: no new Polymarket wallets and no gasless funding. New users wait instead of falling back to their bare wallet. |
+| `OPS_NOTICE="…"` | Shows a banner on every page (max 280 characters). |
+
+Check the live state at `/api/ops/status`. Remove the variables (or set them to `false`) and redeploy to resume.
+
+Polymarket stays reachable directly at polymarket.com, so a pause never traps a user's funds.
+
+## Incidents
+
+**Severity.** *SEV1*: funds at risk, credentials exposed, or wrong orders being sent. *SEV2*: trading or funding unavailable for many users. *SEV3*: degraded feature, workaround exists.
+
+For any SEV1 or SEV2:
+
+1. Name one incident lead. They decide; everyone else investigates.
+2. Contain first: use the pause switches above, or roll back (below).
+3. Post a short `OPS_NOTICE` so users know what is happening.
+4. Keep a timeline as you go (times, actions, findings).
+5. When resolved, write a blameless postmortem within three working days: impact, root cause, what went well, and follow-up actions with owners.
+
+### Playbooks
+
+**Wrong or unexpected orders being sent.** Set `OPS_PAUSE_TRADING=true` immediately, then roll back to the last good deployment. Identify affected accounts from Sentry and user reports; do not attempt to trade on users' behalf.
+
+**Builder credentials exposed** (committed, logged, or sent to a client). Set `OPS_PAUSE_WALLET_SETUP=true`. Revoke and recreate the keys at polymarket.com/settings?tab=builder, update `POLY_BUILDER_*` in Vercel, redeploy, then lift the pause. Review relayer activity for the old key.
+
+**Session secret exposed.** Generate a new `REWARDS_JWT_SECRET` (and `FUNDING_SESSION_SECRET` if set) with `openssl rand -base64 48` and redeploy. All sign-in cookies become invalid; users sign in again. No funds are affected.
+
+**Polymarket API or relayer outage.** Confirm on Polymarket's status channels and the dedicated engineering group. Post an `OPS_NOTICE`; pause wallet setup if relayer calls are failing. Do not retry aggressively: the app already backs off on rate limits.
+
+**Database outage** (Rewards, sync). Trading and funding are unaffected. Post a notice if needed; restore from Neon point-in-time recovery if data was lost.
+
+## Releases
+
+1. Every change lands through a pull request with passing CI (lint, typecheck, tests, build, audit) and one approving review.
+2. Check the Vercel preview deployment of the pull request: landing, markets, `/trade/6`, wallet and settings, on desktop and a phone.
+3. Merge to `master`; Vercel deploys production.
+4. Smoke production: pages load, live prices stream, `/api/ops/status` responds, `npm run smoke:mainnet` passes.
+5. Watch Sentry for 30 minutes after release.
+
+**Rollback.** Vercel → Deployments → previous production deployment → **Promote to Production**. This is instant; follow up with a revert commit so `master` matches production.
+
+## Access and secrets
+
+- Secrets live only in Vercel environment variables and the team password manager. Never in chat, email or the repository.
+- Hardware-key two-factor authentication on GitHub, Vercel, Neon, Privy, the domain registrar, email and the Polymarket builder account.
+- At least two administrators on every service; accounts belong to the company, not individuals.
+- When someone leaves: remove their access the same day and rotate any secret they could read.
+- Rotate builder credentials and session secrets at least every six months, and immediately after any suspected exposure.
+
+## Backups
+
+- Postgres (Neon): point-in-time recovery enabled; test a restore each quarter.
+- Code: GitHub, with branch protection on `master` (pull requests required, CI required, no force pushes).
