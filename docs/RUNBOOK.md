@@ -47,6 +47,8 @@ For any SEV1 or SEV2:
 
 ## Releases
 
+**Production deploys are switched off in code until launch.** `apps/web/vercel.json` sets `git.deploymentEnabled` to `false` for `master` and `main`, so pushes and merges there do not deploy production. To release: remove that block in a reviewed pull request (or deploy deliberately with `vercel --prod`), with the owner's explicit go-ahead.
+
 1. Every change lands through a pull request with passing CI (lint, typecheck, tests, build, audit) and one approving review.
 2. Check the Vercel preview deployment of the pull request: landing, markets, `/trade/6`, wallet and settings, on desktop and a phone.
 3. Merge to `master`; Vercel deploys production.
