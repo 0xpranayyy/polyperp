@@ -1,5 +1,19 @@
 const path = require('path');
 
+/**
+ * Baseline security headers. The CSP here only restricts framing, plugins and
+ * <base>, which cannot break wallet or market integrations; a full script/connect
+ * allow-list should follow once production traffic shows every origin in use.
+ */
+const SECURITY_HEADERS = [
+  { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Permissions-Policy', value: 'microphone=(), geolocation=(), browsing-topics=()' },
+];
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Monorepo: trace files from workspace root (hoisted next / shared package)
@@ -7,6 +21,10 @@ const nextConfig = {
   transpilePackages: ['@polyperp/shared', '@polymarket/client'],
   // Rewards DB drivers run server-side only; PGlite ships WASM and is used in local dev.
   serverExternalPackages: ['postgres', '@electric-sql/pglite'],
+  poweredByHeader: false,
+  async headers() {
+    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+  },
   webpack: (config) => {
     config.externals.push('pino-pretty', 'lokijs', 'encoding');
     config.resolve.fallback = {
