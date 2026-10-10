@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ArrowDown, ArrowUp, ArrowUpDown, Search, SearchX, Star } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, Search, SearchX, SlidersHorizontal, Star } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
 import { EmptyState, Skeleton, Tabs } from '@/components/ui';
 import { fmtFundingRate, fmtPrice, fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { useWatchlist } from '@/lib/watchlist';
+import { annualizedFunding, applyScreen, DEFAULT_SCREEN, PRESETS, type Screen } from '@/lib/screener';
 
 type Category = AssetClass | 'all' | 'watchlist';
 type SortKey = 'symbol' | 'price' | 'change' | 'funding' | 'oi' | 'volume' | 'leverage';
@@ -89,6 +90,9 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
   const [category, setCategory] = useState<Category>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'volume', dir: 'desc' });
+  const [screen, setScreen] = useState<Screen>(DEFAULT_SCREEN);
+  const [screenOpen, setScreenOpen] = useState(false);
+  const screenActive = screen.preset !== 'none' || screen.minVolume > 0 || screen.minOpenInterest > 0 || screen.hideCloseOnly;
   const watch = useWatchlist((s) => s.ids);
   const hydrate = useWatchlist((s) => s.hydrate);
   useEffect(() => { hydrate(); }, [hydrate]);
@@ -104,6 +108,8 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
     const list = markets.filter((m) =>
       (category === 'all' || (category === 'watchlist' ? watch.includes(m.id) : m.assetClass === category))
       && (!q || m.symbol.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || (m.displaySymbol ?? '').toLowerCase().includes(q)));
+    const screened = applyScreen(list, screen);
+    if (screened) return screened;
     const dir = sort.dir === 'asc' ? 1 : -1;
     return [...list].sort((a, b) => {
       const va = sortValue(a, sort.key);
@@ -115,7 +121,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
       if (vb === Number.NEGATIVE_INFINITY) return -1;
       return ((va as number) - (vb as number)) * dir;
     });
-  }, [markets, category, query, sort, watch]);
+  }, [markets, category, query, sort, watch, screen]);
 
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'symbol' ? 'asc' : 'desc' }));
@@ -132,6 +138,11 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
           />
         </div>
         <div className="flex items-center gap-2">
+          <button type="button" aria-expanded={screenOpen} aria-controls="market-screener" onClick={() => setScreenOpen((o) => !o)}
+            className={clsx('flex h-10 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm transition-colors focus-ring',
+              screenActive ? 'border-brand/40 bg-brand/[0.08] text-white' : 'border-white/[0.09] bg-white/[0.03] text-text-muted hover:text-white')}>
+            <SlidersHorizontal aria-hidden="true" size={14} />Screener{screenActive && <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-label="active" />}
+          </button>
           <label className="relative flex-1 lg:w-64 lg:flex-none">
             <span className="sr-only">Search markets</span>
             <Search aria-hidden="true" size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
@@ -161,6 +172,42 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
           </label>
         </div>
       </div>
+
+      {screenOpen && (
+        <div id="market-screener" className="surface-card mb-4 rounded-[var(--radius-panel)] border border-border p-4">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Screener presets">
+            {PRESETS.map((p) => (
+              <button key={p.id} type="button" title={p.hint} aria-pressed={screen.preset === p.id}
+                onClick={() => setScreen((s) => ({ ...s, preset: s.preset === p.id ? 'none' : p.id }))}
+                className={clsx('rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-ring',
+                  screen.preset === p.id ? 'border-white bg-white text-black' : 'border-white/[0.12] text-text-muted hover:text-white')}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 flex flex-wrap items-end gap-3 text-xs">
+            {([
+              ['minVolume', '24h volume at least', [0, 1e5, 1e6, 1e7]],
+              ['minOpenInterest', 'Open interest at least', [0, 1e5, 1e6, 1e7]],
+            ] as const).map(([key, label, opts]) => (
+              <label key={key} className="flex flex-col gap-1 text-text-muted">
+                {label}
+                <select value={screen[key]} onChange={(e) => setScreen((s) => ({ ...s, [key]: Number(e.target.value) }))}
+                  className="h-9 rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] px-2 text-sm text-white focus:border-brand/50 focus:outline-none">
+                  {opts.map((v) => <option key={v} value={v}>{v === 0 ? 'Any' : fmtUsd(v)}</option>)}
+                </select>
+              </label>
+            ))}
+            <label className="flex min-h-9 items-center gap-2 text-text-muted">
+              <input type="checkbox" className="h-4 w-4 accent-white" checked={screen.hideCloseOnly} onChange={(e) => setScreen((s) => ({ ...s, hideCloseOnly: e.target.checked }))} />
+              Hide close-only markets
+            </label>
+            <span className="ml-auto text-text-dim" role="status">{rows.length} market{rows.length === 1 ? '' : 's'}{screen.preset !== 'none' ? ', ranked by the preset' : ''}</span>
+            {screenActive && <button type="button" onClick={() => setScreen(DEFAULT_SCREEN)} className="text-text-muted underline-offset-4 hover:text-white hover:underline focus-ring rounded">Reset</button>}
+          </div>
+          <p className="mt-3 text-[11px] text-text-dim">Funding shows the rate per funding interval; hover a rate for its simple annualized value. Positive funding means longs pay shorts.</p>
+        </div>
+      )}
 
       {loading && markets.length === 0 ? (
         <div role="status" aria-live="polite" aria-busy="true" className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
@@ -251,7 +298,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                           {fmtChange(m)}
                         </span>
                       </span>
-                      <span className={clsx('hidden lg:block text-right font-data text-xs tabular-nums',
+                      <span title={`${(annualizedFunding(m.fundingRate, m.fundingIntervalHours) * 100).toFixed(2)}% annualized`} className={clsx('hidden lg:block text-right font-data text-xs tabular-nums',
                         m.fundingRate > 0 ? 'text-red' : m.fundingRate < 0 ? 'text-green' : 'text-text-muted')}>
                         {fmtFundingRate(m.fundingRate)}
                       </span>
