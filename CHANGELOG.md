@@ -16,6 +16,12 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Portfolio stress test: see PnL change and which positions would be liquidated if prices move by a chosen percentage.
 - Shareable PnL cards for positions and closed trades, with an option to hide dollar amounts and the trader's referral link.
 - Public market pages (`/markets/btc` and so on) with live stats, Open Graph images, a sitemap and robots.txt.
+- Jurisdiction blocking: trading and funding pages are unavailable from countries in a configurable list, with a clear explanation page.
+- 1m and 5m candles, and a chart tool that sets the order ticket's limit price from a click.
+- Buy USDC with a card from the Wallet page (Privy funding; off until enabled).
+- Internal team dashboard with operations status, platform numbers and a configuration checklist.
+- Optional cookieless page-view analytics (off by default; the privacy text adapts).
+- Browser tests of the main pages on desktop and phone, run in CI.
 - Chart indicators (MA, EMA, Bollinger Bands, volume, RSI, MACD), drawing tools (horizontal lines, trendlines; select, drag, delete) and seven days of history.
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.
@@ -31,6 +37,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- Public market pages returned 404 when Polymarket's API was briefly unavailable.
+- Signed-in sync and Rewards failed under a local production build.
 - Trading session keys piled up at Polymarket until the wallet hit `proxy_limit_reached`: sign-out never revoked keys, renewals left the old key active, and simultaneous opens created extra keys.
 - The Overview panel's 24h high and low used the chart's full history instead of the last 24 hours.
 - Minimum order sizes showed floating-point noise (0.00013000000000000002).
