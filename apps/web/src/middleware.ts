@@ -8,7 +8,7 @@ import { isBlocked, isRestrictedPath, parseCountryList } from '@/lib/geo';
  */
 export function middleware(req: NextRequest) {
   const blocked = parseCountryList(process.env.GEO_BLOCKED_COUNTRIES);
-  if (blocked.size === 0) return NextResponse.next();
+  if (blocked.size === 0 || !isRestrictedPath(req.nextUrl.pathname)) return NextResponse.next();
   const country = req.headers.get('x-vercel-ip-country')
     ?? (process.env.NODE_ENV !== 'production' || !process.env.VERCEL ? process.env.GEO_DEV_COUNTRY : null);
   if (!isBlocked(country, blocked)) return NextResponse.next();

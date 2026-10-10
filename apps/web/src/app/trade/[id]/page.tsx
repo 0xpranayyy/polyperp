@@ -32,6 +32,8 @@ import type { Candle } from '@polyperp/shared';
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
 const CANDLE_POLL_MS = 60_000;
+/** 1m and 5m candles move too fast for a one-minute refresh. Still one request per poll. */
+const FAST_CANDLE_POLL_MS = 15_000;
 
 export default function TradePage() {
   const params = useParams();
@@ -119,9 +121,10 @@ export default function TradePage() {
 
   useEffect(() => {
     void loadCandles();
-    const interval = setInterval(() => void loadCandles(), CANDLE_POLL_MS);
+    const fast = chartInterval === '1m' || chartInterval === '5m';
+    const interval = setInterval(() => void loadCandles(), fast ? FAST_CANDLE_POLL_MS : CANDLE_POLL_MS);
     return () => clearInterval(interval);
-  }, [loadCandles]);
+  }, [loadCandles, chartInterval]);
 
   useEffect(() => {
     if (!marketId || depthFeedLive) return;

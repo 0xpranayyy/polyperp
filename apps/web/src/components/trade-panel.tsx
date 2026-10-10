@@ -139,6 +139,18 @@ export function TradePanel({
     setUsdAmount(budgetUsd.toFixed(2));
     setSize(sizeFromUsd(budgetUsd, priceNum, market));
   };
+  // "Set limit price from chart": the chart sends the clicked price.
+  useEffect(() => {
+    const onPrice = (e: Event) => {
+      const d = (e as CustomEvent<{ symbol: string; price: number }>).detail;
+      if (!d || d.symbol !== market.symbol || !(d.price > 0)) return;
+      setOrderType('limit');
+      setPrice(d.price.toFixed(market.priceDecimals ?? 2));
+    };
+    window.addEventListener('perpsx:chart-price', onPrice);
+    return () => window.removeEventListener('perpsx:chart-price', onPrice);
+  }, [market.symbol, market.priceDecimals]);
+
   // Keyboard shortcuts register once per wallet/leverage change; read the
   // latest closure so a size shortcut uses the current price and market.
   const applyNotionalBudgetRef = useRef(applyNotionalBudget);

@@ -2,7 +2,7 @@
 
 import { Spinner } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Minus, TrendingUp, Trash2 } from 'lucide-react';
+import { Crosshair, Minus, TrendingUp, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import {
   LineStyle,
@@ -23,6 +23,8 @@ const CHART_GREEN = '#00e676';
 const CHART_RED = '#ff5252';
 
 const INTERVALS = [
+  { id: '1m', label: '1m' },
+  { id: '5m', label: '5m' },
   { id: '15m', label: '15m' },
   { id: '1h', label: '1H' },
   { id: '4h', label: '4H' },
@@ -103,7 +105,7 @@ export function PriceChart({
   const [hasData, setHasData] = useState(false);
   const [indicators, setIndicators] = useState<IndicatorId[]>([]);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
-  const [tool, setTool] = useState<'h' | 't' | null>(null);
+  const [tool, setTool] = useState<'h' | 't' | 'p' | null>(null);
   const [pending, setPending] = useState<{ time: number; price: number } | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const toolRef = useRef(tool);
@@ -186,6 +188,12 @@ export function PriceChart({
       const raw = series.coordinateToPrice(point.y);
       if (raw == null) return;
       const price = Number(raw.toPrecision(6));
+      if (mode === 'p') {
+        // Hand the clicked price to the order ticket as a limit price.
+        window.dispatchEvent(new CustomEvent('perpsx:chart-price', { detail: { symbol, price } }));
+        setTool(null);
+        return;
+      }
       if (mode === 'h') {
         setDrawings((cur) => { const next = [...cur, { kind: 'h' as const, price }]; writeJson(drawKey(symbol), next); return next; });
         setTool(null);
@@ -479,7 +487,7 @@ export function PriceChart({
           );
         })}
         <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-        {([['h', 'Horizontal line', Minus], ['t', 'Trendline', TrendingUp]] as const).map(([id, label, Icon]) => (
+        {([['p', 'Set limit price from chart', Crosshair], ['h', 'Horizontal line', Minus], ['t', 'Trendline', TrendingUp]] as const).map(([id, label, Icon]) => (
           <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label}
             onClick={() => { setTool(tool === id ? null : id); setPending(null); }}
             className={clsx('flex h-6 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring', tool === id ? 'bg-white text-black' : 'text-text-dim hover:text-white')}>
@@ -500,7 +508,7 @@ export function PriceChart({
         )}
         {tool && (
           <span className="ml-auto shrink-0 pl-2 text-text-muted" role="status">
-            {tool === 'h' ? 'Click a price to place the line' : pending ? 'Click the second point' : 'Click the first point'}
+            {tool === 'p' ? 'Click a price to use it as your limit price' : tool === 'h' ? 'Click a price to place the line' : pending ? 'Click the second point' : 'Click the first point'}
           </span>
         )}
         {!tool && selected != null && <span className="ml-auto shrink-0 pl-2 text-text-dim" role="status">Drag or press Delete</span>}

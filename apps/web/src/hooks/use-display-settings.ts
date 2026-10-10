@@ -21,13 +21,13 @@ export function useUserSettings() {
 export function useDisplaySettings() {
   const settings = useUserSettings();
   const chartInterval = settings.trading.chartInterval;
-  const iv = chartInterval === '15m' || chartInterval === '1h' || chartInterval === '4h' || chartInterval === '1d'
+  const iv = ['1m', '5m', '15m', '1h', '4h', '1d'].includes(chartInterval)
     ? chartInterval
     : '1h';
 
   return {
     compact: settings.display.compactMode,
-    chartInterval: iv as '15m' | '1h' | '4h' | '1d',
+    chartInterval: iv as '1m' | '5m' | '15m' | '1h' | '4h' | '1d',
     showPnlInHeader: settings.trading.showPnlInHeader,
   };
 }

@@ -368,11 +368,13 @@ export const api = {
     return trades.slice(0, 50);
   },
 
-  getCandles: async (id: string, interval: '15m' | '1h' | '4h' | '1d' = '1h') => {
+  getCandles: async (id: string, interval: '1m' | '5m' | '15m' | '1h' | '4h' | '1d' = '1h') => {
     if (USE_LOCAL_API) return localReq<Candle[]>(`/markets/${id}/candles`);
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketById(id);
     const intervalMap = {
+      '1m': PerpsKlineInterval.OneMinute,
+      '5m': PerpsKlineInterval.FiveMinutes,
       '15m': PerpsKlineInterval.FifteenMinutes,
       '1h': PerpsKlineInterval.OneHour,
       '4h': PerpsKlineInterval.FourHours,
@@ -380,8 +382,8 @@ export const api = {
     } as const;
     // Enough history for the indicators (MACD needs 34 bars). The SDK defaults
     // to the last 24h without `start`; one request still returns all of these.
-    const limit = interval === '15m' ? 192 : interval === '1h' ? 168 : 180;
-    const barMs = { '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 }[interval];
+    const limit = interval === '1m' ? 240 : interval === '5m' ? 288 : interval === '15m' ? 192 : interval === '1h' ? 168 : 180;
+    const barMs = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 }[interval];
     const pages = getPublicClient().listPerpsCandles({
       instrumentId: market.instrumentId!,
       interval: intervalMap[interval],
