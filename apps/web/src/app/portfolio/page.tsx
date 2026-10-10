@@ -10,6 +10,7 @@ import { AccountPageGate } from '@/components/account-page-gate';
 import { PositionsTable } from '@/components/positions-table';
 import { EquityChart, rangeToQuery, type EquityRange } from '@/components/equity-chart';
 import { RealizedPnl } from '@/components/account/realized-pnl';
+import { PortfolioRisk } from '@/components/account/portfolio-risk';
 import { PortfolioHero } from '@/components/account/portfolio-hero';
 import { Card, PageHeader } from '@/components/ui';
 import { Button } from '@/components/ui';
@@ -116,6 +117,8 @@ export default function PortfolioPage() {
 
 
         {account.token && <RealizedPnl token={account.token} />}
+
+        <PortfolioRisk positions={positions} markets={markets} />
 
         <section aria-labelledby="positions-heading" className="mb-8">
           <div className="mb-3 flex items-center justify-between">
