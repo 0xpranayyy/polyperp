@@ -15,7 +15,6 @@ import { signedUsd, timeAgo, usd } from '@/lib/format-account';
 import { WalletBalance } from '@/components/account/wallet-balance';
 import { FundingOutcomeError, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { IndeterminateResultError } from '@/lib/retry';
-import { isGaslessEnabled } from '@/lib/polymarket/relayer-auth';
 import type { LedgerEntry } from '@polyperp/shared';
 import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
 import { formatEther } from 'viem';
@@ -119,7 +118,6 @@ export default function WalletPage() {
   const [lastError, setLastError] = useState<string | null>(null);
   const [retryAction, setRetryAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
-  const [gasless, setGasless] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
   const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr'>('wallet');
@@ -135,14 +133,14 @@ export default function WalletPage() {
   const selfCustodyAccount = !!polymarketWallet && !!token && polymarketWallet.toLowerCase() === token.toLowerCase();
   const [setupAvailable, setSetupAvailable] = useState(false);
   useEffect(() => { void walletSetupAvailable().then(setSetupAvailable); }, []);
+  // Deposit Wallet accounts fund through the relayer when the server can sign
+  // for it (see getFundingClientForActiveAccount); own-wallet accounts pay gas.
+  const gasless = setupAvailable && !!polymarketWallet && !selfCustodyAccount;
   const pol = usePolBalance(selfCustodyAccount && !gasless ? polymarketWallet : null, ledger.length);
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
 
   const fundingReady = !!token && canTrade;
 
-  useEffect(() => {
-    void isGaslessEnabled().then(setGasless);
-  }, []);
 
   const loadLedger = useCallback(async () => {
     if (!account.token || !account.canTrade) return;

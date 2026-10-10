@@ -1,12 +1,11 @@
 'use client';
 
-import { remoteBuilderSigning, type ApiKeyAuthorization } from '@polymarket/client';
-
 /**
- * Builder attribution for the Polymarket Builders Program.
+ * Builder attribution status for the Polymarket Builders Program.
  *
- * The Builder secret stays server-side (see /api/builder/sign); the browser
- * only learns whether attribution is configured, via /api/builder/status.
+ * The Builder secret stays server-side; the browser only learns whether
+ * attribution is configured and the public builder code, via
+ * /api/builder/status. Relayer requests are signed by /api/funding/sign.
  *
  * Attribution is what credits routed volume to our builder profile and puts us
  * on builders.polymarket.com, so it should be ON wherever it CAN be on. It is
@@ -55,24 +54,4 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
 
   cached = await inflight;
   return cached;
-}
-
-/** Synchronous view of the last known status; null until first fetch resolves. */
-export function getCachedBuilderStatus(): BuilderStatus | null {
-  return FORCE_DISABLED ? DISABLED : cached;
-}
-
-/**
- * Authorizes SDK requests under our builder profile via remote HMAC signing.
- *
- * Returns undefined when attribution is unavailable, so an unconfigured
- * environment trades unattributed rather than failing every request.
- */
-export function builderAttributionAuth(): ApiKeyAuthorization | undefined {
-  if (FORCE_DISABLED) return undefined;
-  // A null cache means status has not resolved yet. Attribution is best-effort
-  // per request, so attach the signer optimistically: /api/builder/sign answers
-  // 503 when unconfigured and the SDK proceeds unattributed.
-  if (cached && !cached.attributionEnabled) return undefined;
-  return remoteBuilderSigning({ url: '/api/builder/sign' });
 }

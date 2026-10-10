@@ -38,11 +38,7 @@ let sessionListenerAbort: AbortController | null = null;
 const sessionHandlers = new Set<(event: PerpsSessionEvent) => void>();
 const metaListeners = new Set<() => void>();
 
-/**
- * Relayer API keys stay server-side (POLYMARKET_RELAYER_*). When configured,
- * the SDK fetches relayer headers from /api/relayer/authorize for gasless
- * approvals and deposits. Otherwise the user pays Polygon gas.
- */
+/** Shared read-only client for public market data. */
 export function getPublicClient() {
   if (!publicClient) {
     publicClient = createPublicClient();
