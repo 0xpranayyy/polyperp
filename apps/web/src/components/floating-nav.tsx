@@ -23,6 +23,7 @@ import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { WalletConnectButton } from './wallet-connect-button';
 import { SessionIndicator } from './session-indicator';
+import { NotificationBell } from './notification-bell';
 import { RewardsChip } from './rewards/rewards-chip';
 import { AccountMenu, AccountPanel, DepositButton } from './account-menu';
 import { NavBrandMark } from '@/components/brand/logo';
@@ -126,6 +127,7 @@ export function FloatingNav() {
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <SessionIndicator compact />
               <RewardsChip className="hidden xl:flex" />
+              <NotificationBell />
 
               <button
                 type="button"

@@ -306,6 +306,21 @@ export const api = {
     return parsePnlPoints(raw);
   },
 
+  /** Newest account notifications (one page) and the unread count. */
+  getNotifications: async (_token: string, limit = 50) => {
+    const session = requireSession();
+    const [page, unread] = await Promise.all([
+      session.listNotifications({ limit }).firstPage(),
+      session.fetchUnreadNotificationsCount().catch(() => null),
+    ]);
+    return { items: page.items as unknown as Record<string, unknown>[], unread: unread == null ? null : Number(unread) };
+  },
+
+  /** Mark everything up to (and including) this notification read. */
+  markNotificationsRead: async (_token: string, upTo: { id: string; timestamp: number }) => {
+    await requireSession().markNotificationsRead({ upTo });
+  },
+
   getMarkets: async (assetClass?: string) => {
     if (USE_LOCAL_API) return localReq<Market[]>(assetClass ? `/markets?assetClass=${assetClass}` : '/markets');
     const markets = await loadMarkets();

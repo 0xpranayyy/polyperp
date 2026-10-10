@@ -10,6 +10,8 @@ import { notifyBrowser } from '@/lib/browser-notify';
 import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
 import { fmtPrice } from '@/lib/format-market';
+import { useNotifications } from '@/lib/notification-store';
+import { describeNotification, URGENT_TYPES } from '@/lib/notifications';
 
 /** Reconcile local state from Polymarket session events (order, fill, portfolio). */
 export function PolymarketSessionSync() {
@@ -30,6 +32,16 @@ export function PolymarketSessionSync() {
           return;
         }
 
+        if (event.type === 'notification') {
+          const ev = event as unknown as { payload: Record<string, unknown>; timestamp?: number };
+          const added = useNotifications.getState().push(ev.payload, ev.timestamp);
+          if (added && URGENT_TYPES.has(added.type)) {
+            const m = markets.find((x) => x.instrumentId === added.instrumentId);
+            const v = describeNotification(added, m?.symbol ?? 'a market', (p) => fmtPrice(p, m?.priceDecimals ?? 2));
+            pushToast(`${v.title} · ${v.body}`, v.tone === 'bad' ? 'error' : 'info');
+          }
+          return;
+        }
         if (event.type === 'portfolio') {
           const portfolio = event.payload;
           useStore.setState({
