@@ -194,7 +194,32 @@ export function getAccountIdentity() {
   return secureClient?.account ?? null;
 }
 
-export async function openPolymarketSession(
+/**
+ * One session open at a time. Each open without reusable credentials creates
+ * a new delegated key ("proxy") at Polymarket, and the venue caps how many a
+ * wallet may hold (`proxy_limit_reached`). Concurrent callers — the auth sync,
+ * the renew timer, React's development double-mount — share one attempt
+ * instead of each creating a key.
+ */
+let openInflight: { key: string; promise: Promise<PerpsSession> } | null = null;
+
+function singleFlight(key: string, run: () => Promise<PerpsSession>): Promise<PerpsSession> {
+  if (openInflight?.key === key) return openInflight.promise;
+  const promise = run().finally(() => { if (openInflight?.promise === promise) openInflight = null; });
+  openInflight = { key, promise };
+  return promise;
+}
+
+export function openPolymarketSession(
+  walletClient: WalletClient,
+  resume?: PerpsCredentials | null,
+  accountWallet?: string,
+): Promise<PerpsSession> {
+  const signer = walletClient.account?.address?.toLowerCase() ?? '';
+  return singleFlight(`open:${signer}:${accountWallet?.toLowerCase() ?? ''}`, () => openSessionOnce(walletClient, resume, accountWallet));
+}
+
+async function openSessionOnce(
   walletClient: WalletClient,
   resume?: PerpsCredentials | null,
   accountWallet?: string,
@@ -272,18 +297,43 @@ export async function openPolymarketSession(
   return activeSession;
 }
 
-/** Force a new session (wallet may prompt to sign). Clears expired/near-expiry credentials. */
-export async function renewPolymarketSession(
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Force a new session (the wallet prompts to sign). The replaced key is
+ * revoked at Polymarket when it still has more than a day left, so renewals
+ * do not pile up keys toward the venue's per-wallet limit; a key that is
+ * about to expire is left to lapse rather than asking for another signature.
+ */
+export function renewPolymarketSession(
   walletClient: WalletClient,
   accountWallet?: string,
 ): Promise<PerpsSession> {
-  if (!walletClient.account?.address) throw new Error('Wallet address unavailable');
-  // Keep trading as the same Polymarket account across a renewal.
-  const current = accountWallet ?? secureClient?.account.wallet;
-  clearStoredCredentials();
-  if (!accountWallet) clearResolvedAccount();
-  await closePolymarketSession();
-  return openPolymarketSession(walletClient, null, current);
+  const signer = walletClient.account?.address;
+  if (!signer) return Promise.reject(new Error('Wallet address unavailable'));
+  return singleFlight(`renew:${signer.toLowerCase()}`, async () => {
+    // Keep trading as the same Polymarket account across a renewal.
+    const current = accountWallet ?? secureClient?.account.wallet;
+    const previous = activeSession?.credentials ?? (current ? loadStoredCredentials(current) : null);
+    clearStoredCredentials();
+    if (!accountWallet) clearResolvedAccount();
+    await closePolymarketSession();
+    const session = await openSessionOnce(walletClient, null, current);
+    if (previous && previous.proxy !== session.credentials.proxy && previous.expiresAt - Date.now() > DAY_MS) {
+      await revokeProxy(previous.proxy);
+    }
+    return session;
+  });
+}
+
+async function revokeProxy(proxy: string): Promise<boolean> {
+  if (!secureClient) return false;
+  try {
+    await secureClient.revokePerpsCredentials({ proxy });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -296,16 +346,10 @@ export async function renewPolymarketSession(
  * did not.
  */
 export async function revokePolymarketSession(): Promise<boolean> {
-  const client = secureClient as unknown as {
-    revokePerpsCredentials?: () => Promise<unknown>;
-  } | null;
-  if (!client?.revokePerpsCredentials) return false;
-  try {
-    await client.revokePerpsCredentials();
-    return true;
-  } catch {
-    return false;
-  }
+  // The venue revokes by proxy address; calling without one was always rejected.
+  const proxy = activeSession?.credentials.proxy
+    ?? (secureClient ? loadStoredCredentials(String(secureClient.account.wallet))?.proxy : undefined);
+  return proxy ? revokeProxy(proxy) : false;
 }
 
 export async function closePolymarketSession() {

@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { useCallback, useEffect, useState } from 'react';
 import {
   getSessionMeta,
@@ -67,7 +68,7 @@ export function useTradingSession(): TradingSessionState {
       return true;
     } catch (err) {
       captureException(err, { source: 'renew-session' });
-      pushToast(err instanceof Error ? err.message : 'Failed to renew session', 'error');
+      pushToast(sessionErrorMessage(err, 'Failed to renew session'), 'error');
       return false;
     } finally {
       setRenewing(false);

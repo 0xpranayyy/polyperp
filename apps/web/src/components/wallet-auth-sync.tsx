@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { useEffect, useRef } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useRouter, usePathname } from 'next/navigation';
@@ -96,7 +97,7 @@ export function WalletAuthSync() {
         console.error('Polymarket session failed:', err);
         captureException(err, { source: 'wallet-auth-sync' });
         pushToast(
-          err instanceof Error ? err.message : 'Could not open your trading session',
+          sessionErrorMessage(err, 'Could not open your trading session'),
           'error',
         );
       } finally {
