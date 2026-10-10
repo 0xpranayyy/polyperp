@@ -127,6 +127,8 @@ export interface Order {
   clientOrderId?: string;
   createdAt: string;
   updatedAt: string;
+  /** Present on take-profit / stop-loss orders: they act at `triggerPrice`, not `price`. */
+  tpsl?: { kind: 'tp' | 'sl'; scope: 'order' | 'position'; triggerPrice: number; armedQuantity?: number };
 }
 
 export interface Fill {

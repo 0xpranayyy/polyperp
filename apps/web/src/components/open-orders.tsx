@@ -108,14 +108,24 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                   <span className={clsx('text-xs font-medium', o.side === 'buy' ? 'text-green' : 'text-red')}>
                     {o.side === 'buy' ? 'Buy' : 'Sell'}
                   </span>
-                  <span className="text-xs text-text-muted capitalize">{o.type}</span>
-                  <span className="text-xs text-text-dim">{o.timeInForce}</span>
+                  {o.tpsl ? (
+                    <span className={clsx('text-xs font-medium', o.tpsl.kind === 'tp' ? 'text-green' : 'text-amber-400')}>
+                      {o.tpsl.kind === 'tp' ? 'Take profit' : 'Stop loss'}{o.tpsl.scope === 'position' ? ' · whole position' : ''}
+                    </span>
+                  ) : (
+                    <>
+                      <span className="text-xs text-text-muted capitalize">{o.type}</span>
+                      <span className="text-xs text-text-dim">{o.timeInForce}</span>
+                    </>
+                  )}
                   {o.status === 'pending' && (
                     <span className="text-xs text-amber-400">Pending</span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">
-                  <span>${fmtPrice(o.price, decimalsFor(o.marketId))}</span>
+                  {o.tpsl
+                    ? <span>Triggers at ${fmtPrice(o.tpsl.triggerPrice, decimalsFor(o.marketId))}</span>
+                    : <span>${fmtPrice(o.price, decimalsFor(o.marketId))}</span>}
                   <span className="text-text-muted">{o.filledSize}/{o.size}</span>
                 </div>
               </div>

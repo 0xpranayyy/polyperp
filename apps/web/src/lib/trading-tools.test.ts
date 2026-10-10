@@ -70,4 +70,15 @@ describe('chart lines', () => {
     const lines = chartLines('6', [pos, { ...pos, marketId: '7' }], [order({}), order({ marketId: '7' }), order({ type: 'market' }), order({ status: 'filled' })], (n) => n.toString());
     expect(lines.map((l) => l.title)).toEqual(['Long 0.5 entry', 'Liquidation', 'Buy 0.75 @ 80000']);
   });
+
+  it('draws TP/SL at their trigger price, not their limit price', () => {
+    const lines = chartLines('6', [], [
+      order({ side: 'sell', price: 89_000, tpsl: { kind: 'tp', scope: 'position', triggerPrice: 90_000 } }),
+      order({ side: 'sell', price: 70_000, size: 0.5, filledSize: 0, tpsl: { kind: 'sl', scope: 'order', triggerPrice: 71_000 } }),
+    ], (n) => n.toString());
+    expect(lines).toEqual([
+      { price: 90_000, color: '#00e676', title: 'TP position', style: 'dotted' },
+      { price: 71_000, color: '#ff9f43', title: 'SL 0.5', style: 'dotted' },
+    ]);
+  });
 });

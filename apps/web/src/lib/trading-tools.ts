@@ -88,12 +88,12 @@ export function slippageLimit(side: 'buy' | 'sell', reference: number, slippageP
 
 export interface ChartLine { price: number; color: string; title: string; style: 'solid' | 'dashed' | 'dotted' }
 
-export const LINE_COLORS = { entry: '#d4d4d4', liq: '#ff5252', order: '#7cc4ff' };
+export const LINE_COLORS = { entry: '#d4d4d4', liq: '#ff5252', order: '#7cc4ff', tp: '#00e676', sl: '#ff9f43' };
 
 /**
- * Price lines for one market: position entry, liquidation, and resting limit
- * orders. Position TP/SL prices are not part of the portfolio data the app
- * receives, so they are not drawn rather than guessed.
+ * Price lines for one market: position entry, liquidation, take-profit /
+ * stop-loss triggers (from the open orders' `tpsl` fields), and resting limit
+ * orders.
  */
 export function chartLines(marketId: string, positions: Position[], orders: Order[], fmt: (n: number) => string): ChartLine[] {
   const lines: ChartLine[] = [];
@@ -104,8 +104,15 @@ export function chartLines(marketId: string, positions: Position[], orders: Orde
     if (p.liquidationPrice > 0) lines.push({ price: p.liquidationPrice, color: LINE_COLORS.liq, title: 'Liquidation', style: 'dashed' });
   }
   for (const o of orders) {
-    if (o.marketId !== marketId || !(o.price > 0) || o.type !== 'limit') continue;
+    if (o.marketId !== marketId) continue;
     if (o.status !== 'open' && o.status !== 'partial' && o.status !== 'pending') continue;
+    if (o.tpsl) {
+      // TP/SL act at the trigger price; their limit price is only used after triggering.
+      const qty = o.tpsl.scope === 'position' ? 'position' : String(o.tpsl.armedQuantity ?? Math.max(0, o.size - (o.filledSize ?? 0)));
+      lines.push({ price: o.tpsl.triggerPrice, color: o.tpsl.kind === 'tp' ? LINE_COLORS.tp : LINE_COLORS.sl, title: `${o.tpsl.kind === 'tp' ? 'TP' : 'SL'} ${qty}`, style: 'dotted' });
+      continue;
+    }
+    if (!(o.price > 0) || o.type !== 'limit') continue;
     const remaining = Math.max(0, o.size - (o.filledSize ?? 0));
     lines.push({ price: o.price, color: LINE_COLORS.order, title: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${remaining} @ ${fmt(o.price)}`, style: 'dashed' });
   }

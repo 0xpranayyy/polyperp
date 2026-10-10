@@ -239,6 +239,16 @@ export function perpsOrderToOrder(o: PerpsOrder, marketId: string): Order {
     sequence: 0,
     createdAt: new Date(Number(o.createdTimestamp)).toISOString(),
     updatedAt: new Date(Number(o.updatedTimestamp)).toISOString(),
+    ...(o.tpSl && Number.isFinite(parseFloat(String(o.tpSl.triggerPrice)))
+      ? {
+          tpsl: {
+            kind: String(o.tpSl.kind) === 'tp' ? 'tp' as const : 'sl' as const,
+            scope: String(o.tpSl.scope) === 'position' ? 'position' as const : 'order' as const,
+            triggerPrice: parseFloat(String(o.tpSl.triggerPrice)),
+            ...(o.tpSl.armedQuantity != null ? { armedQuantity: parseFloat(String(o.tpSl.armedQuantity)) } : {}),
+          },
+        }
+      : {}),
   };
 }
 
