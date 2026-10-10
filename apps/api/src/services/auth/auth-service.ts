@@ -8,7 +8,7 @@ import type { SqliteStore } from '../../db/sqlite';
 const DEFAULT_SETTINGS: UserSettings = {
   defaultLeverage: 5,
   defaultMarginMode: 'isolated',
-  notifications: { priceAlerts: true, liquidationWarnings: true, fillNotifications: true, fundingReminders: false },
+  notifications: { priceAlerts: true, liquidationWarnings: true, fillNotifications: true, fundingReminders: false, sounds: true },
   trading: { confirmOrders: true, showPnlInHeader: true, chartInterval: '1h', maxSlippagePct: 1, autoCancel: false },
   display: { compactMode: false, showFundingOverlay: true },
 };

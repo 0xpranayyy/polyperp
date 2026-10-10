@@ -11,6 +11,7 @@ import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
 import { fmtPrice } from '@/lib/format-market';
 import { useNotifications } from '@/lib/notification-store';
+import { playSound } from '@/lib/sounds';
 import { describeNotification, URGENT_TYPES } from '@/lib/notifications';
 
 /** Reconcile local state from Polymarket session events (order, fill, portfolio). */
@@ -39,6 +40,7 @@ export function PolymarketSessionSync() {
             const m = markets.find((x) => x.instrumentId === added.instrumentId);
             const v = describeNotification(added, m?.symbol ?? 'a market', (p) => fmtPrice(p, m?.priceDecimals ?? 2));
             pushToast(`${v.title} · ${v.body}`, v.tone === 'bad' ? 'error' : 'info');
+            if (v.tone === 'bad') playSound('warning');
           }
           return;
         }
@@ -63,6 +65,7 @@ export function PolymarketSessionSync() {
               const sym = market?.symbol ?? String(fill.instrumentId);
               const text = `${mapped.side === 'buy' ? 'Bought' : 'Sold'} ${mapped.size} ${sym} at $${fmtPrice(mapped.price, market?.priceDecimals ?? 2)}`;
               pushToast(`Filled · ${text}`, 'success');
+              playSound('fill');
               notifyBrowser('PerpsX fill', text, token);
             }
           });

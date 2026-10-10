@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
     liquidationWarnings: true,
     fillNotifications: true,
     fundingReminders: false,
+    sounds: true,
   },
   trading: {
     confirmOrders: true,

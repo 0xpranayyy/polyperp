@@ -354,6 +354,12 @@ export default function SettingsPage() {
           {tab === 'alerts' && (
             <SettingSection title="Notifications">
               <SettingToggle
+                label="Sounds"
+                desc="A short sound for fills, triggered price alerts and liquidation warnings"
+                checked={settings.notifications.sounds !== false}
+                onChange={(v) => patchNotifications({ sounds: v })}
+              />
+              <SettingToggle
                 label="Price alerts"
                 checked={settings.notifications.priceAlerts}
                 onChange={(v) => patchNotifications({ priceAlerts: v })}

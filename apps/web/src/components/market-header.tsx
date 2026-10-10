@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { Market } from '@polyperp/shared';
 import { MarketSwitcher } from '@/components/market-switcher';
+import { PriceAlertButton } from '@/components/price-alert-button';
 import { useFundingClock } from '@/hooks/use-funding-clock';
 import {
   fmtFundingRate,
@@ -56,7 +57,10 @@ export function MarketHeader({ market }: { market: Market }) {
     <section aria-label={`${market.symbol} market`} className="terminal-panel relative overflow-visible">
       <div className="flex flex-col gap-3 p-2.5 sm:p-3 xl:flex-row xl:items-center xl:gap-5">
         <div className="flex items-center justify-between gap-3 xl:justify-start xl:gap-5">
-          <MarketSwitcher market={market} />
+          <div className="flex items-center gap-2">
+            <MarketSwitcher market={market} />
+            <PriceAlertButton market={market} />
+          </div>
           <div className="flex items-baseline gap-2.5 text-right xl:text-left">
             <p
               key={flash?.n ?? 0}

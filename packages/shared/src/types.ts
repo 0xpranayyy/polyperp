@@ -236,6 +236,8 @@ export interface UserSettings {
     liquidationWarnings: boolean;
     fillNotifications: boolean;
     fundingReminders: boolean;
+    /** Short sounds for fills, triggered price alerts and urgent account events. */
+    sounds: boolean;
   };
   trading: {
     confirmOrders: boolean;
