@@ -8,6 +8,8 @@ export type FeatureFlags = {
   browserNotifications: boolean;
   csvExport: boolean;
   rewards: boolean;
+  cardOnramp: boolean;
+  analytics: boolean;
 };
 
 // Values must be passed as static `process.env.NEXT_PUBLIC_*` reads: Next.js
@@ -33,6 +35,10 @@ export function getFeatureFlags(): FeatureFlags {
     csvExport: envFlag(process.env.NEXT_PUBLIC_FF_CSV_EXPORT, true),
     // Off until the server side (DATABASE_URL, REWARDS_*) is provisioned.
     rewards: envFlag(process.env.NEXT_PUBLIC_FF_REWARDS, false),
+    // Needs funding (MoonPay or Coinbase) enabled in the Privy dashboard.
+    cardOnramp: envFlag(process.env.NEXT_PUBLIC_FF_CARD_ONRAMP, false),
+    // Cookieless Vercel Web Analytics; the privacy policy describes it when on.
+    analytics: envFlag(process.env.NEXT_PUBLIC_FF_ANALYTICS, false),
   };
 }
 

@@ -16,6 +16,7 @@ import { WalletBalance } from '@/components/account/wallet-balance';
 import { FundingOutcomeError, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { IndeterminateResultError } from '@/lib/retry';
 import type { LedgerEntry } from '@polyperp/shared';
+import { CardOnramp } from '@/components/funding/card-onramp';
 import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
 import { formatEther } from 'viem';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
@@ -120,7 +121,7 @@ export default function WalletPage() {
   const [ledgerLoading, setLedgerLoading] = useState(true);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
-  const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr'>('wallet');
+  const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr' | 'card'>('wallet');
   const [withdrawDest, setWithdrawDest] = useState<'wallet' | 'external'>('wallet');
   const polymarketWallet = usePolymarketWallet();
   const fundingDeps = useFundingDeps();
@@ -326,8 +327,9 @@ export default function WalletPage() {
                   { id: 'wallet', label: 'Polymarket wallet' },
                   { id: 'connected', label: 'Your wallet' },
                   { id: 'qr', label: 'Another wallet or exchange' },
+                  ...(flags.cardOnramp ? [{ id: 'card', label: 'Card' }] : []),
                 ]} />
-                {depositMethod !== 'wallet' ? (
+                {depositMethod === 'card' ? <CardOnramp onDone={() => setDepositMethod('connected')} /> : depositMethod !== 'wallet' ? (
                   bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
                   : <BridgeDeposit key={depositMethod} mode={depositMethod} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
