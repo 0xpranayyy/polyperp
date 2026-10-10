@@ -31,6 +31,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- Trading session keys piled up at Polymarket until the wallet hit `proxy_limit_reached`: sign-out never revoked keys, renewals left the old key active, and simultaneous opens created extra keys.
 - The Overview panel's 24h high and low used the chart's full history instead of the last 24 hours.
 - Minimum order sizes showed floating-point noise (0.00013000000000000002).
 
