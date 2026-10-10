@@ -52,7 +52,7 @@ try {
     module.exports = withSentryConfig(nextConfig, {
       silent: true,
       widenClientFileUpload: true,
-      disableLogger: true,
+      webpack: { treeshake: { removeDebugLogging: true } },
     });
   }
 } catch {

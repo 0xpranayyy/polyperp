@@ -41,6 +41,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- Error reporting in the browser could start without the user's consent and without scrubbing wallet addresses, because a second Sentry setup file was injected at build time. Only the consented, scrubbed setup runs now.
 - A referral code is cleared after joining Rewards, so a second wallet on the same browser is not credited to the old referrer.
 - People who already traded on PerpsX as their wallet's own address were offered a new Polymarket wallet when the browser had no remembered account (new browser, localhost, or after clearing data). Saved credentials now reopen that account, and the setup screen offers "I already trade on PerpsX with this wallet".
 - Public market pages returned 404 when Polymarket's API was briefly unavailable.
