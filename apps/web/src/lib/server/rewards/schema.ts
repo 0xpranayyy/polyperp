@@ -74,6 +74,22 @@ create table if not exists rewards_achievements (
 
 -- Cross-device preferences (chart drawings, price alerts, indicators). Not tied
 -- to a rewards account: any signed-in wallet may store its own.
+-- Team dashboard: daily counters of server-side events (no addresses) and
+-- an audit log of operator actions.
+create table if not exists ops_events (
+  day text not null,
+  type text not null,
+  count integer not null default 0,
+  primary key (day, type)
+);
+create table if not exists admin_audit (
+  id bigserial primary key,
+  at timestamptz not null default now(),
+  address text not null,
+  action text not null,
+  detail jsonb not null default '{}'::jsonb
+);
+
 create table if not exists user_prefs (
   address text not null,
   key text not null,

@@ -19,7 +19,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Jurisdiction blocking: trading and funding pages are unavailable from countries in a configurable list, with a clear explanation page.
 - 1m and 5m candles, and a chart tool that sets the order ticket's limit price from a click.
 - Buy USDC with a card from the Wallet page (Privy funding; off until enabled).
-- Internal team dashboard with operations status, platform numbers and a configuration checklist.
+- Team dashboard (`/admin`): live service health with latency, a markets monitor with anomaly flags and CSV export, users and growth charts, server event counters, pause switches and site notice controls with required reasons, an audit log, viewer and operator roles, deployment and compliance status, and quick links.
 - Optional cookieless page-view analytics (off by default; the privacy text adapts).
 - Browser tests of the main pages on desktop and phone, run in CI.
 - Chart indicators (MA, EMA, Bollinger Bands, volume, RSI, MACD), drawing tools (horizontal lines, trendlines; select, drag, delete) and seven days of history.

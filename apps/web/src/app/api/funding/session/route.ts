@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { recordEvent } from '@/lib/server/admin/events';
 import {
   FUND_NONCE_COOKIE, FUND_SESSION_COOKIE, FUND_SESSION_TTL_S, FundingAuthError,
   fundCookieOptions, issueFundSession, readFundSession, verifyFundSignIn, walletSetupEnabled,
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
     });
     const res = NextResponse.json({ address });
     res.cookies.set(FUND_SESSION_COOKIE, await issueFundSession(address), fundCookieOptions(FUND_SESSION_TTL_S));
+    recordEvent('funding_sign_in');
     res.cookies.set(FUND_NONCE_COOKIE, '', fundCookieOptions(0));
     return res;
   } catch (e) {

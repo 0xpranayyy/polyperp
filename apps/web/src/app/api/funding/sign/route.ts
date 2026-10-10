@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { buildHmacSignature } from '@polymarket/client';
 import { getBuilderCredentials } from '@/lib/server/builder';
 import { readOpsFlags } from '@/lib/server/ops';
+import { recordEvent } from '@/lib/server/admin/events';
 import { FUND_SESSION_COOKIE, rateLimited, readFundSession, walletSetupEnabled } from '@/lib/server/funding/auth';
 import { checkRelayerRequest } from '@/lib/server/funding/policy';
 
@@ -27,6 +28,11 @@ export async function POST(req: NextRequest) {
   try { input = await req.json(); } catch { return NextResponse.json({ error: 'bad_request' }, { status: 400 }); }
   const verdict = checkRelayerRequest(input, signer);
   if (!verdict.ok) return NextResponse.json({ error: 'not_allowed', reason: verdict.reason }, { status: 403 });
+  if (String(input.method).toUpperCase() === 'POST') {
+    const type = (() => { try { return (typeof input.body === 'string' ? JSON.parse(input.body) : input.body)?.type; } catch { return null; } })();
+    if (type === 'WALLET-CREATE') recordEvent('wallet_create_signed');
+    else if (type === 'WALLET') recordEvent('gasless_tx_signed');
+  }
 
   // The SDK's documented server-side signing pattern (buildHmacSignature).
   const creds = getBuilderCredentials()!;

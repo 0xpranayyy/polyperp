@@ -1,32 +1,60 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { noStore, sessionAddress } from '@/lib/server/rewards/http';
+import { noStore } from '@/lib/server/rewards/http';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
-import { adminAddresses, configChecklist, dbStats } from '@/lib/server/admin/summary';
+import { configChecklist, dbStats } from '@/lib/server/admin/summary';
+import { gateAdmin } from '@/lib/server/admin/auth';
+import { byAssetClass, monitorMarkets } from '@/lib/server/admin/market-monitor';
+import { growthMetrics } from '@/lib/server/admin/metrics';
+import { controlsConfigured } from '@/lib/server/admin/controls';
 import { readOpsFlags } from '@/lib/server/ops';
 import { getPublicMarkets } from '@/lib/server/public-markets';
-import { rateLimited } from '@/lib/server/rate-limit';
+import { parseCountryList } from '@/lib/geo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-/** Team dashboard data. Wallet sign-in plus the ADMIN_ADDRESSES allow-list. */
+/** Team dashboard data: operations, markets, users and configuration. */
 export async function GET(req: NextRequest) {
-  const allowed = adminAddresses();
-  if (allowed.size === 0) return NextResponse.json({ error: 'not_found' }, { status: 404, headers: noStore });
-  const address = (process.env.REWARDS_JWT_SECRET?.trim().length ?? 0) >= 32 ? await sessionAddress(req) : null;
-  if (!address) return NextResponse.json({ error: 'sign_in_required' }, { status: 401, headers: noStore });
-  if (!allowed.has(address)) return NextResponse.json({ error: 'forbidden' }, { status: 403, headers: noStore });
-  if (await rateLimited(`admin:${address}`, 30)) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: noStore });
+  const gate = await gateAdmin(req);
+  if (!gate.ok) return gate.response;
 
-  const [ops, markets, db] = await Promise.all([
+  const hasDb = !!process.env.DATABASE_URL?.trim();
+  const [ops, markets, db, growth] = await Promise.all([
     readOpsFlags(),
-    getPublicMarkets().then((ms) => ({
-      count: ms.length,
-      volume24h: ms.reduce((s, m) => s + m.volume24h, 0),
-      openInterest: ms.reduce((s, m) => s + m.openInterest * m.markPrice, 0),
-      closeOnly: ms.filter((m) => m.closeOnly).length,
-    })).catch(() => null),
-    process.env.DATABASE_URL ? rewardsDb().then(dbStats).catch(() => null) : Promise.resolve(null),
+    getPublicMarkets().then((ms) => {
+      const rows = monitorMarkets(ms);
+      return {
+        rows,
+        classes: byAssetClass(rows),
+        totals: {
+          count: rows.length,
+          volume24h: rows.reduce((s, r) => s + r.volume24h, 0),
+          openInterest: rows.reduce((s, r) => s + r.openInterestUsd, 0),
+          flagged: rows.filter((r) => r.flags.length > 0).length,
+        },
+      };
+    }).catch(() => null),
+    hasDb ? rewardsDb().then(dbStats).catch(() => null) : Promise.resolve(null),
+    hasDb ? rewardsDb().then((d) => growthMetrics(d)).catch(() => null) : Promise.resolve(null),
   ]);
-  return NextResponse.json({ address, ops, config: configChecklist(), markets, db, generatedAt: Date.now() }, { headers: noStore });
+
+  return NextResponse.json({
+    address: gate.address,
+    role: gate.role,
+    ops,
+    controlsConfigured: controlsConfigured(),
+    config: configChecklist(),
+    geo: { blocked: [...parseCountryList(process.env.GEO_BLOCKED_COUNTRIES)] },
+    deployment: {
+      environment: process.env.VERCEL_ENV ?? (process.env.NODE_ENV === 'production' ? 'local production build' : 'local development'),
+      commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,
+      branch: process.env.VERCEL_GIT_COMMIT_REF ?? null,
+      region: process.env.VERCEL_REGION ?? null,
+      version: process.env.NEXT_PUBLIC_APP_VERSION ?? null,
+    },
+    markets,
+    db,
+    growth,
+    generatedAt: Date.now(),
+  }, { headers: noStore });
 }

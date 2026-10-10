@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { recordEvent } from '@/lib/server/admin/events';
 import { NONCE_COOKIE, SESSION_COOKIE, SESSION_TTL_S, cookieOptions, issueSession, verifySignIn } from '@/lib/server/rewards/auth';
 import { noStore, readJson } from '@/lib/server/rewards/http';
 import { RewardsError } from '@/lib/server/rewards/service';
@@ -23,6 +24,7 @@ export const POST = syncRoute(async (req) => {
   const res = NextResponse.json({ address }, { headers: noStore });
   res.cookies.set(SESSION_COOKIE, await issueSession(address), cookieOptions(SESSION_TTL_S));
   res.cookies.set(NONCE_COOKIE, '', cookieOptions(0));
+  recordEvent('sync_sign_in');
   return res;
 });
 

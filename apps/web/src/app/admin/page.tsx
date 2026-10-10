@@ -1,41 +1,190 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import clsx from 'clsx';
-import { Check, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, Check, Download, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { useCloudSync } from '@/lib/cloud-sync';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
-import { fmtUsd } from '@/lib/format-market';
-import { Button, Card, PageHeader, Skeleton } from '@/components/ui';
+import { downloadCsv } from '@/lib/csv';
+import { fmtFundingRate, fmtPrice, fmtUsd } from '@/lib/format-market';
+import { pushToast } from '@/lib/toast-store';
+import { Button, Card, Input, PageHeader, Skeleton, Tabs } from '@/components/ui';
 
+type DayPoint = { day: string; value: number };
+interface MarketRow {
+  id: string; symbol: string; assetClass: string; mark: number; change24h: number | null; volume24h: number;
+  openInterestUsd: number; fundingRate: number; basisBps: number | null; maxLeverage: number; flags: string[];
+}
 interface Summary {
   address: string;
+  role: 'operator' | 'viewer';
   ops: { tradingPaused: boolean; walletSetupPaused: boolean; notice: string | null };
+  controlsConfigured: boolean;
   config: { key: string; label: string; ok: boolean }[];
-  markets: { count: number; volume24h: number; openInterest: number; closeOnly: number } | null;
+  geo: { blocked: string[] };
+  deployment: { environment: string; commit: string | null; branch: string | null; region: string | null; version: string | null };
+  markets: { rows: MarketRow[]; classes: { assetClass: string; markets: number; volume24h: number; openInterestUsd: number }[]; totals: { count: number; volume24h: number; openInterest: number; flagged: number } } | null;
   db: { rewardsAccounts: number; newAccounts7d: number; activeTraders7d: number; reportedVolume7d: number; syncWallets: number } | null;
+  growth: { signups: DayPoint[]; reportedVolume: DayPoint[]; events: Record<string, DayPoint[]>; topTraders: { address: string; volume: number; fills: number }[]; topReferrers: { address: string; referred: number }[] } | null;
   generatedAt: number;
 }
+interface HealthCheck { key: string; label: string; status: 'ok' | 'degraded' | 'down' | 'not configured'; latencyMs: number | null; detail: string | null }
+interface AuditEntry { at: string; address: string; action: string; detail: Record<string, unknown> }
 
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+const TABS = [
+  { id: 'overview', label: 'Overview' }, { id: 'markets', label: 'Markets' }, { id: 'users', label: 'Users' },
+  { id: 'system', label: 'System' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+const EVENT_LABELS: Record<string, string> = {
+  wallet_create_signed: 'Wallet creations signed',
+  gasless_tx_signed: 'Gasless transactions signed',
+  funding_sign_in: 'Wallet setup sign-ins',
+  sync_sign_in: 'Sync sign-ins',
+  rewards_join: 'Rewards joins',
+  admin_control: 'Operator changes',
+};
+
+const QUICK_LINKS = [
+  { label: 'Vercel', href: 'https://vercel.com/dashboard' },
+  { label: 'Sentry', href: 'https://sentry.io' },
+  { label: 'Neon', href: 'https://console.neon.tech' },
+  { label: 'Privy', href: 'https://dashboard.privy.io' },
+  { label: 'Polymarket builder', href: 'https://polymarket.com/settings?tab=builder' },
+  { label: 'GitHub', href: 'https://github.com/0xpranayyy/polyperp' },
+  { label: 'Runbook', href: 'https://github.com/0xpranayyy/polyperp/blob/master/docs/RUNBOOK.md' },
+];
+
+const sum = (pts: DayPoint[] | undefined) => (pts ?? []).reduce((s, p) => s + p.value, 0);
+
+function Tile({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: 'good' | 'warn' | 'bad' }) {
   return (
-    <div className="px-4 py-3.5">
-      <dt className="text-xs text-text-muted">{label}</dt>
-      <dd className="mt-1 font-data text-lg font-semibold tabular-nums">{value}</dd>
-      {sub && <dd className="text-[11px] text-text-dim">{sub}</dd>}
+    <div className="min-w-0 px-4 py-3.5">
+      <dt className="truncate text-xs text-text-muted">{label}</dt>
+      <dd className={clsx('mt-1 truncate font-data text-lg font-semibold tabular-nums', tone === 'good' && 'text-green', tone === 'warn' && 'text-amber-300', tone === 'bad' && 'text-red')}>{value}</dd>
+      {sub && <dd className="truncate text-[11px] text-text-dim">{sub}</dd>}
+    </div>
+  );
+}
+
+function Section({ title, children, actions }: { title: string; children: React.ReactNode; actions?: React.ReactNode }) {
+  return (
+    <Card padding={false}>
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2.5">
+        <h2 className="text-xs font-semibold">{title}</h2>{actions}
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+/** Thirty daily bars with a hover readout. */
+function DayBars({ points, format }: { points: DayPoint[]; format: (v: number) => string }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const max = Math.max(1e-9, ...points.map((p) => p.value));
+  const hp = hover != null ? points[hover] : null;
+  return (
+    <div className="px-4 pb-3 pt-2">
+      <p className="mb-1 h-4 text-[11px] text-text-dim">{hp ? `${hp.day}: ${format(hp.value)}` : `${points[0]?.day ?? ''} to ${points.at(-1)?.day ?? ''}`}</p>
+      <div className="flex h-20 items-end gap-[2px]" onPointerLeave={() => setHover(null)}>
+        {points.map((p, i) => (
+          <div key={p.day} onPointerEnter={() => setHover(i)} title={`${p.day}: ${format(p.value)}`}
+            className={clsx('flex-1 rounded-sm bg-white/60 transition-opacity', hover != null && hover !== i && 'opacity-40')}
+            style={{ height: `${Math.max(2, (p.value / max) * 100)}%` }} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatusDot({ status }: { status: HealthCheck['status'] }) {
+  return <span aria-hidden="true" className={clsx('inline-block h-2 w-2 rounded-full', status === 'ok' && 'bg-green', status === 'degraded' && 'bg-amber-300', status === 'down' && 'bg-red', status === 'not configured' && 'bg-white/25')} />;
+}
+
+function Controls({ data, onChanged }: { data: Summary; onChanged: () => void }) {
+  const [reason, setReason] = useState('');
+  const [notice, setNotice] = useState(data.ops.notice ?? '');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<{ label: string; change: Record<string, unknown> } | null>(null);
+  const canAct = data.role === 'operator' && data.controlsConfigured;
+
+  const apply = async (label: string, change: Record<string, unknown>) => {
+    setBusy(label);
+    try {
+      const res = await fetch('/api/admin/controls', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ change, reason }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error === 'reason_required' ? 'Write a reason of at least 5 characters.' : body.error ?? `HTTP ${res.status}`);
+      pushToast(`${label}: applied. Takes effect within about 10 seconds.`, 'success');
+      setConfirm(null);
+      setReason('');
+      onChanged();
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : 'Change failed', 'error');
+    } finally { setBusy(null); }
+  };
+
+  const switches = [
+    { key: 'tradingPaused', label: data.ops.tradingPaused ? 'Resume new orders' : 'Pause new orders', on: data.ops.tradingPaused, change: { tradingPaused: !data.ops.tradingPaused }, desc: 'Blocks new and position-increasing orders. Closing and cancelling always work.' },
+    { key: 'walletSetupPaused', label: data.ops.walletSetupPaused ? 'Resume wallet setup' : 'Pause wallet setup', on: data.ops.walletSetupPaused, change: { walletSetupPaused: !data.ops.walletSetupPaused }, desc: 'Stops new Polymarket wallet creation and gasless funding.' },
+  ];
+
+  return (
+    <div className="space-y-4">
+      {!data.controlsConfigured && (
+        <Card className="text-sm text-text-muted">Controls need <span className="font-data text-white">VERCEL_API_TOKEN</span> and an Edge Config store (<span className="font-data text-white">EDGE_CONFIG</span>) on the server, plus a database for the audit log. Until then, use the steps in the runbook.</Card>
+      )}
+      {data.role !== 'operator' && <Card className="text-sm text-text-muted">You can view controls. Changing them needs an operator wallet (OPERATOR_ADDRESSES).</Card>}
+      <Section title="Pause switches">
+        <ul className="divide-y divide-border">
+          {switches.map((s) => (
+            <li key={s.key} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <span className={clsx('rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase', s.on ? 'bg-red/15 text-red' : 'bg-green/10 text-green')}>{s.on ? 'Paused' : 'Open'}</span>
+                  {s.key === 'tradingPaused' ? 'New orders' : 'Wallet setup and gasless funding'}
+                </p>
+                <p className="mt-0.5 text-xs text-text-dim">{s.desc}</p>
+              </div>
+              <Button size="sm" variant={s.on ? 'secondary' : 'danger'} disabled={!canAct} onClick={() => setConfirm({ label: s.label, change: s.change })}>{s.label}</Button>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Site notice">
+        <div className="space-y-3 p-4">
+          <Input label="Shown on every page (max 280 characters, empty to clear)" value={notice} maxLength={280} onChange={(e) => setNotice(e.target.value)} placeholder="Scheduled maintenance at 14:00 UTC." />
+          <Button size="sm" variant="secondary" disabled={!canAct || notice === (data.ops.notice ?? '')} onClick={() => setConfirm({ label: notice ? 'Update notice' : 'Clear notice', change: { notice } })}>
+            {notice ? 'Publish notice' : 'Clear notice'}
+          </Button>
+        </div>
+      </Section>
+      {confirm && (
+        <Card className="space-y-3 border-amber-400/40">
+          <p className="flex items-center gap-2 text-sm font-semibold"><AlertTriangle aria-hidden="true" size={15} className="text-amber-300" />Confirm: {confirm.label}</p>
+          <Input label="Reason (saved in the audit log)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Relayer outage, waiting on Polymarket" />
+          <div className="flex gap-2">
+            <Button size="sm" variant="danger" loading={busy === confirm.label} disabled={reason.trim().length < 5} onClick={() => void apply(confirm.label, confirm.change)}>Apply</Button>
+            <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>Cancel</Button>
+          </div>
+        </Card>
+      )}
     </div>
   );
 }
 
 /** Internal team dashboard. Not linked from the app; access is by wallet allow-list. */
 export default function AdminPage() {
+  const [tab, setTab] = useState<TabId>('overview');
   const [data, setData] = useState<Summary | null>(null);
+  const [health, setHealth] = useState<{ checks: HealthCheck[]; checkedAt: number } | null>(null);
+  const [audit, setAudit] = useState<{ entries: AuditEntry[]; available: boolean } | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'sign-in' | 'forbidden' | 'off' | 'error'>('loading');
+  const [marketFilter, setMarketFilter] = useState<'all' | 'flagged'>('flagged');
   const { walletClient, address } = usePolymarketWalletClient();
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    setState('loading');
     const res = await fetch('/api/admin/summary', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
     if (!res) { setState('error'); return; }
     if (res.status === 401) { setState('sign-in'); return; }
@@ -45,21 +194,42 @@ export default function AdminPage() {
     setData(await res.json());
     setState('ok');
   }, []);
+  const loadHealth = useCallback(async () => {
+    setHealth(null);
+    const res = await fetch('/api/admin/health', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+    if (res?.ok) setHealth(await res.json());
+  }, []);
+  const loadAudit = useCallback(async () => {
+    const res = await fetch('/api/admin/audit', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+    if (res?.ok) setAudit(await res.json());
+  }, []);
+
   useEffect(() => { void load(); }, [load]);
+  // Refresh the summary every minute while the page is open.
+  useEffect(() => { if (state !== 'ok') return; const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [state, load]);
+  useEffect(() => { if (state === 'ok' && (tab === 'system' || tab === 'overview') && !health) void loadHealth(); }, [state, tab, health, loadHealth]);
+  useEffect(() => { if (state === 'ok' && tab === 'audit') void loadAudit(); }, [state, tab, loadAudit]);
 
   const signIn = async () => {
     if (!walletClient || !address) return;
     setBusy(true);
-    try { await useCloudSync.getState().signIn(walletClient, address); await load(); } finally { setBusy(false); }
+    try { await useCloudSync.getState().signIn(walletClient, address); await load(); }
+    catch (e) { pushToast(e instanceof Error ? e.message : 'Sign-in failed', 'error'); }
+    finally { setBusy(false); }
   };
 
+  const marketRows = useMemo(() => (data?.markets?.rows ?? []).filter((r) => marketFilter === 'all' || r.flags.length > 0), [data, marketFilter]);
+  const down = health?.checks.filter((c) => c.status === 'down').length ?? 0;
+  const degraded = health?.checks.filter((c) => c.status === 'degraded').length ?? 0;
+  const missingConfig = data?.config.filter((c) => !c.ok).length ?? 0;
+
   return (
-    <div className="mx-auto max-w-[1100px] px-4 pb-16 pt-5 sm:pt-8">
-      <PageHeader title="Team dashboard" description="Operational status and platform numbers. Internal only."
-        actions={state === 'ok' ? <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw aria-hidden="true" size={14} />Refresh</Button> : undefined} />
+    <div className="mx-auto max-w-[1200px] px-4 pb-16 pt-5 sm:pt-8">
+      <PageHeader title="Team dashboard" description="Operations, markets, users and system health. Internal only."
+        actions={state === 'ok' ? <Button variant="ghost" size="sm" onClick={() => { void load(); void loadHealth(); }}><RefreshCw aria-hidden="true" size={14} />Refresh</Button> : undefined} />
 
       {state === 'loading' && <Skeleton className="h-48 w-full" />}
-      {state === 'off' && <Card><p className="text-sm text-text-muted">The dashboard is off. Set ADMIN_ADDRESSES on the server to enable it.</p></Card>}
+      {state === 'off' && <Card><p className="text-sm text-text-muted">The dashboard is off. Set ADMIN_ADDRESSES (viewers) or OPERATOR_ADDRESSES (operators) on the server to enable it.</p></Card>}
       {state === 'forbidden' && <Card><p className="text-sm text-text-muted">This wallet is not on the team list.</p></Card>}
       {state === 'error' && <Card><p className="text-sm text-text-muted">Could not load the dashboard. <button className="underline" onClick={() => void load()}>Retry</button></p></Card>}
       {state === 'sign-in' && (
@@ -70,54 +240,198 @@ export default function AdminPage() {
       )}
 
       {state === 'ok' && data && (
-        <div className="space-y-6">
-          <Card padding={false}>
-            <h2 className="border-b border-border px-4 py-2.5 text-xs font-semibold">Operations</h2>
-            <dl className="grid grid-cols-1 divide-border sm:grid-cols-3 sm:divide-x">
-              <Tile label="New orders" value={data.ops.tradingPaused ? 'Paused' : 'Open'} />
-              <Tile label="Wallet setup and gasless funding" value={data.ops.walletSetupPaused ? 'Paused' : 'Open'} />
-              <Tile label="Site notice" value={data.ops.notice ? 'Showing' : 'None'} sub={data.ops.notice ?? undefined} />
-            </dl>
-          </Card>
+        <div className="space-y-5">
+          {/* Status strip: what needs attention, first. */}
+          <div className="flex flex-wrap gap-2 text-xs">
+            {[
+              { show: data.ops.tradingPaused, text: 'New orders are paused', tone: 'bad' },
+              { show: data.ops.walletSetupPaused, text: 'Wallet setup is paused', tone: 'bad' },
+              { show: down > 0, text: `${down} service${down > 1 ? 's' : ''} down`, tone: 'bad' },
+              { show: degraded > 0, text: `${degraded} slow`, tone: 'warn' },
+              { show: (data.markets?.totals.flagged ?? 0) > 0, text: `${data.markets?.totals.flagged} markets flagged`, tone: 'warn' },
+              { show: missingConfig > 0, text: `${missingConfig} config items missing`, tone: 'warn' },
+            ].filter((s) => s.show).map((s) => (
+              <span key={s.text} className={clsx('rounded-full border px-2.5 py-1', s.tone === 'bad' ? 'border-red/40 text-red' : 'border-amber-300/40 text-amber-300')}>{s.text}</span>
+            ))}
+            <span className="rounded-full border border-border px-2.5 py-1 text-text-muted">{data.role === 'operator' ? 'Operator' : 'Viewer'} · {data.deployment.environment}{data.deployment.commit ? ` · ${data.deployment.commit}` : ''}</span>
+          </div>
 
-          <Card padding={false}>
-            <h2 className="border-b border-border px-4 py-2.5 text-xs font-semibold">Polymarket Perps (all traders, from the public API)</h2>
-            {data.markets ? (
-              <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
-                <Tile label="Markets" value={String(data.markets.count)} sub={data.markets.closeOnly ? `${data.markets.closeOnly} close-only` : undefined} />
-                <Tile label="24h volume" value={fmtUsd(data.markets.volume24h)} />
-                <Tile label="Open interest" value={fmtUsd(data.markets.openInterest)} />
-              </dl>
-            ) : <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer.</p>}
-          </Card>
+          <div className="-mx-4 overflow-x-auto px-4 scrollbar-none">
+            <Tabs label="Dashboard section" tabs={TABS.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={(id) => setTab(id as TabId)} />
+          </div>
 
-          <Card padding={false}>
-            <h2 className="border-b border-border px-4 py-2.5 text-xs font-semibold">PerpsX users (Rewards and sync database)</h2>
-            {data.db ? (
-              <dl className="grid grid-cols-2 divide-border sm:grid-cols-5 sm:divide-x">
-                <Tile label="Rewards members" value={data.db.rewardsAccounts.toLocaleString()} sub={`${data.db.newAccounts7d} new in 7 days`} />
-                <Tile label="Active traders, 7d" value={data.db.activeTraders7d.toLocaleString()} sub="Who reported fills" />
-                <Tile label="Reported volume, 7d" value={fmtUsd(data.db.reportedVolume7d)} sub="Self-reported, checked against trades" />
-                <Tile label="Sync users" value={data.db.syncWallets.toLocaleString()} />
-              </dl>
-            ) : <p className="px-4 py-4 text-sm text-text-muted">No database configured, or it did not answer.</p>}
-            <p className="border-t border-border px-4 py-2.5 text-[11px] text-text-dim">Exact PerpsX order volume comes from Polymarket&apos;s builder earnings once a builder fee is set; with a 0% fee there is no attribution.</p>
-          </Card>
+          {tab === 'overview' && (
+            <>
+              <Section title="Polymarket Perps (all traders)">
+                {data.markets ? (
+                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
+                    <Tile label="Markets" value={String(data.markets.totals.count)} sub={`${data.markets.totals.flagged} flagged`} tone={data.markets.totals.flagged ? 'warn' : undefined} />
+                    <Tile label="24h volume" value={fmtUsd(data.markets.totals.volume24h)} />
+                    <Tile label="Open interest" value={fmtUsd(data.markets.totals.openInterest)} />
+                    <Tile label="Services" value={health ? `${health.checks.filter((c) => c.status === 'ok').length}/${health.checks.filter((c) => c.status !== 'not configured').length} healthy` : '…'} tone={down ? 'bad' : degraded ? 'warn' : 'good'} />
+                  </dl>
+                ) : <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer.</p>}
+              </Section>
+              <Section title="PerpsX">
+                {data.db ? (
+                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-5 sm:divide-x">
+                    <Tile label="Rewards members" value={data.db.rewardsAccounts.toLocaleString()} sub={`${data.db.newAccounts7d} new in 7 days`} />
+                    <Tile label="Active traders, 7d" value={data.db.activeTraders7d.toLocaleString()} sub="Reported fills" />
+                    <Tile label="Reported volume, 7d" value={fmtUsd(data.db.reportedVolume7d)} />
+                    <Tile label="Wallets created, 30d" value={sum(data.growth?.events.wallet_create_signed).toLocaleString()} sub="Signed by our server" />
+                    <Tile label="Sync users" value={data.db.syncWallets.toLocaleString()} />
+                  </dl>
+                ) : <p className="px-4 py-4 text-sm text-text-muted">No database configured; PerpsX user numbers appear once DATABASE_URL is set.</p>}
+                <p className="border-t border-border px-4 py-2.5 text-[11px] text-text-dim">Exact PerpsX order volume needs Polymarket builder attribution, which requires a builder fee. With a 0% fee, volume here is what Rewards members report, checked against public trades.</p>
+              </Section>
+              <Section title="Quick links">
+                <div className="flex flex-wrap gap-2 p-4">
+                  {QUICK_LINKS.map((l) => (
+                    <a key={l.label} href={l.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-text-muted transition-colors hover:text-white focus-ring">
+                      {l.label}<ExternalLink aria-hidden="true" size={11} />
+                    </a>
+                  ))}
+                </div>
+              </Section>
+            </>
+          )}
 
-          <Card padding={false}>
-            <h2 className="border-b border-border px-4 py-2.5 text-xs font-semibold">Configuration</h2>
-            <ul className="divide-y divide-border">
-              {data.config.map((c) => (
-                <li key={c.key} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <span>{c.label}</span>
-                  <span className={clsx('flex items-center gap-1.5 text-xs', c.ok ? 'text-green' : 'text-amber-300')}>
-                    {c.ok ? <Check aria-hidden="true" size={14} /> : <X aria-hidden="true" size={14} />}{c.ok ? 'Set' : 'Missing'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-          <p className="text-[11px] text-text-dim">Signed in as {data.address} · {new Date(data.generatedAt).toLocaleTimeString()}</p>
+          {tab === 'markets' && data.markets && (
+            <>
+              <Section title="By asset class">
+                <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
+                  {data.markets.classes.map((c) => <Tile key={c.assetClass} label={`${c.assetClass} · ${c.markets} markets`} value={fmtUsd(c.volume24h)} sub={`OI ${fmtUsd(c.openInterestUsd)}`} />)}
+                </dl>
+              </Section>
+              <Section title={`Markets (${marketRows.length})`} actions={
+                <div className="flex items-center gap-2">
+                  <Tabs size="sm" label="Market filter" tabs={[{ id: 'flagged', label: 'Flagged' }, { id: 'all', label: 'All' }]} active={marketFilter} onChange={(id) => setMarketFilter(id as 'all' | 'flagged')} />
+                  <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-markets-${new Date().toISOString().slice(0, 10)}.csv`,
+                    ['symbol', 'asset_class', 'mark', 'change_24h_pct', 'volume_24h_usd', 'open_interest_usd', 'funding_rate', 'basis_bps', 'max_leverage', 'flags'],
+                    data.markets!.rows.map((r) => [r.symbol, r.assetClass, String(r.mark), r.change24h?.toFixed(2) ?? '', r.volume24h.toFixed(0), r.openInterestUsd.toFixed(0), String(r.fundingRate), r.basisBps?.toFixed(1) ?? '', String(r.maxLeverage), r.flags.join(' ')]))}>
+                    <Download aria-hidden="true" size={13} />CSV
+                  </Button>
+                </div>}>
+                {marketRows.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No markets flagged.</p> : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[760px] text-sm">
+                      <thead className="text-left text-xs text-text-muted">
+                        <tr className="border-b border-border">{['Market', 'Mark', '24h', 'Volume', 'Open interest', 'Funding', 'Basis', 'Flags'].map((h) => <th key={h} className="px-4 py-2 font-medium">{h}</th>)}</tr>
+                      </thead>
+                      <tbody className="divide-y divide-border font-data tabular-nums">
+                        {marketRows.map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-4 py-2 font-sans font-medium">{r.symbol}<span className="ml-2 text-[11px] text-text-dim">{r.assetClass}</span></td>
+                            <td className="px-4 py-2">${fmtPrice(r.mark, 2)}</td>
+                            <td className={clsx('px-4 py-2', r.change24h == null ? 'text-text-dim' : r.change24h >= 0 ? 'text-green' : 'text-red')}>{r.change24h == null ? '—' : `${r.change24h >= 0 ? '+' : ''}${r.change24h.toFixed(2)}%`}</td>
+                            <td className="px-4 py-2">{fmtUsd(r.volume24h)}</td>
+                            <td className="px-4 py-2">{fmtUsd(r.openInterestUsd)}</td>
+                            <td className={clsx('px-4 py-2', r.fundingRate > 0 ? 'text-red' : r.fundingRate < 0 ? 'text-green' : '')}>{fmtFundingRate(r.fundingRate)}</td>
+                            <td className="px-4 py-2">{r.basisBps == null ? '—' : `${r.basisBps.toFixed(1)} bps`}</td>
+                            <td className="px-4 py-2 font-sans">{r.flags.map((f) => <span key={f} className="mr-1 rounded-md bg-amber-300/10 px-1.5 py-0.5 text-[10px] text-amber-300">{f}</span>)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Section>
+            </>
+          )}
+
+          {tab === 'users' && (
+            data.growth ? (
+              <>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Section title={`Rewards signups, 30 days (${sum(data.growth.signups)})`}><DayBars points={data.growth.signups} format={(v) => String(v)} /></Section>
+                  <Section title={`Reported volume, 30 days (${fmtUsd(sum(data.growth.reportedVolume))})`}><DayBars points={data.growth.reportedVolume} format={fmtUsd} /></Section>
+                </div>
+                <Section title="Server events, 30 days">
+                  {Object.keys(data.growth.events).length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No events recorded yet. Wallet creations, gasless transactions and sign-ins are counted here (counts only, no addresses).</p> : (
+                    <div className="grid gap-x-4 md:grid-cols-2">
+                      {Object.entries(data.growth.events).map(([type, pts]) => (
+                        <div key={type}><p className="px-4 pt-3 text-xs text-text-muted">{EVENT_LABELS[type] ?? type} · <span className="font-data tabular-nums text-white">{sum(pts)}</span></p><DayBars points={pts} format={(v) => String(v)} /></div>
+                      ))}
+                    </div>
+                  )}
+                </Section>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Section title="Top traders, 7 days (reported)">
+                    <ul className="divide-y divide-border text-sm">
+                      {data.growth.topTraders.length === 0 ? <li className="px-4 py-4 text-text-muted">No reported fills yet.</li> : data.growth.topTraders.map((t, i) => (
+                        <li key={t.address} className="flex justify-between px-4 py-2"><span><span className="mr-2 text-text-dim">{i + 1}</span><span className="font-data">{t.address}</span></span><span className="font-data tabular-nums">{fmtUsd(t.volume)} <span className="text-text-dim">· {t.fills} fills</span></span></li>
+                      ))}
+                    </ul>
+                  </Section>
+                  <Section title="Top referrers">
+                    <ul className="divide-y divide-border text-sm">
+                      {data.growth.topReferrers.length === 0 ? <li className="px-4 py-4 text-text-muted">No referrals yet.</li> : data.growth.topReferrers.map((r, i) => (
+                        <li key={r.address} className="flex justify-between px-4 py-2"><span><span className="mr-2 text-text-dim">{i + 1}</span><span className="font-data">{r.address}</span></span><span className="font-data tabular-nums">{r.referred}</span></li>
+                      ))}
+                    </ul>
+                  </Section>
+                </div>
+              </>
+            ) : <Card><p className="text-sm text-text-muted">User metrics need the database (DATABASE_URL).</p></Card>
+          )}
+
+          {tab === 'system' && (
+            <>
+              <Section title="Services" actions={<Button size="sm" variant="ghost" onClick={() => void loadHealth()}><RefreshCw aria-hidden="true" size={13} />Check now</Button>}>
+                {!health ? <div className="p-4"><Skeleton className="h-32 w-full" /></div> : (
+                  <ul className="divide-y divide-border">
+                    {health.checks.map((c) => (
+                      <li key={c.key} className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm sm:grid-cols-[1.2fr_0.6fr_1.4fr]">
+                        <span className="flex items-center gap-2"><StatusDot status={c.status} />{c.label}</span>
+                        <span className={clsx('text-right font-data tabular-nums sm:text-left', c.status === 'degraded' && 'text-amber-300')}>{c.latencyMs != null ? `${c.latencyMs} ms` : c.status}</span>
+                        <span className="col-span-2 truncate text-xs text-text-dim sm:col-span-1">{c.detail ?? ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {health && <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Checked {new Date(health.checkedAt).toLocaleTimeString()} from this server. Slow means over 1.5 s.</p>}
+              </Section>
+              <Section title="Configuration">
+                <ul className="divide-y divide-border">
+                  {data.config.map((c) => (
+                    <li key={c.key} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                      <span>{c.label}</span>
+                      <span className={clsx('flex items-center gap-1.5 text-xs', c.ok ? 'text-green' : 'text-amber-300')}>{c.ok ? <Check aria-hidden="true" size={14} /> : <X aria-hidden="true" size={14} />}{c.ok ? 'Set' : 'Missing'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+              <Section title="Deployment and compliance">
+                <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
+                  <Tile label="Environment" value={data.deployment.environment} />
+                  <Tile label="Commit" value={data.deployment.commit ?? '—'} sub={data.deployment.branch ?? undefined} />
+                  <Tile label="Region" value={data.deployment.region ?? '—'} />
+                  <Tile label="Blocked countries" value={data.geo.blocked.length ? String(data.geo.blocked.length) : 'None'} sub={data.geo.blocked.join(', ') || 'Set GEO_BLOCKED_COUNTRIES'} tone={data.geo.blocked.length ? undefined : 'warn'} />
+                </dl>
+              </Section>
+            </>
+          )}
+
+          {tab === 'controls' && <Controls data={data} onChanged={() => { setTimeout(() => void load(), 1500); void loadAudit(); }} />}
+
+          {tab === 'audit' && (
+            <Section title="Audit log" actions={audit?.entries.length ? <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-audit-${new Date().toISOString().slice(0, 10)}.csv`, ['time', 'wallet', 'action', 'detail'], audit.entries.map((e) => [e.at, e.address, e.action, JSON.stringify(e.detail)]))}><Download aria-hidden="true" size={13} />CSV</Button> : undefined}>
+              {!audit ? <div className="p-4"><Skeleton className="h-24 w-full" /></div> : !audit.available ? <p className="px-4 py-6 text-center text-sm text-text-muted">The audit log needs the database (DATABASE_URL).</p>
+                : audit.entries.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No operator actions yet.</p> : (
+                <ul className="divide-y divide-border text-sm">
+                  {audit.entries.map((e, i) => (
+                    <li key={i} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[180px_150px_1fr]">
+                      <span className="font-data text-xs text-text-muted">{new Date(e.at).toLocaleString()}</span>
+                      <span className="font-data text-xs">{e.address.slice(0, 6)}…{e.address.slice(-4)}</span>
+                      <span className="min-w-0"><span className="font-medium">{e.action.replace(/_/g, ' ')}</span>{typeof e.detail.reason === 'string' && <span className="text-text-muted"> · {e.detail.reason}</span>}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </Section>
+          )}
+
+          <p className="text-[11px] text-text-dim">Signed in as {data.address} ({data.role}) · updated {new Date(data.generatedAt).toLocaleTimeString()} · refreshes every minute</p>
         </div>
       )}
     </div>

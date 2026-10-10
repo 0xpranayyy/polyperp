@@ -1,9 +1,24 @@
 import 'server-only';
 import type { Db } from '../rewards/db';
 
-/** Wallets allowed to open the admin dashboard (ADMIN_ADDRESSES, comma separated). */
+const parseAddresses = (v: string | undefined) =>
+  new Set((v ?? '').split(/[\s,]+/).map((a) => a.trim().toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)));
+
+/** Operators can change the pause switches; they can also view. */
+export function operatorAddresses(): Set<string> {
+  return parseAddresses(process.env.OPERATOR_ADDRESSES);
+}
+
+/** Wallets allowed to view the dashboard: ADMIN_ADDRESSES plus operators. */
 export function adminAddresses(): Set<string> {
-  return new Set((process.env.ADMIN_ADDRESSES ?? '').split(/[\s,]+/).map((a) => a.trim().toLowerCase()).filter((a) => /^0x[0-9a-f]{40}$/.test(a)));
+  return new Set([...parseAddresses(process.env.ADMIN_ADDRESSES), ...operatorAddresses()]);
+}
+
+export type AdminRole = 'operator' | 'viewer';
+export function roleOf(address: string): AdminRole | null {
+  const a = address.toLowerCase();
+  if (operatorAddresses().has(a)) return 'operator';
+  return adminAddresses().has(a) ? 'viewer' : null;
 }
 
 /** Which pieces of configuration are present. Booleans only; never values. */
