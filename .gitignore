@@ -24,7 +24,7 @@ deployed-vault.env
 
 # Local databases
 .rewards-dev-db/
-data/
+/apps/api/data/
 
 # Logs and OS files
 *.log
