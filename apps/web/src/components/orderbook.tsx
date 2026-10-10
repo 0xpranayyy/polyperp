@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { OrderBook, Trade } from '@polyperp/shared';
 import { groupingSteps, groupLevels } from '@/lib/trading-tools';
+import { DepthChart } from '@/components/depth-chart';
 import clsx from 'clsx';
 import { fmtPrice } from '@/lib/format-market';
 import { EmptyState } from '@/components/ui';
@@ -40,6 +41,7 @@ export function OrderBookPanel({
 }) {
   const steps = useMemo(() => groupingSteps(tickSize), [tickSize]);
   const [step, setStep] = useState(0);
+  const [view, setView] = useState<'book' | 'depth'>('book');
   useEffect(() => { setStep(0); }, [tickSize]);
   const groupStep = steps[step] ?? 0;
   // Grouped book: bids round down, asks round up (never a better price than real).
@@ -83,15 +85,23 @@ export function OrderBookPanel({
 
   return (
     <div className="flex flex-col h-full text-xs font-data min-h-0">
-      {steps.length > 1 && (
-        <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 font-sans shrink-0">
-          <span className="text-text-dim">Group</span>
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 font-sans shrink-0">
+        <div role="tablist" aria-label="Order book view" className="flex gap-0.5 rounded-md border border-border bg-surface-2 p-0.5">
+          {(['book', 'depth'] as const).map((v) => (
+            <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+              className={clsx('rounded px-2 py-0.5 text-micro font-medium capitalize transition-colors focus-ring', view === v ? 'bg-white text-black' : 'text-text-muted hover:text-white')}>
+              {v}
+            </button>
+          ))}
+        </div>
+        {view === 'book' && steps.length > 1 && (
           <select aria-label="Group order book prices" value={step} onChange={(e) => setStep(Number(e.target.value))}
             className="rounded-md border border-border bg-surface-2 px-2 py-1 text-xs tabular-nums text-white focus-ring">
             {steps.map((s, i) => <option key={s} value={i}>{s.toFixed(Math.max(0, (s.toString().split('.')[1] ?? '').length))}</option>)}
           </select>
-        </div>
-      )}
+        )}
+      </div>
+      {view === 'depth' ? <DepthChart book={rawBook!} priceDecimals={priceDecimals} quantityDecimals={quantityDecimals} /> : (<>
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span className="flex items-center gap-1.5">
           Price
@@ -156,6 +166,7 @@ export function OrderBookPanel({
           />
         ))}
       </div>
+      </>)}
     </div>
   );
 }
