@@ -22,6 +22,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Team dashboard (`/admin`): live service health with latency, a markets monitor with anomaly flags and CSV export, users and growth charts, server event counters, pause switches and site notice controls with required reasons, an audit log, viewer and operator roles, deployment and compliance status, and quick links.
 - Optional cookieless page-view analytics (off by default; the privacy text adapts).
 - Browser tests of the main pages on desktop and phone, run in CI.
+- Email templates (welcome, liquidation warning, price alert, weekly summary, product update) built with React Email, a server-side Resend sender with plain-text versions and one-click unsubscribe headers, and a local preview at `/emails-preview`.
 - Chart indicators (MA, EMA, Bollinger Bands, volume, RSI, MACD), drawing tools (horizontal lines, trendlines; select, drag, delete) and seven days of history.
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.

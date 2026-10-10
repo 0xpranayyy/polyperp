@@ -3,7 +3,7 @@ import { APP_URL } from '@/lib/brand';
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: '*', allow: '/', disallow: ['/api/', '/settings', '/wallet', '/portfolio', '/history', '/profile', '/onboarding', '/auth/', '/admin', '/restricted'] }],
+    rules: [{ userAgent: '*', allow: '/', disallow: ['/api/', '/settings', '/wallet', '/portfolio', '/history', '/profile', '/onboarding', '/auth/', '/admin', '/restricted', '/emails-preview'] }],
     sitemap: `${APP_URL}/sitemap.xml`,
   };
 }
