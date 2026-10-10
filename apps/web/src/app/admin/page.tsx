@@ -30,6 +30,11 @@ interface Summary {
 }
 interface HealthCheck { key: string; label: string; status: 'ok' | 'degraded' | 'down' | 'not configured'; latencyMs: number | null; detail: string | null }
 interface AuditEntry { at: string; address: string; action: string; detail: Record<string, unknown> }
+interface SentryData {
+  status: 'ok' | 'no_token' | 'forbidden' | 'error'; message?: string;
+  errors24h: number | null; errorsLastHour: number | null; hourly: { at: string; count: number }[]; spike: boolean;
+  issues: { title: string; culprit: string | null; count: number; users: number; lastSeen: string; level: string; link: string }[];
+}
 
 const TABS = [
   { id: 'overview', label: 'Overview' }, { id: 'markets', label: 'Markets' }, { id: 'users', label: 'Users' },
@@ -179,6 +184,7 @@ export default function AdminPage() {
   const [data, setData] = useState<Summary | null>(null);
   const [health, setHealth] = useState<{ checks: HealthCheck[]; checkedAt: number } | null>(null);
   const [audit, setAudit] = useState<{ entries: AuditEntry[]; available: boolean } | null>(null);
+  const [sentry, setSentry] = useState<SentryData | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'sign-in' | 'forbidden' | 'off' | 'error'>('loading');
   const [marketFilter, setMarketFilter] = useState<'all' | 'flagged'>('flagged');
   const { walletClient, address } = usePolymarketWalletClient();
@@ -199,6 +205,10 @@ export default function AdminPage() {
     const res = await fetch('/api/admin/health', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
     if (res?.ok) setHealth(await res.json());
   }, []);
+  const loadSentry = useCallback(async () => {
+    const res = await fetch('/api/admin/sentry', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+    if (res?.ok) setSentry(await res.json());
+  }, []);
   const loadAudit = useCallback(async () => {
     const res = await fetch('/api/admin/audit', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
     if (res?.ok) setAudit(await res.json());
@@ -209,6 +219,7 @@ export default function AdminPage() {
   useEffect(() => { if (state !== 'ok') return; const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [state, load]);
   useEffect(() => { if (state === 'ok' && (tab === 'system' || tab === 'overview') && !health) void loadHealth(); }, [state, tab, health, loadHealth]);
   useEffect(() => { if (state === 'ok' && tab === 'audit') void loadAudit(); }, [state, tab, loadAudit]);
+  useEffect(() => { if (state === 'ok' && !sentry) void loadSentry(); }, [state, sentry, loadSentry]);
 
   const signIn = async () => {
     if (!walletClient || !address) return;
@@ -248,6 +259,7 @@ export default function AdminPage() {
               { show: data.ops.walletSetupPaused, text: 'Wallet setup is paused', tone: 'bad' },
               { show: down > 0, text: `${down} service${down > 1 ? 's' : ''} down`, tone: 'bad' },
               { show: degraded > 0, text: `${degraded} slow`, tone: 'warn' },
+              { show: !!sentry?.spike, text: `Error spike: ${sentry?.errorsLastHour} in the last hour`, tone: 'bad' },
               { show: (data.markets?.totals.flagged ?? 0) > 0, text: `${data.markets?.totals.flagged} markets flagged`, tone: 'warn' },
               { show: missingConfig > 0, text: `${missingConfig} config items missing`, tone: 'warn' },
             ].filter((s) => s.show).map((s) => (
@@ -390,6 +402,33 @@ export default function AdminPage() {
                   </ul>
                 )}
                 {health && <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Checked {new Date(health.checkedAt).toLocaleTimeString()} from this server. Slow means over 1.5 s.</p>}
+              </Section>
+              <Section title="Errors (Sentry)" actions={<Button size="sm" variant="ghost" onClick={() => { setSentry(null); void loadSentry(); }}><RefreshCw aria-hidden="true" size={13} />Refresh</Button>}>
+                {!sentry ? <div className="p-4"><Skeleton className="h-24 w-full" /></div> : sentry.status !== 'ok' ? (
+                  <p className="px-4 py-4 text-sm text-text-muted">{sentry.message ?? 'Sentry is unavailable.'}</p>
+                ) : (
+                  <>
+                    <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 sm:divide-x">
+                      <Tile label="Errors, 24h" value={(sentry.errors24h ?? 0).toLocaleString()} />
+                      <Tile label="Last hour" value={(sentry.errorsLastHour ?? 0).toLocaleString()} tone={sentry.spike ? 'bad' : undefined} sub={sentry.spike ? 'Spike' : undefined} />
+                      <Tile label="Open issues shown" value={String(sentry.issues.length)} />
+                    </dl>
+                    {sentry.hourly.length > 0 && <DayBars points={sentry.hourly.map((h) => ({ day: new Date(h.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), value: h.count }))} format={(v) => `${v} errors`} />}
+                    {sentry.issues.length === 0 ? <p className="border-t border-border px-4 py-4 text-sm text-text-muted">No unresolved issues.</p> : (
+                      <ul className="divide-y divide-border border-t border-border text-sm">
+                        {sentry.issues.map((i) => (
+                          <li key={i.link || i.title} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[1fr_auto]">
+                            <span className="min-w-0">
+                              <a href={i.link} target="_blank" rel="noreferrer" className="block truncate font-medium hover:underline">{i.title}</a>
+                              {i.culprit && <span className="block truncate text-xs text-text-dim">{i.culprit}</span>}
+                            </span>
+                            <span className="font-data text-xs tabular-nums text-text-muted">{i.count.toLocaleString()} events · {i.users} users</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </>
+                )}
               </Section>
               <Section title="Configuration">
                 <ul className="divide-y divide-border">
