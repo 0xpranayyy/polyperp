@@ -427,7 +427,7 @@ export default function SettingsPage() {
                 <CloudSyncSettings />
               </SettingSection>
               <SettingSection title="Optional diagnostics">
-                <p className="text-xs leading-relaxed text-text-muted mb-3">Allow Sentry to receive scrubbed browser error reports to help diagnose failures. This is off until you opt in. No product analytics are used.</p>
+                <p className="text-xs leading-relaxed text-text-muted mb-3">Allow Sentry to receive scrubbed browser error reports to help diagnose failures. This is off until you opt in. {flags.analytics ? 'Page views are counted with cookieless, anonymous analytics.' : 'No product analytics are used.'}</p>
                 <SettingToggle
                   label="Share diagnostic error reports"
                   desc="You can revoke this choice at any time."

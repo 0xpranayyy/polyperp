@@ -25,6 +25,11 @@ const rows = [
   ['px_rw_nonce (cookie)', 'Rewards only: a single-use sign-in challenge, valid for 10 minutes.'],
 ];
 
+/** Read directly: the feature-flag helper is a client module. */
+const flagOn = (v: string | undefined) => v === 'true' || v === '1';
+const ANALYTICS_ON = flagOn(process.env.NEXT_PUBLIC_FF_ANALYTICS);
+const ONRAMP_ON = flagOn(process.env.NEXT_PUBLIC_FF_CARD_ONRAMP);
+
 export default function PrivacyPage() {
   return (
     <article className="max-w-[760px] text-sm text-text-muted leading-relaxed">
@@ -37,7 +42,7 @@ export default function PrivacyPage() {
         </section>
         <section id="rewards"><h2 className="text-white text-base font-medium mb-2">Rewards program (optional)</h2><p>If you join PerpsX Rewards, PerpsX stores the following on its own server database: your wallet address, your referral code and who referred you, the fills your browser reports (trade ID, market, side, price, size, time, and whether you were the maker), and your points, achievements, and streak history. Apart from optional sync (below), this is the only PerpsX feature that stores data about you on a PerpsX server. The public leaderboard shows a shortened form of your address and your points. You can leave Rewards in Settings, which deletes this data from the database.</p>{/* TODO(maintainer): name the database provider and hosting region, and confirm backup retention. */}</section>
         <section id="sync"><h2 className="text-white text-base font-medium mb-2">Sync across devices (optional)</h2><p>If you turn on sync in Settings → Privacy, PerpsX stores your chart drawings, price alerts and indicator choices on its server under your wallet address, using the same sign-in cookie as Rewards. No trading credentials, keys or balances are synced. Turning sync off on a device keeps the server copy; &quot;Delete synced data&quot; removes it.</p></section>
-        <section id="third-parties"><h2 className="text-white text-base font-medium mb-2">Third-party services</h2><p>Privy provides identity and embedded-wallet services. Polymarket provides market data, trading APIs, and WebSocket feeds. Sentry may receive diagnostic error reports only when the operator configures it and you enable optional error reporting. These providers process information under their own terms.</p></section>
+        <section id="third-parties"><h2 className="text-white text-base font-medium mb-2">Third-party services</h2><p>Privy provides identity and embedded-wallet services. Polymarket provides market data, trading APIs, and WebSocket feeds. Sentry may receive diagnostic error reports only when the operator configures it and you enable optional error reporting.{ANALYTICS_ON ? ' Vercel counts page views without cookies; see the Cookie Policy.' : ''}{ONRAMP_ON ? ' If you buy USDC with a card, the payment partner shown in the purchase flow (MoonPay or Coinbase) collects your payment and identity details under its own terms; PerpsX does not receive them.' : ''} These providers process information under their own terms.</p></section>
         <section id="network-data"><h2 className="text-white text-base font-medium mb-2">Wallet and network data</h2><p>Your public wallet address and blockchain transactions are visible on the public Polygon network. PerpsX does not receive your wallet private key. Polymarket and your wallet provider handle their respective service data.</p></section>
         <section id="retention"><h2 className="text-white text-base font-medium mb-2">Retention and deletion</h2><p>Browser data remains until it expires, is replaced, or you clear it in Settings or your browser. The audit log is capped at 200 entries. Clearing browser data may end your trading session and remove preferences or local records.</p></section>
         <section id="rights"><h2 className="text-white text-base font-medium mb-2">Your choices</h2><p>You can review or clear locally stored PerpsX data and change optional error-reporting consent in Settings. You can also clear site data in your browser. On-chain records cannot be edited or deleted by PerpsX.</p></section>
