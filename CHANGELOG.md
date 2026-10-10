@@ -9,6 +9,13 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Polymarket wallet setup for new users: one sign-in, wallet created and funded gaslessly through an authenticated, allow-listed server signer.
 - Polymarket account notifications in the header, with sounds for liquidation warnings.
 - Scale (ladder) orders and TWAP orders with pause and resume.
+- Size by risk in the order ticket: enter the amount to risk and a stop, get the size and the stop loss.
+- Trade journal (History → Journal): closed trades with notes and tags, win rate, average win and loss, profit factor, and results by market and by tag; CSV export; notes sync across devices.
+- Market screener: presets for biggest movers, highest and negative funding, and open interest, with volume and open-interest filters and annualized funding.
+- Seven-day funding rate history per market in the terminal's Overview panel.
+- Portfolio stress test: see PnL change and which positions would be liquidated if prices move by a chosen percentage.
+- Shareable PnL cards for positions and closed trades, with an option to hide dollar amounts and the trader's referral link.
+- Public market pages (`/markets/btc` and so on) with live stats, Open Graph images, a sitemap and robots.txt.
 - Chart indicators (MA, EMA, Bollinger Bands, volume, RSI, MACD), drawing tools (horizontal lines, trendlines; select, drag, delete) and seven days of history.
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.
@@ -21,6 +28,11 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Shared rate limiting through Upstash Redis for the funding signer and sync.
 - Security headers on every response (HSTS, frame denial, content-type and referrer policies).
 - In-app documentation.
+
+### Fixed
+
+- The Overview panel's 24h high and low used the chart's full history instead of the last 24 hours.
+- Minimum order sizes showed floating-point noise (0.00013000000000000002).
 
 ### Changed
 

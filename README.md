@@ -12,17 +12,18 @@ PerpsX is a web interface for trading perpetual futures on [Polymarket Perps](ht
 
 | Area | Capabilities |
 |---|---|
-| **Markets** | Live instruments and tickers, asset-class overview, watchlist, search |
+| **Markets** | Live instruments and tickers, screener, funding history, public market pages, watchlist, search |
 | **Terminal** | Market and limit orders, GTC / IOC / FOK, post-only, reduce-only, leverage, isolated or cross margin, attached TP/SL, slippage cap |
-| **Advanced orders** | Scale (ladder) orders, TWAP with pause and resume |
+| **Advanced orders** | Scale (ladder) orders, TWAP with pause and resume, size by risk |
 | **Chart** | Candles with MA, EMA, Bollinger Bands, volume, RSI and MACD; horizontal lines and trendlines; entry, liquidation, order and TP/SL lines |
 | **Order book** | Price grouping, depth chart, recent trades |
 | **Positions** | Partial and limit close, margin add / remove, liquidation distance, dead-man switch |
-| **Account** | Realized PnL history, funding payments, fills, CSV export, Polymarket notifications |
+| **Account** | Realized PnL history, trade journal with notes and tags, portfolio stress test, funding payments, fills, CSV export, Polymarket notifications |
 | **Funding** | pUSD deposits and withdrawals, multichain bridge deposits, gasless Polymarket wallet setup for new users |
 | **Alerts** | Price alerts, fill and liquidation sounds, browser notifications |
 | **Rewards** | Optional points program with tiers, quests and referrals (feature-flagged) |
-| **Sync** | Optional cross-device sync of chart drawings, alerts and indicators |
+| **Sharing** | PnL cards for positions and trades, with referral links |
+| **Sync** | Optional cross-device sync of chart drawings, alerts, indicators and journal notes |
 
 ---
 
