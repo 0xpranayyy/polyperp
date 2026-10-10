@@ -22,6 +22,8 @@ const nextConfig = {
   // Rewards DB drivers run server-side only; PGlite ships WASM and is used in local dev.
   serverExternalPackages: ['postgres', '@electric-sql/pglite'],
   poweredByHeader: false,
+  // A second local server (e.g. a test instance) can build into its own folder.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   async headers() {
     return [{ source: '/:path*', headers: SECURITY_HEADERS }];
   },

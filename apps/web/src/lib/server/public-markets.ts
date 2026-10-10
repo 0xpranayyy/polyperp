@@ -11,7 +11,9 @@ export function getPublicMarkets(): Promise<Market[]> {
   if (cache && Date.now() - cache.at < TTL_MS) return cache.markets;
   const markets = (async () => {
     const client = createPublicClient();
-    const [instruments, tickers] = await Promise.all([client.fetchPerpsInstruments(), client.fetchPerpsTickers()]);
+    const fetchBoth = () => Promise.all([client.fetchPerpsInstruments(), client.fetchPerpsTickers()]);
+    // One retry: a cold first request to the public API occasionally fails.
+    const [instruments, tickers] = await fetchBoth().catch(() => new Promise<Awaited<ReturnType<typeof fetchBoth>>>((resolve, reject) => setTimeout(() => fetchBoth().then(resolve, reject), 500)));
     const byId = new Map(tickers.map((t) => [t.instrumentId, t]));
     return instruments.map((inst) => instrumentToMarket(inst, byId.get(inst.id))).filter((m) => !m.settled);
   })();

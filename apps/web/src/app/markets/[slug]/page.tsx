@@ -16,8 +16,9 @@ const CLASS_NAME: Record<AssetClass, string> = { crypto: 'crypto', equity: 'stoc
 const ticker = (m: Market) => (m.displaySymbol ?? m.symbol).replace(/-USD$/, '');
 
 async function load(slug: string): Promise<{ market: Market; related: Market[] } | null> {
-  const markets = await getPublicMarkets().catch(() => null);
-  if (!markets) return null;
+  // A Polymarket outage throws (an error page, not a 404 that search engines
+  // would treat as the page being gone); only an unknown market is "not found".
+  const markets = await getPublicMarkets();
   const market = findMarketBySlug(markets, slug);
   if (!market) return null;
   const related = markets

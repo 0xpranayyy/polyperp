@@ -3,6 +3,7 @@ node_modules/
 .npm/
 .pnpm-store/
 .next/
+.next-*/
 dist/
 out/
 build/
