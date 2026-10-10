@@ -256,7 +256,7 @@ export function TradePanel({
                 className={clsx(
                   'h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-colors duration-150 focus-ring',
                   on && s === 'buy' && 'bg-green text-black',
-                  on && s === 'sell' && 'bg-red text-white',
+                  on && s === 'sell' && 'bg-red text-black',
                   !on && 'text-text-muted hover:text-white hover:bg-white/[0.04]',
                 )}
               >

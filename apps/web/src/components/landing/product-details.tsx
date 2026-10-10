@@ -20,7 +20,7 @@ function Frame({ children, caption }: { children: ReactNode; caption: ReactNode 
   return (
     <figure className="overflow-hidden rounded-[16px] border border-white/[0.09] bg-[#0b0b0b] shadow-[0_1px_0_rgba(255,255,255,0.04)_inset]">
       {children}
-      <figcaption className="border-t border-white/[0.06] px-5 py-3 text-[12px] text-white/40">{caption}</figcaption>
+      <figcaption className="border-t border-white/[0.06] px-5 py-3 text-[12px] text-white/55">{caption}</figcaption>
     </figure>
   );
 }
@@ -55,7 +55,7 @@ function SizingTable({ market }: { market: Market | undefined }) {
       : 'Loading live market data…'}>
       <table className="w-full text-left text-[13.5px]">
         <thead>
-          <tr className="text-[12px] text-white/40">
+          <tr className="text-[12px] text-white/55">
             <th scope="col" className="px-5 py-3 font-normal">Leverage</th>
             <th scope="col" className="px-5 py-3 text-right font-normal">Notional</th>
             <th scope="col" className="hidden px-5 py-3 text-right font-normal sm:table-cell">Size</th>
@@ -139,7 +139,7 @@ function KeyboardMap() {
             <span className="flex items-center gap-1">
               {keys.map((k, j) => (
                 <span key={k} className="flex items-center gap-1">
-                  {j > 0 && keys.length === 2 && label.startsWith('Size') && <span className="text-white/30">–</span>}
+                  {j > 0 && keys.length === 2 && label.startsWith('Size') && <span className="text-white/55">–</span>}
                   <Keycap k={k} />
                 </span>
               ))}
@@ -160,7 +160,7 @@ function MarginModesGraphic() {
   return (
     <div aria-hidden className="grid h-full grid-cols-2 gap-3 p-4">
       <div className="flex flex-col rounded-[10px] border border-white/[0.08] p-3">
-        <p className="text-[11px] text-white/45">Isolated</p>
+        <p className="text-[11px] text-white/55">Isolated</p>
         <div className="mt-auto space-y-2">
           {[['BTC', 'long', 62], ['ETH', 'short', 38]].map(([l, s, w]) => (
             <div key={l as string} className="flex items-center gap-2">
@@ -171,11 +171,11 @@ function MarginModesGraphic() {
         </div>
       </div>
       <div className="flex flex-col rounded-[10px] border border-white/[0.08] p-3">
-        <p className="text-[11px] text-white/45">Cross</p>
+        <p className="text-[11px] text-white/55">Cross</p>
         <div className="mt-auto">
           <div className="flex gap-1.5">{pos('BTC', 'long')}{pos('ETH', 'short')}</div>
           <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-white/[0.07]"><span className="block h-full w-[70%] rounded-full bg-white/60" /></span>
-          <p className="mt-1.5 text-[10.5px] text-white/35">One shared margin pool</p>
+          <p className="mt-1.5 text-[10.5px] text-white/55">One shared margin pool</p>
         </div>
       </div>
     </div>
@@ -188,7 +188,7 @@ function FeedStatesGraphic() {
     <span className={clsx('inline-flex w-fit items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1.5 text-[12px]', dim && 'opacity-55')}>
       <span className={clsx('h-2 w-2 rounded-full', tone)} />
       <span className="font-medium text-white/85">{label}</span>
-      <span className="font-data tabular-nums text-white/40">· {age}</span>
+      <span className="font-data tabular-nums text-white/55">· {age}</span>
     </span>
   );
   return (

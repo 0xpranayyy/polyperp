@@ -185,7 +185,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
         </div>
       ) : (
         <div className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
-          <div role="row" className={clsx('hidden sm:grid border-b border-border bg-white/[0.015] py-2.5 pl-11 pr-4', GRID)}>
+          <div role="group" aria-label="Sort markets" className={clsx('hidden sm:grid border-b border-border bg-white/[0.015] py-2.5 pl-11 pr-4', GRID)}>
             {COLUMNS.map((c) => {
               const active = sort.key === c.key;
               const Icon = !active ? ArrowUpDown : sort.dir === 'desc' ? ArrowDown : ArrowUp;
@@ -193,8 +193,8 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                 <button
                   key={c.key}
                   type="button"
-                  role="columnheader"
-                  aria-sort={active ? (sort.dir === 'desc' ? 'descending' : 'ascending') : 'none'}
+                  aria-pressed={active}
+                  aria-label={`Sort by ${c.label}${active ? (sort.dir === 'desc' ? ', highest first' : ', lowest first') : ''}`}
                   onClick={() => toggleSort(c.key)}
                   className={clsx(
                     'group items-center gap-1 text-xs transition-colors focus-ring rounded',

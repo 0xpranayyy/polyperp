@@ -37,7 +37,7 @@ function HeatStrip({ list, title }: { list: Market[]; title: string }) {
         })}
       </div>
       <p className="mt-2 flex justify-between font-data text-[11.5px] tabular-nums">
-        <span className="text-red/80">{down} down</span>
+        <span className="text-red">{down} down</span>
         <span className="text-green/80">{up} up</span>
       </p>
     </div>
@@ -91,9 +91,9 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
                   <header className="border-b border-white/[0.06] bg-[#0b0b0b] p-5">
                     <div className="flex items-baseline justify-between gap-2">
                       <h3 className="text-[19px] font-semibold tracking-[-0.02em]">{c.title}</h3>
-                      <span className="font-data text-[12px] tabular-nums text-white/40">{list.length} markets</span>
+                      <span className="font-data text-[12px] tabular-nums text-white/55">{list.length} markets</span>
                     </div>
-                    <p className="mt-0.5 flex justify-between gap-2 text-[12.5px] text-white/45">
+                    <p className="mt-0.5 flex justify-between gap-2 text-[12.5px] text-white/55">
                       <span className="truncate">{c.blurb}</span>
                       <span className="shrink-0 whitespace-nowrap font-data tabular-nums">{volume > 0 ? `${fmtUsd(volume)} vol` : ''}</span>
                     </p>
@@ -110,14 +110,14 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
                             className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-[12px] px-3 py-3 transition-colors hover:bg-white/[0.04] focus-ring">
                             <span className="min-w-0">
                               <span className="flex items-center gap-1 truncate text-[14px] font-medium text-white/90">
-                                <span className="truncate">{/-USD$/.test(m.symbol) ? <>{m.symbol.replace(/-USD$/, '')}<span className="text-white/30">/USD</span></> : m.symbol}</span>
+                                <span className="truncate">{/-USD$/.test(m.symbol) ? <>{m.symbol.replace(/-USD$/, '')}<span className="text-white/55">/USD</span></> : m.symbol}</span>
                                 <ArrowUpRight aria-hidden="true" size={13} className="text-white/0 transition-colors group-hover:text-white/60" />
                               </span>
-                              <span className="block font-data text-[11.5px] tabular-nums text-white/35">{m.volume24h > 0 ? `${fmtUsd(m.volume24h)} vol` : '—'}</span>
+                              <span className="block font-data text-[11.5px] tabular-nums text-white/55">{m.volume24h > 0 ? `${fmtUsd(m.volume24h)} vol` : '—'}</span>
                             </span>
                             <span className="text-right">
                               <span className="block font-data text-[13.5px] tabular-nums text-white">${fmtPrice(m.markPrice, m.priceDecimals)}</span>
-                              <span className={clsx('block font-data text-[11.5px] tabular-nums', !known ? 'text-white/35' : up ? 'text-green' : 'text-red')}>
+                              <span className={clsx('block font-data text-[11.5px] tabular-nums', !known ? 'text-white/55' : up ? 'text-green' : 'text-red')}>
                                 {known ? `${up ? '+' : ''}${m.change24h.toFixed(2)}%` : '—'}
                               </span>
                             </span>
@@ -126,7 +126,7 @@ export function AssetClasses({ markets }: { markets: Market[] }) {
                         </li>
                       );
                     })}
-                    {top.length === 0 && <li className="px-3 py-4 text-[13px] text-white/40">No markets listed right now.</li>}
+                    {top.length === 0 && <li className="px-3 py-4 text-[13px] text-white/55">No markets listed right now.</li>}
                   </ul>
                 </article>
               </Reveal>

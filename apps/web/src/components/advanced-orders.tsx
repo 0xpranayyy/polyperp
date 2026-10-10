@@ -17,7 +17,7 @@ function SideSwitch({ side, onChange }: { side: 'buy' | 'sell'; onChange: (s: 'b
       {(['buy', 'sell'] as const).map((s) => (
         <button key={s} type="button" role="radio" aria-checked={side === s} onClick={() => onChange(s)}
           className={clsx('h-9 rounded-[calc(var(--radius-control)-4px)] text-sm font-semibold transition-colors focus-ring md:h-8',
-            side === s ? (s === 'buy' ? 'bg-green text-black' : 'bg-red text-white') : 'text-text-muted hover:text-white')}>
+            side === s ? (s === 'buy' ? 'bg-green text-black' : 'bg-red text-black') : 'text-text-muted hover:text-white')}>
           {s === 'buy' ? 'Long' : 'Short'}
         </button>
       ))}

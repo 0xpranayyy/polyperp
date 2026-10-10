@@ -87,7 +87,7 @@ export function MarketHeader({ market }: { market: Market }) {
 
         <div className="hidden xl:block h-9 w-px bg-border" aria-hidden />
 
-        <dl className="flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none pr-6 [mask-image:linear-gradient(to_right,#000_85%,transparent)] xl:pr-0 xl:[mask-image:none] xl:justify-between">
+        <dl tabIndex={0} className="focus-ring flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none pr-6 [mask-image:linear-gradient(to_right,#000_85%,transparent)] xl:pr-0 xl:[mask-image:none] xl:justify-between">
           {stats.map((s) => (
             <div key={s.label} className="shrink-0 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-1.5 xl:px-2">
               <dt className="text-[11px] text-text-dim whitespace-nowrap">{s.label}</dt>

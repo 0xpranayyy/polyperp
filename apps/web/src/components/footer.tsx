@@ -31,7 +31,7 @@ const LEGAL = [
 function LinkColumn({ title, links }: { title: string; links: { label: string; href: string }[] }) {
   return (
     <div>
-      <p className="mb-4 text-[13px] text-white/40">{title}</p>
+      <p className="mb-4 text-[13px] text-white/55">{title}</p>
       <ul className="space-y-3">
         {links.map((link) => (
           <li key={link.href + link.label}>
@@ -57,8 +57,8 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
           <Link href="/docs" className="hover:text-white transition-colors">Docs</Link>
           <span className="ml-auto inline-flex items-center gap-2">
             <FeedStatusPill />
-            <span className="hidden sm:inline text-white/35">Powered by Polymarket Perps</span>
-            <span className="font-mono text-[10px] text-white/30">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
+            <span className="hidden sm:inline text-white/55">Powered by Polymarket Perps</span>
+            <span className="font-mono text-[10px] text-white/50">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
           </span>
         </div>
       </footer>
@@ -79,11 +79,11 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
           <LinkColumn title="Policies" links={LEGAL} />
         </div>
 
-        <div className="mt-16 flex flex-col gap-3 border-t border-white/[0.07] pt-6 text-[12.5px] text-white/40 sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-16 flex flex-col gap-3 border-t border-white/[0.07] pt-6 text-[12.5px] text-white/55 sm:flex-row sm:items-center sm:justify-between">
           <p>© {new Date().getFullYear()} {BRAND.name}. Trading perpetuals involves substantial risk of loss.</p>
           <p className="inline-flex items-center gap-2">
             Powered by Polymarket Perps
-            <span className="font-mono text-[11px] text-white/30">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
+            <span className="font-mono text-[11px] text-white/50">v{process.env.NEXT_PUBLIC_APP_VERSION || '0.1.0'}</span>
           </p>
         </div>
 

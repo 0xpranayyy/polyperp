@@ -46,9 +46,9 @@ function StepFigure({ n }: { n: number }) {
       <div aria-hidden className="rounded-[12px] border border-white/[0.08] bg-black/40 p-3">
         <div className="flex items-center justify-between rounded-[9px] border border-white/[0.1] px-3 py-2">
           <span className="font-data text-[15px] tabular-nums text-white">250.00</span>
-          <span className="text-[12px] text-white/40">pUSD</span>
+          <span className="text-[12px] text-white/55">pUSD</span>
         </div>
-        <p className="mt-2 flex justify-between text-[11.5px] text-white/40"><span>Minimum 10 pUSD</span><span>Deposit</span></p>
+        <p className="mt-2 flex justify-between text-[11.5px] text-white/55"><span>Minimum 10 pUSD</span><span>Deposit</span></p>
       </div>
     );
   }
@@ -56,9 +56,9 @@ function StepFigure({ n }: { n: number }) {
     <div aria-hidden className="rounded-[12px] border border-white/[0.08] bg-black/40 p-3">
       <div className="grid grid-cols-2 gap-1 rounded-[9px] bg-white/[0.05] p-1">
         <span className="rounded-[6px] bg-green py-1.5 text-center text-[12.5px] font-semibold text-black">Long</span>
-        <span className="py-1.5 text-center text-[12.5px] text-white/45">Short</span>
+        <span className="py-1.5 text-center text-[12.5px] text-white/55">Short</span>
       </div>
-      <p className="mt-2 flex justify-between text-[11.5px] text-white/40"><span>Liquidation price</span><span className="font-data tabular-nums text-white/70">shown before submit</span></p>
+      <p className="mt-2 flex justify-between text-[11.5px] text-white/55"><span>Liquidation price</span><span className="font-data tabular-nums text-white/70">shown before submit</span></p>
     </div>
   );
 }
@@ -83,7 +83,7 @@ export function HowItFits() {
                 <div className={node.accent
                   ? 'rounded-[16px] border border-white/[0.16] bg-white/[0.04] p-6'
                   : 'rounded-[16px] border border-white/[0.09] p-6'}>
-                  <p className="text-[12.5px] text-white/45">{node.role}</p>
+                  <p className="text-[12.5px] text-white/55">{node.role}</p>
                   <h3 className="mt-1 text-[1.3rem] font-semibold tracking-[-0.02em]">{node.title}</h3>
                   <ul className="mt-5 space-y-2 border-t border-white/[0.07] pt-4 text-[14px] text-white/65">
                     {node.facts.map((f) => <li key={f}>{f}</li>)}
@@ -92,7 +92,7 @@ export function HowItFits() {
                 {i < LINKS.length && (
                   <div aria-hidden className="flex items-center justify-center py-1 lg:w-36 lg:flex-col lg:py-0">
                     <span className="h-5 w-px bg-white/15 lg:h-px lg:w-full" />
-                    <span className="mx-3 whitespace-nowrap text-[12px] text-white/40 lg:mx-0 lg:my-2">{LINKS[i]}</span>
+                    <span className="mx-3 whitespace-nowrap text-[12px] text-white/55 lg:mx-0 lg:my-2">{LINKS[i]}</span>
                     <span className="h-5 w-px bg-white/15 lg:h-px lg:w-full" />
                   </div>
                 )}
@@ -132,7 +132,7 @@ export function HowItFits() {
           </ol>
         </div>
 
-        <p className="mt-16 max-w-[720px] text-[13px] leading-relaxed text-white/40">
+        <p className="mt-16 max-w-[720px] text-[13px] leading-relaxed text-white/55">
           Perpetual futures are leveraged and can lose more than you expect, including through liquidation.{' '}
           <Link href="/legal/risk" className="text-white/60 underline decoration-white/25 underline-offset-4 hover:text-white">Read the risk disclosure</Link>.
         </p>

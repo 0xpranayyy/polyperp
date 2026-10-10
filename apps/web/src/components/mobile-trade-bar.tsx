@@ -41,7 +41,7 @@ export function MobileTradeBar({ ticketId }: { ticketId: string }) {
           Long
         </button>
         <button type="button" tabIndex={ticketVisible ? -1 : 0} onClick={() => open('sell')}
-          className="h-11 rounded-[var(--radius-control)] bg-red text-[15px] font-semibold text-white focus-ring active:brightness-95">
+          className="h-11 rounded-[var(--radius-control)] bg-red text-[15px] font-semibold text-black focus-ring active:brightness-95">
           Short
         </button>
       </div>

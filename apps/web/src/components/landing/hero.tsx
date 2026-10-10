@@ -99,15 +99,15 @@ export function LandingHero({
           <dl className="mt-8 flex flex-wrap items-baseline justify-center gap-x-7 gap-y-2 text-[14px]">
             {figures.map((f) => (
               <div key={f.label} className="flex flex-row-reverse items-baseline gap-1.5">
-                <dt className="text-white/45">{f.label}</dt>
+                <dt className="text-white/55">{f.label}</dt>
                 <dd className="font-data font-semibold tabular-nums text-white">{f.value ?? <Skeleton className="inline-block h-4 w-12 align-middle" />}</dd>
               </div>
             ))}
           </dl>
 
           {known.length > 0 && (
-            <div className="mx-auto mt-5 flex max-w-[360px] items-center gap-3 text-[12px] text-white/40">
-              <span className="font-data tabular-nums text-red/80">{down} down</span>
+            <div className="mx-auto mt-5 flex max-w-[360px] items-center gap-3 text-[12px] text-white/55">
+              <span className="font-data tabular-nums text-red">{down} down</span>
               <span className="flex h-1 flex-1 overflow-hidden rounded-full bg-white/[0.06]"
                 role="img" aria-label={`Market breadth over 24 hours: ${down} markets down, ${up} up`}>
                 <span className="h-full bg-red/80" style={{ width: `${(down / known.length) * 100}%` }} />

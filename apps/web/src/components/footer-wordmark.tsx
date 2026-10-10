@@ -71,7 +71,7 @@ export function FooterWordmark() {
 
   return (
     <div ref={ref} className="mt-14 sm:mt-20">
-      <div className="mb-3 flex min-h-[18px] flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[12px] text-white/35">
+      <div className="mb-3 flex min-h-[18px] flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[12px] text-white/55">
         <span>
           {active
             ? <><span className="text-white/80">{active.symbol}</span>{' '}
@@ -80,7 +80,7 @@ export function FooterWordmark() {
                 </span></>
             : n ? 'Filled with today’s market: one stripe per listed market, sorted by 24h change.' : ' '}
         </span>
-        {n > 0 && <span className="font-data tabular-nums"><span className="text-red/80">{down} down</span> · <span className="text-green/80">{up} up</span></span>}
+        {n > 0 && <span className="font-data tabular-nums"><span className="text-red">{down} down</span> · <span className="text-green/80">{up} up</span></span>}
       </div>
 
       <svg
