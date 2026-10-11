@@ -33,7 +33,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const data = await load(slug);
   if (!data) return { title: 'Market not found' };
   const m = data.market;
-  const title = `${ticker(m)} perpetual futures`;
+  const title = `${ticker(m)} Perpetual Futures: Price & Funding Rate`;
   const description = `Trade ${ticker(m)} perpetual futures on Polymarket Perps with up to ${m.maxLeverage}× leverage, settled in pUSD. Live price, funding rate, open interest and volume.`;
   return {
     title,

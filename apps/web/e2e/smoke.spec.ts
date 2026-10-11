@@ -55,7 +55,8 @@ test('terminal: chart, order ticket and size by risk', async ({ page }) => {
 test('public market page has metadata and a trade link', async ({ page }) => {
   await page.goto('/markets/btc');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('BTC perpetual futures');
-  await expect(page).toHaveTitle(/BTC perpetual futures \| PerpsX/);
+  await expect(page).toHaveTitle(/BTC Perpetual Futures: Price & Funding Rate \| PerpsX/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/markets\/btc$/);
   await expect(page.getByRole('link', { name: /Trade BTC/ })).toHaveAttribute('href', /\/trade\//);
   const res = await page.request.get('/markets/not-a-market');
   expect(res.status()).toBe(404);
@@ -69,4 +70,15 @@ test('legal pages and robots are served', async ({ page }) => {
   }
   const robots = await page.request.get('/robots.txt');
   expect(await robots.text()).toContain('Sitemap:');
+});
+
+test('search engines get structured data, a sitemap and noindex on account pages', async ({ page }) => {
+  await page.goto('/');
+  const ld = await page.locator('script[type="application/ld+json"]').first().textContent();
+  expect(ld).toContain('"FAQPage"');
+  const sitemap = await (await page.request.get('/sitemap.xml')).text();
+  expect(sitemap).toContain('/docs/quickstart');
+  expect(sitemap).toContain('/markets/btc');
+  await page.goto('/wallet');
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
 });

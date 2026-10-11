@@ -54,6 +54,15 @@ Then create a job at cron-job.org (free): `GET https://www.perpsxdex.xyz/api/cro
 | `SENTRY_AUTH_TOKEN` | Organization token (`sntrys_`) for source-map upload during build |
 | `SENTRY_READ_TOKEN` | Personal token (`sntryu_`) with org/project/issue **read** scopes, for the `/admin` error panel |
 
+## 4b. Search engines
+
+| Variable | Notes |
+|---|---|
+| `GOOGLE_SITE_VERIFICATION` | Google Search Console → add `https://www.perpsxdex.xyz` → HTML tag method → the `content` value |
+| `BING_SITE_VERIFICATION` | Bing Webmaster Tools → meta tag method (or import from Search Console instead) |
+
+After the deploy, submit `https://www.perpsxdex.xyz/sitemap.xml` in both, and check a market page with Google's Rich Results Test.
+
 ## 5. Feature flags (decide per launch)
 
 | Variable | Default | Turn on when |

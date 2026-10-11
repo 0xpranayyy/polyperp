@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
-export const metadata: Metadata = { title: 'Fees & Refunds' };
+export const metadata: Metadata = pageMetadata({ title: 'Fees', description: 'Trading fees for perpetual futures on Polymarket Perps through PerpsX: maker and taker fees, volume tiers, funding, and deposit and withdrawal costs.', path: '/legal/fees' });
 export default function FeesPage() { return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><h1 className="text-3xl font-semibold text-white mb-2">Fees &amp; Refunds</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
       <LegalContents items={[{ id: 'fees', label: 'Trading fees' }, { id: 'transactions', label: 'Network costs' }, { id: 'refunds', label: 'Refunds' }]} /><div className="space-y-7">
   <section id="fees"><h2 className="text-white text-base font-medium mb-2">Trading fees</h2><p>Polymarket charges fees for trading. Rates and eligibility can change; review the fee information shown by Polymarket before trading. PerpsX currently charges no additional trading fee.</p></section>

@@ -1,11 +1,16 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import Link from 'next/link';
 import { ArrowRight, Keyboard, LifeBuoy, Sparkles } from 'lucide-react';
 import { DocsIcon } from '@/components/docs/docs-icon';
 import { DOC_CATEGORIES } from '@/lib/docs/categories';
 import { getDocsMeta } from '@/lib/docs/load';
 
-export const metadata: Metadata = { title: 'Documentation' };
+export const metadata: Metadata = pageMetadata({
+  title: 'Documentation',
+  description: 'Guides for trading perpetual futures on PerpsX: wallet and sessions, orders, margin, funding, liquidation, fees, shortcuts and troubleshooting.',
+  path: '/docs',
+});
 
 const QUICK = [
   { href: '/docs/quickstart', title: 'Quickstart', body: 'Wallet to first fill in five steps.', icon: Sparkles },

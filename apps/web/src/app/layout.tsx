@@ -24,13 +24,24 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
+const SITE_TITLE = `${BRAND.name}: Perpetual Futures Trading on Polymarket Perps`;
+const SITE_DESCRIPTION = 'Trade crypto, stock, index and commodity perpetual futures on Polymarket Perps from your own wallet, in a professional terminal. Settled in pUSD.';
+
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: {
-    default: `${BRAND.name} — ${BRAND.tagline}`,
+    default: SITE_TITLE,
     template: `%s | ${BRAND.name}`,
   },
-  description: BRAND.description,
+  description: SITE_DESCRIPTION,
+  keywords: ['perpetual futures', 'perps', 'Polymarket Perps', 'crypto perpetuals', 'stock perpetuals', 'leverage trading', 'pUSD', 'trading terminal'],
+  category: 'finance',
+  creator: BRAND.name,
+  publisher: BRAND.name,
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.BING_SITE_VERIFICATION ? { other: { 'msvalidate.01': process.env.BING_SITE_VERIFICATION } } : {}),
+  },
   applicationName: BRAND.name,
   manifest: '/manifest.webmanifest',
   icons: {
@@ -50,27 +61,18 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false,
   },
+  // Share images come from app/opengraph-image.tsx (1200×630), overridden per route.
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    url: APP_URL,
     siteName: BRAND.name,
-    title: `${BRAND.name} — ${BRAND.tagline}`,
-    description: BRAND.description,
-    images: [
-      {
-        url: BRAND.assets.icon,
-        width: 512,
-        height: 512,
-        alt: BRAND.name,
-      },
-    ],
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
   twitter: {
-    card: 'summary',
-    title: `${BRAND.name} — ${BRAND.tagline}`,
-    description: BRAND.description,
-    images: [BRAND.assets.icon],
+    card: 'summary_large_image',
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
   },
 };
 

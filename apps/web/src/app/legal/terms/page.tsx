@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
-export const metadata: Metadata = { title: 'Terms of Use' };
+export const metadata: Metadata = pageMetadata({ title: 'Terms of Use', description: 'The terms for using PerpsX, an interface for trading perpetual futures on Polymarket Perps from your own wallet.', path: '/legal/terms' });
 export default function TermsPage() {
   return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><h1 className="text-3xl font-semibold text-white mb-2">Terms of Use</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
       <LegalContents items={[{ id: 'acceptance', label: 'Acceptance' }, { id: 'service', label: 'Service' }, { id: 'risk', label: 'Risk' }, { id: 'eligibility', label: 'Eligibility and compliance' }, { id: 'prohibited', label: 'Prohibited use' }, { id: 'termination', label: 'Suspension and termination' }, { id: 'warranty', label: 'Service availability' }, { id: 'counsel', label: 'Terms requiring counsel review' }]} /><div className="space-y-7">

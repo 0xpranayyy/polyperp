@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
-export const metadata: Metadata = { title: 'Cookie & Storage Policy' };
+export const metadata: Metadata = pageMetadata({ title: 'Cookies and Storage', description: 'How PerpsX uses browser storage and cookies, what is optional, and how to clear it.', path: '/legal/cookies' });
 /** Read directly: the feature-flag helper is a client module. */
 const ANALYTICS_ON = process.env.NEXT_PUBLIC_FF_ANALYTICS === 'true' || process.env.NEXT_PUBLIC_FF_ANALYTICS === '1';
 

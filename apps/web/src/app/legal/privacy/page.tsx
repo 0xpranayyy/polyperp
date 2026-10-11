@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
 
-export const metadata: Metadata = { title: 'Privacy Policy' };
+export const metadata: Metadata = pageMetadata({ title: 'Privacy Policy', description: 'What PerpsX stores, where, and for how long; how wallet sign-in, email alerts, Rewards and sync handle your data; and how to download or delete it.', path: '/legal/privacy' });
 
 const rows = [
   ['perpsx:storage-notice-dismissed', 'Whether you dismissed the local-storage notice.'],

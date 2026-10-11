@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { LAST_UPDATED } from '../constants';
 import { LegalContents } from '../legal-contents';
-export const metadata: Metadata = { title: 'Risk Disclosure' };
+export const metadata: Metadata = pageMetadata({ title: 'Risk Disclosure', description: 'The risks of trading leveraged perpetual futures on Polymarket Perps, including liquidation, funding, volatility and smart contract risk.', path: '/legal/risk' });
 export default function RiskPage() { return <article className="max-w-[760px] text-sm text-text-muted leading-relaxed"><h1 className="text-3xl font-semibold text-white mb-2">Risk Disclosure</h1><p className="text-xs mb-8">Last updated: {LAST_UPDATED}</p>
       <LegalContents items={[{ id: 'leverage', label: 'Leverage and total loss' }, { id: 'liquidation', label: 'Liquidation' }, { id: 'funding', label: 'Funding' }, { id: 'adl', label: 'Auto-deleveraging' }, { id: 'technology', label: 'Technology and execution' }]} /><p className="p-4 rounded-xl border border-red/30 bg-red/5 text-white font-medium">Perpetual futures are high risk. Leverage can cause rapid losses, including the loss of all funds deposited for trading.</p><div className="space-y-7 mt-7">
   <section id="leverage"><h2 className="text-white text-base font-medium mb-2">Leverage and total loss</h2><p>Leverage magnifies gains and losses relative to collateral. A small adverse price move can consume position equity quickly. Do not trade with funds you cannot afford to lose.</p></section>

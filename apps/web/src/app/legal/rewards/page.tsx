@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
+import { pageMetadata } from '@/lib/seo';
 import { REWARDS_CONFIG } from '@polyperp/shared';
 import { LegalContents } from '../legal-contents';
 
-export const metadata: Metadata = { title: 'Rewards Terms' };
+export const metadata: Metadata = pageMetadata({ title: 'Rewards Terms', description: 'The rules of the PerpsX Rewards beta: how points are earned and checked, referrals, eligibility and changes to the program.', path: '/legal/rewards' });
 
 const H2 = 'text-white text-base font-medium mb-2';
 
