@@ -179,6 +179,23 @@ function secureClientOptions(walletClient: WalletClient, accountWallet?: string)
   return accountWallet ? { wallet: accountWallet, signer } : { signer };
 }
 
+const PERPS_API = 'https://api.perpetuals.polymarket.com';
+
+/**
+ * Whether this address already has a Polymarket Perps account (public lookup,
+ * no signature). Unknown on a network error, so callers fall back to the
+ * usual flow.
+ */
+export async function isPerpsAccountRegistered(address: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${PERPS_API}/v1/info/registered?address=${address.toLowerCase()}`, { signal: AbortSignal.timeout(5000) });
+    if (!res.ok) return false;
+    return (await res.json() as { registered?: unknown }).registered === true;
+  } catch {
+    return false;
+  }
+}
+
 /** The SDK's message when it wants to deploy a Deposit Wallet and cannot. */
 function needsWalletDeployment(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -280,9 +297,13 @@ async function openSessionOnce(
   // to re-sign on each refresh.
   // Saved credentials for the signer's own address mean this browser already
   // traded as that account (the pre-wallet-setup path); keep using it.
+  // With nothing remembered (a new browser, or after clearing data), someone
+  // who already trades on Perps as their wallet's own address keeps that
+  // account, as PerpsX always opened it, instead of being offered a new one.
   const preferred = accountWallet
     ?? loadResolvedAccount(signerAddress)
-    ?? (loadStoredCredentials(signerAddress) ? signerAddress : undefined);
+    ?? (loadStoredCredentials(signerAddress) ? signerAddress : undefined)
+    ?? (await isPerpsAccountRegistered(signerAddress) ? signerAddress : undefined);
 
   let opened: Awaited<ReturnType<typeof openWith>>;
   try {
@@ -367,7 +388,6 @@ export async function revokePolymarketSession(): Promise<boolean> {
   return proxy ? revokeProxy(proxy) : false;
 }
 
-const PERPS_API = 'https://api.perpetuals.polymarket.com';
 
 export type TradingSessionKey = {
   proxy: string;
