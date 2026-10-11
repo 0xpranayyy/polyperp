@@ -18,6 +18,8 @@ const SECURITY_HEADERS = [
 const nextConfig = {
   // Monorepo: trace files from workspace root (hoisted next / shared package)
   outputFileTracingRoot: path.join(__dirname, '../..'),
+  // Share images read their fonts and logo from disk at request time.
+  outputFileTracingIncludes: { '/**/opengraph-image*': ['./assets/og/**'] },
   transpilePackages: ['@polyperp/shared', '@polymarket/client'],
   // Rewards DB drivers run server-side only; PGlite ships WASM and is used in local dev.
   serverExternalPackages: ['postgres', '@electric-sql/pglite'],

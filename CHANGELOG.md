@@ -29,6 +29,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Take-profit and stop-loss trigger lines on the chart.
 - Price alerts and fill sounds.
 - Trading sessions in Settings → Privacy: see every browser and device holding a Polymarket trading key for your wallet and sign out the others, so the wallet does not hit Polymarket's session limit. Keys from polymarket.com or other apps are left alone.
+- Redesigned share images: the PerpsX mark and Inter in bold, a lime-lit grid and glass frame; market cards show the live price, 24h change, a 7-day price chart and volume, open interest, funding and leverage; the site card shows live market cards with their own charts.
 - Search and sharing: every public page has its own title, description and canonical URL; a 1200×630 share image; structured data for the organization, site, FAQ, docs articles and the markets list; a crawlable directory of all market pages; all docs in the sitemap; and account pages marked `noindex` instead of blocked. Search Console and Bing verification are set through environment variables.
 - Download or delete your server data (Rewards, email alerts, synced preferences) from Settings → Privacy.
 - Daily encrypted database backups (opt-in GitHub workflow) with restore steps in the runbook, and a production environment checklist (`docs/PRODUCTION-ENV.md`).
