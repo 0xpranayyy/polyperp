@@ -62,7 +62,7 @@ export function TradingSessionsSettings() {
   return (
     <div className="space-y-3">
       <p className="text-xs leading-relaxed text-text-muted">
-        Each browser or device you trade from gets its own key at Polymarket, valid for 7 days. Polymarket limits how many a wallet can hold, so sign out the ones you no longer use. Your positions and funds are not affected.
+        Each browser or device you trade from gets its own key at Polymarket, valid for 24 hours. Polymarket limits how many a wallet can hold, so sign out the ones you no longer use. Your positions and funds are not affected.
       </p>
       {error && <p className="text-xs text-red">Could not load your sessions from Polymarket.</p>}
       {keys && (

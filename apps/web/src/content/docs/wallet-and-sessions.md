@@ -15,8 +15,9 @@ order: 1
 
 ## Session lifetime
 
-- A session lasts **7 days**.
-- In the final hour PerpsX offers to renew it with one signature.
+- A session lasts **24 hours**, so one left on a browser you no longer use ends on its own within a day.
+- While PerpsX is open, it renews the session in its final hour with one signature.
+- Polymarket limits how many sessions a wallet can hold. **Settings → Privacy → Trading sessions** lists them and signs out the ones you no longer use.
 - If it expires, the terminal asks you to open a new one. Positions are not affected.
 
 ## Keeping it safe

@@ -9,7 +9,7 @@ import { Reveal } from './reveal';
 const FAQ = [
   {
     q: 'How do I connect?',
-    a: 'Connect your wallet from the header. PerpsX opens a trading session with your Polymarket account: you sign once, and the session stays valid for 7 days. You can revoke it at any time.',
+    a: 'Connect your wallet from the header. PerpsX opens a trading session with your Polymarket account: you sign once, and the session stays valid for 24 hours. You can revoke it at any time.',
   },
   {
     q: 'Does PerpsX hold my funds?',

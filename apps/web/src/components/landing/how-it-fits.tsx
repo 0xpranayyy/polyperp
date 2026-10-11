@@ -6,7 +6,7 @@ const NODES = [
   {
     title: 'Your wallet',
     role: 'Holds your keys',
-    facts: ['Signs a trading session that lasts 7 days', 'Revoke the session at any time'],
+    facts: ['Signs a trading session that lasts 24 hours', 'Revoke the session at any time'],
   },
   {
     title: 'PerpsX',
@@ -24,7 +24,7 @@ const NODES = [
 const LINKS = ['signs the session', 'sends signed orders'];
 
 const STEPS = [
-  { n: 1, title: 'Connect a wallet', body: 'Browse every market first. Connect when you want to place an order; your wallet signs a 7-day session.', href: '/docs/quickstart', cta: 'Quickstart' },
+  { n: 1, title: 'Connect a wallet', body: 'Browse every market first. Connect when you want to place an order; your wallet signs a 24-hour session.', href: '/docs/quickstart', cta: 'Quickstart' },
   { n: 2, title: 'Deposit pUSD', body: 'Move pUSD from your Polymarket wallet into Perps. The minimum deposit is 10 pUSD.', href: '/docs/deposits-and-withdrawals', cta: 'Deposits and withdrawals' },
   { n: 3, title: 'Place an order', body: 'Pick a side and an amount. Check margin and liquidation price in the ticket, then submit.', href: '/docs/terminal-tour', cta: 'Terminal tour' },
 ];
