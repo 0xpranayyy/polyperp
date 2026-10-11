@@ -321,14 +321,22 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
   );
 }
 
-/** Share card for an open position; ROE is unrealized PnL over the position's margin. */
+/**
+ * Share card for an open position. ROE is Polymarket's own (unrealized PnL over
+ * the required initial margin): for isolated positions `margin` is the
+ * position's equity, so dividing by it would understate the return. The mark is
+ * taken from the same snapshot as the PnL so the card's numbers agree.
+ */
 function SharePosition({ position: p }: { position: Position }) {
   const market = useStore((s) => s.markets.find((m) => m.id === p.marketId));
   if (!market) return null;
+  const snapshotMark = p.positionValue && p.size > 0 ? p.positionValue / p.size : p.markPrice;
   return (
     <ShareTradeButton market={market} card={{
-      kind: 'open', side: p.side, entryPrice: p.entryPrice, markPrice: p.markPrice, leverage: p.leverage,
-      pnl: p.unrealizedPnl, roePct: p.margin > 0 ? (p.unrealizedPnl / p.margin) * 100 : null,
+      kind: 'open', side: p.side, leverage: p.leverage, marginMode: p.marginMode,
+      entryPrice: p.entryPrice, markPrice: snapshotMark, size: p.size, pnl: p.unrealizedPnl,
+      roePct: p.returnOnEquity != null && Number.isFinite(p.returnOnEquity) ? p.returnOnEquity * 100 : null,
+      asOf: Date.parse(p.updatedAt) || Date.now(),
     }} />
   );
 }

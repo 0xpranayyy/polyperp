@@ -11,7 +11,10 @@ export interface ClosedTrade {
   marketId: string;
   /** Side of the closing fill: a sell closes a long. */
   closedSide: 'long' | 'short';
+  /** Exit price of the closing fill. */
   price: number;
+  /** Average entry price of the position that was closed; null when the venue did not report it. */
+  entryPrice: number | null;
   size: number;
   timestamp: number;
   grossPnl: number;
@@ -37,6 +40,7 @@ export function closedTrades(fills: Fill[]): ClosedTrade[] {
       marketId: f.marketId,
       closedSide: f.side === 'sell' ? 'long' : 'short',
       price: f.price,
+      entryPrice: f.previousEntryPrice && f.previousEntryPrice > 0 ? f.previousEntryPrice : null,
       size: f.size,
       timestamp: new Date(f.timestamp).getTime(),
       grossPnl: f.pnl,

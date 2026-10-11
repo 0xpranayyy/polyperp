@@ -156,6 +156,8 @@ export interface Fill {
   isSettlement?: boolean;
   /** Position size before this fill, signed. */
   previousSize?: number;
+  /** Average entry price of the position before this fill. */
+  previousEntryPrice?: number;
   txHash?: string;
 }
 

@@ -20,6 +20,13 @@ describe('trade journal', () => {
     expect(trades[0]).toMatchObject({ closedSide: 'short', netPnl: -4.2 });
   });
 
+  it('carries the entry price the venue reports for the closed position', () => {
+    const [withEntry] = closedTrades([fill({ id: 'a', previousSize: 1, pnl: 10, previousEntryPrice: 90 })]);
+    expect(withEntry).toMatchObject({ entryPrice: 90, price: 100, size: 1 });
+    const [withoutEntry] = closedTrades([fill({ id: 'b', previousSize: 1, pnl: 10 })]);
+    expect(withoutEntry.entryPrice).toBeNull();
+  });
+
   it('computes win rate, averages, profit factor and buckets', () => {
     const trades = closedTrades([
       fill({ id: 'a', previousSize: 1, pnl: 30, totalFee: 0, marketId: '6' }),

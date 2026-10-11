@@ -195,7 +195,7 @@ export function TradeJournal({ token, markets }: { token: string; markets: Map<s
                     <div className="flex items-center gap-3">
                       <span className="font-data text-xs text-text-muted tabular-nums">{t.size} @ ${fmtPrice(t.price, m?.priceDecimals ?? 2)}</span>
                       <span className={clsx('font-data font-semibold tabular-nums', tone(t.netPnl))} title={`Gross ${signedUsdPrecise(t.grossPnl)}, fees ${usd(t.fees)}`}>{signedUsdPrecise(t.netPnl)}</span>
-                      {m && <ShareTradeButton market={m} card={{ kind: 'closed', side: t.closedSide, exitPrice: t.price, pnl: t.netPnl, timestamp: t.timestamp }} />}
+                      {m && <ShareTradeButton market={m} card={{ kind: 'closed', side: t.closedSide, entryPrice: t.entryPrice, exitPrice: t.price, size: t.size, pnl: t.netPnl, timestamp: t.timestamp, liquidated: t.isLiquidation }} />}
                     </div>
                   </div>
                   <div className="mt-1.5"><NoteEditor trade={t} journal={journal} onSave={setJournal} /></div>

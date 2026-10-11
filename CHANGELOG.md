@@ -29,6 +29,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Take-profit and stop-loss trigger lines on the chart.
 - Price alerts and fill sounds.
 - Trading sessions in Settings → Privacy: see every browser and device holding a Polymarket trading key for your wallet and sign out the others, so the wallet does not hit Polymarket's session limit. Keys from polymarket.com or other apps are left alone.
+- PnL share cards redesigned and made exact: ROE is Polymarket's own figure, the mark comes from the same snapshot as the PnL, and cards show leverage, cross or isolated margin, entry and mark (or exit) price, size, the time in UTC and your referral link. Closed trades add the entry price from the fill, the price move, and a Liquidated tag. Hiding amounts also hides size.
 - Redesigned share images: the PerpsX mark and Inter in bold, a lime-lit grid and glass frame; market cards show the live price, 24h change, a 7-day price chart and volume, open interest, funding and leverage; the site card shows live market cards with their own charts.
 - Search and sharing: every public page has its own title, description and canonical URL; a 1200×630 share image; structured data for the organization, site, FAQ, docs articles and the markets list; a crawlable directory of all market pages; all docs in the sitemap; and account pages marked `noindex` instead of blocked. Search Console and Bing verification are set through environment variables.
 - Download or delete your server data (Rewards, email alerts, synced preferences) from Settings → Privacy.
@@ -44,6 +45,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- Shared cards understated ROE for isolated positions, because they divided by the position's margin including its unrealized PnL.
 - Opening PerpsX in several tabs at once no longer creates a trading key per tab: tabs wait for one another and reuse the same key, the way polymarket.com does.
 - Error reporting in the browser could start without the user's consent and without scrubbing wallet addresses, because a second Sentry setup file was injected at build time. Only the consented, scrubbed setup runs now.
 - A referral code is cleared after joining Rewards, so a second wallet on the same browser is not credited to the old referrer.

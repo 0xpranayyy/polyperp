@@ -283,6 +283,7 @@ export function perpsFillToFill(f: PerpsAccountFill, marketId: string): Fill {
     isLiquidation: f.liquidation ?? false,
     isSettlement: extras.settlement ?? false,
     previousSize: num(f.previousSize),
+    previousEntryPrice: num(f.previousEntryPrice) || undefined,
     txHash: f.hash ? String(f.hash) : undefined,
   };
 }

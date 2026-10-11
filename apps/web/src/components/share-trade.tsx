@@ -12,6 +12,18 @@ import { Dialog } from '@/components/ui/dialog';
 
 const HIDE_KEY = 'px_share_hide_amounts';
 
+let markImage: Promise<HTMLImageElement | null> | null = null;
+/** The PerpsX app icon, loaded once; the card is drawn without it if it fails. */
+function loadMark(): Promise<HTMLImageElement | null> {
+  markImage ??= new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = '/brand/icon-512.png';
+  });
+  return markImage;
+}
+
 function shareLink(market: Market, referralCode: string | null): string {
   const url = new URL(`/trade/${market.id}`, window.location.origin);
   if (referralCode) url.searchParams.set('ref', referralCode);
@@ -41,7 +53,7 @@ export function ShareTradeButton({ market, card, compact = true }: { market: Mar
       const ctx = canvasRef.current?.getContext('2d');
       if (!ctx) return;
       const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
-      void document.fonts?.ready.then(() => drawCard(ctx, model, font));
+      void Promise.all([document.fonts?.ready, loadMark()]).then(([, mark]) => drawCard(ctx, model, font, mark));
     });
     return () => cancelAnimationFrame(id);
   }, [open, model]);
@@ -88,7 +100,7 @@ export function ShareTradeButton({ market, card, compact = true }: { market: Mar
         <Share2 aria-hidden="true" size={13} />{!compact && 'Share'}
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title={card.kind === 'open' ? 'Share position' : 'Share trade'} size="xl">
-        <canvas ref={canvasRef} width={CARD_W} height={CARD_H} role="img" aria-label={`${model.symbol} ${model.sideLabel} ${model.headline}`}
+        <canvas ref={canvasRef} width={CARD_W} height={CARD_H} role="img" aria-label={`${model.symbol} ${model.side} ${model.tags.join(' ')}: ${model.headlineLabel} ${model.headline}`}
           className="aspect-[1200/630] w-full rounded-xl border border-border bg-black" />
         <label className="mt-3 flex min-h-11 items-center gap-2 text-sm text-text-muted md:min-h-0">
           <input type="checkbox" className="h-4 w-4 accent-white" checked={hide}
