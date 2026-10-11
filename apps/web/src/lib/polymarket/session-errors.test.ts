@@ -3,7 +3,7 @@ import { sessionErrorMessage } from './session-errors';
 
 describe('session error messages', () => {
   it('explains the per-wallet session limit', () => {
-    expect(sessionErrorMessage(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'), 'x')).toMatch(/too many active trading sessions/);
+    expect(sessionErrorMessage(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'), 'x')).toMatch(/too many open trading sessions/);
   });
 
   it('recognizes a cancelled signature and passes other errors through', () => {
