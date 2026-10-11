@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@polymarket/bindings": "0.12.0",
     "@polymarket/client": "^0.12.0",
     "@polyperp/shared": "*",
     "@privy-io/react-auth": "^2.12.2",

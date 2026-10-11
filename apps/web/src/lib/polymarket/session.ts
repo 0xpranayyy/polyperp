@@ -356,6 +356,62 @@ export async function revokePolymarketSession(): Promise<boolean> {
   return proxy ? revokeProxy(proxy) : false;
 }
 
+const PERPS_API = 'https://api.perpetuals.polymarket.com';
+
+export type TradingSessionKey = {
+  proxy: string;
+  label: string | null;
+  expiresAt: number;
+  /** The key this browser is trading with. */
+  current: boolean;
+  /** Created by PerpsX (on any browser or device), not by polymarket.com or another app. */
+  perpsx: boolean;
+};
+
+/**
+ * Every active trading key this wallet holds at Polymarket, read with the
+ * current session's own key. Polymarket caps how many a wallet may hold, so
+ * this is what lets a user see and clear the ones other browsers left behind.
+ */
+export async function listTradingSessionKeys(): Promise<TradingSessionKey[]> {
+  const creds = activeSession?.credentials;
+  if (!creds) throw new Error('Open your trading session first');
+  const { PerpsCredentialsResponseSchema } = await import('@polymarket/bindings/perps');
+  const res = await fetch(`${PERPS_API}/v1/account/credentials`, {
+    headers: { 'POLYMARKET-PROXY': creds.proxy, 'POLYMARKET-SECRET': creds.secret },
+  });
+  if (!res.ok) throw new Error(`Polymarket returned ${res.status}`);
+  const { keys } = PerpsCredentialsResponseSchema.parse(await res.json());
+  const now = Date.now();
+  return keys
+    .filter((k) => k.expiresAt > now)
+    .map((k) => ({
+      proxy: String(k.proxy),
+      label: k.label ?? null,
+      expiresAt: k.expiresAt,
+      current: String(k.proxy).toLowerCase() === creds.proxy.toLowerCase(),
+      perpsx: k.label === SESSION_LABEL,
+    }))
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt);
+}
+
+/**
+ * Revoke the PerpsX keys other browsers and devices hold, keeping this one.
+ * Each revocation is signed by the wallet. Keys made by polymarket.com or other
+ * apps are left alone so the user is not signed out there.
+ */
+export async function revokeOtherTradingSessions(
+  onProgress?: (done: number, total: number) => void,
+): Promise<{ revoked: number; failed: number }> {
+  const others = (await listTradingSessionKeys()).filter((k) => k.perpsx && !k.current);
+  let revoked = 0;
+  for (const key of others) {
+    if (await revokeProxy(key.proxy)) revoked += 1;
+    onProgress?.(revoked, others.length);
+  }
+  return { revoked, failed: others.length - revoked };
+}
+
 export async function closePolymarketSession() {
   sessionListenerAbort?.abort();
   sessionListenerAbort = null;

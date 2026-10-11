@@ -28,6 +28,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Order book depth chart and price grouping.
 - Take-profit and stop-loss trigger lines on the chart.
 - Price alerts and fill sounds.
+- Trading sessions in Settings → Privacy: see every browser and device holding a Polymarket trading key for your wallet and sign out the others, so the wallet does not hit Polymarket's session limit. Keys from polymarket.com or other apps are left alone.
 - Download or delete your server data (Rewards, email alerts, synced preferences) from Settings → Privacy.
 - Daily encrypted database backups (opt-in GitHub workflow) with restore steps in the runbook, and a production environment checklist (`docs/PRODUCTION-ENV.md`).
 - Realized PnL history and funding payments with per-market totals.

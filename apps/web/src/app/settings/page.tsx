@@ -32,6 +32,7 @@ import { rewardsApi, useRewardsStore } from '@/lib/rewards-client';
 import { CloudSyncSettings } from '@/components/cloud-sync-settings';
 import { EmailSettings } from '@/components/email-settings';
 import { ServerDataSettings } from '@/components/server-data-settings';
+import { TradingSessionsSettings } from '@/components/trading-sessions-settings';
 
 /** Leave Rewards: deletes the server-side rewards rows for the signed-in address. Two clicks to confirm. */
 function LeaveRewards() {
@@ -431,6 +432,9 @@ export default function SettingsPage() {
             <div className="pt-4 space-y-6">
               <SettingSection title="Sync across devices">
                 <CloudSyncSettings />
+              </SettingSection>
+              <SettingSection title="Trading sessions">
+                <TradingSessionsSettings />
               </SettingSection>
               <SettingSection title="Your data on our server">
                 <ServerDataSettings />
