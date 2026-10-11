@@ -16,7 +16,7 @@ Select **Connect** in the top bar. PerpsX uses Privy for wallet connection, so y
 The first time you open [The Terminal](/trade/6), PerpsX asks your wallet to sign a message that creates a **trading session**. The session lets the terminal place and cancel orders for you.
 
 - One signature, no transaction, no gas.
-- Sessions last **24 hours**. While PerpsX is open it renews the session in its final hour; when you come back later, you sign once more.
+- Sessions last **7 days** and PerpsX offers to renew one in its final hour.
 - Clearing PerpsX data in **Settings → Privacy** revokes the session when it can.
 
 > [!TIP]

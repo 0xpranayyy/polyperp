@@ -13,14 +13,7 @@ import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, load
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 
 const SESSION_LABEL = 'polyperp-web';
-/**
- * How long a trading key lives at Polymarket. Polymarket caps how many keys a
- * wallet may hold, and a key cannot be listed or revoked without another valid
- * one, so a key left on a browser the user forgot about blocks new sign-ins
- * until it expires. A day keeps that window short; an open tab renews itself
- * shortly before expiry, and a returning user signs once more.
- */
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Renew when less than this remains before expiry */
 export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
 
@@ -319,12 +312,11 @@ async function openSessionOnce(
   return activeSession;
 }
 
-/** A replaced key with less than this left is left to lapse instead of asking for another signature. */
-const REVOKE_IF_LEFT_MS = 2 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Force a new session (the wallet prompts to sign). The replaced key is
- * revoked at Polymarket when it still has more than two hours left, so renewals
+ * revoked at Polymarket when it still has more than a day left, so renewals
  * do not pile up keys toward the venue's per-wallet limit; a key that is
  * about to expire is left to lapse rather than asking for another signature.
  */
@@ -342,7 +334,7 @@ export function renewPolymarketSession(
     if (!accountWallet) clearResolvedAccount();
     await closePolymarketSession();
     const session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, null, current));
-    if (previous && previous.proxy !== session.credentials.proxy && previous.expiresAt - Date.now() > REVOKE_IF_LEFT_MS) {
+    if (previous && previous.proxy !== session.credentials.proxy && previous.expiresAt - Date.now() > DAY_MS) {
       await revokeProxy(previous.proxy);
     }
     return session;
@@ -363,7 +355,7 @@ async function revokeProxy(proxy: string): Promise<boolean> {
  * Revoke the delegated credentials at Polymarket, not just locally.
  *
  * Deleting the browser copy leaves the credential valid at the exchange for the
- * rest of its life, so a user who clears their data on a shared machine
+ * rest of its 7-day life, so a user who clears their data on a shared machine
  * believing the session is gone would still be exposed. Returns whether the
  * revocation actually reached Polymarket, so the UI can tell the truth when it
  * did not.
