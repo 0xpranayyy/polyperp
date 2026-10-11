@@ -217,13 +217,24 @@ function singleFlight(key: string, run: () => Promise<PerpsSession>): Promise<Pe
   return promise;
 }
 
+/**
+ * The same, across tabs. Two tabs opening at once would each create a key, so
+ * opening holds a browser-wide lock per signer: the second tab waits, then
+ * finds and reuses the key the first one stored.
+ */
+function withSessionLock<T>(signer: string, run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  if (!locks) return run();
+  return locks.request(`perpsx-session:${signer}`, run) as Promise<T>;
+}
+
 export function openPolymarketSession(
   walletClient: WalletClient,
   resume?: PerpsCredentials | null,
   accountWallet?: string,
 ): Promise<PerpsSession> {
   const signer = walletClient.account?.address?.toLowerCase() ?? '';
-  return singleFlight(`open:${signer}:${accountWallet?.toLowerCase() ?? ''}`, () => openSessionOnce(walletClient, resume, accountWallet));
+  return singleFlight(`open:${signer}:${accountWallet?.toLowerCase() ?? ''}`, () => withSessionLock(signer, () => openSessionOnce(walletClient, resume, accountWallet)));
 }
 
 async function openSessionOnce(
@@ -330,7 +341,7 @@ export function renewPolymarketSession(
     clearStoredCredentials();
     if (!accountWallet) clearResolvedAccount();
     await closePolymarketSession();
-    const session = await openSessionOnce(walletClient, null, current);
+    const session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, null, current));
     if (previous && previous.proxy !== session.credentials.proxy && previous.expiresAt - Date.now() > REVOKE_IF_LEFT_MS) {
       await revokeProxy(previous.proxy);
     }
