@@ -111,5 +111,7 @@ Vercel sets `VERCEL`, `VERCEL_ENV`, `VERCEL_REGION`, `VERCEL_GIT_COMMIT_SHA`, `V
 4. After the deploy:
    - Check `/admin` → System: every service healthy and every configuration item set.
    - Send one product-update test to yourself.
-   - Run the backup workflow once by hand.
-5. Watch Sentry and `/admin` for the first hour.
+   - Check `/admin` → Data & backups: last backup and drill healthy.
+   - **Price-alert cron:** while Vercel Password Protection was on, `/api/cron/price-alerts` never ran (no invocations in the logs). After removing the password, confirm within 10 minutes: `vercel logs --environment production --no-branch --since 15m --query price-alerts` must show runs every 5 minutes.
+5. Remove Vercel Password Protection only on launch day, after the checks above that need it on.
+6. Watch Sentry and `/admin` for the first hour.
