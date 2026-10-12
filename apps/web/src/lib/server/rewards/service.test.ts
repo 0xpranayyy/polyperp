@@ -55,9 +55,14 @@ describe('joinRewards', () => {
   it('binds a valid referral, never a self-referral, and unlocks the referrer badge', async () => {
     const { referralCode } = await joinRewards(db, { address: A, now: NOW });
     await joinRewards(db, { address: B, referralCode, now: NOW });
-    const profileA = await getProfile(db, A, NOW);
-    expect(profileA!.referrals.count).toBe(1);
-    expect(profileA!.achievements.find((a) => a.id === 'first-referral')!.unlockedAt).not.toBeNull();
+    const badge = async () => (await getProfile(db, A, NOW))!.achievements.find((a) => a.id === 'first-referral')!;
+    expect((await getProfile(db, A, NOW))!.referrals.count).toBe(1);
+    // A join alone costs only a signature, so it earns nothing until the referee trades.
+    expect((await badge()).unlockedAt).toBeNull();
+    expect((await getProfile(db, A, NOW))!.lifetimePoints).toBe(0);
+    const t = trade(100, 1);
+    await ingestFills(db, { address: B, fills: [t.claim()], now: NOW, verifier: makeVerifier([t.tape]) });
+    expect((await badge()).unlockedAt).not.toBeNull();
 
     // Rejoining with your own code is ignored.
     await leaveRewards(db, A);

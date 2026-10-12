@@ -134,6 +134,20 @@ async function fillTotals(db: Db, address: string) {
   return s;
 }
 
+/**
+ * Referrals that count toward achievements: referees with at least one
+ * verified fill. Joining costs nothing but a signature, so counting bare
+ * joins would let one person mint referral points with throwaway wallets.
+ */
+async function tradingReferrals(db: Db, address: string): Promise<number> {
+  const [{ n }] = await db.query<{ n: number }>(
+    `select count(*)::int as n from rewards_accounts a
+     where a.referred_by = $1 and exists (select 1 from rewards_fills f where f.address = a.address)`,
+    [address],
+  );
+  return n;
+}
+
 async function refreshDerived(db: Db, address: string, now: number, touchedDays: string[]) {
   const today = utcDay(now);
   const s = await fillTotals(db, address);
@@ -141,10 +155,7 @@ async function refreshDerived(db: Db, address: string, now: number, touchedDays:
     'select distinct day from rewards_fills where address = $1 order by day',
     [address],
   )).map((r) => r.day);
-  const [{ referrals }] = await db.query<{ referrals: number }>(
-    'select count(*)::int as referrals from rewards_accounts where referred_by = $1',
-    [address],
-  );
+  const referrals = await tradingReferrals(db, address);
   const account = (await getAccount(db, address))!;
   const streak = streakFrom(days, today);
   const best = Math.max(streak.best, account.best_streak);
@@ -436,6 +447,11 @@ export async function ingestFills(
 
     const derived = await refreshDerived(tx, address, now, touchedDays);
     await refreshTotals(tx, address, [...seasons, ...derived.seasons]);
+    if (fresh.referred_by && accepted > 0) {
+      // A referee's first verified fill is what qualifies the referral.
+      const ref = await refreshDerived(tx, fresh.referred_by, now, []);
+      referrerSeasons.push(...ref.seasons);
+    }
     if (fresh.referred_by && referrerSeasons.length) await refreshTotals(tx, fresh.referred_by, referrerSeasons);
 
     const after = (await getAccount(tx, address))!;
@@ -520,7 +536,7 @@ export async function getProfile(db: Db, rawAddress: string, now: number): Promi
     makerFills: totals.makers,
     lifetimeVolumeUsd: totals.volume,
     bestStreak: account.best_streak,
-    referrals: refs.count,
+    referrals: await tradingReferrals(db, address),
   };
   const [{ aheadAll }] = await db.query<{ aheadAll: number }>(
     'select count(*)::int as "aheadAll" from rewards_accounts where lifetime_points > $1',

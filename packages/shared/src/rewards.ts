@@ -195,7 +195,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
   achievement({ id: 'volume-100k', title: '$100k club', description: 'Trade $100,000 in lifetime volume.', points: 1_000, metric: 'lifetimeVolumeUsd', target: 100_000 }),
   achievement({ id: 'streak-7', title: 'On a roll', description: 'Trade 7 days in a row.', points: 300, metric: 'bestStreak', target: 7 }),
   achievement({ id: 'streak-30', title: 'Iron hands', description: 'Trade 30 days in a row.', points: 1_500, metric: 'bestStreak', target: 30 }),
-  achievement({ id: 'first-referral', title: 'Recruiter', description: 'Refer a trader who joins rewards.', points: 100, metric: 'referrals', target: 1 }),
+  achievement({ id: 'first-referral', title: 'Recruiter', description: 'Refer a trader who joins rewards and makes a trade.', points: 100, metric: 'referrals', target: 1 }),
 ];
 
 /** 0..1 progress toward an achievement, for progress bars on locked badges. */
