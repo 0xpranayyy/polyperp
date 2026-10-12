@@ -97,7 +97,7 @@ Vercel sets `VERCEL`, `VERCEL_ENV`, `VERCEL_REGION`, `VERCEL_GIT_COMMIT_SHA`, `V
 
 ## 8. Outside the code
 
-- **Neon**: create the production database, enable point-in-time restore, and run `npm run rewards:migrate` once against it (the app also creates missing tables on first use).
+- **Neon**: production database on a paid plan with the longest history retention it allows, and the production branch protected. Run `npm run rewards:migrate` (the app also migrates on first use), then `npm run rewards:verify`. See RUNBOOK → Rewards data.
 - **Privy**: add `https://www.perpsxdex.xyz` (and `perpsxdex.xyz`) to allowed origins; enable funding if the card on-ramp is on.
 - **Resend**: domain `perpsxdex.xyz` is verified. Delete the leaked full-access key `re_PX71…`.
 - **Polymarket**: confirm the builder fee setting; ask the team about the per-wallet session-key limit.

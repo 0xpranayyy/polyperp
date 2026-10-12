@@ -6,6 +6,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Added
 
+- Rewards data protection: versioned database migrations, exact decimal points, an append-only points ledger enforced by database triggers, anonymous erasure records, and an integrity check (`npm run rewards:verify`).
 - Polymarket wallet setup for new users: one sign-in, wallet created and funded gaslessly through an authenticated, allow-listed server signer.
 - Polymarket account notifications in the header, with sounds for liquidation warnings.
 - Scale (ladder) orders and TWAP orders with pause and resume.

@@ -12,11 +12,11 @@
     "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web",
     "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web",
     "rewards:migrate": "tsx scripts/rewards-migrate.ts",
+    "rewards:verify": "tsx scripts/rewards-verify.ts",
     "smoke:mainnet": "node scripts/smoke-mainnet.mjs",
     "lint": "npm run lint -w @polyperp/web",
     "ci": "npm run typecheck && npm run lint && npm run test && npm run build -w @polyperp/web && npm run smoke:mainnet",
-    "start": "concurrently -n api,web -c blue,green \"npm run start -w @polyperp/api\" \"npm run start -w @polyperp/web\"",
-    "deploy:vault": "tsx scripts/deploy-vault.ts"
+    "start": "concurrently -n api,web -c blue,green \"npm run start -w @polyperp/api\" \"npm run start -w @polyperp/web\""
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

@@ -1,0 +1,152 @@
+import type { Db } from './db';
+import { REWARDS_SCHEMA } from './schema';
+
+/**
+ * Versioned schema migrations. Each runs once, in its own transaction, in
+ * version order, and is recorded in `schema_migrations`. An advisory lock
+ * keeps two server instances from migrating at the same time.
+ *
+ * Never edit a migration that has shipped: add a new one. Postgres DDL is
+ * transactional, so a failed migration leaves the database as it was.
+ */
+export interface Migration {
+  version: number;
+  name: string;
+  sql: string;
+}
+
+/** Postgres advisory lock key for migrations ("PXMIGRAT" as a number). */
+const LOCK_KEY = 5_808_088_073;
+
+/** Session flag that lets a transaction erase one account's rewards history (see `rewards/erasure.ts`). */
+export const ERASURE_SETTING = 'rewards.allow_erasure';
+
+export const MIGRATIONS: Migration[] = [
+  {
+    version: 1,
+    name: 'initial schema',
+    sql: REWARDS_SCHEMA,
+  },
+  {
+    // Points are money-like: exact decimals, never binary floating point.
+    version: 2,
+    name: 'exact decimal points',
+    sql: `
+      alter table rewards_accounts alter column lifetime_points type numeric(20,2) using round(lifetime_points::numeric, 2);
+      alter table rewards_fills alter column points type numeric(20,2) using round(points::numeric, 2);
+      alter table rewards_ledger alter column points type numeric(20,2) using round(points::numeric, 2);
+      alter table rewards_season_totals alter column points type numeric(20,2) using round(points::numeric, 2);
+    `,
+  },
+  {
+    // The ledger and fills are the record of every point ever awarded. They are
+    // append-only: corrections are new 'adjustment' rows, and rows are deleted
+    // only by an account erasure, which leaves an anonymous tombstone.
+    version: 3,
+    name: 'append-only ledger and erasure tombstones',
+    sql: `
+      alter table rewards_ledger drop constraint if exists rewards_ledger_kind_check;
+      alter table rewards_ledger add constraint rewards_ledger_kind_check
+        check (kind in ('volume', 'achievement', 'streak', 'quest', 'referral', 'welcome', 'adjustment'));
+
+      -- No address: the record that an erasure happened, and how much it removed.
+      create table if not exists rewards_erasures (
+        id bigserial primary key,
+        erased_at timestamptz not null default now(),
+        reason text not null,
+        lifetime_points numeric(20,2) not null,
+        ledger_rows integer not null,
+        fill_rows integer not null
+      );
+
+      create or replace function rewards_guard_history() returns trigger language plpgsql as $$
+      begin
+        if tg_op = 'UPDATE' then
+          raise exception '% is append-only; record an adjustment instead', tg_table_name using errcode = 'P0001';
+        end if;
+        if coalesce(current_setting('${ERASURE_SETTING}', true), '') <> 'on' then
+          raise exception '% rows can only be removed by an account erasure', tg_table_name using errcode = 'P0001';
+        end if;
+        return case when tg_op = 'DELETE' then old else null end;
+      end $$;
+
+      drop trigger if exists rewards_ledger_guard on rewards_ledger;
+      create trigger rewards_ledger_guard before update or delete on rewards_ledger
+        for each row execute function rewards_guard_history();
+      drop trigger if exists rewards_ledger_guard_truncate on rewards_ledger;
+      create trigger rewards_ledger_guard_truncate before truncate on rewards_ledger
+        for each statement execute function rewards_guard_history();
+
+      drop trigger if exists rewards_fills_guard on rewards_fills;
+      create trigger rewards_fills_guard before update or delete on rewards_fills
+        for each row execute function rewards_guard_history();
+      drop trigger if exists rewards_fills_guard_truncate on rewards_fills;
+      create trigger rewards_fills_guard_truncate before truncate on rewards_fills
+        for each statement execute function rewards_guard_history();
+
+      -- Accounts hold cached totals that are updated, but are only removed by an erasure.
+      create or replace function rewards_guard_account_delete() returns trigger language plpgsql as $$
+      begin
+        if coalesce(current_setting('${ERASURE_SETTING}', true), '') <> 'on' then
+          raise exception 'rewards accounts can only be removed by an account erasure' using errcode = 'P0001';
+        end if;
+        return case when tg_op = 'DELETE' then old else null end;
+      end $$;
+      drop trigger if exists rewards_accounts_guard on rewards_accounts;
+      create trigger rewards_accounts_guard before delete on rewards_accounts
+        for each row execute function rewards_guard_account_delete();
+      drop trigger if exists rewards_accounts_guard_truncate on rewards_accounts;
+      create trigger rewards_accounts_guard_truncate before truncate on rewards_accounts
+        for each statement execute function rewards_guard_account_delete();
+
+      -- The erasure log itself is append-only.
+      create or replace function rewards_guard_erasures() returns trigger language plpgsql as $$
+      begin
+        raise exception 'rewards_erasures is append-only' using errcode = 'P0001';
+      end $$;
+      drop trigger if exists rewards_erasures_guard on rewards_erasures;
+      create trigger rewards_erasures_guard before update or delete on rewards_erasures
+        for each row execute function rewards_guard_erasures();
+      drop trigger if exists rewards_erasures_guard_truncate on rewards_erasures;
+      create trigger rewards_erasures_guard_truncate before truncate on rewards_erasures
+        for each statement execute function rewards_guard_erasures();
+    `,
+  },
+];
+
+export interface MigrationResult {
+  applied: { version: number; name: string }[];
+  current: number;
+}
+
+/** Apply every migration not yet recorded. Safe to call on every server start. */
+export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): Promise<MigrationResult> {
+  return db.tx(async (tx) => {
+    // Take the lock first: even creating the bookkeeping table races between instances.
+    await tx.query('select pg_advisory_xact_lock($1)', [LOCK_KEY]);
+    await tx.exec(`
+      create table if not exists schema_migrations (
+        version integer primary key,
+        name text not null,
+        applied_at timestamptz not null default now()
+      );
+    `);
+    const done = new Set((await tx.query<{ version: number }>('select version from schema_migrations')).map((r) => Number(r.version)));
+    const applied: { version: number; name: string }[] = [];
+    for (const m of [...migrations].sort((a, b) => a.version - b.version)) {
+      if (done.has(m.version)) continue;
+      await tx.tx(async (step) => {
+        await step.exec(m.sql);
+        await step.query('insert into schema_migrations (version, name) values ($1, $2)', [m.version, m.name]);
+      });
+      applied.push({ version: m.version, name: m.name });
+    }
+    const current = Math.max(0, ...done, ...applied.map((a) => a.version));
+    return { applied, current };
+  });
+}
+
+/** The rewards database schema, brought up to the latest migration. */
+export async function ensureRewardsSchema(db: Db): Promise<void> {
+  await runMigrations(db);
+}

@@ -1,11 +1,9 @@
-import type { Db } from './db';
-
 /**
- * Rewards schema. Idempotent — safe to run on every deploy.
+ * The original rewards schema: migration 1 in `migrations.ts`. Do not edit;
+ * change the schema with a new migration.
  *
- * Points are stored as double precision and rounded to 0.01 in application
- * code (`roundPoints`); days are `YYYY-MM-DD` text in UTC so no driver or
- * server time zone can shift a fill onto the wrong day.
+ * Days are `YYYY-MM-DD` text in UTC so no driver or server time zone can shift
+ * a fill onto the wrong day. Points became exact decimals in migration 2.
  */
 export const REWARDS_SCHEMA = `
 create table if not exists rewards_accounts (
@@ -118,7 +116,3 @@ create table if not exists user_prefs (
   primary key (address, key)
 );
 `;
-
-export async function ensureRewardsSchema(db: Db): Promise<void> {
-  await db.exec(REWARDS_SCHEMA);
-}

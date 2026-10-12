@@ -83,4 +83,31 @@ pg_restore --no-owner --no-privileges --clean --if-exists --dbname "$TARGET_DATA
 
 Restore into a fresh Neon branch, check it, then point `DATABASE_URL` at it. Test a restore every quarter. Delete decrypted dumps after use: they contain email addresses.
 
+After any restore, run the integrity check against the restored database before switching to it (see Rewards data below).
+
+## Rewards data
+
+The rewards ledger is the permanent record of every point awarded. It is protected in the database itself, not only in code:
+
+- **Append-only.** Triggers refuse any update, delete or truncate of `rewards_ledger` and `rewards_fills`, and any delete of `rewards_accounts`. Fix a wrong award with a new `adjustment` row (negative or positive), never by editing.
+- **Erasure is the only delete.** Leaving Rewards or "Delete my data" removes the account and its history through `lib/server/rewards/erasure.ts`, which writes an anonymous row to `rewards_erasures` (reason, points and row counts, no address). That table is append-only too.
+- **Exact numbers.** Points are `numeric(20,2)`, so sums never pick up floating-point error.
+- **Totals are derived.** Lifetime and season totals (and the leaderboard) are sums of the ledger and can always be rebuilt from it.
+
+**Schema changes** go through versioned migrations in `lib/server/rewards/migrations.ts` (recorded in `schema_migrations`, one transaction each, behind an advisory lock). Never edit a shipped migration; add the next version. Apply before deploying code that needs it:
+
+```bash
+DATABASE_URL='<production url>' npm run rewards:migrate
+```
+
+**Integrity check:** proves every total matches the ledger and every point-earning fill has its ledger row. Read-only; exits 1 on any mismatch.
+
+```bash
+DATABASE_URL='<url>' npm run rewards:verify
+```
+
+Run it after every migration, after every restore, and monthly. If it fails: pause Rewards (`REWARDS_ENABLED=false`), do not hand-edit rows, restore the last good point into a Neon branch, compare, and fix with adjustment rows.
+
+**Restore drill (monthly):** restore the latest backup into a new Neon branch, run `rewards:verify` against it, and compare its account count and ledger points with production. Record the result in the operations log.
+
 **What is not in the database:** positions, balances, orders and trade history live on Polymarket and are never lost by a PerpsX outage. Browser-only data (journal notes without sync, chart drawings, alerts) lives on the user's device unless they turn on sync.

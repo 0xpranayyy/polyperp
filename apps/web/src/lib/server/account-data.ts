@@ -1,5 +1,6 @@
 import 'server-only';
 import type { Db } from './rewards/db';
+import { eraseRewardsAccount } from './rewards/erasure';
 
 /**
  * Everything PerpsX stores on its server about one wallet, for "Download my
@@ -50,7 +51,7 @@ export async function exportAccountData(db: Db, address: string, now = Date.now(
 export async function deleteAccountData(db: Db, address: string): Promise<void> {
   const a = address.toLowerCase();
   await db.tx(async (tx) => {
-    await tx.query('delete from rewards_accounts where address = $1', [a]);
+    await eraseRewardsAccount(tx, a, 'deleted_account_data');
     await tx.query('delete from user_prefs where address = $1', [a]);
     await tx.query('delete from email_sends where address = $1', [a]);
     await tx.query('delete from email_subscriptions where address = $1', [a]);

@@ -1,12 +1,13 @@
 #!/usr/bin/env tsx
 /**
- * Apply the rewards schema to DATABASE_URL. Idempotent; the API also applies
- * it lazily on first use, so this is for provisioning and CI checks.
+ * Bring DATABASE_URL to the latest rewards schema migration. Safe to run more
+ * than once; the app also migrates on first use, so this is for provisioning
+ * and for applying a new migration before a deploy.
  *
  *   DATABASE_URL=postgres://... npm run rewards:migrate
  */
-import postgres from 'postgres';
-import { REWARDS_SCHEMA } from '../apps/web/src/lib/server/rewards/schema';
+import { connectPostgres } from '../apps/web/src/lib/server/rewards/postgres-client';
+import { runMigrations } from '../apps/web/src/lib/server/rewards/migrations';
 
 const url = process.env.DATABASE_URL?.trim();
 if (!url || url.startsWith('pglite:')) {
@@ -14,12 +15,19 @@ if (!url || url.startsWith('pglite:')) {
   process.exit(1);
 }
 
-const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
-const sql = postgres(url, { max: 1, prepare: false, ssl: local ? false : 'require' });
-try {
-  await sql.unsafe(REWARDS_SCHEMA);
-  const tables = await sql`select table_name from information_schema.tables where table_name like 'rewards_%' order by 1`;
-  console.log(`✓ rewards schema applied (${tables.map((t) => t.table_name).join(', ')})`);
-} finally {
-  await sql.end();
+// tsx compiles these scripts as CommonJS, which has no top-level await.
+async function main(url: string) {
+  const { db, end } = connectPostgres(url);
+  try {
+    const { applied, current } = await runMigrations(db);
+    for (const m of applied) console.log(`✓ applied ${m.version}: ${m.name}`);
+    console.log(applied.length ? `✓ schema at version ${current}` : `✓ already at version ${current}; nothing to apply`);
+  } finally {
+    await end();
+  }
 }
+
+main(url).catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

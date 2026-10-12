@@ -1,24 +1,7 @@
 import 'server-only';
-import postgres from 'postgres';
 import type { Db } from './db';
-import { ensureRewardsSchema } from './schema';
-
-type Sql = postgres.Sql | postgres.TransactionSql;
-
-function wrap(sql: Sql): Db {
-  return {
-    query: async <T,>(text: string, params: unknown[] = []) =>
-      (await sql.unsafe(text, params as postgres.ParameterOrJSON<never>[])) as unknown as T[],
-    exec: async (text: string) => {
-      await sql.unsafe(text);
-    },
-    tx: async <T,>(fn: (db: Db) => Promise<T>) => {
-      if ('begin' in sql) return (await sql.begin((t) => fn(wrap(t)))) as T;
-      // Already inside a transaction: nest with a savepoint.
-      return (await (sql as postgres.TransactionSql).savepoint((t) => fn(wrap(t)))) as T;
-    },
-  };
-}
+import { connectPostgres } from './postgres-client';
+import { ensureRewardsSchema } from './migrations';
 
 let cached: Promise<Db> | null = null;
 
@@ -41,8 +24,7 @@ function getRewardsDb(): Promise<Db> {
     });
     return cached;
   }
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
-  cached = Promise.resolve(wrap(postgres(url, { max: 1, idle_timeout: 20, prepare: false, ssl: local ? false : 'require' })));
+  cached = Promise.resolve(connectPostgres(url, { idleTimeout: 20 }).db);
   return cached;
 }
 

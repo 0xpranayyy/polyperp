@@ -22,6 +22,7 @@ import {
   type DayStats,
   type TierProgress,
 } from '@polyperp/shared';
+import { eraseRewardsAccount } from './erasure';
 import type { Db } from './db';
 import { fillKey, type ClaimedFill, type TradeVerifier } from './verify';
 
@@ -87,14 +88,14 @@ async function award(
 async function refreshTotals(db: Db, address: string, seasons: Iterable<string>): Promise<void> {
   await db.query(
     `update rewards_accounts set lifetime_points =
-       coalesce((select round(sum(points)::numeric, 2)::float8 from rewards_ledger where address = $1), 0)
+       coalesce((select round(sum(points), 2) from rewards_ledger where address = $1), 0)
      where address = $1`,
     [address],
   );
   for (const season of new Set(seasons)) {
     await db.query(
       `insert into rewards_season_totals (season, address, points)
-       select $2, $1, coalesce(round(sum(points)::numeric, 2)::float8, 0) from rewards_ledger where address = $1 and season = $2
+       select $2, $1, coalesce(round(sum(points), 2), 0) from rewards_ledger where address = $1 and season = $2
        on conflict (season, address) do update set points = excluded.points`,
       [address, season],
     );
@@ -604,8 +605,7 @@ export async function getLeaderboard(
   };
 }
 
-/** Delete every server-side rewards row for an address. */
+/** Delete every server-side rewards row for an address, leaving an anonymous erasure record. */
 export async function leaveRewards(db: Db, rawAddress: string): Promise<void> {
-  const address = normalizeAddress(rawAddress);
-  await db.query('delete from rewards_accounts where address = $1', [address]);
+  await eraseRewardsAccount(db, normalizeAddress(rawAddress), 'left_rewards');
 }

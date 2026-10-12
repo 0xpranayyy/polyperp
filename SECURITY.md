@@ -18,7 +18,7 @@ PerpsX is non-custodial. The design goal is that a full compromise of the PerpsX
 | Polymarket trading session | User's browser, scoped to the wallet | Expiry enforced; cleared by "Clear data" |
 | Builder credentials (`POLY_BUILDER_*`) | Server environment only | Used by `/api/funding/sign`; never returned to the browser |
 | Session signing secret | Server environment only | Signs HttpOnly sign-in cookies |
-| Rewards and synced preferences | Postgres | Wallet address plus the user's own data; deletable by the user |
+| Rewards and synced preferences | Postgres | Wallet address plus the user's own data; deletable by the user. The points ledger is append-only, enforced by database triggers; erasure is the only delete and leaves an anonymous record |
 
 ### The funding signer
 
