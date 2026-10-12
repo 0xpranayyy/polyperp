@@ -1,9 +1,16 @@
 name: Database backup
 
-# Daily encrypted logical backup of the production database, kept 30 days as
-# a private workflow artifact. Complements Neon's point-in-time restore.
-# Off until the repository variable BACKUPS_ENABLED is "true" and the secrets
-# BACKUP_DATABASE_URL (a read-only role is enough) and BACKUP_PASSPHRASE are set.
+# Daily logical backup of the production database. Each backup goes
+# to two places:
+#   1. Cloudflare R2, in a bucket whose lock rule makes every object
+#      undeletable for 90 days (nobody, including us, can remove it early).
+#   2. A private workflow artifact, kept 30 days, as a second copy.
+# Complements Neon's point-in-time restore (7 days on the Launch plan).
+#
+# Off until the repository variable BACKUPS_ENABLED is "true". Secrets:
+#   BACKUP_DATABASE_URL  read-only role, direct (not pooled) connection
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+# The R2 upload is skipped (with a warning) until the R2 secrets are set.
 
 on:
   schedule:
@@ -13,36 +20,68 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
 jobs:
   backup:
     if: ${{ vars.BACKUPS_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Dump, compress and encrypt
+      - name: Dump and check
         id: dump
         env:
           DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
-          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
           PG_MAJOR: ${{ vars.BACKUP_PG_MAJOR || '17' }}
         run: |
           set -euo pipefail
           test -n "$DATABASE_URL" || { echo "BACKUP_DATABASE_URL is not set"; exit 1; }
-          test -n "$PASSPHRASE" || { echo "BACKUP_PASSPHRASE is not set"; exit 1; }
           name="perpsx-db-$(date -u +%Y-%m-%dT%H%MZ)"
           docker run --rm -e DATABASE_URL "postgres:${PG_MAJOR}" \
             sh -c 'pg_dump --no-owner --no-privileges --format=custom "$DATABASE_URL"' > db.dump
           test -s db.dump
-          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASSPHRASE" \
-            --symmetric --cipher-algo AES256 --output "${name}.dump.gpg" db.dump
-          rm -f db.dump
+          # The archive must list the rewards ledger, or the dump is not worth keeping.
+          docker run --rm -v "$PWD:/w" "postgres:${PG_MAJOR}" pg_restore --list /w/db.dump > toc.txt
+          grep -q 'TABLE DATA public rewards_ledger' toc.txt || { echo "dump has no rewards_ledger data"; exit 1; }
+          mv db.dump "${name}.dump"
+          rm -f toc.txt
+          sha256sum "${name}.dump" > "${name}.dump.sha256"
           echo "name=${name}" >> "$GITHUB_OUTPUT"
-          ls -la "${name}.dump.gpg"
+          ls -la "${name}".dump*
 
-      - name: Keep for 30 days
+      - name: Upload to R2 (locked 90 days)
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not accept the default CRC checksums newer AWS CLIs send.
+          AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+          AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+          NAME: ${{ steps.dump.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$R2_BUCKET" ]; then
+            echo "::warning::R2 secrets are not set; this backup is only kept as a 30-day artifact"
+            exit 0
+          fi
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          for f in "${NAME}.dump" "${NAME}.dump.sha256"; do
+            aws s3 cp "$f" "s3://${R2_BUCKET}/daily/$f" --endpoint-url "$endpoint" --only-show-errors
+          done
+          # Read it back and compare, so a silent upload failure cannot pass.
+          aws s3 cp "s3://${R2_BUCKET}/daily/${NAME}.dump" check.dump --endpoint-url "$endpoint" --only-show-errors
+          test "$(sha256sum < check.dump)" = "$(sha256sum < "${NAME}.dump")"
+          rm -f check.dump
+          echo "Uploaded and verified ${NAME}.dump"
+
+      - name: Keep a 30-day artifact copy
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.dump.outputs.name }}
-          path: ${{ steps.dump.outputs.name }}.dump.gpg
+          path: ${{ steps.dump.outputs.name }}.dump*
           retention-days: 30
           if-no-files-found: error

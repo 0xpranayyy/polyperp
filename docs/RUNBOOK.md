@@ -69,19 +69,24 @@ For any SEV1 or SEV2:
 
 ## Backups
 
-Two layers protect the database (Rewards, email subscriptions, synced preferences, audit log):
+Three layers protect the database (Rewards, email subscriptions, synced preferences, audit log):
 
-1. **Neon point-in-time restore.** Restore the database to any moment inside the plan's history window (short on the free plan, longer on paid plans). Neon → Branches → Restore. Restore into a new branch first, check it, then switch.
-2. **Daily encrypted backup** (`.github/workflows/db-backup.yml`). A `pg_dump` at 02:30 UTC, encrypted with AES-256, kept 30 days as a private workflow artifact. Enable it with the repository variable `BACKUPS_ENABLED=true` and the secrets `BACKUP_DATABASE_URL` (a read-only role) and `BACKUP_PASSPHRASE` (stored in the password manager; without it the backups cannot be opened). Run it once by hand (Actions → Database backup → Run workflow) and check the artifact.
+1. **Neon point-in-time restore**, 7 days on the Launch plan. Neon → Branches → Restore. Restore into a new branch first, check it, then switch. The `main` branch is protected.
+2. **Daily backup to Cloudflare R2** (`.github/workflows/db-backup.yml`, 02:30 UTC). `pg_dump` with the read-only `backup_reader` role, checked to contain the rewards ledger, uploaded with a SHA-256 file, then read back and compared. Backups are not encrypted by us (owner decision, 2026-10-12); R2 encrypts at rest, the bucket is private and its token is limited to that bucket. They contain email addresses: treat the bucket and any downloaded file as personal data. The bucket's lock rule makes each object undeletable for 90 days; a lifecycle rule removes it after 120.
+3. **A 30-day artifact copy** of the same file on GitHub.
+
+Secrets (GitHub → Settings → Secrets): `BACKUP_DATABASE_URL` (direct, not pooled), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Repository variable `BACKUPS_ENABLED=true` turns both workflows on. Scheduled workflows run only from the default branch.
+
+**Restore drill** (`.github/workflows/db-restore-drill.yml`, the 1st of each month, or by hand): downloads the newest R2 backup, checks the checksum, restores into an empty Postgres and runs `rewards:verify`. Fails if the newest backup is over 48 hours old. A failed scheduled run emails the repository owner.
 
 **Restore from a backup file:**
 
 ```bash
-gpg --decrypt perpsx-db-2026-10-10T0230Z.dump.gpg > db.dump
-pg_restore --no-owner --no-privileges --clean --if-exists --dbname "$TARGET_DATABASE_URL" db.dump
+sha256sum -c perpsx-db-2026-10-10T0230Z.dump.sha256
+pg_restore --no-owner --no-privileges --clean --if-exists --dbname "$TARGET_DATABASE_URL" perpsx-db-2026-10-10T0230Z.dump
 ```
 
-Restore into a fresh Neon branch, check it, then point `DATABASE_URL` at it. Test a restore every quarter. Delete decrypted dumps after use: they contain email addresses.
+Restore into a fresh Neon branch, check it, then point `DATABASE_URL` at it. The restore drill tests this monthly. Delete downloaded dumps after use: they contain email addresses.
 
 After any restore, run the integrity check against the restored database before switching to it (see Rewards data below).
 
@@ -108,6 +113,6 @@ DATABASE_URL='<url>' npm run rewards:verify
 
 Run it after every migration, after every restore, and monthly. If it fails: pause Rewards (`REWARDS_ENABLED=false`), do not hand-edit rows, restore the last good point into a Neon branch, compare, and fix with adjustment rows.
 
-**Restore drill (monthly):** restore the latest backup into a new Neon branch, run `rewards:verify` against it, and compare its account count and ledger points with production. Record the result in the operations log.
+**Restore drill (monthly):** automatic, see Backups. Check that the month's run passed; if it failed, treat it as an incident.
 
 **What is not in the database:** positions, balances, orders and trade history live on Polymarket and are never lost by a PerpsX outage. Browser-only data (journal notes without sync, chart drawings, alerts) lives on the user's device unless they turn on sync.

@@ -89,9 +89,9 @@ Vercel sets `VERCEL`, `VERCEL_ENV`, `VERCEL_REGION`, `VERCEL_GIT_COMMIT_SHA`, `V
 
 | Name | Kind | Notes |
 |---|---|---|
-| `BACKUPS_ENABLED` | Variable | `true` to run the daily encrypted database backup |
-| `BACKUP_DATABASE_URL` | Secret | A **read-only** Neon role on the production database |
-| `BACKUP_PASSPHRASE` | Secret | Long random passphrase; also stored in the password manager. Lost passphrase = unreadable backups |
+| `BACKUPS_ENABLED` | Variable | `true` to run the daily database backup and the monthly restore drill |
+| `BACKUP_DATABASE_URL` | Secret | The read-only `backup_reader` role, **direct** (not pooled) connection |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Secret | Cloudflare R2 token limited to the backup bucket (Object Read & Write) |
 | `BACKUP_PG_MAJOR` | Variable | Postgres major version of the Neon database, default `17` |
 | Branch protection on `master` | Setting | Pull request, passing CI, no force pushes (needs GitHub Pro/Team for private repos) |
 

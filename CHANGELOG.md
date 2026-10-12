@@ -34,7 +34,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Redesigned share images: the PerpsX mark and Inter in bold, a lime-lit grid and glass frame; market cards show the live price, 24h change, a 7-day price chart and volume, open interest, funding and leverage; the site card shows live market cards with their own charts.
 - Search and sharing: every public page has its own title, description and canonical URL; a 1200×630 share image; structured data for the organization, site, FAQ, docs articles and the markets list; a crawlable directory of all market pages; all docs in the sitemap; and account pages marked `noindex` instead of blocked. Search Console and Bing verification are set through environment variables.
 - Download or delete your server data (Rewards, email alerts, synced preferences) from Settings → Privacy.
-- Daily encrypted database backups (opt-in GitHub workflow) with restore steps in the runbook, and a production environment checklist (`docs/PRODUCTION-ENV.md`).
+- Daily database backups to Cloudflare R2, locked against deletion for 90 days, with a monthly automatic restore drill (opt-in GitHub workflows), and a production environment checklist (`docs/PRODUCTION-ENV.md`).
 - Realized PnL history and funding payments with per-market totals.
 - Multichain bridge deposits and withdrawals.
 - Optional cross-device sync of drawings, alerts and indicators.
