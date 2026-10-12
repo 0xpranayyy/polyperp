@@ -5,7 +5,42 @@ const path = require('path');
  * <base>, which cannot break wallet or market integrations; a full script/connect
  * allow-list should follow once production traffic shows every origin in use.
  */
+const rpcOrigin = (() => {
+  try { return new URL(process.env.NEXT_PUBLIC_POLYGON_RPC_URL || process.env.NEXT_PUBLIC_RPC_URL || '').origin; } catch { return ''; }
+})();
+
+/**
+ * Full allow-list, sent as Report-Only: browsers log violations to the console
+ * but block nothing. Watch production consoles, add any missing origin, then
+ * move it into the enforced Content-Security-Policy. Next.js inline scripts
+ * need 'unsafe-inline' until nonces are added.
+ */
+const CSP_REPORT_ONLY = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${process.env.NODE_ENV === 'development' ? " 'unsafe-eval'" : ''} https://auth.privy.io https://va.vercel-scripts.com`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  [
+    "connect-src 'self'",
+    'https://api.perpetuals.polymarket.com wss://ws.perpetuals.polymarket.com',
+    'https://bridge.polymarket.com https://relayer-v2.polymarket.com https://*.polymarket.com',
+    'https://auth.privy.io https://*.privy.io wss://*.privy.io https://*.privy.systems',
+    'https://*.walletconnect.com wss://*.walletconnect.com https://*.walletconnect.org wss://*.walletconnect.org https://*.web3modal.org https://*.reown.com',
+    'https://*.drpc.org https://polygon-rpc.com https://*.coinbase.com',
+    'https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://vitals.vercel-insights.com',
+    rpcOrigin,
+  ].filter(Boolean).join(' '),
+  'frame-src https://auth.privy.io https://*.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://*.coinbase.com https://*.moonpay.com',
+  "worker-src 'self' blob:",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "object-src 'none'",
+  "form-action 'self'",
+].join('; ');
+
 const SECURITY_HEADERS = [
+  { key: 'Content-Security-Policy-Report-Only', value: CSP_REPORT_ONLY },
   { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Content-Security-Policy', value: "frame-ancestors 'none'; base-uri 'self'; object-src 'none'" },

@@ -3,10 +3,15 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { assertSameOrigin, noStore, sessionAddress } from '../rewards/http';
 import { RewardsError } from '../rewards/service';
 import { emailFeatureEnabled } from './notify';
+import { APP_URL } from '@/lib/brand';
 
-/** Origin for links in emails: the site the request came to, so local and preview links work. */
+/**
+ * Origin for links in emails. Production always uses the canonical site so a
+ * forged Host header cannot put another domain's links in our emails; local
+ * and preview builds use the site the request came to.
+ */
 export function originOf(req: NextRequest): string {
-  return req.nextUrl.origin;
+  return process.env.VERCEL_ENV === 'production' ? APP_URL : req.nextUrl.origin;
 }
 
 export type EmailGate = { ok: true; address: string } | { ok: false; response: NextResponse };
