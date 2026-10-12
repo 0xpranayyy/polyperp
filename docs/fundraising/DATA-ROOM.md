@@ -1,64 +1,49 @@
-# PerpsX — Data Room Index
+# PerpsX — investor materials index
 
-One page, so nobody has to ask twice. Send this, not seven attachments.
+**Internal index · October 2026**
 
-**perpsxdex.xyz** · perpsxdex@gmail.com
+## Approved for a first introduction after founder review
 
----
-
-## Start here
-
-| Document | What it is | For |
+| Material | Audience and use | Current limit |
 | --- | --- | --- |
-| **Pitch deck** — [link] | 14 slides | First look |
-| [ONE-PAGER.md](ONE-PAGER.md) | The whole thing on one page | Email attachment, forwarding |
-| [RAISE.md](RAISE.md) | Amount, instrument, use of funds, milestones, terms | Anyone considering investing |
+| `pdf/PerpsX-Investor-Introduction-October-2026.pdf` | Initial VC/incubator introduction | No numeric ask, traction metrics or financing terms |
+| `decks/PerpsX-Investor-Introduction-October-2026.pptx` | Editable source if requested | Use the PDF for forwarding |
+| `pdf/PerpsX-One-Pager.pdf` | Short product overview | Same claims boundary as the deck |
+| `FORWARDING-NOTE.md` | Founder email to Polymarket DevRel | Add sender name and check recipients before sending |
 
-## Diligence
+Do not send the budget, internal meeting record, internal diligence notes or repository
+source files as part of the first introduction.
+Superseded editable drafts are retained in `archive/` for history and are not for forwarding.
 
-| Document | What it is |
-| --- | --- |
-| [BUDGET.md](BUDGET.md) | 18-month spend plan, month by month, by phase |
-| [DILIGENCE-FAQ.md](DILIGENCE-FAQ.md) | The hard questions answered, including the uncomfortable ones |
-| [TECHNICAL-CASE-STUDY.md](TECHNICAL-CASE-STUDY.md) | The five correctness defects we found in our own code, with citations |
-| [PerpsX-How-It-Works.pdf](../PerpsX-How-It-Works.pdf) | Six pages, plain language, how every part of the system works |
+## Internal decision materials
 
-## The product
+| Material | Purpose | State |
+| --- | --- | --- |
+| `PITCH-DECK-DRAFT.md` | Slide copy and evidence notes | Aligned to the editable deck; founder review required |
+| `RAISE.md` | Financing conversation and open decisions | No numeric ask, instrument or valuation approved |
+| `BUDGET.md` | Cost and runway input checklist | No approved operating budget |
+| `DEVREL-MEETING-BRIEF.md` | Record and resolve platform follow-ups | Founder-reported verbal discussion; no written terms attached |
+| `DILIGENCE-FAQ.md` | Internal factual answer guide | Verify every new metric before use |
+| `TECHNICAL-CASE-STUDY.md` | Optional technical background | Internal review; not an external security audit |
 
-| | |
-| --- | --- |
-| **Live app** | perpsxdex.xyz — trading against Polymarket mainnet |
-| **Markets** | All 88 listed: 40 crypto, 38 single stocks, 6 indices, 4 commodities |
-| **Code** | Private. Access on request under NDA. |
+## Claims to keep out until independently supported
 
-## Verification
+- User, active-wallet, retention, conversion, trading-volume or revenue metrics.
+- Builder-attributed notional or realized builder fees.
+- The amount, timing or eligibility of any volume-based bonus.
+- A signed partnership, formal support tier, grant, investor endorsement or named
+  introduction.
+- Product-market fit, market share, CAC, defensibility, audited security or legal
+  clearance.
 
-Everything factual in our materials is checkable without taking our word for it:
+## Before a formal financing proposal
 
-| Claim | Where to check |
-| --- | --- |
-| Market count, leverage, funding interval | `api.perpetuals.polymarket.com/v1/info/instruments` |
-| $75,000/day maker rewards | `docs.polymarket.com/perps/liquidity-rewards` |
-| Builder fee ceilings (100bps / 50bps) | `docs.polymarket.com/programs/builders/fees` |
-| Verified tier limits (100 → 10,000 txn/day) | `docs.polymarket.com/programs/builders/tiers` |
-| Margin formula, the basis of defect #1 | `docs.polymarket.com/perps/learn-about-trading/margin` |
-| Our routed volume, once attribution is live | Polymarket's public builder leaderboard |
-
-## Reference
-
-Polymarket developer relations, met 7 October 2026. They committed to an
-engineering support channel, a weekly volume bonus on routed flow, and
-introductions to funds and incubators. [Add the contact name once you have
-their permission to list them.]
-
----
-
-## Still to add
-
-Honest about the gaps rather than leaving a reader to discover them:
-
-- [ ] **Legal entity** — see the note in `RAISE.md`. Required before a SAFE can be signed.
-- [ ] **Cap table** — pre-money ownership between the two founders.
-- [ ] **Demo video** — 3 minutes, unlisted. Most investors watch before they meet.
-- [ ] **Volume bonus figure** — once Polymarket quantifies it.
-- [ ] **Month-6 volume target** — set against the first month of real attributed volume.
+- [ ] Approve an amount, currency, target runway and milestone plan.
+- [ ] Reconcile a monthly budget and downside case to the ask.
+- [ ] Confirm founder/team bios, entity, jurisdiction, ownership and cap table.
+- [ ] Reconcile user, retention, order, attributed-volume and revenue metrics with periods,
+  definitions and source data.
+- [ ] Confirm the supported Perps builder-attribution path and any written incentive terms.
+- [ ] Obtain scoped external security and legal/compliance reviews.
+- [ ] Obtain founder and counsel approval of the instrument and all terms.
+- [ ] Replace any dated product or platform fact before reusing the materials.

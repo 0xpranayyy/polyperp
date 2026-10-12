@@ -1,99 +1,54 @@
-# PerpsX — 18-Month Budget
+# PerpsX — budget and runway inputs
 
-$500,000 pre-seed. This turns the allocation percentages in `RAISE.md` into an
-actual spend plan. Investors ask for this within a day of showing interest, and
-"56% engineering" is not an answer.
+**Founder working document · October 2026 · no approved budget or raise target**
 
-Figures are planning numbers, not commitments, and salaries assume
-below-market founder pay.
+This is the source checklist for a future financing model. It intentionally contains no
+fabricated cost estimates or revenue offsets. The old 18-month, $500,000 scenario is
+retired: its phase estimates summed to about $554,000, and its liquidity line did not
+reconcile to its monthly allocation.
 
----
+## Inputs to collect
 
-## Summary
-
-| Category | Total | Share |
+| Area | Required source | Status |
 | --- | --- | --- |
-| Team & engineering | $281,000 | 56% |
-| Security audit & legal | $85,000 | 17% |
-| Liquidity & maker incentives | $84,000 | 17% |
-| Infrastructure & operating | $50,000 | 10% |
-| **Total** | **$500,000** | **100%** |
+| Starting cash and other funding | Dated bank/accounting reconciliation; funding commitments | Pending |
+| Founder compensation | Approved monthly cash, start date, employer and tax costs | Pending |
+| Hires and contractors | Role, owner, start date, monthly cost, recruiting/equipment costs | Pending |
+| Product and infrastructure | Current invoices plus usage-based scenarios | Pending |
+| Security review | Defined scope, written quote, deliverables and schedule | Pending |
+| Legal and compliance | Jurisdiction-specific counsel scope and quote | Pending |
+| User research and distribution | Named activities, owner, capped test budget and success measure | Pending |
+| Revenue | Reconciled fees received, amount, currency, period and attribution source | Not verified |
+| Venue incentives | Written program terms, eligibility, calculation and receipts | Not verified |
 
-Average burn **$27,800/month**. Not flat — see the phases below.
+## Model rules
 
----
+1. Pick a milestone horizon before calculating runway. Show the monthly schedule for the
+   full horizon and disclose the assumptions behind each milestone.
+2. Calculate people costs from monthly cash cost and funded months, including applicable
+   employer costs, taxes, recruiting and equipment.
+3. Use written vendor quotes for external security, legal and compliance work. Separate
+   known quotes from provisional estimates.
+4. Include a downside case with zero builder revenue and zero volume bonus until the order
+   path is attributed correctly and money has been received.
+5. Do not model Perps liquidity rewards as company revenue. They are described by
+   Polymarket as rewards to eligible maker accounts.
+6. Reconcile line items, monthly burn, use of proceeds and the requested amount. State the
+   cash balance and any verified revenue as of a specific date.
 
-## Team & engineering — $281,000
+## Required outputs before setting the ask
 
-| Who | Rate | Period | Total |
-| --- | --- | --- | --- |
-| Pranayy — engineering | $4,500/mo | Months 1–18 | $81,000 |
-| Sol — growth | $4,500/mo | Months 1–18 | $81,000 |
-| Senior engineer | $8,500/mo | Months 5–18 (14 mo) | $119,000 |
+- Monthly cash plan with an as-of date and opening cash.
+- Base and downside cases with labeled assumptions.
+- Milestone, owner, cost, timing and measurable completion evidence for each workstream.
+- Use-of-proceeds table that sums exactly to the financing target.
+- Runway calculation that accounts for hiring dates and cash timing, not just average burn.
+- A plan for missed milestones and the resulting remaining runway.
 
-The engineer is hired in month 5, not month 1. Attribution and the Verified
-tier come first and are founder work; adding a third person before the
-engineering channel with Polymarket is productive would waste the hire.
+## Excluded until supported
 
----
-
-## Security audit & legal — $85,000
-
-| Item | When | Amount |
-| --- | --- | --- |
-| Counsel on terms — governing law, arbitration, indemnity, liability cap | Month 2 | $15,000 |
-| External audit of the margin and execution layer | Months 8–9 | $55,000 |
-| Entity formation, accounting, annual filings | Ongoing | $15,000 |
-
-The legal spend is early and deliberate. The terms pages currently carry
-`TODO(counsel)` markers on exactly the clauses that need an authorised legal
-decision, and we would rather resolve them than invent them.
-
----
-
-## Liquidity & maker incentives — $84,000
-
-$6,000/month from month 4 through month 18.
-
-This is the line most likely to be questioned, so the reasoning: Polymarket
-distributes $75,000 a day to market makers, and no interface shows a maker
-their score. If our dashboard brings makers in, the book deepens, which makes
-the terminal better for takers, which increases the flow we earn on. Seeding
-the first few makers is what starts that loop. If the loop does not start, this
-line stops — it is the first thing we would cut.
-
----
-
-## Infrastructure & operating — $50,000
-
-$2,800/month across hosting, market data, monitoring, error reporting,
-developer tooling and domains.
-
----
-
-## Phases
-
-| Phase | Months | Monthly burn | What happens |
-| --- | --- | --- | --- |
-| **Attribution** | 1–3 | ~$22,000 | Wire attribution, Verified tier, counsel on terms. Two founders. |
-| **Build-out** | 4–7 | ~$30,000 | Engineer joins month 5. Maker dashboard. Maker seeding begins. |
-| **Audit** | 8–9 | ~$58,000 | External audit lands. Peak burn. |
-| **Scale** | 10–18 | ~$28,000 | Gated venue features, growth, approaching a seed round. |
-
-Runway ends month 18. A seed round would be raised around months 12–15, priced
-on attributed volume rather than on a projection.
-
----
-
-## What revenue does to this
-
-Not modelled above, deliberately. Three lines will offset burn and none can
-honestly be forecast yet:
-
-- **Weekly volume bonus** — committed by Polymarket, amount not set
-- **Builder fee** — up to 100bps taker, currently set to 0
-- Both scale with attributed volume, which is zero until milestone one
-
-Once attribution has run for a month we can replace this section with real
-numbers from the public builder leaderboard. Until then, treating $500k as
-pure burn is the conservative and defensible assumption.
+- Maker incentives without written approval and a compliance review.
+- Builder fees before the Perps integration path, user fee disclosure, attribution and
+  applicability of program terms are verified.
+- Weekly bonuses before terms are documented and payments are received.
+- Any assumed user growth, conversion, retention or volume without a measured baseline.

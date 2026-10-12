@@ -1,103 +1,39 @@
-# PerpsX — One Pager
+# PerpsX
 
-> **Fill before sending:** every `[bracket]` below. Delete this line.
+**A trading terminal for Polymarket Perps**
 
-**PerpsX** — a non-custodial professional trading terminal for Polymarket Perps.
-[perpsx.app] · [contact@domain] · [Month Year]
+[www.perpsxdex.xyz](https://www.perpsxdex.xyz/) · Company overview · October 2026
 
----
+We built PerpsX as a browser workspace for trading Polymarket perpetuals. Traders can
+review instruments, prices, charts and order books, place orders through their Polymarket
+account, and manage orders, fills and positions in one terminal.
 
-## What it is
+Polymarket operates the venue, matching, margin and settlement. PerpsX supplies the
+interface and order workflow; it does not operate an exchange or custody trading
+collateral.
 
-Polymarket launched a full perpetual-futures venue in 2026: a central limit order
-book, cross and isolated margin, hourly funding, leverage tiers, liquidation and an
-insurance fund, settled in pUSD on Polygon, across crypto, equities, indices and
-commodities.
+## Where we are
 
-PerpsX is the professional front end for it. Users trade from their **existing
-Polymarket account**. We never hold collateral and never match orders — Polymarket's
-engine does both. We are the interface layer.
+The product is live. Order placement was confirmed working in production as of 7 October 2026.
+Verified user, retention, attributed-volume and revenue figures are not available in this
+introduction.
 
-## The gap
+## What we are working to prove
 
-A venue and a professional terminal are different products for different users.
-Polymarket built the venue; its own interface is tuned for prediction markets and
-retail flow. Traders who want depth, risk tooling and keyboard-speed execution have
-nowhere purpose-built to go.
+We are building for active Perps traders who want market review, order entry and position
+management together. Our next step is to measure who uses the product, whether they return,
+and whether their orders can be reliably attributed to PerpsX.
 
-The clearest evidence: Polymarket distributes **$75,000 per day** in maker liquidity
-rewards via a published scoring formula, and **no interface anywhere shows a maker
-their score, uptime or projected share.** The money is already appropriated. Nobody is
-helping anyone claim it.
+## Next milestones
 
-## Who it is for
+- Confirm the supported Perps attribution path with Polymarket and verify it with test
+  orders.
+- Measure activation, repeat use, order outcomes and support needs in a defined cohort.
+- Scope external security and legal reviews, then build a costed operating plan.
 
-| Segment | Today's problem |
-| --- | --- |
-| Active traders | Sizing positions against risk numbers they cannot verify |
-| Market makers | $75k/day in rewards with no tooling to track eligibility or score |
-| Crossover users | Already hold a Polymarket account; Perps is one deposit away |
+We are beginning investor conversations while we complete that plan. We have not set a
+round size or terms; we welcome feedback and relevant introductions.
 
-The third group has effectively zero acquisition cost — the account already exists.
-
-## Why us
-
-We audited our own integration line-by-line against Polymarket's published Perps
-specification and found five defects that were shipping, silent, and wrong in ways
-that cost a trader money:
-
-1. **Maintenance margin hardcoded at 5%.** The spec defines it as `0.5 / maxLeverage`,
-   per market. The displayed liquidation price was wrong on every market not at 10x.
-2. **Order budget read from `withdrawable`.** That figure subtracts the 10%-of-notional
-   *withdrawal* floor, which does not gate opening a position — so the UI refused valid
-   orders on funded accounts.
-3. **No significant-figure clamp.** The venue rejects price or quantity above 5
-   significant figures. Any BTC limit above 99,999 was rejected with no explanation.
-4. **Signed requests retried on timeout.** Re-invoking produced a new signature, salt
-   and timestamp — a second valid request. Deposits and withdrawals could double-apply.
-5. **Funding labelled every 8 hours.** It settles hourly. Carry cost understated 8x.
-
-All fixed, committed, and covered by regression tests where the maths allows. The gap
-between "wired up an SDK" and "actually correct" is our moat.
-
-## Architecture
-
-```
-User's wallet  →  PerpsX terminal  →  Polymarket Perps  →  Polygon
- (holds keys)     (stateless UI)      (book, margin,       (pUSD
-                                       liquidation)         settlement)
-```
-
-No server-side store of user funds. No custody, no matching — which keeps us out of the
-heaviest regulatory categories. If PerpsX goes offline, positions are untouched and
-manageable directly on Polymarket.
-
-## Business model
-
-Polymarket's **Builder Program** pays a fee on volume routed with our builder code.
-Ceilings are 100bps taker and 50bps maker. **We charge 0 today** — attribution and
-leaderboard position first, monetisation second. Revenue = attributed volume × our rate.
-Gas on supported operations is subsidised by the builder relayer.
-
-## Status
-
-- **Live on mainnet** against the production venue, every listed market tradeable
-- Correctness audit complete; compliance and accessibility surfaces shipped
-- **In flight:** builder attribution wiring, Verified-tier application, maker dashboard
-- **Traction:** [__ wallets] · [$__ routed volume] · [__ weekly actives] · [rank __]
-
-## The ask
-
-**[$___]**, allocated [__%] engineering · [__%] liquidity & growth · [__%] audit and
-compliance.
-
-Beyond capital: **Verified builder status** (lifts the relayer ceiling from 100 to
-10,000 transactions/day — the difference between a demo and a product), an introduction
-to the Perps team, and early access to the gated feature set.
-
-Milestone this funds: [one measurable outcome, e.g. "$__ monthly attributed volume by
-[month]"].
-
----
-
-*Trading perpetual futures involves risk of loss, including total loss of collateral.*
+**Risks:** PerpsX depends on Polymarket for market access. Leveraged trading carries risk.
+No independent security audit or legal clearance is claimed. Product access is subject to
+Polymarket's terms and regional restrictions.
