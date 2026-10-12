@@ -12,6 +12,7 @@ import { Button, Card, Input, PageHeader, Skeleton, Tabs } from '@/components/ui
 import { ActivityOverview } from '@/components/admin/overview';
 import { UsersPanel } from '@/components/admin/users';
 import { DataPanel } from '@/components/admin/data';
+import { CampaignsPanel } from '@/components/admin/campaigns';
 
 type DayPoint = { day: string; value: number };
 interface MarketRow {
@@ -40,7 +41,7 @@ interface SentryData {
 }
 
 const TABS = [
-  { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'markets', label: 'Markets' },
+  { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Campaigns' }, { id: 'markets', label: 'Markets' },
   { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'data', label: 'Data & backups' },
   { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
@@ -183,64 +184,6 @@ function Controls({ data, onChanged }: { data: Summary; onChanged: () => void })
         </Card>
       )}
     </div>
-  );
-}
-
-function EmailBroadcast({ role }: { role: 'operator' | 'viewer' }) {
-  const [info, setInfo] = useState<{ enabled: boolean; total?: number; verified?: number; productOptIn?: number; ownEmailVerified?: boolean } | null>(null);
-  const [title, setTitle] = useState('');
-  const [intro, setIntro] = useState('');
-  const [items, setItems] = useState('');
-  const [ctaLabel, setCtaLabel] = useState('Open the terminal');
-  const [ctaUrl, setCtaUrl] = useState('https://www.perpsxdex.xyz/trade/6');
-  const [busy, setBusy] = useState<string | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
-  useEffect(() => { void fetch('/api/admin/email', { cache: 'no-store', credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then(setInfo).catch(() => undefined); }, []);
-
-  const send = async (test: boolean) => {
-    setBusy(test ? 'test' : 'all');
-    try {
-      const parsed = items.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const [t, ...rest] = l.split(':'); return { title: t.trim(), body: rest.join(':').trim() || t.trim() }; });
-      const res = await fetch('/api/admin/email', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ test, title, intro, items: parsed, ctaLabel, ctaUrl }) });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      pushToast(test ? 'Test sent to your email' : `Sent to ${body.sent} subscribers${body.failed ? `, ${body.failed} failed` : ''}`, 'success');
-      setConfirmAll(false);
-    } catch (e) { pushToast(e instanceof Error ? e.message.replace(/_/g, ' ') : 'Send failed', 'error'); }
-    finally { setBusy(null); }
-  };
-
-  if (!info) return null;
-  return (
-    <Section title="Email">
-      {!info.enabled ? <p className="px-4 py-4 text-sm text-text-muted">Email needs RESEND_API_KEY, EMAIL_FROM, a database and the session secret.</p> : (
-        <>
-          <dl className="grid grid-cols-3 divide-x divide-border border-b border-border">
-            <Tile label="Addresses" value={String(info.total ?? 0)} />
-            <Tile label="Confirmed" value={String(info.verified ?? 0)} />
-            <Tile label="Product news opt-in" value={String(info.productOptIn ?? 0)} />
-          </dl>
-          <div className="space-y-3 p-4">
-            <p className="text-xs text-text-dim">Send a product update to everyone who opted in to product news. Send a test to yourself first{info.ownEmailVerified ? '' : ' (confirm your own email in Settings → Alerts)'}.</p>
-            <Input label="Subject and headline" value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} placeholder="Trade journal and a market screener" />
-            <Input label="Intro" value={intro} maxLength={400} onChange={(e) => setIntro(e.target.value)} placeholder="Two tools that make the terminal faster to use." />
-            <label className="block text-xs text-text-muted">Items, one per line as &ldquo;Title: description&rdquo;
-              <textarea value={items} onChange={(e) => setItems(e.target.value)} rows={4} className="mt-1 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] px-3 py-2 text-sm text-white focus:border-brand/50 focus:outline-none" placeholder={'Trade journal: Notes and tags on every closed trade.\nScreener: Find movers and funding extremes.'} />
-            </label>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Input label="Button label" value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} />
-              <Input label="Button link (https)" value={ctaUrl} onChange={(e) => setCtaUrl(e.target.value)} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="secondary" loading={busy === 'test'} disabled={role !== 'operator' || !info.ownEmailVerified || !title || !intro} onClick={() => void send(true)}>Send test to me</Button>
-              {!confirmAll
-                ? <Button size="sm" variant="danger" disabled={role !== 'operator' || !title || !intro || !info.productOptIn} onClick={() => setConfirmAll(true)}>Send to {info.productOptIn ?? 0} subscribers</Button>
-                : <><Button size="sm" variant="danger" loading={busy === 'all'} onClick={() => void send(false)}>Confirm: send now</Button><Button size="sm" variant="ghost" onClick={() => setConfirmAll(false)}>Cancel</Button></>}
-            </div>
-          </div>
-        </>
-      )}
-    </Section>
   );
 }
 
@@ -412,6 +355,8 @@ export default function AdminPage() {
 
           {tab === 'data' && <DataPanel />}
 
+          {tab === 'campaigns' && <CampaignsPanel role={data.role} />}
+
           {tab === 'rewards' && (
             data.growth ? (
               <>
@@ -515,7 +460,7 @@ export default function AdminPage() {
           {tab === 'controls' && (
             <div className="space-y-4">
               <Controls data={data} onChanged={() => { setTimeout(() => void load(), 1500); void loadAudit(); }} />
-              <EmailBroadcast role={data.role} />
+              <Card className="text-sm text-text-muted">Product emails moved to the <button type="button" className="text-white underline-offset-2 hover:underline" onClick={() => setTab('campaigns')}>Campaigns</button> tab.</Card>
             </div>
           )}
 

@@ -176,6 +176,44 @@ export const MIGRATIONS: Migration[] = [
         for each statement execute function admin_audit_guard();
     `,
   },
+  {
+    // Marketing campaigns to wallets that opted in to product email. Sends are
+    // deduplicated through email_sends (ref 'mkt:<id>:<bucket>').
+    version: 6,
+    name: 'email campaigns',
+    sql: `
+      create table if not exists campaigns (
+        id bigserial primary key,
+        name text not null check (length(name) between 1 and 80),
+        kind text not null check (kind in ('broadcast', 'automated')),
+        segment text not null,
+        content jsonb not null,
+        enabled boolean not null default false,
+        repeat_days integer check (repeat_days is null or repeat_days between 7 and 365),
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        last_run_at timestamptz,
+        sent_total integer not null default 0,
+        failed_total integer not null default 0
+      );
+      create index if not exists email_sends_sent_at on email_sends(address, sent_at desc);
+
+      insert into campaigns (name, kind, segment, content, repeat_days, created_by)
+      select * from (values
+        ('Welcome: first trade tips', 'automated', 'never_traded',
+         '{"title":"Your first trade on PerpsX","intro":"Your wallet is ready. Here is the quickest way to place a first trade with a small size.","items":[{"title":"Start small","body":"Pick BTC or ETH and use a size you are comfortable losing. Leverage multiplies losses as well as gains."},{"title":"Set a stop","body":"Add a stop loss in the order ticket so a bad move closes the position for you."},{"title":"Watch funding","body":"Longs and shorts exchange funding on a schedule that depends on the market. The Overview panel shows the current rate and the next payment."}],"ctaLabel":"Open the terminal","ctaUrl":"https://www.perpsxdex.xyz/trade/6"}'::jsonb,
+         null::integer, 'system'),
+        ('Congrats on your first fill', 'automated', 'first_fill_24h',
+         '{"title":"Your first trade went through","intro":"Nice work. A few tools that help once you have a position open.","items":[{"title":"Price alerts","body":"Get an email when a market crosses a level you choose."},{"title":"Liquidation warnings","body":"With PerpsX open, we email you when a position gets close to liquidation."},{"title":"Trade journal","body":"Add notes and tags to closed trades in History to see what works."}],"ctaLabel":"Set an alert","ctaUrl":"https://www.perpsxdex.xyz/settings"}'::jsonb,
+         null::integer, 'system'),
+        ('Win-back: what is new', 'automated', 'inactive_7d',
+         '{"title":"What is new on PerpsX","intro":"It has been a week. Here is what changed since you last traded.","items":[{"title":"New markets","body":"Stocks, indices and commodities trade next to crypto from one pUSD account."},{"title":"Faster terminal","body":"Scale and TWAP orders, depth chart and drawing tools."}],"ctaLabel":"See the markets","ctaUrl":"https://www.perpsxdex.xyz/markets"}'::jsonb,
+         30, 'system')
+      ) as seed(name, kind, segment, content, repeat_days, created_by)
+      where not exists (select 1 from campaigns);
+    `,
+  },
 ];
 
 export interface MigrationResult {

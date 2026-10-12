@@ -185,7 +185,12 @@ export async function restoreBackup(db: Db, store: BackupStore, manifestKey: str
     const tables = Object.keys(manifest.tables);
     const present = new Set(await publicTables(tx));
     for (const t of tables) if (!present.has(t)) throw new Error(`table ${t} from the backup does not exist in the target`);
-    for (const table of await loadOrder(tx, tables)) {
+    const order = await loadOrder(tx, tables);
+    // Migrations may seed rows (e.g. default campaigns); the backup's rows replace them.
+    // The target holds no accounts, so these are seeds only. Append-only tables
+    // refuse this delete if they somehow hold rows, which stops the restore.
+    for (const table of [...order].reverse()) await tx.query(`delete from public.${ident(table)}`);
+    for (const table of order) {
       for (const c of manifest.tables[table].chunks) {
         const body = (await store.get(c.key))!;
         if (table === 'rewards_accounts') {
