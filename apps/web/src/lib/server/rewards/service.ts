@@ -605,6 +605,34 @@ export async function getLeaderboard(
   };
 }
 
+/**
+ * Correct an account's points: the only sanctioned way to change a balance
+ * after the fact. Appends an 'adjustment' ledger row (positive or negative)
+ * and refreshes the cached totals in the same transaction. `refId` must be
+ * unique per correction, so retrying the same correction is a no-op.
+ * Returns false when that correction was already recorded.
+ */
+export async function adjustPoints(
+  db: Db,
+  input: { address: string; points: number; refId: string; reason: string; now?: number },
+): Promise<boolean> {
+  const address = normalizeAddress(input.address);
+  const points = roundPoints(input.points);
+  if (!Number.isFinite(points) || points === 0) throw new RewardsError('invalid_adjustment', 400);
+  if (!input.reason.trim()) throw new RewardsError('reason_required', 400);
+  const season = seasonFor(input.now ?? Date.now()).id;
+  return db.tx(async (tx) => {
+    if (!(await getAccount(tx, address))) throw new RewardsError('not_joined', 404);
+    const rows = await tx.query(
+      `insert into rewards_ledger (address, season, kind, ref_id, points, label)
+       values ($1, $2, 'adjustment', $3, $4, $5) on conflict (ref_id) do nothing returning id`,
+      [address, season, `adj:${input.refId}`, points, input.reason.trim().slice(0, 200)]);
+    if (!rows.length) return false;
+    await refreshTotals(tx, address, [season]);
+    return true;
+  });
+}
+
 /** Delete every server-side rewards row for an address, leaving an anonymous erasure record. */
 export async function leaveRewards(db: Db, rawAddress: string): Promise<void> {
   await eraseRewardsAccount(db, normalizeAddress(rawAddress), 'left_rewards');

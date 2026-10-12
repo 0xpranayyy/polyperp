@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "cd ../.. && npm install",
+  "functions": {
+    "api/*.ts": {
+      "maxDuration": 300
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/backup",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/drill",
+      "schedule": "0 4 * * *"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": false
+  }
+}

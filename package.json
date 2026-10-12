@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @polyperp/api\" \"npm run dev -w @polyperp/web\"",
     "build": "npm run build -w @polyperp/shared && npm run build -w @polyperp/api && npm run build -w @polyperp/web",
-    "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web",
-    "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web",
+    "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web && npm run typecheck -w @polyperp/backup",
+    "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web && npm run test -w @polyperp/backup",
     "rewards:migrate": "tsx scripts/rewards-migrate.ts",
     "rewards:verify": "tsx scripts/rewards-verify.ts",
+    "rewards:restore": "tsx scripts/rewards-restore.ts",
     "smoke:mainnet": "node scripts/smoke-mainnet.mjs",
     "lint": "npm run lint -w @polyperp/web",
     "ci": "npm run typecheck && npm run lint && npm run test && npm run build -w @polyperp/web && npm run smoke:mainnet",

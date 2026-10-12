@@ -72,21 +72,20 @@ For any SEV1 or SEV2:
 Three layers protect the database (Rewards, email subscriptions, synced preferences, audit log):
 
 1. **Neon point-in-time restore**, 7 days on the Launch plan. Neon → Branches → Restore. Restore into a new branch first, check it, then switch. The `main` branch is protected.
-2. **Daily backup to Cloudflare R2** (`.github/workflows/db-backup.yml`, 02:30 UTC). `pg_dump` with the read-only `backup_reader` role, checked to contain the rewards ledger, uploaded with a SHA-256 file, then read back and compared. Backups are not encrypted by us (owner decision, 2026-10-12); R2 encrypts at rest, the bucket is private and its token is limited to that bucket. They contain email addresses: treat the bucket and any downloaded file as personal data. The bucket's lock rule makes each object undeletable for 90 days; a lifecycle rule removes it after 120.
-3. **A 30-day artifact copy** of the same file on GitHub.
+2. **Daily backup to Cloudflare R2**, run by the separate Vercel project `perpsx-backup` (`apps/backup`, cron 02:30 UTC → `/api/backup`). It exports every table with the read-only `backup_reader` role in one consistent snapshot, as chunks of Postgres's own JSON with a SHA-256 each, writes `manifest.json` last, then reads every object back and compares. Bucket `perpsx-db-backups`: private, lock rule makes everything under `daily/` undeletable for 90 days, lifecycle removes it after 120. Not encrypted by us (owner decision, 2026-10-12); R2 encrypts at rest and the token is limited to the bucket. Backups contain email addresses: treat the bucket and any downloaded file as personal data.
+3. **Daily restore drill** (same project, 04:00 UTC → `/api/drill`): restores the newest backup into an empty in-memory Postgres, checks checksums, row counts and `rewards:verify`, and fails if the newest backup is over 30 hours old. This is also the alarm for a backup that silently did not run.
 
-Secrets (GitHub → Settings → Secrets): `BACKUP_DATABASE_URL` (direct, not pooled), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Repository variable `BACKUPS_ENABLED=true` turns both workflows on. Scheduled workflows run only from the default branch.
+Failures of either job email `ALERT_EMAIL` (via Resend). Vercel → `perpsx-backup` → Logs shows every run. Environment of that project: `DATABASE_URL` (backup_reader, direct host), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ALERT_EMAIL`. The project has no git deployments; deploy it with `vercel deploy --prod` from `apps/backup`.
 
-**Restore drill** (`.github/workflows/db-restore-drill.yml`, the 1st of each month, or by hand): downloads the newest R2 backup, checks the checksum, restores into an empty Postgres and runs `rewards:verify`. Fails if the newest backup is over 48 hours old. A failed scheduled run emails the repository owner.
+The GitHub workflows (`db-backup.yml`, `db-restore-drill.yml`) do the same with `pg_dump` but cannot run while the GitHub account has unpaid Actions billing.
 
-**Restore from a backup file:**
+**Restore (disaster):** create a new, empty Neon branch or database, then
 
 ```bash
-sha256sum -c perpsx-db-2026-10-10T0230Z.dump.sha256
-pg_restore --no-owner --no-privileges --clean --if-exists --dbname "$TARGET_DATABASE_URL" perpsx-db-2026-10-10T0230Z.dump
+DATABASE_URL='<empty target>' R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... R2_BUCKET=perpsx-db-backups npm run rewards:restore
 ```
 
-Restore into a fresh Neon branch, check it, then point `DATABASE_URL` at it. The restore drill tests this monthly. Delete downloaded dumps after use: they contain email addresses.
+It takes the newest complete backup (or a `daily/<time>/manifest.json` given as an argument), checks every checksum, refuses a target that already has accounts, loads the rows, runs any newer migrations, compares row counts and runs the integrity check. Then point `DATABASE_URL` at the new database. Delete any downloaded backup files after use.
 
 After any restore, run the integrity check against the restored database before switching to it (see Rewards data below).
 
