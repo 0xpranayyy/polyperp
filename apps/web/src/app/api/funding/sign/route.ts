@@ -5,6 +5,8 @@ import { readOpsFlags } from '@/lib/server/ops';
 import { recordEvent } from '@/lib/server/admin/events';
 import { FUND_SESSION_COOKIE, rateLimited, readFundSession, walletSetupEnabled } from '@/lib/server/funding/auth';
 import { checkRelayerRequest } from '@/lib/server/funding/policy';
+import { rewardsDb } from '@/lib/server/rewards/postgres';
+import { isRestricted } from '@/lib/server/admin/users';
 
 export const runtime = 'nodejs';
 
@@ -23,6 +25,9 @@ export async function POST(req: NextRequest) {
   const signer = await readFundSession(req.cookies.get(FUND_SESSION_COOKIE)?.value);
   if (!signer) return NextResponse.json({ error: 'sign_in_required' }, { status: 401 });
   if (await rateLimited(signer)) return NextResponse.json({ error: 'rate_limited' }, { status: 429 });
+  if (process.env.DATABASE_URL?.trim() && await isRestricted(await rewardsDb(), signer)) {
+    return NextResponse.json({ error: 'wallet_restricted' }, { status: 403 });
+  }
 
   let input: { method?: unknown; path?: unknown; body?: unknown };
   try { input = await req.json(); } catch { return NextResponse.json({ error: 'bad_request' }, { status: 400 }); }

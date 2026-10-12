@@ -40,9 +40,19 @@ export async function sessionAddress(req: NextRequest): Promise<string | null> {
   return readSession(req.cookies.get(SESSION_COOKIE)?.value);
 }
 
+/**
+ * The signed-in wallet, or 401. A wallet the team has restricted gets 403:
+ * every feature that uses this (Rewards, sync writes) is closed to it.
+ * Data download and deletion use `sessionAddress` and stay available.
+ */
 export async function requireSession(req: NextRequest): Promise<string> {
   const address = await sessionAddress(req);
   if (!address) throw new RewardsError('unauthenticated', 401);
+  if (process.env.DATABASE_URL?.trim()) {
+    const { rewardsDb } = await import('./postgres');
+    const { assertNotRestricted } = await import('../admin/users');
+    await assertNotRestricted(await rewardsDb(), address);
+  }
   return address;
 }
 

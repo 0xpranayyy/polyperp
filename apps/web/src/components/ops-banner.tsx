@@ -2,14 +2,24 @@
 
 import { useEffect, useRef } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { startOpsStatusPolling, useOpsStatus } from '@/lib/ops-status';
+import { startOpsStatusPolling, useOpsStatus, useWalletAccess } from '@/lib/ops-status';
+import { useStore } from '@/lib/store';
 
 /** Site-wide notice when an operator has paused trading or wallet setup. */
 export function OpsBanner() {
   const { tradingPaused, walletSetupPaused, notice } = useOpsStatus();
+  const restricted = useWalletAccess((s) => s.restricted);
+  const token = useStore((s) => s.token);
   const ref = useRef<HTMLDivElement>(null);
-  const visible = tradingPaused || walletSetupPaused || !!notice;
+  const visible = tradingPaused || walletSetupPaused || !!notice || restricted;
   useEffect(() => startOpsStatusPolling(), []);
+  // Recheck the connected wallet's access on connect and every five minutes.
+  useEffect(() => {
+    void useWalletAccess.getState().check(token);
+    if (!token) return;
+    const t = setInterval(() => void useWalletAccess.getState().check(token), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [token]);
   // Navigation offsets itself by --ops-banner-h so the banner never covers it.
   useEffect(() => {
     const root = document.documentElement;
@@ -21,6 +31,7 @@ export function OpsBanner() {
   }, [visible]);
   if (!visible) return null;
   const parts = [
+    restricted && 'This wallet is restricted on PerpsX: new positions cannot be opened. Closing positions and withdrawing still work.',
     tradingPaused && 'New orders are paused; closing and cancelling still work.',
     walletSetupPaused && 'Wallet setup and gasless funding are paused.',
     notice,

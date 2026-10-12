@@ -26,5 +26,10 @@ export async function gateEmail(req: NextRequest, needSession = true): Promise<E
   }
   const address = await sessionAddress(req);
   if (!address && needSession) return { ok: false, response: NextResponse.json({ error: 'sign_in_required' }, { status: 401, headers: noStore }) };
+  if (address && req.method !== 'GET' && req.method !== 'DELETE') {
+    const { rewardsDb } = await import('../rewards/postgres');
+    const { isRestricted } = await import('../admin/users');
+    if (await isRestricted(await rewardsDb(), address)) return { ok: false, response: NextResponse.json({ error: 'wallet_restricted' }, { status: 403, headers: noStore }) };
+  }
   return { ok: true, address: address as string };
 }

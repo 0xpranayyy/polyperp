@@ -3,7 +3,7 @@ import { displayNameFor, setAccountLabel } from '@/lib/accounts';
 import type { Market, Order, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
-import { isTradingPaused } from '@/lib/ops-status';
+import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
@@ -104,6 +104,9 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   // Operator pause (see lib/server/ops.ts): closing and reducing stay possible.
   if (!opts.reduceOnly && isTradingPaused()) {
     throw new TradingError('New orders are paused', 'PAUSED');
+  }
+  if (!opts.reduceOnly && isWalletRestricted()) {
+    throw new TradingError('Wallet restricted', 'RESTRICTED');
   }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');

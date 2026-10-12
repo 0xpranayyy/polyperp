@@ -143,6 +143,39 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    // Team tools: restricted wallets, internal notes, and an append-only audit log.
+    version: 5,
+    name: 'wallet restrictions, notes and append-only audit',
+    sql: `
+      create table if not exists wallet_bans (
+        address text primary key check (address ~ '^0x[0-9a-f]{40}$'),
+        reason text not null,
+        banned_by text not null,
+        banned_at timestamptz not null default now()
+      );
+      create table if not exists wallet_notes (
+        id bigserial primary key,
+        address text not null check (address ~ '^0x[0-9a-f]{40}$'),
+        author text not null,
+        body text not null check (length(body) between 1 and 2000),
+        at timestamptz not null default now()
+      );
+      create index if not exists wallet_notes_address on wallet_notes(address, at desc);
+      create index if not exists admin_audit_target on admin_audit((detail->>'target'));
+
+      create or replace function admin_audit_guard() returns trigger language plpgsql as $$
+      begin
+        raise exception 'admin_audit is append-only' using errcode = 'P0001';
+      end $$;
+      drop trigger if exists admin_audit_guard on admin_audit;
+      create trigger admin_audit_guard before update or delete on admin_audit
+        for each row execute function admin_audit_guard();
+      drop trigger if exists admin_audit_guard_truncate on admin_audit;
+      create trigger admin_audit_guard_truncate before truncate on admin_audit
+        for each statement execute function admin_audit_guard();
+    `,
+  },
 ];
 
 export interface MigrationResult {

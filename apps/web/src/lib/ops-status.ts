@@ -32,3 +32,25 @@ export function startOpsStatusPolling(): () => void {
 }
 
 export const isTradingPaused = () => useOpsStatus.getState().tradingPaused;
+
+/**
+ * Whether the team has restricted the connected wallet (/api/access).
+ * Restricted wallets cannot open positions here; closing always works, and a
+ * failed check never blocks anyone.
+ */
+export const useWalletAccess = create<{ address: string | null; restricted: boolean; check(address: string | null): Promise<void> }>((set) => ({
+  address: null,
+  restricted: false,
+  async check(address) {
+    const a = address?.toLowerCase() ?? null;
+    if (!a) { set({ address: null, restricted: false }); return; }
+    try {
+      const res = await fetch(`/api/access?address=${a}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const body = (await res.json()) as { restricted?: boolean };
+      set({ address: a, restricted: !!body.restricted });
+    } catch { /* keep the last known state */ }
+  },
+}));
+
+export const isWalletRestricted = () => useWalletAccess.getState().restricted;
