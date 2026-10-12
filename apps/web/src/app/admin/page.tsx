@@ -141,7 +141,11 @@ function Controls({ data, onChanged }: { data: Summary; onChanged: () => void })
   return (
     <div className="space-y-4">
       {!data.controlsConfigured && (
-        <Card className="text-sm text-text-muted">Controls need <span className="font-data text-white">VERCEL_API_TOKEN</span> and an Edge Config store (<span className="font-data text-white">EDGE_CONFIG</span>) on the server, plus a database for the audit log. Until then, use the steps in the runbook.</Card>
+        <Card className="space-y-2 text-sm text-text-muted">
+          <p>The switches below are read from the Edge Config store <span className="font-data text-white">perpsx-ops</span>. To keep a full-access Vercel token off the production server, they are changed in Vercel, not here: Vercel → Storage → <span className="font-data text-white">perpsx-ops</span> → Items, set <span className="font-data text-white">opsPauseTrading</span>, <span className="font-data text-white">opsPauseWalletSetup</span> (true/false) or <span className="font-data text-white">opsNotice</span> (text). The site picks it up within about 10 seconds, without a deploy.</p>
+          <a className="inline-flex items-center gap-1 text-xs text-white underline-offset-2 hover:underline" href="https://vercel.com/dashboard/stores" target="_blank" rel="noreferrer">Open Vercel Storage<ExternalLink aria-hidden="true" size={11} /></a>
+          <p className="text-xs">Changes made in Vercel are recorded in Vercel&apos;s own activity log, not in this audit log; note the reason in the incident log in the runbook.</p>
+        </Card>
       )}
       {data.role !== 'operator' && <Card className="text-sm text-text-muted">You can view controls. Changing them needs an operator wallet (OPERATOR_ADDRESSES).</Card>}
       <Section title="Pause switches">

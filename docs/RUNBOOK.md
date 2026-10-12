@@ -6,10 +6,10 @@ Procedures for running PerpsX in production. Keep this document short and curren
 
 Two ways to flip them. Either one pausing is enough.
 
-1. **Instant (preferred): Vercel Edge Config.** Vercel → Storage → the project's Edge Config → Items. Set `opsPauseTrading`, `opsPauseWalletSetup` (true/false) or `opsNotice` (text). The server sees the change within about 10 seconds; no deploy.
+1. **Instant (preferred): Vercel Edge Config.** Vercel → Storage → `perpsx-ops` → Items. Set `opsPauseTrading`, `opsPauseWalletSetup` (true/false) or `opsNotice` (text). The server sees the change within about 10 seconds; no deploy.
 2. **Fallback: environment variables.** Vercel → Project → Settings → Environment Variables, change the value for Production, then **Redeploy** (about one minute).
 
-Operators can also flip them from the team dashboard (`/admin` → Controls): a reason is required, and every change is recorded in the audit log. This needs `VERCEL_API_TOKEN`, `EDGE_CONFIG`, a database, and the operator's wallet in `OPERATOR_ADDRESSES`.
+The dashboard (`/admin` → Controls) can also flip them, but only with `VERCEL_API_TOKEN` on the server. That token has full access to the Vercel team, so it is deliberately **not** set in production: switch in Vercel instead, and write the reason in the incident log. `EDGE_CONFIG` (a read-only token for `perpsx-ops`) is set.
 
 Open tabs pick up a change within a minute.
 
