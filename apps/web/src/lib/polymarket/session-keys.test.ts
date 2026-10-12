@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { expiredLabelled, isProxyLimitError, PROXY_LIMIT, SESSION_LABEL, slotsToFree, toSessionKeys } from './session-keys';
+
+const NOW = 1_800_000_000_000;
+const H = 3_600_000;
+const key = (n: number, label: string | null, expiresAt: number) => ({ proxy: `0x${String(n).padStart(40, '0')}`, label, expiresAt });
+const CURRENT = key(99, null, NOW + H).proxy;
+
+describe('toSessionKeys', () => {
+  it('keeps expired keys and marks them', () => {
+    const keys = toSessionKeys([key(1, SESSION_LABEL, NOW - H), key(2, SESSION_LABEL, NOW + H), key(99, null, NOW + H)], CURRENT, NOW);
+    expect(keys.map((k) => [k.proxy.slice(-1), k.expired, k.current, k.perpsx])).toEqual([
+      ['9', false, true, false],
+      ['2', false, false, true],
+      ['1', true, false, true],
+    ]);
+  });
+});
+
+describe('slotsToFree', () => {
+  it('deletes every expired labelled key, from any app, and nothing live', () => {
+    const keys = toSessionKeys([
+      key(1, SESSION_LABEL, NOW - H), key(2, 'polymarket.com', NOW - H), key(3, 'polymarket.com', NOW + H),
+      key(4, SESSION_LABEL, NOW + H), key(5, null, NOW - H),
+    ], CURRENT, NOW);
+    expect(slotsToFree(keys).map((k) => k.proxy.slice(-1)).sort()).toEqual(['1', '2']);
+    expect(expiredLabelled(keys)).toHaveLength(2);
+  });
+
+  it('when all are live and full, signs out only the oldest PerpsX key', () => {
+    const raw = Array.from({ length: PROXY_LIMIT }, (_, i) => key(i + 1, i < 4 ? 'polymarket.com' : SESSION_LABEL, NOW + (i + 1) * H));
+    const freed = slotsToFree(toSessionKeys(raw, CURRENT, NOW));
+    expect(freed.map((k) => k.proxy.slice(-1))).toEqual(['5']);
+  });
+
+  it('frees nothing below the limit or when only other apps hold slots', () => {
+    expect(slotsToFree(toSessionKeys([key(1, SESSION_LABEL, NOW + H)], CURRENT, NOW))).toEqual([]);
+    const others = Array.from({ length: PROXY_LIMIT }, (_, i) => key(i + 1, 'polymarket.com', NOW + H));
+    expect(slotsToFree(toSessionKeys(others, CURRENT, NOW))).toEqual([]);
+  });
+});
+
+it('recognizes the limit error', () => {
+  expect(isProxyLimitError(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'))).toBe(true);
+  expect(isProxyLimitError(new Error('network down'))).toBe(false);
+});

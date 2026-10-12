@@ -11,8 +11,11 @@ import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, loadStoredCredentials, saveResolvedAccount, saveStoredCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
+import { expiredLabelled, isProxyLimitError, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
+import { pushToast } from '@/lib/toast-store';
 
-const SESSION_LABEL = 'polyperp-web';
+export type { TradingSessionKey };
+
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** Renew when less than this remains before expiry */
 export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
@@ -283,12 +286,16 @@ async function openSessionOnce(
     // On the fallback they would be another account's, so they are dropped.
     const existing = (allowResume ? resume : null) ?? loadStoredCredentials(resolved);
     const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
-    const session = await client.openPerpsSession(
-      reusable
-        ? { credentials: reusable }
-        : { expiresIn: SESSION_TTL_MS, label: SESSION_LABEL },
-    );
-    return { client, session, resolved };
+    if (reusable) return { client, session: await client.openPerpsSession({ credentials: reusable }), resolved };
+    const create = () => client.openPerpsSession({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
+    try {
+      return { client, session: await create(), resolved };
+    } catch (err) {
+      // Every slot is taken. Free one and retry once; if nothing can be
+      // freed, the original error reaches the user.
+      if (!isProxyLimitError(err) || !(await freeSessionSlots(client))) throw err;
+      return { client, session: await create(), resolved };
+    }
   };
 
   // Go straight to the account this signer last used. Retrying the Deposit
@@ -333,13 +340,34 @@ async function openSessionOnce(
   return activeSession;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** Lifetime of the unlabelled key used only to list and delete keys. */
+const RECOVERY_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * Recover from `proxy_limit_reached`. Opens a short-lived unlabelled key (it
+ * does not count toward the limit), lists every key on the account with it,
+ * and deletes what `slotsToFree` picks, each signed by the wallet. Returns
+ * whether at least one slot was freed.
+ */
+async function freeSessionSlots(client: SecureClient): Promise<boolean> {
+  const recovery = await client.openPerpsSession({ expiresIn: RECOVERY_TTL_MS });
+  try {
+    const keys = await fetchSessionKeys(recovery.credentials);
+    const doomed = slotsToFree(keys);
+    if (!doomed.length) return false;
+    pushToast(`Polymarket's limit of trading sessions is full. Approve ${doomed.length} signature${doomed.length === 1 ? '' : 's'} in your wallet to clear old ones.`, 'info');
+    let freed = 0;
+    for (const k of doomed) if (await revokeProxyWith(client, k.proxy)) freed += 1;
+    return freed > 0;
+  } finally {
+    await recovery.close().catch(() => {});
+  }
+}
 
 /**
  * Force a new session (the wallet prompts to sign). The replaced key is
- * revoked at Polymarket when it still has more than a day left, so renewals
- * do not pile up keys toward the venue's per-wallet limit; a key that is
- * about to expire is left to lapse rather than asking for another signature.
+ * always revoked at Polymarket: an expired key still holds one of the
+ * account's limited slots until it is deleted.
  */
 export function renewPolymarketSession(
   walletClient: WalletClient,
@@ -355,7 +383,7 @@ export function renewPolymarketSession(
     if (!accountWallet) clearResolvedAccount();
     await closePolymarketSession();
     const session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, null, current));
-    if (previous && previous.proxy !== session.credentials.proxy && previous.expiresAt - Date.now() > DAY_MS) {
+    if (previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
       await revokeProxy(previous.proxy);
     }
     return session;
@@ -363,9 +391,12 @@ export function renewPolymarketSession(
 }
 
 async function revokeProxy(proxy: string): Promise<boolean> {
-  if (!secureClient) return false;
+  return secureClient ? revokeProxyWith(secureClient, proxy) : false;
+}
+
+async function revokeProxyWith(client: SecureClient, proxy: string): Promise<boolean> {
   try {
-    await secureClient.revokePerpsCredentials({ proxy });
+    await client.revokePerpsCredentials({ proxy });
     return true;
   } catch {
     return false;
@@ -389,52 +420,44 @@ export async function revokePolymarketSession(): Promise<boolean> {
 }
 
 
-export type TradingSessionKey = {
-  proxy: string;
-  label: string | null;
-  expiresAt: number;
-  /** The key this browser is trading with. */
-  current: boolean;
-  /** Created by PerpsX (on any browser or device), not by polymarket.com or another app. */
-  perpsx: boolean;
-};
-
-/**
- * Every active trading key this wallet holds at Polymarket, read with the
- * current session's own key. Polymarket caps how many a wallet may hold, so
- * this is what lets a user see and clear the ones other browsers left behind.
- */
-export async function listTradingSessionKeys(): Promise<TradingSessionKey[]> {
-  const creds = activeSession?.credentials;
-  if (!creds) throw new Error('Open your trading session first');
+/** Every key on the account, expired ones included, read with the given key. */
+async function fetchSessionKeys(creds: PerpsCredentials): Promise<TradingSessionKey[]> {
   const { PerpsCredentialsResponseSchema } = await import('@polymarket/bindings/perps');
   const res = await fetch(`${PERPS_API}/v1/account/credentials`, {
     headers: { 'POLYMARKET-PROXY': creds.proxy, 'POLYMARKET-SECRET': creds.secret },
   });
   if (!res.ok) throw new Error(`Polymarket returned ${res.status}`);
   const { keys } = PerpsCredentialsResponseSchema.parse(await res.json());
-  const now = Date.now();
-  return keys
-    .filter((k) => k.expiresAt > now)
-    .map((k) => ({
-      proxy: String(k.proxy),
-      label: k.label ?? null,
-      expiresAt: k.expiresAt,
-      current: String(k.proxy).toLowerCase() === creds.proxy.toLowerCase(),
-      perpsx: k.label === SESSION_LABEL,
-    }))
-    .sort((a, b) => Number(b.current) - Number(a.current) || b.expiresAt - a.expiresAt);
+  return toSessionKeys(keys, creds.proxy, Date.now());
 }
 
 /**
- * Revoke the PerpsX keys other browsers and devices hold, keeping this one.
- * Each revocation is signed by the wallet. Keys made by polymarket.com or other
- * apps are left alone so the user is not signed out there.
+ * Every trading key this wallet holds at Polymarket, read with the current
+ * session's own key. Expired keys are included: they keep a slot of the
+ * account's limit until deleted, so the user can clear them too.
+ */
+export async function listTradingSessionKeys(): Promise<TradingSessionKey[]> {
+  const creds = activeSession?.credentials;
+  if (!creds) throw new Error('Open your trading session first');
+  return fetchSessionKeys(creds);
+}
+
+/** Keys "sign out other sessions" deletes: other PerpsX browsers, and any expired labelled key. */
+export function otherSessionKeys(keys: TradingSessionKey[]): TradingSessionKey[] {
+  const expired = expiredLabelled(keys);
+  return [...keys.filter((k) => k.perpsx && !k.current && !k.expired), ...expired];
+}
+
+/**
+ * Revoke the PerpsX keys other browsers and devices hold, keeping this one,
+ * plus every expired key. Each revocation is signed by the wallet. Live keys
+ * made by polymarket.com or other apps are left alone so the user is not
+ * signed out there.
  */
 export async function revokeOtherTradingSessions(
   onProgress?: (done: number, total: number) => void,
 ): Promise<{ revoked: number; failed: number }> {
-  const others = (await listTradingSessionKeys()).filter((k) => k.perpsx && !k.current);
+  const others = otherSessionKeys(await listTradingSessionKeys());
   let revoked = 0;
   for (const key of others) {
     if (await revokeProxy(key.proxy)) revoked += 1;
