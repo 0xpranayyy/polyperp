@@ -5,7 +5,7 @@ import { Check, Copy, Download, Share2 } from 'lucide-react';
 import type { Market } from '@polyperp/shared';
 import { fmtPrice } from '@/lib/format-market';
 import { CARD_H, CARD_W, cardModel, drawCard, type CardInput } from '@/lib/pnl-card';
-import { useRewardsStore } from '@/lib/rewards-client';
+import { shortAddress, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/dialog';
@@ -37,14 +37,16 @@ export function ShareTradeButton({ market, card, compact = true }: { market: Mar
   const [copied, setCopied] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const referralCode = useRewardsStore((s) => s.profile?.referralCode ?? null);
+  const traderAddress = useRewardsStore((s) => s.address);
   const dp = market.priceDecimals ?? 2;
 
   useEffect(() => { try { setHide(localStorage.getItem(HIDE_KEY) === '1'); } catch { /* storage unavailable */ } }, []);
 
   const link = useMemo(() => (open ? shareLink(market, referralCode) : ''), [open, market, referralCode]);
   const model = useMemo(() => cardModel(market.displaySymbol ?? market.symbol, card, {
-    hideAmounts: hide, fmtPrice: (n) => fmtPrice(n, dp), link: link.replace(/^https?:\/\//, ''),
-  }), [market, card, hide, dp, link]);
+    hideAmounts: hide, fmtPrice: (n) => fmtPrice(n, dp),
+    site: new URL(link || window.location.origin).host, trader: traderAddress ? shortAddress(traderAddress) : null, referralCode,
+  }), [market, card, hide, dp, link, traderAddress, referralCode]);
 
   useEffect(() => {
     if (!open) return;

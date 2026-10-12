@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardModel, priceMovePct, type CardInput } from './pnl-card';
 
-const opts = { hideAmounts: false, fmtPrice: (n: number) => n.toFixed(1), link: 'perpsxdex.xyz/trade/6?ref=ABC' };
+const opts = { hideAmounts: false, fmtPrice: (n: number) => n.toFixed(1), site: 'perpsxdex.xyz', trader: '0xAbCd…1234', referralCode: 'ABC' };
 const open: CardInput = { kind: 'open', side: 'long', leverage: 10, marginMode: 'isolated', entryPrice: 80000, markPrice: 82000, size: 0.25, pnl: 500, roePct: 25.04, asOf: Date.UTC(2026, 9, 11, 9, 30) };
 
 describe('PnL card', () => {
@@ -14,6 +14,13 @@ describe('PnL card', () => {
       { label: 'Size', value: '0.25 BTC' },
     ]);
     expect(m.time).toBe('Oct 11, 2026, 09:30 UTC');
+  });
+
+  it('carries the site, trader and referral code on both card kinds', () => {
+    const who = { site: 'perpsxdex.xyz', trader: '0xAbCd…1234', referralCode: 'ABC' };
+    expect(cardModel('BTC-USD', open, opts)).toMatchObject(who);
+    expect(cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, opts)).toMatchObject(who);
+    expect(cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, { ...opts, hideAmounts: true })).toMatchObject(who);
   });
 
   it('falls back to dollar PnL when the venue reports no ROE', () => {

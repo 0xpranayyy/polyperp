@@ -45,7 +45,11 @@ export interface CardModel {
   subline: string | null;
   stats: { label: string; value: string }[];
   time: string;
-  footer: string;
+  /** Site host shown on the card, e.g. perpsxdex.xyz. */
+  site: string;
+  /** Display name or masked address; null when the trader chose not to show it. */
+  trader: string | null;
+  referralCode: string | null;
 }
 
 const MINUS = '−';
@@ -60,8 +64,17 @@ export function priceMovePct(side: 'long' | 'short', entry: number, exit: number
   return ((exit - entry) / entry) * 100 * (side === 'long' ? 1 : -1);
 }
 
-export function cardModel(symbol: string, input: CardInput, opts: { hideAmounts: boolean; fmtPrice: (n: number) => string; link: string }): CardModel {
+export interface CardOptions {
+  hideAmounts: boolean;
+  fmtPrice: (n: number) => string;
+  site: string;
+  trader: string | null;
+  referralCode: string | null;
+}
+
+export function cardModel(symbol: string, input: CardInput, opts: CardOptions): CardModel {
   const base = symbol.replace(/-USD$/i, '');
+  const who = { site: opts.site, trader: opts.trader, referralCode: opts.referralCode };
   const price = (n: number) => `$${opts.fmtPrice(n)}`;
 
   if (input.kind === 'open') {
@@ -81,7 +94,7 @@ export function cardModel(symbol: string, input: CardInput, opts: { hideAmounts:
       subline: opts.hideAmounts || roe == null ? null : `${money(input.pnl)} unrealized PnL`,
       stats,
       time: stamp(input.asOf),
-      footer: opts.link,
+      ...who,
     };
   }
 
@@ -102,7 +115,7 @@ export function cardModel(symbol: string, input: CardInput, opts: { hideAmounts:
       subline: null,
       stats,
       time: stamp(input.timestamp),
-      footer: opts.link,
+      ...who,
     };
   }
   return {
@@ -113,7 +126,7 @@ export function cardModel(symbol: string, input: CardInput, opts: { hideAmounts:
     subline: move != null ? `${signed(move)}% price move · PnL after fees` : 'After fees',
     stats,
     time: stamp(input.timestamp),
-    footer: opts.link,
+    ...who,
   };
 }
 
@@ -197,11 +210,18 @@ export function drawCard(ctx: CanvasRenderingContext2D, m: CardModel, font: stri
   ctx.fillStyle = COLORS.lime;
   ctx.fillText('X', wx + ctx.measureText('Perps').width, 94);
   spaced(ctx, 0);
+  // Site pill, right-aligned.
   ctx.font = `500 20px ${font}`;
+  const siteW = ctx.measureText(m.site).width + 54;
+  const siteX = W - P - siteW;
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  ctx.beginPath(); ctx.roundRect(siteX, 62, siteW, 42, 21); ctx.fill();
+  ctx.strokeStyle = COLORS.line;
+  ctx.beginPath(); ctx.roundRect(siteX + 0.5, 62.5, siteW - 1, 41, 21); ctx.stroke();
+  ctx.fillStyle = COLORS.lime;
+  ctx.beginPath(); ctx.arc(siteX + 22, 83, 4, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = COLORS.muted;
-  ctx.textAlign = 'right';
-  ctx.fillText('on Polymarket Perps', W - P, 90);
-  ctx.textAlign = 'left';
+  ctx.fillText(m.site, siteX + 36, 90);
 
   // Market, side and tags.
   spaced(ctx, -1.2);
@@ -218,7 +238,33 @@ export function drawCard(ctx: CanvasRenderingContext2D, m: CardModel, font: stri
     x += pill(ctx, x, 163, tag.toUpperCase(), font, lev ? COLORS.lime : bad ? COLORS.down : 'rgba(255,255,255,0.75)', lev ? 'rgba(201,255,51,0.08)' : 'rgba(255,255,255,0.04)', lev ? 'rgba(201,255,51,0.25)' : COLORS.line) + 10;
   }
 
+  // Referral code, right-aligned on the market row.
+  if (m.referralCode) {
+    spaced(ctx, 1.6);
+    ctx.font = `600 16px ${font}`;
+    const label = 'JOIN WITH CODE';
+    const labelW = ctx.measureText(label).width;
+    spaced(ctx, 0.6);
+    ctx.font = `700 22px ${font}`;
+    const codeW = ctx.measureText(m.referralCode).width;
+    const w = labelW + codeW + 52;
+    const rx = W - P - w;
+    ctx.fillStyle = 'rgba(201,255,51,0.08)';
+    ctx.beginPath(); ctx.roundRect(rx, 160, w, 46, 23); ctx.fill();
+    ctx.strokeStyle = 'rgba(201,255,51,0.35)';
+    ctx.beginPath(); ctx.roundRect(rx + 0.5, 160.5, w - 1, 45, 23); ctx.stroke();
+    spaced(ctx, 1.6);
+    ctx.font = `600 16px ${font}`;
+    ctx.fillStyle = 'rgba(201,255,51,0.75)';
+    ctx.fillText(label, rx + 20, 189);
+    spaced(ctx, 0.6);
+    ctx.font = `700 22px ${font}`;
+    ctx.fillStyle = COLORS.lime;
+    ctx.fillText(m.referralCode, rx + 32 + labelW, 191);
+  }
+
   // Headline.
+  spaced(ctx, 1.6);
   ctx.font = `600 18px ${font}`;
   ctx.fillStyle = COLORS.dim;
   ctx.fillText(m.headlineLabel.toUpperCase(), P, 262);
@@ -261,13 +307,28 @@ export function drawCard(ctx: CanvasRenderingContext2D, m: CardModel, font: stri
   });
   spaced(ctx, 0);
 
-  // Footer: link (with the referral code when there is one), time, risk line.
-  ctx.font = `500 20px ${font}`;
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
-  ctx.fillText(m.footer, P, H - 42);
+  // Footer: who traded it, when, and the risk line.
+  if (m.trader) {
+    const initials = m.trader.startsWith('0x') ? m.trader.slice(2, 4).toUpperCase() : m.trader.slice(0, 2).toUpperCase();
+    const avatar = ctx.createLinearGradient(P, H - 66, P + 34, H - 32);
+    avatar.addColorStop(0, '#2a2f1a');
+    avatar.addColorStop(1, '#14160f');
+    ctx.fillStyle = avatar;
+    ctx.beginPath(); ctx.arc(P + 17, H - 49, 17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(201,255,51,0.35)';
+    ctx.beginPath(); ctx.arc(P + 17, H - 49, 16.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.font = `700 13px ${font}`;
+    ctx.fillStyle = COLORS.lime;
+    ctx.textAlign = 'center';
+    ctx.fillText(initials, P + 17, H - 44);
+    ctx.textAlign = 'left';
+    ctx.font = `600 20px ${font}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText(m.trader, P + 46, H - 42);
+  }
   ctx.textAlign = 'right';
   ctx.font = `400 17px ${font}`;
   ctx.fillStyle = COLORS.dim;
-  ctx.fillText(`${m.time} · Perpetuals carry a high risk of loss`, W - P, H - 42);
+  ctx.fillText(`${m.time} · Polymarket Perps · Perpetuals carry a high risk of loss`, W - P, H - 42);
   ctx.textAlign = 'left';
 }
