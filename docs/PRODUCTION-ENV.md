@@ -30,7 +30,7 @@ Without these, the app does not work or a launch-critical feature is off.
 | `EMAIL_REPLY_TO` | Optional: a monitored inbox |
 | `CRON_SECRET` | `openssl rand -hex 24`. Price-alert emails while the app is closed |
 
-Then create a job at cron-job.org (free): `GET https://www.perpsxdex.xyz/api/cron/price-alerts` every 5 minutes with header `Authorization: Bearer <CRON_SECRET>`. (Vercel Cron on the Hobby plan runs only once a day.)
+Price-alert emails run from Vercel Cron every 5 minutes (`apps/web/vercel.json`, Pro plan). Vercel sends `Authorization: Bearer $CRON_SECRET` itself and crons work behind Deployment Protection; nothing else to set up.
 
 ## 3. Operations and team
 

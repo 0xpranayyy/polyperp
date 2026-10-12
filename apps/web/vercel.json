@@ -8,5 +8,11 @@
       "master": false,
       "main": false
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/price-alerts",
+      "schedule": "*/5 * * * *"
+    }
+  ]
 }
