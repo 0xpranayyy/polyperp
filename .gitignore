@@ -46,3 +46,6 @@ contracts/artifacts/
 
 # Vercel
 .vercel
+
+# Superseded fundraising decks, kept locally only
+/docs/fundraising/archive/
