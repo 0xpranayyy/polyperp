@@ -16,3 +16,18 @@ dist
 coverage
 **/coverage
 .DS_Store
+
+# Never upload local secrets or local data. Next.js reads apps/web/.env.local
+# during `next build`, so an uploaded copy would leak into a deployment and
+# fill in any variable not set in Vercel (feature flags included).
+.env
+**/.env
+.env.local
+**/.env.local
+.env.*.local
+**/.env.*.local
+.internal
+**/.rewards-dev-db
+.next-*
+**/.next-*
+docs/fundraising
