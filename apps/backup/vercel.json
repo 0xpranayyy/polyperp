@@ -3,8 +3,13 @@
   "framework": null,
   "installCommand": "cd ../.. && npm install",
   "functions": {
-    "api/*.ts": {
+    "api/backup.ts": {
       "maxDuration": 300
+    },
+    "api/drill.ts": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "../../node_modules/@electric-sql/pglite/dist/*.{data,wasm}"
     }
   },
   "crons": [
