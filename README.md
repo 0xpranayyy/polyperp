@@ -54,7 +54,6 @@ apps/web/            Next.js 15 application (UI and server routes)
 apps/api/            Local CLOB and margin engine for development
 packages/shared/     Shared types, precision and margin math, rewards scoring
 packages/sdk/        TypeScript client for the local API
-contracts/           Foundry experiments (local settlement helpers)
 scripts/             Mainnet smoke test, database migration, deploy helpers
 docs/                Product documentation and the operations runbook
 ```
@@ -106,4 +105,4 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## License
 
-Proprietary. © PerpsX. All rights reserved. Third-party code under `contracts/lib/` keeps its upstream license.
+Proprietary. © PerpsX. All rights reserved.

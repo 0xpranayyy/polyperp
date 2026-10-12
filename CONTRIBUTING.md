@@ -49,11 +49,3 @@ position. Read from server env so no code change is needed in an incident.
 | `apps/web/src/lib/` | Client logic, Polymarket adapters, stores |
 | `apps/web/src/lib/server/` | Server-only modules (funding signer, rewards, sync, ops) |
 | `packages/shared/` | Types and math shared across packages |
-
-## Contracts
-
-```bash
-cd contracts
-forge install
-forge test
-```
