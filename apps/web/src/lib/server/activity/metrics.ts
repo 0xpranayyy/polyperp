@@ -1,0 +1,179 @@
+import type { Db } from '../rewards/db';
+
+/** Team dashboard numbers from activity_events and page_views, for one period and the one before it. */
+export type Period = '24h' | '7d' | '30d';
+export const PERIODS: Record<Period, { ms: number; bucket: 'hour' | 'day'; buckets: number }> = {
+  '24h': { ms: 24 * 3_600_000, bucket: 'hour', buckets: 24 },
+  '7d': { ms: 7 * 86_400_000, bucket: 'day', buckets: 7 },
+  '30d': { ms: 30 * 86_400_000, bucket: 'day', buckets: 30 },
+};
+
+export interface Kpis {
+  pageViews: number;
+  walletsConnected: number;
+  activeTraders: number;
+  newTraders: number;
+  ordersPlaced: number;
+  ordersFailed: number;
+  fills: number;
+  volume: number;
+  deposits: number;
+  depositUsd: number;
+  withdrawals: number;
+  withdrawalUsd: number;
+}
+
+export interface SeriesPoint { t: string; pageViews: number; activeWallets: number; volume: number; orders: number }
+
+export interface ActivityOverview {
+  period: Period;
+  since: string;
+  current: Kpis;
+  previous: Kpis;
+  series: SeriesPoint[];
+  funnel: { step: string; value: number }[];
+  failures: { reason: string; count: number }[];
+  markets: { market: string; volume: number; fills: number; traders: number }[];
+  recent: { at: string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null }[];
+  retention: { week: string; size: number; weeks: (number | null)[] }[];
+  verifiedShare: number | null;
+}
+
+const n = (v: unknown) => Number(v ?? 0);
+
+async function kpis(db: Db, from: Date, to: Date): Promise<Kpis> {
+  const [r] = await db.query<Record<string, unknown>>(
+    `select
+       count(distinct address) filter (where type = 'wallet_connected') as wallets,
+       count(distinct address) filter (where type in ('order_placed', 'order_filled')) as traders,
+       count(*) filter (where type = 'order_placed') as placed,
+       count(*) filter (where type = 'order_failed') as failed,
+       count(*) filter (where type = 'order_filled') as fills,
+       coalesce(sum(notional_usd) filter (where type = 'order_filled'), 0) as volume,
+       count(*) filter (where type = 'deposit') as deposits,
+       coalesce(sum(notional_usd) filter (where type = 'deposit'), 0) as deposit_usd,
+       count(*) filter (where type = 'withdrawal') as withdrawals,
+       coalesce(sum(notional_usd) filter (where type = 'withdrawal'), 0) as withdrawal_usd
+     from activity_events where at >= $1 and at < $2`, [from, to]);
+  const [fresh] = await db.query<{ c: unknown }>(
+    `select count(*) as c from (
+       select address, min(at) as first from activity_events
+       where address is not null and type in ('order_placed', 'order_filled') group by address
+     ) f where first >= $1 and first < $2`, [from, to]);
+  const [pv] = await db.query<{ c: unknown }>('select coalesce(sum(count), 0) as c from page_views where hour >= $1 and hour < $2', [from, to]);
+  return {
+    pageViews: n(pv.c), walletsConnected: n(r.wallets), activeTraders: n(r.traders), newTraders: n(fresh.c),
+    ordersPlaced: n(r.placed), ordersFailed: n(r.failed), fills: n(r.fills), volume: n(r.volume),
+    deposits: n(r.deposits), depositUsd: n(r.deposit_usd), withdrawals: n(r.withdrawals), withdrawalUsd: n(r.withdrawal_usd),
+  };
+}
+
+/** Bucket start times, oldest first, ending with the bucket that contains `now`. */
+export function bucketStarts(period: Period, now: number): Date[] {
+  const { bucket, buckets } = PERIODS[period];
+  const end = new Date(now);
+  if (bucket === 'hour') end.setUTCMinutes(0, 0, 0); else end.setUTCHours(0, 0, 0, 0);
+  const step = bucket === 'hour' ? 3_600_000 : 86_400_000;
+  return Array.from({ length: buckets }, (_, i) => new Date(end.getTime() - (buckets - 1 - i) * step));
+}
+
+export async function activityOverview(db: Db, period: Period, now = Date.now()): Promise<ActivityOverview> {
+  const { ms, bucket } = PERIODS[period];
+  const to = new Date(now);
+  const from = new Date(now - ms);
+  const prevFrom = new Date(now - 2 * ms);
+  const starts = bucketStarts(period, now);
+  const seriesFrom = starts[0];
+  const trunc = bucket === 'hour' ? "date_trunc('hour', at)" : "date_trunc('day', at at time zone 'UTC') at time zone 'UTC'";
+
+  const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified] = await Promise.all([
+    kpis(db, from, to),
+    kpis(db, prevFrom, from),
+    db.query<{ t: Date | string; wallets: unknown; volume: unknown; orders: unknown }>(
+      `select ${trunc} as t, count(distinct address) as wallets,
+              coalesce(sum(notional_usd) filter (where type = 'order_filled'), 0) as volume,
+              count(*) filter (where type = 'order_placed') as orders
+       from activity_events where at >= $1 group by 1`, [seriesFrom]),
+    db.query<{ t: Date | string; c: unknown }>(
+      `select ${bucket === 'hour' ? 'hour' : "date_trunc('day', hour at time zone 'UTC') at time zone 'UTC'"} as t, sum(count) as c
+       from page_views where hour >= $1 group by 1`, [seriesFrom]),
+    db.query<Record<string, unknown>>(
+      `select count(distinct address) filter (where type = 'wallet_connected') as connected,
+              count(distinct address) filter (where type in ('order_placed', 'order_filled')) as placed,
+              count(distinct address) filter (where type = 'order_filled') as filled
+       from activity_events where at >= $1`, [from]),
+    db.query<{ reason: string | null; c: unknown }>(
+      `select coalesce(reason, 'unknown') as reason, count(*) as c from activity_events
+       where type = 'order_failed' and at >= $1 group by 1 order by 2 desc limit 8`, [from]),
+    db.query<{ market: string; volume: unknown; fills: unknown; traders: unknown }>(
+      `select market, sum(notional_usd) as volume, count(*) as fills, count(distinct address) as traders
+       from activity_events where type = 'order_filled' and at >= $1 and market is not null
+       group by market order by 2 desc nulls last limit 10`, [from]),
+    db.query<{ at: Date | string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notional_usd: unknown; reason: string | null }>(
+      'select at, type, address, verified, market, side, notional_usd, reason from activity_events order by at desc, id desc limit 40'),
+    retentionCohorts(db, now),
+    db.query<{ share: unknown }>(
+      `select case when count(*) = 0 then null else (count(*) filter (where verified))::float / count(*) end as share
+       from activity_events where at >= $1 and address is not null`, [from]),
+  ]);
+
+  const key = (t: Date | string) => new Date(t).getTime();
+  const seriesMap = new Map(series.map((s) => [key(s.t), s]));
+  const pvMap = new Map(pv.map((p) => [key(p.t), n(p.c)]));
+  const f = funnel[0] ?? {};
+  return {
+    period,
+    since: from.toISOString(),
+    current,
+    previous,
+    series: starts.map((s) => {
+      const row = seriesMap.get(s.getTime());
+      return { t: s.toISOString(), pageViews: pvMap.get(s.getTime()) ?? 0, activeWallets: n(row?.wallets), volume: n(row?.volume), orders: n(row?.orders) };
+    }),
+    funnel: [
+      { step: 'Page views', value: current.pageViews },
+      { step: 'Wallets connected', value: n(f.connected) },
+      { step: 'Placed an order', value: n(f.placed) },
+      { step: 'Got a fill', value: n(f.filled) },
+    ],
+    failures: failures.map((r) => ({ reason: r.reason ?? 'unknown', count: n(r.c) })),
+    markets: markets.map((m) => ({ market: m.market, volume: n(m.volume), fills: n(m.fills), traders: n(m.traders) })),
+    recent: recent.map((r) => ({ at: new Date(r.at).toISOString(), type: r.type, address: r.address, verified: r.verified, market: r.market, side: r.side, notionalUsd: r.notional_usd == null ? null : n(r.notional_usd), reason: r.reason })),
+    retention,
+    verifiedShare: verified[0]?.share == null ? null : n(verified[0].share),
+  };
+}
+
+/**
+ * Weekly cohorts by a wallet's first activity, last 8 weeks. weeks[k] is the
+ * share of the cohort active again k+1 weeks later; null when that week has
+ * not happened yet.
+ */
+export async function retentionCohorts(db: Db, now = Date.now(), weeksBack = 8): Promise<ActivityOverview['retention']> {
+  const rows = await db.query<{ cohort: string; offset: unknown; users: unknown }>(
+    `with firsts as (
+       select address, date_trunc('week', min(at) at time zone 'UTC') as cohort
+       from activity_events where address is not null group by address
+     ), weeks as (
+       select distinct address, date_trunc('week', at at time zone 'UTC') as wk
+       from activity_events where address is not null
+     )
+     select to_char(f.cohort, 'YYYY-MM-DD') as cohort, ((extract(epoch from w.wk - f.cohort) / 604800)::int) as "offset", count(distinct w.address) as users
+     from firsts f join weeks w using (address)
+     where f.cohort >= date_trunc('week', ($1::timestamptz) at time zone 'UTC') - interval '${weeksBack - 1} weeks'
+     group by f.cohort, 2`, [new Date(now)]);
+  const thisWeek = new Date(now);
+  thisWeek.setUTCHours(0, 0, 0, 0);
+  thisWeek.setUTCDate(thisWeek.getUTCDate() - ((thisWeek.getUTCDay() + 6) % 7));
+  const byCohort = new Map<string, Map<number, number>>();
+  for (const r of rows) {
+    const k = r.cohort;
+    if (!byCohort.has(k)) byCohort.set(k, new Map());
+    byCohort.get(k)!.set(n(r.offset), n(r.users));
+  }
+  return [...byCohort.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([week, m]) => {
+    const size = m.get(0) ?? 0;
+    const age = Math.floor((thisWeek.getTime() - Date.parse(`${week}T00:00:00Z`)) / 604_800_000);
+    return { week, size, weeks: [1, 2, 3, 4].map((k) => (k > age ? null : size ? (m.get(k) ?? 0) / size : 0)) };
+  });
+}

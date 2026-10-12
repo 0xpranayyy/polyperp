@@ -1,0 +1,112 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createTestDb, resetTestDb } from '@/test/pglite-db';
+import type { Db } from '../rewards/db';
+import { parseActivity, recordActivity } from './ingest';
+import { activityOverview, bucketStarts, retentionCohorts } from './metrics';
+
+const NOW = Date.UTC(2026, 9, 12, 12, 30);
+const H = 3_600_000;
+const D = 24 * H;
+const A = '0x' + 'a'.repeat(40);
+const B = '0x' + 'b'.repeat(40);
+const C = '0x' + 'c'.repeat(40);
+
+let db: Db;
+beforeAll(async () => { db = await createTestDb(); }, 60_000);
+beforeEach(async () => { await resetTestDb(db); });
+
+describe('parseActivity', () => {
+  it('accepts a well-formed event and normalises it', () => {
+    expect(parseActivity({ type: 'order_filled', ref: 'fill:1:buy', market: 'btc-usd', side: 'buy', notionalUsd: 123.456, at: NOW - H }, NOW))
+      .toEqual({ type: 'order_filled', ref: 'fill:1:buy', market: 'BTC-USD', side: 'buy', notionalUsd: 123.46, at: NOW - H });
+  });
+
+  it('drops anything unexpected', () => {
+    for (const bad of [null, 'x', { type: 'hack' }, { type: 'order_placed', ref: 'a b' }, { type: 'order_placed', market: '<script>' },
+      { type: 'order_placed', side: 'up' }, { type: 'order_placed', notionalUsd: -1 }, { type: 'order_placed', notionalUsd: 1e12 },
+      { type: 'order_placed', notionalUsd: Number.NaN }, { type: 'order_placed', reason: 5 }]) {
+      expect(parseActivity(bad, NOW)).toBeNull();
+    }
+  });
+
+  it('records a future or stale time as now, and slugs reasons', () => {
+    expect(parseActivity({ type: 'order_failed', at: NOW + H, reason: 'Rate Limit!' }, NOW)).toEqual({ type: 'order_failed', at: NOW, reason: 'rate_limit_' });
+    expect(parseActivity({ type: 'order_failed', at: NOW - 2 * D }, NOW)?.at).toBe(NOW);
+  });
+});
+
+describe('recordActivity', () => {
+  it('stores events once per ref and per wallet', async () => {
+    const e = { type: 'order_filled' as const, ref: 'fill:9:buy', notionalUsd: 10, at: NOW };
+    expect(await recordActivity(db, A, true, [e, e], NOW)).toBe(1);
+    expect(await recordActivity(db, A, true, [e], NOW)).toBe(0);
+    // Another wallet claiming the same ref does not collide with A's.
+    expect(await recordActivity(db, B, false, [e], NOW)).toBe(1);
+    const rows = await db.query<{ address: string; verified: boolean }>('select address, verified from activity_events order by address');
+    expect(rows).toEqual([{ address: A, verified: true }, { address: B, verified: false }]);
+  });
+
+  it('never marks anonymous events as verified, and rejects a malformed address', async () => {
+    await recordActivity(db, null, true, [{ type: 'order_failed', at: NOW }], NOW);
+    const [r] = await db.query<{ verified: boolean }>('select verified from activity_events');
+    expect(r.verified).toBe(false);
+    await expect(recordActivity(db, 'nope', true, [{ type: 'order_failed' }], NOW)).rejects.toThrow();
+  });
+});
+
+describe('activityOverview', () => {
+  it('computes KPIs for the period and the one before, the funnel, failures, markets and series', async () => {
+    // Previous 24h: B traded once.
+    await recordActivity(db, B, true, [{ type: 'order_filled', ref: 'f0', market: 'ETH-USD', notionalUsd: 50, at: NOW - 30 * H }], NOW);
+    // This 24h.
+    await recordActivity(db, A, true, [
+      { type: 'wallet_connected', ref: 'wc', at: NOW - 5 * H },
+      { type: 'order_placed', ref: 'p1', market: 'BTC-USD', side: 'long', notionalUsd: 100, at: NOW - 5 * H },
+      { type: 'order_filled', ref: 'f1', market: 'BTC-USD', side: 'buy', notionalUsd: 100, at: NOW - 5 * H },
+      { type: 'order_failed', ref: 'x1', reason: 'rate_limit', at: NOW - 4 * H },
+      { type: 'deposit', ref: 'd1', notionalUsd: 25, at: NOW - 3 * H },
+    ], NOW);
+    await recordActivity(db, C, false, [
+      { type: 'wallet_connected', ref: 'wc', at: NOW - 2 * H },
+      { type: 'order_failed', ref: 'x2', reason: 'rate_limit', at: NOW - 2 * H },
+      { type: 'order_failed', ref: 'x3', reason: 'validation', at: NOW - H },
+    ], NOW);
+    await db.query(`insert into page_views (hour, count) values ($1, 7), ($2, 3)`, [new Date(NOW - 5 * H - 30 * 60_000), new Date(NOW - 26 * H - 30 * 60_000)]);
+
+    const o = await activityOverview(db, '24h', NOW);
+    expect(o.current).toMatchObject({ pageViews: 7, walletsConnected: 2, activeTraders: 1, newTraders: 1, ordersPlaced: 1, ordersFailed: 3, fills: 1, volume: 100, deposits: 1, depositUsd: 25 });
+    expect(o.previous).toMatchObject({ pageViews: 3, activeTraders: 1, fills: 1, volume: 50, newTraders: 1 });
+    expect(o.funnel.map((f) => f.value)).toEqual([7, 2, 1, 1]);
+    expect(o.failures).toEqual([{ reason: 'rate_limit', count: 2 }, { reason: 'validation', count: 1 }]);
+    expect(o.markets).toEqual([{ market: 'BTC-USD', volume: 100, fills: 1, traders: 1 }]);
+    expect(o.series).toHaveLength(24);
+    expect(o.series.reduce((s, p) => s + p.volume, 0)).toBe(100);
+    expect(o.series.reduce((s, p) => s + p.pageViews, 0)).toBe(7);
+    expect(o.recent[0]).toMatchObject({ type: 'order_failed', address: C, reason: 'validation' });
+    expect(o.verifiedShare).toBeCloseTo(5 / 8);
+  });
+
+  it('daily buckets end with today', () => {
+    const s = bucketStarts('7d', NOW);
+    expect(s).toHaveLength(7);
+    expect(s.at(-1)!.toISOString()).toBe('2026-10-12T00:00:00.000Z');
+    expect(s[0].toISOString()).toBe('2026-10-06T00:00:00.000Z');
+  });
+});
+
+describe('retentionCohorts', () => {
+  it('groups wallets by first week and measures return in later weeks', async () => {
+    const W = 7 * D;
+    // Monday 2026-09-21 cohort: A and B. A returns 1 and 2 weeks later; B never.
+    const mon = Date.UTC(2026, 8, 21, 10);
+    await recordActivity(db, A, true, [{ type: 'order_placed', ref: 'a0', at: mon }], mon);
+    await recordActivity(db, B, true, [{ type: 'order_placed', ref: 'b0', at: mon }], mon);
+    await recordActivity(db, A, true, [{ type: 'order_placed', ref: 'a1', at: mon + W }], mon + W);
+    await recordActivity(db, A, true, [{ type: 'order_placed', ref: 'a2', at: mon + 2 * W }], mon + 2 * W);
+    const rows = await retentionCohorts(db, NOW);
+    const cohort = rows.find((r) => r.week === '2026-09-21')!;
+    expect(cohort.size).toBe(2);
+    // Weeks 1-3 have happened (NOW is in the week of 2026-10-12); week 4 has not.
+    expect(cohort.weeks).toEqual([0.5, 0.5, 0, null]);
+  });
+});

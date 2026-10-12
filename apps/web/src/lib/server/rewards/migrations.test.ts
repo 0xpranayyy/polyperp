@@ -51,7 +51,7 @@ describe('schema migrations', () => {
     const [before] = await db.query<{ p: number }>('select lifetime_points as p from rewards_accounts');
     expect(before.p).not.toBe(0.3);
 
-    expect((await runMigrations(db)).applied.map((m) => m.version)).toEqual([2, 3]);
+    expect((await runMigrations(db)).applied.map((m) => m.version)).toEqual(MIGRATIONS.filter((m) => m.version > 1).map((m) => m.version));
     const [after] = await db.query<{ p: number; t: string }>(
       `select lifetime_points as p, pg_typeof(lifetime_points)::text as t from rewards_accounts`);
     expect(after).toEqual({ p: 0.3, t: 'numeric' });

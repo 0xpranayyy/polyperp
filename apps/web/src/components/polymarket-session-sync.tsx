@@ -10,6 +10,7 @@ import { notifyBrowser } from '@/lib/browser-notify';
 import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
 import { fmtPrice } from '@/lib/format-market';
+import { trackFills } from '@/lib/activity-client';
 import { useNotifications } from '@/lib/notification-store';
 import { playSound } from '@/lib/sounds';
 import { describeNotification, URGENT_TYPES } from '@/lib/notifications';
@@ -54,6 +55,11 @@ export function PolymarketSessionSync() {
         }
 
         if (event.type === 'fill') {
+          // Reported for the team dashboard whether or not fill notifications are on.
+          for (const fill of event.payload) {
+            const market = markets.find((m) => m.instrumentId === fill.instrumentId);
+            trackFills(token, [sessionFillToFill(fill, market?.id ?? String(fill.instrumentId))], () => market?.symbol ?? String(fill.instrumentId));
+          }
           void api.getSettings(token).then((settings) => {
             if (!settings.notifications.fillNotifications) return;
             for (const fill of event.payload) {

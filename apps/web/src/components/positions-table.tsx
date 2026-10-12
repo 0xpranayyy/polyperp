@@ -8,6 +8,7 @@ import { useStore } from '@/lib/store';
 import { ShareTradeButton } from '@/components/share-trade';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
+import { trackActivity } from '@/lib/activity-client';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from './ui/button';
 import { Badge, EmptyState, Input } from '@/components/ui';
@@ -36,6 +37,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
     setBusy(true);
     try {
       await api.closePosition(token, p.id, { pct, limitPrice });
+      if (pct === 1 && limitPrice == null) trackActivity(token, { type: 'position_closed', ref: `pc:${p.id}:${Date.now()}`, market: p.symbol, side: p.side });
       await refreshWallet();
       await refreshPositions();
       setPanel(null);

@@ -17,6 +17,7 @@ import {
 import { captureException } from '@/lib/observability';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { logAudit } from '@/lib/audit-log';
+import { trackActivity } from '@/lib/activity-client';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
@@ -69,6 +70,8 @@ export function WalletAuthSync() {
           `Session ${needsRenew ? 'renewed' : 'opened'}`,
           { wallet: address },
         );
+        // Counted once per wallet per day.
+        trackActivity(address, { type: 'wallet_connected', ref: `wc:${new Date().toISOString().slice(0, 10)}` });
 
         await loginWithWallet({
           user: {

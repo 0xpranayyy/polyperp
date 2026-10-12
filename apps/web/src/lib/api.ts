@@ -27,6 +27,7 @@ import { PUSD_ADDRESS } from '@/lib/bridge/assets';
 import { closeQuantity } from '@/lib/trading-tools';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
+import { reasonOf, trackActivity } from '@/lib/activity-client';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
@@ -545,6 +546,13 @@ export const api = {
     const accepted = acks.filter((a) => a.status === 'ok').length;
     const errors = acks.filter((a) => a.status !== 'ok').map((a) => a.error ?? 'rejected');
     logAudit('order.place', `Scale ${input.side} ${input.legs.length} legs on ${market.symbol}: ${accepted} accepted`, { ok: accepted > 0 });
+    acks.forEach((a, i) => {
+      const leg = input.legs[i];
+      if (!leg) return;
+      trackActivity(_token, a.status === 'ok'
+        ? { type: 'order_placed', ref: `op:${orders[i].clientOrderId}`, market: market.symbol, side: input.side, notionalUsd: leg.size * leg.price }
+        : { type: 'order_failed', ref: `of:${orders[i].clientOrderId}`, market: market.symbol, reason: 'rejected' });
+    });
     window.dispatchEvent(new CustomEvent('perpsx:orders'));
     return { accepted, rejected: errors.length, errors };
   },
@@ -638,6 +646,7 @@ export const api = {
         `${order.side} ${order.size} ${market.symbol} @ ${order.type}`,
         { wallet: _token, ok: true },
       );
+      trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: market.symbol, side: order.side, notionalUsd: order.size * refPrice });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('perpsx:orders'));
       }
@@ -657,6 +666,7 @@ export const api = {
           wallet: _token,
           ok: false,
         });
+        trackActivity(_token, { type: 'order_failed', ref: clientOrderId ? `of:${clientOrderId}` : undefined, reason: 'pre_submission_failure' });
         if (clientOrderId) useStore.getState().removePendingOrder(clientOrderId);
         if (fingerprint) releaseClientOrderId(fingerprint);
         throw new TradingError(normalized.message, 'PRE_SUBMISSION_FAILURE');
@@ -700,12 +710,17 @@ export const api = {
               wallet: _token,
               ok: false,
             });
+            trackActivity(_token, { type: 'order_failed', ref: `of:${clientOrderId}`, reason: 'rejected' });
             throw new TradingError('The exchange rejected this order', 'REJECTED');
           }
           logAudit('order.place', 'Order recovered from exchange order lookup', {
             wallet: _token,
             ok: true,
           });
+          {
+            const m = marketById(order.marketId);
+            trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: m.symbol, side: order.side, notionalUsd: order.size * (order.price ?? m.markPrice) });
+          }
           return {
             order: resolvedOrder,
             fills: [] as Fill[],
@@ -752,9 +767,11 @@ export const api = {
           wallet: _token,
           ok: false,
         });
+        trackActivity(_token, { type: 'order_failed', ref: `of:${clientOrderId}`, reason: 'indeterminate' });
         throw new TradingError(normalized.message, 'INDETERMINATE');
       }
       logAudit('order.place', normalized.message, { wallet: _token, ok: false });
+      trackActivity(_token, { type: 'order_failed', ref: clientOrderId ? `of:${clientOrderId}` : undefined, reason: reasonOf(normalized) });
       if (clientOrderId) useStore.getState().removePendingOrder(clientOrderId);
       if (fingerprint) releaseClientOrderId(fingerprint);
       throw normalized;
@@ -766,6 +783,7 @@ export const api = {
     try {
       await session.cancelOrder({ orderId: Number(orderId) as never });
       logAudit('order.cancel', `order ${orderId}`, { wallet: _token, ok: true });
+      trackActivity(_token, { type: 'order_cancelled', ref: `oc:${orderId}` });
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('perpsx:orders'));
       }
@@ -924,6 +942,7 @@ export const api = {
           if (status === 'confirmed') {
             onProgress?.('Deposit credited');
             logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
+            trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
             return { wallet: await api.getBalance(_token), settled: true as boolean, transactionHash: String(transactionHash) };
           }
           if (status === 'removed') {
@@ -939,6 +958,7 @@ export const api = {
         await new Promise((r) => setTimeout(r, 4000));
       }
       logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
+      trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
       onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
       return { wallet: await api.getBalance(_token), settled: false as boolean, transactionHash: String(transactionHash) };
     } catch (err) {
@@ -975,6 +995,7 @@ export const api = {
           if (status === 'confirmed') {
             onProgress?.('Withdrawal sent to your wallet');
             logAudit('withdraw', `-${amount} pUSD sent`, { wallet: _token, ok: true });
+            trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
             return { wallet: await api.getBalance(_token), settled: true as boolean, withdrawalId: String(withdrawalId) };
           }
           if (status === 'failed') {
@@ -998,6 +1019,7 @@ export const api = {
         await new Promise((r) => setTimeout(r, 4000));
       }
       logAudit('withdraw', `-${amount} pUSD requested (#${withdrawalId}) — still pending`, { wallet: _token, ok: true });
+      trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
       onProgress?.(`Withdrawal #${withdrawalId} is still pending; track it in Activity.`);
       return { wallet: await api.getBalance(_token), settled: false as boolean, withdrawalId: String(withdrawalId) };
     } catch (err) {

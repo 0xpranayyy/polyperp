@@ -16,6 +16,7 @@ import { LiquidationWatcher } from '@/components/liquidation-watcher';
 import { SessionRenewTimer } from '@/components/session-renew-timer';
 import { RewardsSync } from '@/components/rewards-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
+import { PageViewTracker } from '@/components/page-view-tracker';
 
 const rewardsOn = getFeatureFlags().rewards;
 
@@ -64,6 +65,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         <CloudSyncRunner />
         <OpsBanner />
         <AnalyticsMount />
+        <PageViewTracker />
         {rewardsOn && <RewardsSync />}
         {children}
       </QueryClientProvider>

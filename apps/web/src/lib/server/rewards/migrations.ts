@@ -112,6 +112,37 @@ export const MIGRATIONS: Migration[] = [
         for each statement execute function rewards_guard_erasures();
     `,
   },
+  {
+    // What happens on PerpsX itself, reported by the app (counts and wallet
+    // addresses only; no names, emails or IPs). Feeds the team dashboard.
+    // `ref` makes a retried report a no-op. `verified` is true when the
+    // reporting browser was signed in as that wallet.
+    version: 4,
+    name: 'activity events',
+    sql: `
+      create table if not exists activity_events (
+        id bigserial primary key,
+        at timestamptz not null default now(),
+        day text not null,
+        type text not null check (type in ('wallet_connected', 'order_placed', 'order_failed', 'order_filled', 'order_cancelled', 'position_closed', 'deposit', 'withdrawal')),
+        address text check (address is null or address ~ '^0x[0-9a-f]{40}$'),
+        verified boolean not null default false,
+        ref text unique,
+        market text,
+        side text,
+        notional_usd numeric(20,2) check (notional_usd is null or notional_usd >= 0),
+        reason text
+      );
+      create index if not exists activity_events_at on activity_events(at desc);
+      create index if not exists activity_events_type_at on activity_events(type, at desc);
+      create index if not exists activity_events_address_at on activity_events(address, at desc);
+      -- Anonymous page views counted per hour: no address, cookie or IP.
+      create table if not exists page_views (
+        hour timestamptz primary key,
+        count integer not null default 0
+      );
+    `,
+  },
 ];
 
 export interface MigrationResult {

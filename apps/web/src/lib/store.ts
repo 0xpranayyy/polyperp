@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Market, Position, Wallet, OrderBook, Trade, Fill, Order, UserProfile } from '@polyperp/shared';
 import { api } from './api';
+import { trackFills } from './activity-client';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from './rate-limit';
 
 interface AppState {
@@ -163,6 +164,9 @@ export const useStore = create<AppState>()(
         try {
           const fills = await api.getFills(token);
           set({ recentFills: fills });
+          // Catches fills that happened while no tab was open to see them live.
+          const markets = get().markets;
+          trackFills(token, fills, (f) => markets.find((m) => m.id === f.marketId)?.symbol ?? f.marketId);
         } catch (err) {
           if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
