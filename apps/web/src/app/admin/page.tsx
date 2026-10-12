@@ -9,6 +9,9 @@ import { downloadCsv } from '@/lib/csv';
 import { fmtFundingRate, fmtPrice, fmtUsd } from '@/lib/format-market';
 import { pushToast } from '@/lib/toast-store';
 import { Button, Card, Input, PageHeader, Skeleton, Tabs } from '@/components/ui';
+import { ActivityOverview } from '@/components/admin/overview';
+import { UsersPanel } from '@/components/admin/users';
+import { DataPanel } from '@/components/admin/data';
 
 type DayPoint = { day: string; value: number };
 interface MarketRow {
@@ -37,8 +40,9 @@ interface SentryData {
 }
 
 const TABS = [
-  { id: 'overview', label: 'Overview' }, { id: 'markets', label: 'Markets' }, { id: 'users', label: 'Users' },
-  { id: 'system', label: 'System' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
+  { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'markets', label: 'Markets' },
+  { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'data', label: 'Data & backups' },
+  { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -247,6 +251,8 @@ export default function AdminPage() {
   const [marketFilter, setMarketFilter] = useState<'all' | 'flagged'>('flagged');
   const { walletClient, address } = usePolymarketWalletClient();
   const [busy, setBusy] = useState(false);
+  const [openUser, setOpenUser] = useState<string | null>(null);
+  const [auditQuery, setAuditQuery] = useState('');
 
   const load = useCallback(async () => {
     const res = await fetch('/api/admin/summary', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
@@ -332,28 +338,7 @@ export default function AdminPage() {
 
           {tab === 'overview' && (
             <>
-              <Section title="Polymarket Perps (all traders)">
-                {data.markets ? (
-                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
-                    <Tile label="Markets" value={String(data.markets.totals.count)} sub={`${data.markets.totals.flagged} flagged`} tone={data.markets.totals.flagged ? 'warn' : undefined} />
-                    <Tile label="24h volume" value={fmtUsd(data.markets.totals.volume24h)} />
-                    <Tile label="Open interest" value={fmtUsd(data.markets.totals.openInterest)} />
-                    <Tile label="Services" value={health ? `${health.checks.filter((c) => c.status === 'ok').length}/${health.checks.filter((c) => c.status !== 'not configured').length} healthy` : '…'} tone={down ? 'bad' : degraded ? 'warn' : 'good'} />
-                  </dl>
-                ) : <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer.</p>}
-              </Section>
-              <Section title="PerpsX">
-                {data.db ? (
-                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-5 sm:divide-x">
-                    <Tile label="Rewards members" value={data.db.rewardsAccounts.toLocaleString()} sub={`${data.db.newAccounts7d} new in 7 days`} />
-                    <Tile label="Active traders, 7d" value={data.db.activeTraders7d.toLocaleString()} sub="Reported fills" />
-                    <Tile label="Reported volume, 7d" value={fmtUsd(data.db.reportedVolume7d)} />
-                    <Tile label="Wallets created, 30d" value={sum(data.growth?.events.wallet_create_signed).toLocaleString()} sub="Signed by our server" />
-                    <Tile label="Sync users" value={data.db.syncWallets.toLocaleString()} />
-                  </dl>
-                ) : <p className="px-4 py-4 text-sm text-text-muted">No database configured; PerpsX user numbers appear once DATABASE_URL is set.</p>}
-                <p className="border-t border-border px-4 py-2.5 text-[11px] text-text-dim">Exact PerpsX order volume needs Polymarket builder attribution, which requires a builder fee. With a 0% fee, volume here is what Rewards members report, checked against public trades.</p>
-              </Section>
+              <ActivityOverview onOpenUser={(a) => { setOpenUser(a); setTab('users'); }} />
               <Section title="Quick links">
                 <div className="flex flex-wrap gap-2 p-4">
                   {QUICK_LINKS.map((l) => (
@@ -368,6 +353,16 @@ export default function AdminPage() {
 
           {tab === 'markets' && data.markets && (
             <>
+              <Section title="Polymarket Perps (all traders)">
+                {data.markets ? (
+                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
+                    <Tile label="Markets" value={String(data.markets.totals.count)} sub={`${data.markets.totals.flagged} flagged`} tone={data.markets.totals.flagged ? 'warn' : undefined} />
+                    <Tile label="24h volume" value={fmtUsd(data.markets.totals.volume24h)} />
+                    <Tile label="Open interest" value={fmtUsd(data.markets.totals.openInterest)} />
+                    <Tile label="Services" value={health ? `${health.checks.filter((c) => c.status === 'ok').length}/${health.checks.filter((c) => c.status !== 'not configured').length} healthy` : '…'} tone={down ? 'bad' : degraded ? 'warn' : 'good'} />
+                  </dl>
+                ) : <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer.</p>}
+              </Section>
               <Section title="By asset class">
                 <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
                   {data.markets.classes.map((c) => <Tile key={c.assetClass} label={`${c.assetClass} · ${c.markets} markets`} value={fmtUsd(c.volume24h)} sub={`OI ${fmtUsd(c.openInterestUsd)}`} />)}
@@ -409,7 +404,11 @@ export default function AdminPage() {
             </>
           )}
 
-          {tab === 'users' && (
+          {tab === 'users' && <UsersPanel role={data.role} openAddress={openUser} onOpen={setOpenUser} />}
+
+          {tab === 'data' && <DataPanel />}
+
+          {tab === 'rewards' && (
             data.growth ? (
               <>
                 <div className="grid gap-4 md:grid-cols-2">
@@ -442,7 +441,7 @@ export default function AdminPage() {
                   </Section>
                 </div>
               </>
-            ) : <Card><p className="text-sm text-text-muted">User metrics need the database (DATABASE_URL).</p></Card>
+            ) : <Card><p className="text-sm text-text-muted">Rewards metrics need the database (DATABASE_URL).</p></Card>
           )}
 
           {tab === 'system' && (
@@ -517,15 +516,15 @@ export default function AdminPage() {
           )}
 
           {tab === 'audit' && (
-            <Section title="Audit log" actions={audit?.entries.length ? <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-audit-${new Date().toISOString().slice(0, 10)}.csv`, ['time', 'wallet', 'action', 'detail'], audit.entries.map((e) => [e.at, e.address, e.action, JSON.stringify(e.detail)]))}><Download aria-hidden="true" size={13} />CSV</Button> : undefined}>
+            <Section title="Audit log" actions={audit?.entries.length ? <div className="flex items-center gap-2"><input value={auditQuery} onChange={(e) => setAuditQuery(e.target.value)} placeholder="Filter by wallet, action or reason" aria-label="Filter audit log" className="h-8 w-56 rounded-md border border-white/[0.09] bg-white/[0.03] px-2 text-xs focus:border-brand/50 focus:outline-none" /><Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-audit-${new Date().toISOString().slice(0, 10)}.csv`, ['time', 'wallet', 'action', 'detail'], audit.entries.map((e) => [e.at, e.address, e.action, JSON.stringify(e.detail)]))}><Download aria-hidden="true" size={13} />CSV</Button></div> : undefined}>
               {!audit ? <div className="p-4"><Skeleton className="h-24 w-full" /></div> : !audit.available ? <p className="px-4 py-6 text-center text-sm text-text-muted">The audit log needs the database (DATABASE_URL).</p>
                 : audit.entries.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No operator actions yet.</p> : (
                 <ul className="divide-y divide-border text-sm">
-                  {audit.entries.map((e, i) => (
+                  {audit.entries.filter((e) => !auditQuery.trim() || JSON.stringify(e).toLowerCase().includes(auditQuery.trim().toLowerCase())).map((e, i) => (
                     <li key={i} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[180px_150px_1fr]">
                       <span className="font-data text-xs text-text-muted">{new Date(e.at).toLocaleString()}</span>
                       <span className="font-data text-xs">{e.address.slice(0, 6)}…{e.address.slice(-4)}</span>
-                      <span className="min-w-0"><span className="font-medium">{e.action.replace(/_/g, ' ')}</span>{typeof e.detail.reason === 'string' && <span className="text-text-muted"> · {e.detail.reason}</span>}</span>
+                      <span className="min-w-0"><span className="font-medium">{e.action.replace(/_/g, ' ')}</span>{typeof e.detail.target === 'string' && <button type="button" className="ml-1 font-data text-text-dim underline-offset-2 hover:text-white hover:underline" onClick={() => { setOpenUser(e.detail.target as string); setTab('users'); }}>{(e.detail.target as string).slice(0, 6)}…{(e.detail.target as string).slice(-4)}</button>}{typeof e.detail.reason === 'string' && <span className="text-text-muted"> · {e.detail.reason}</span>}</span>
                     </li>
                   ))}
                 </ul>

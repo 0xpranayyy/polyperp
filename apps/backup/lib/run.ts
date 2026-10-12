@@ -1,4 +1,19 @@
 import { timingSafeEqual } from 'node:crypto';
+import type { BackupStore } from '../../web/src/lib/server/rewards/backup';
+import { r2FromEnv } from './r2';
+
+/**
+ * The last result of a job, at status/<job>.json (outside the locked daily/
+ * prefix, so it can be overwritten). Read by /api/status for the team
+ * dashboard. Never throws.
+ */
+export async function writeStatus(store: BackupStore | null, job: 'backup' | 'drill', status: Record<string, unknown>): Promise<void> {
+  try {
+    await (store ?? r2FromEnv()).put(`status/${job}.json`, JSON.stringify(status), 'application/json');
+  } catch (e) {
+    console.error(`[status] could not record ${job}: ${safeMessage(e)}`);
+  }
+}
 
 /** Vercel Cron sends `Authorization: Bearer $CRON_SECRET`. Nothing else may trigger a run. */
 export function authorized(req: Request, secret = process.env.CRON_SECRET?.trim()): boolean {

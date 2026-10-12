@@ -1,7 +1,7 @@
 import { connectPostgres } from '../../web/src/lib/server/rewards/postgres-client';
 import { createBackup, verifyStoredBackup } from '../../web/src/lib/server/rewards/backup';
 import { r2FromEnv } from '../lib/r2';
-import { alert, authorized, safeMessage } from '../lib/run';
+import { alert, authorized, safeMessage, writeStatus } from '../lib/run';
 
 /**
  * Daily backup (Vercel Cron). Exports the production database with the
@@ -23,6 +23,7 @@ export async function GET(req: Request): Promise<Response> {
         await alert('Backup saved, but the rewards data has integrity issues', `${manifestKey}\n\n${manifest.integrity.issues.join('\n')}`);
       }
       console.log(`[backup] ok ${manifestKey} in ${Date.now() - started} ms`, JSON.stringify(rows));
+      await writeStatus(store, 'backup', { ok: true, at: new Date().toISOString(), manifestKey, rows, integrity: manifest.integrity, ms: Date.now() - started });
       return Response.json({ ok: true, manifestKey, rows, integrity: manifest.integrity, ms: Date.now() - started });
     } finally {
       await end();
@@ -30,6 +31,7 @@ export async function GET(req: Request): Promise<Response> {
   } catch (e) {
     const message = safeMessage(e);
     console.error(`[backup] FAILED ${message}`);
+    await writeStatus(null, 'backup', { ok: false, at: new Date().toISOString(), error: message });
     await alert('Daily backup FAILED', `${message}\n\nNo backup was saved today. Neon point-in-time restore (7 days) still covers the database.`);
     return Response.json({ ok: false, error: message }, { status: 500 });
   }

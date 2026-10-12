@@ -10,6 +10,9 @@
       "maxDuration": 300,
       "memory": 2048,
       "includeFiles": "../../node_modules/@electric-sql/pglite/dist/*.{data,wasm}"
+    },
+    "api/status.ts": {
+      "maxDuration": 30
     }
   },
   "crons": [

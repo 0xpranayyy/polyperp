@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { wrapPglite } from '../../web/src/lib/server/rewards/pglite';
 import { latestManifestKey, restoreBackup } from '../../web/src/lib/server/rewards/backup';
 import { r2FromEnv } from '../lib/r2';
-import { alert, authorized, safeMessage } from '../lib/run';
+import { alert, authorized, safeMessage, writeStatus } from '../lib/run';
 
 const MAX_AGE_H = 30;
 
@@ -27,6 +27,7 @@ export async function GET(req: Request): Promise<Response> {
       if (ageH > MAX_AGE_H) throw new Error(`the newest backup (${key}) is ${ageH.toFixed(1)} hours old`);
       if (!integrity.ok) throw new Error(`restored data has integrity issues: ${integrity.issues.map((i) => `${i.check}: ${i.count}`).join('; ')}`);
       console.log(`[drill] ok ${key} in ${Date.now() - started} ms`, JSON.stringify(rows));
+      await writeStatus(store, 'drill', { ok: true, at: new Date().toISOString(), manifestKey: key, ageHours: Number(ageH.toFixed(1)), rows, ms: Date.now() - started });
       return Response.json({ ok: true, manifestKey: key, ageHours: Number(ageH.toFixed(1)), rows, ms: Date.now() - started });
     } finally {
       await pg.close();
@@ -34,6 +35,7 @@ export async function GET(req: Request): Promise<Response> {
   } catch (e) {
     const message = safeMessage(e);
     console.error(`[drill] FAILED ${message}`);
+    await writeStatus(null, 'drill', { ok: false, at: new Date().toISOString(), error: message });
     await alert('Restore drill FAILED', `${message}\n\nThe newest backup could not be proven restorable. Check the backup job and the bucket today.`);
     return Response.json({ ok: false, error: message }, { status: 500 });
   }
