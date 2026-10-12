@@ -249,6 +249,7 @@ export default function WalletPage() {
   };
 
   const balance = wallet?.balancePusd ?? 0;
+  const lowPolNeedsDeposit = pol != null && pol < BigInt('100000000000000000') && !!wallet && balance <= 0;
   const withdrawable = wallet?.withdrawable ?? wallet?.availableBalance ?? 0;
   const inMargin = wallet?.marginUsed ?? 0;
   // What is neither withdrawable nor posted as margin: held back by the open-position floor.
@@ -284,11 +285,14 @@ export default function WalletPage() {
         )}
 
         {selfCustodyAccount && !gasless && pol != null && (
+          // Trading and withdrawals are signed requests (no gas); only moving
+          // pUSD in from this wallet is a Polygon transaction. Warn about POL
+          // only when the user has nothing in Perps yet and will need to deposit.
           <div role="status" className={clsx('mb-4 rounded-[var(--radius-control)] border px-4 py-3 text-sm',
-            pol < BigInt('100000000000000000') ? 'border-amber-400/25 bg-amber-400/[0.06] text-amber-200/90' : 'border-white/[0.08] text-text-muted')}>
-            Your Perps account is your own wallet, so approvals, deposits and withdrawals are Polygon transactions paid in POL.
+            lowPolNeedsDeposit ? 'border-amber-400/25 bg-amber-400/[0.06] text-amber-200/90' : 'border-white/[0.08] text-text-muted')}>
+            Your Perps account is your own wallet. Trading and withdrawals need no gas; only deposits from this wallet are Polygon transactions paid in POL.
             {' '}Balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>
-            {pol < BigInt('100000000000000000') && ' — add a little POL on Polygon before funding.'}
+            {lowPolNeedsDeposit && ' — add a little POL on Polygon before your first deposit.'}
             {setupAvailable && <UpgradeToPolymarketWallet />}
           </div>
         )}
