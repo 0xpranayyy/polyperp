@@ -160,11 +160,14 @@ export function MarketingNav() {
   useEffect(() => { setMenuOpen(false); }, [pathname]);
 
   // ⌘K / Ctrl+K opens market search on marketing pages too (app pages use AppShortcuts).
+  // Escape closes the mobile menu, as it does in the app nav.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCommandOpen(true);
+      } else if (e.key === 'Escape') {
+        setMenuOpen(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -185,7 +188,7 @@ export function MarketingNav() {
             scrolled ? 'floating-nav--scrolled' : 'floating-nav--top',
           )}
           // The open menu sits over the hero; glass would let bright content bleed through the links.
-          style={menuOpen ? { background: 'rgba(8, 8, 8, 0.97)' } : undefined}
+          style={menuOpen ? { background: 'rgb(8, 8, 8)' } : undefined}
         >
           <div className="flex items-center justify-between gap-3 px-3 sm:px-4 h-12 sm:h-[3.25rem]">
             <div className="flex items-center gap-6 min-w-0">

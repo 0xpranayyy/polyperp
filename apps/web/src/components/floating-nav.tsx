@@ -100,7 +100,7 @@ export function FloatingNav() {
             scrolled ? 'floating-nav--scrolled' : 'floating-nav--top',
           )}
           // Glass lets page content bleed through the open menu; make it solid while open.
-          style={mobileNavOpen ? { background: 'rgba(8, 8, 8, 0.97)' } : undefined}
+          style={mobileNavOpen ? { background: 'rgb(8, 8, 8)' } : undefined}
         >
           <div className="flex items-center justify-between gap-3 px-3 sm:px-5 h-12 sm:h-[3.25rem]">
             <div className="flex items-center min-w-0 shrink-0">
