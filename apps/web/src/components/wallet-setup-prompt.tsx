@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -9,6 +9,7 @@ import { logAudit } from '@/lib/audit-log';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
 import { useOpsStatus } from '@/lib/ops-status';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 
 const STEPS = [
   'Sign in once with your wallet. No funds move and there is no gas.',
@@ -31,6 +32,8 @@ export function WalletSetupPrompt() {
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, required);
 
   if (!required) return null;
 
@@ -56,7 +59,7 @@ export function WalletSetupPrompt() {
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="wallet-setup-title"
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/70 p-3 backdrop-blur-sm sm:items-center">
-      <div className="w-full max-w-[460px] rounded-[20px] border border-white/[0.1] bg-[#111] p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)]">
+      <div ref={panelRef} tabIndex={-1} className="w-full max-w-[460px] focus:outline-none rounded-[20px] border border-white/[0.1] bg-[#111] p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)]">
         <h2 id="wallet-setup-title" className="text-xl font-semibold tracking-[-0.02em]">Set up your Polymarket wallet</h2>
         <p className="mt-2 text-sm leading-relaxed text-text-muted">
           This wallet has no Polymarket account yet. Like polymarket.com, PerpsX creates a Polymarket wallet that your connected wallet controls. Your collateral and positions live there.

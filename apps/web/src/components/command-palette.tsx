@@ -1,16 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, SearchX, TrendingUp } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { EmptyState } from '@/components/ui';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 
 export function CommandPalette() {
   const router = useRouter();
   const { commandOpen, setCommandOpen, markets, refreshMarkets } = useStore(useShallow((s) => ({ commandOpen: s.commandOpen, setCommandOpen: s.setCommandOpen, markets: s.markets, refreshMarkets: s.refreshMarkets })));
   const [query, setQuery] = useState('');
+  const panelRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(panelRef, commandOpen);
 
   useEffect(() => {
     if (commandOpen) refreshMarkets();
@@ -42,7 +45,9 @@ export function CommandPalette() {
       onClick={() => setCommandOpen(false)}
     >
       <div
-        className="w-full max-w-lg mx-4 bg-surface border border-border rounded-[var(--radius-panel)] shadow-2xl overflow-hidden"
+        className="w-full max-w-lg mx-4 focus:outline-none bg-surface border border-border rounded-[var(--radius-panel)] shadow-2xl overflow-hidden"
+        ref={panelRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -50,8 +55,9 @@ export function CommandPalette() {
       >
         <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
           <Search aria-hidden="true" size={16} className="text-text-muted shrink-0" />
+          {/* No autoFocus: useFocusTrap focuses this first control, and autoFocus
+              would move focus before the trap records the opener to return to. */}
           <input
-            autoFocus
             type="search"
             aria-label="Search markets"
             value={query}

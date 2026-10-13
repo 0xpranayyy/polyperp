@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import clsx from 'clsx';
 import { X } from 'lucide-react';
 import { Button } from './button';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 
 /**
  * Modal dialog.
@@ -44,26 +45,15 @@ export function Dialog({
   // document.body only exists on the client; portals cannot run during SSR.
   useEffect(() => setMounted(true), []);
 
+  // Keyed on `mounted` as well as `open`: a dialog rendered already open
+  // returns null on its first pass, so the panel did not exist yet and the
+  // trap ran once with nothing to focus or contain.
+  useFocusTrap(panelRef, open && mounted);
+
   useEffect(() => {
     if (!open) return;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const panel = panelRef.current;
-    const focusable = () => panel?.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    ) ?? [];
-    (focusable()[0] ?? panel)?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { onCloseRef.current(); return; }
-      if (e.key !== 'Tab' || !panel) return;
-      const items = Array.from(focusable());
-      if (!items.length) { e.preventDefault(); panel.focus(); return; }
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
-        e.preventDefault(); last.focus();
-      } else if (!e.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
-        e.preventDefault(); first.focus();
-      }
+      if (e.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     const previousOverflow = document.body.style.overflow;
@@ -71,7 +61,6 @@ export function Dialog({
     return () => {
       window.removeEventListener('keydown', onKey);
       document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
     };
   }, [open]);
 

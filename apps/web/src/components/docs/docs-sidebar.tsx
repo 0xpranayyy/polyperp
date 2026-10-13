@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { DOC_CATEGORIES, type DocMeta } from '@/lib/docs/categories';
+import { useFocusTrap } from '@/hooks/use-focus-trap';
 
 function matches(doc: DocMeta, q: string) {
   if (!q) return true;
@@ -81,6 +82,8 @@ export function DocsSidebar({ docs }: { docs: DocMeta[] }) {
   const [open, setOpen] = useState(false);
   const desktopInput = useRef<HTMLInputElement>(null);
   const mobileInput = useRef<HTMLInputElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  useFocusTrap(drawerRef, open);
   const current = useMemo(() => docs.find((d) => pathname === `/docs/${d.slug}`), [docs, pathname]);
 
   useEffect(() => { setOpen(false); }, [pathname]);
@@ -134,7 +137,7 @@ export function DocsSidebar({ docs }: { docs: DocMeta[] }) {
       {open && (
         <div className="lg:hidden fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label="Documentation navigation" id="docs-drawer">
           <button type="button" aria-label="Close navigation" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in" />
-          <div className="docs-drawer absolute inset-y-0 left-0 flex w-[min(85vw,340px)] flex-col border-r border-white/[0.08] bg-[#080808] shadow-2xl">
+          <div ref={drawerRef} tabIndex={-1} className="docs-drawer focus:outline-none absolute inset-y-0 left-0 flex w-[min(85vw,340px)] flex-col border-r border-white/[0.08] bg-[#080808] shadow-2xl">
             <div className="flex items-center justify-between px-4 pt-5 pb-3">
               <Link href="/docs" className="text-sm font-semibold">Documentation</Link>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close navigation"
