@@ -11,6 +11,18 @@ function isEditableTarget(el: EventTarget | null): boolean {
   return el.isContentEditable;
 }
 
+/**
+ * Controls that Enter already activates. Enter on one of these must do what it
+ * says: taking it as "submit the order" swallowed the press, so keyboard users
+ * could not use any button on the terminal, and Enter on "Cancel" or "Close"
+ * placed an order instead (immediately, with confirmations turned off).
+ */
+function isActivatableTarget(el: EventTarget | null): boolean {
+  return el instanceof Element && el.closest(
+    'button, a[href], summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"]',
+  ) !== null;
+}
+
 export function useTradeHotkeys(enabled = true) {
   const commandOpen = useStore((s) => s.commandOpen);
   const shortcutsOpen = useStore((s) => s.shortcutsOpen);
@@ -92,6 +104,7 @@ export function useTradeHotkeys(enabled = true) {
           actions.switchBottomPanel?.('fills');
           break;
         case 'enter':
+          if (isActivatableTarget(e.target)) break;
           e.preventDefault();
           actions.submit?.();
           break;

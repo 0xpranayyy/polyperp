@@ -38,7 +38,7 @@ export const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['M'], description: 'Market order' },
       { keys: ['L'], description: 'Limit order' },
       { keys: ['1', '2', '3', '4'], description: 'Set size to 25 / 50 / 75 / 100% of available margin' },
-      { keys: ['Enter'], description: 'Submit the order' },
+      { keys: ['Enter'], description: 'Submit the order (when no button or link is focused)' },
       { keys: ['⌘ Enter', 'Ctrl Enter'], description: 'Submit while typing in a field, or confirm the dialog' },
       { keys: ['Esc'], description: 'Cancel the confirmation' },
     ],

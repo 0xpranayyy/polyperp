@@ -46,6 +46,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- On the terminal, pressing Enter on a focused button or link (Cancel, Close, a tab, Search) no longer submits the order ticket; it activates that control. The Enter shortcut still submits when no control is focused.
 - Shared cards understated ROE for isolated positions, because they divided by the position's margin including its unrealized PnL.
 - Opening PerpsX in several tabs at once no longer creates a trading key per tab: tabs wait for one another and reuse the same key, the way polymarket.com does.
 - Error reporting in the browser could start without the user's consent and without scrubbing wallet addresses, because a second Sentry setup file was injected at build time. Only the consented, scrubbed setup runs now.
