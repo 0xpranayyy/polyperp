@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PerpsX 1,200</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+  :root { --lime: #C9FF33; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #000; }
+  body { font-family: 'Inter', sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+
+  .canvas { position: relative; overflow: hidden; width: 1600px; height: 900px; background: #000; }
+  body.square .canvas { width: 1080px; height: 1080px; }
+
+  .glow { position: absolute; width: 760px; height: 760px; right: 60px; top: 50%; transform: translateY(-50%); border-radius: 50%;
+    background: radial-gradient(circle, rgba(201,255,51,0.10), rgba(201,255,51,0.03) 45%, transparent 70%); }
+  .glow-2 { position: absolute; width: 900px; height: 600px; left: -300px; bottom: -340px; border-radius: 50%;
+    background: radial-gradient(ellipse, rgba(255,255,255,0.05), transparent 65%); }
+  body.square .glow { right: auto; left: 50%; top: 610px; transform: translate(-50%, -50%); width: 720px; height: 720px; }
+
+  /* Brand */
+  .brand { position: absolute; left: 96px; top: 84px; display: flex; align-items: center; gap: 14px; }
+  .brand img { width: 44px; height: 44px; border-radius: 22%; }
+  .word { font-size: 27px; font-weight: 600; letter-spacing: -0.045em; line-height: 1; }
+  .word b { color: var(--lime); font-weight: 600; }
+  .beta { font-size: 10px; font-weight: 700; letter-spacing: .12em; color: var(--lime);
+    border: 1px solid rgba(201,255,51,.25); background: rgba(201,255,51,.1); border-radius: 5px; padding: 4px 6px; }
+  .date { position: absolute; right: 96px; top: 98px; font-size: 12px; letter-spacing: .32em; text-transform: uppercase; color: rgba(255,255,255,.4); }
+
+  /* Copy */
+  .copy { position: absolute; left: 96px; top: 50%; transform: translateY(-46%); width: 640px; }
+  .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; letter-spacing: .28em;
+    text-transform: uppercase; color: var(--lime); }
+  .eyebrow i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 12px var(--lime); }
+  .num { margin-top: 18px; font-size: 176px; font-weight: 300; letter-spacing: -0.06em; line-height: .92; margin-left: -6px;
+    background: linear-gradient(180deg, #fff 45%, #c4c4c4 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .num small { font-size: 34px; font-weight: 400; letter-spacing: -0.01em; color: rgba(255,255,255,.55); -webkit-text-fill-color: rgba(255,255,255,.55);
+    margin-left: 14px; vertical-align: 0.15em; }
+  .serif { margin-top: 26px; font-family: 'Instrument Serif', serif; font-style: italic; font-size: 52px; line-height: 1.05; letter-spacing: -0.01em; }
+  .serif em { color: var(--lime); font-style: italic; }
+  .body { margin-top: 22px; font-size: 19px; line-height: 1.6; color: rgba(255,255,255,.58); max-width: 560px; }
+  .body b { color: rgba(255,255,255,.92); font-weight: 500; }
+
+  /* Dot field */
+  .field { position: absolute; right: 96px; top: 50%; transform: translateY(-50%); }
+  .caption { position: absolute; left: 0; right: 0; bottom: -54px; text-align: center; font-family: 'Instrument Serif', serif;
+    font-style: italic; font-size: 25px; color: rgba(255,255,255,.5); }
+  .caption b { color: rgba(255,255,255,.92); font-weight: 400; }
+
+  .foot { position: absolute; left: 96px; bottom: 80px; font-size: 13px; color: rgba(255,255,255,.4); letter-spacing: .02em; }
+  .foot b { color: rgba(255,255,255,.8); font-weight: 500; }
+
+  /* Square */
+  body.square .brand { left: 72px; top: 72px; }
+  body.square .date { right: 72px; top: 86px; }
+  body.square .copy { left: 72px; right: 72px; top: 176px; transform: none; width: auto; text-align: center; }
+  body.square .num { font-size: 150px; margin-left: 0; }
+  body.square .serif { font-size: 44px; margin-top: 16px; }
+  body.square .body { display: none; }
+  body.square .field { right: auto; left: 50%; top: 488px; transform: translateX(-50%); }
+  body.square .foot { left: 0; right: 0; bottom: 64px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="glow"></div>
+  <div class="glow-2"></div>
+
+  <div class="brand">
+    <img id="logo" src="../../../apps/web/public/brand/icon-512.png" alt="">
+    <span class="word">Perps<b>X</b></span>
+    <span class="beta">BETA</span>
+  </div>
+  <div class="date">Launching soon</div>
+
+  <div class="copy">
+    <div class="eyebrow"><i></i>Community milestone</div>
+    <div class="num">1,200<small>on X</small></div>
+    <div class="serif">To our early believers, <em>thank you.</em></div>
+    <p class="body">Every idea, reply and share before launch is shaping PerpsX. <b>We love our early contributors.</b> This one is yours.</p>
+  </div>
+
+  <div class="field">
+    <svg id="dots"></svg>
+    <div class="caption">Each dot is one of you. <b>Together, you make the X.</b></div>
+  </div>
+
+</div>
+
+<script>
+  const square = new URLSearchParams(location.search).get('v') === 'square';
+  if (square) document.body.classList.add('square');
+
+  // 1,200 dots: 40 × 30. Dots that fall on the PerpsX mark light up in its colours.
+  const COLS = 40, ROWS = 30, GAP = square ? 15 : 16.5;
+  const W = (COLS - 1) * GAP + 12, H = (ROWS - 1) * GAP + 12;
+  const svg = document.getElementById('dots');
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const ns = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = `<defs><filter id="g" x="-200%" y="-200%" width="500%" height="500%">
+    <feGaussianBlur stdDeviation="2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  function draw(classify) {
+    let lit = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const kind = classify(c, r);
+        const cx = 6 + c * GAP, cy = 6 + r * GAP;
+        const dot = document.createElementNS(ns, 'circle');
+        dot.setAttribute('cx', cx); dot.setAttribute('cy', cy);
+        if (kind === 'lime') {
+          dot.setAttribute('r', 3.1); dot.setAttribute('fill', '#C9FF33'); dot.setAttribute('filter', 'url(#g)'); lit++;
+        } else if (kind === 'white') {
+          dot.setAttribute('r', 3.1); dot.setAttribute('fill', '#F2F2F4'); lit++;
+        } else {
+          // Quiet field, gently brighter towards the centre, with a few twinkles.
+          const dx = (c - COLS / 2) / (COLS / 2), dy = (r - ROWS / 2) / (ROWS / 2);
+          const d = Math.min(1, Math.hypot(dx, dy * 1.2));
+          const twinkle = rnd() < 0.018;
+          dot.setAttribute('r', twinkle ? 2.4 : 1.7);
+          dot.setAttribute('fill', twinkle ? '#C9FF33' : '#ffffff');
+          dot.setAttribute('opacity', twinkle ? 0.55 : (0.24 - d * 0.15).toFixed(3));
+        }
+        svg.appendChild(dot);
+      }
+    }
+    document.body.dataset.lit = lit;
+    document.body.dataset.ready = '1';
+  }
+
+  // Sample the real brand icon. window.__ICON (a data URL) is injected by the renderer so the canvas is readable.
+  const img = new Image();
+  img.onload = () => {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+    const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0, 512, 512);
+    const px = ctx.getImageData(0, 0, 512, 512).data;
+    const at = (x, y) => { const i = (Math.round(y) * 512 + Math.round(x)) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const kindOf = ([r, g, b]) => (g > 200 && r > 150 && b < 140) ? 'lime' : (r > 205 && g > 205 && b > 205) ? 'white' : null;
+    // Bounding box of the mark.
+    let x0 = 512, y0 = 512, x1 = 0, y1 = 0;
+    for (let y = 0; y < 512; y += 2) for (let x = 0; x < 512; x += 2) if (kindOf(at(x, y))) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const span = Math.max(x1 - x0, y1 - y0), rowsUsed = 28, top = (ROWS - rowsUsed) / 2, left = (COLS - rowsUsed) / 2;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    draw((c, r) => {
+      const u = (c - left + 0.5) / rowsUsed - 0.5, v = (r - top + 0.5) / rowsUsed - 0.5;
+      if (Math.abs(u) > 0.52 || Math.abs(v) > 0.52) return null;
+      // Majority vote over a small neighbourhood so thin edges do not flicker.
+      const votes = { lime: 0, white: 0 };
+      const step = span / rowsUsed;
+      for (const ox of [-0.25, 0, 0.25]) for (const oy of [-0.25, 0, 0.25]) {
+        const k = kindOf(at(cx + (u + ox / rowsUsed) * span, cy + (v + oy / rowsUsed) * span));
+        if (k) votes[k]++;
+      }
+      if (votes.lime >= 4 && votes.lime >= votes.white) return 'lime';
+      if (votes.white >= 4) return 'white';
+      return null;
+    });
+  };
+  img.src = window.__ICON || document.getElementById('logo').src;
+</script>
+</body>
+</html>
