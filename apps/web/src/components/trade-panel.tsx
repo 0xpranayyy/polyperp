@@ -343,7 +343,7 @@ export function TradePanel({
 
           {amountMode === 'usd' ? (
             <Input
-              label="Amount (pUSD)"
+              label="Position value (pUSD)"
               type="number"
               inputMode="decimal"
               placeholder="1000"

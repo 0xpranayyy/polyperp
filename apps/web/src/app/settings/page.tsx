@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
 import { Button } from '@/components/ui';
 import { Card, Tabs } from '@/components/ui';
+import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { AddressAvatar } from '@/components/account-menu';
 import type { UserSettings } from '@polyperp/shared';
 import { getFeatureFlags } from '@/lib/feature-flags';
@@ -157,6 +158,8 @@ export default function SettingsPage() {
   const [auditOpen, setAuditOpen] = useState(false);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [sentryConsent, setSentryConsentState] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
   useEffect(() => setSentryConsentState(getSentryConsent()), []);
   const flags = getFeatureFlags();
 
@@ -452,26 +455,42 @@ export default function SettingsPage() {
               </SettingSection>
               <SettingSection title="Stored on this device">
                 <p className="text-xs leading-relaxed text-text-muted mb-3">PerpsX keeps preferences, account labels and roles, a capped audit log, app session state, Polymarket trading-session credentials, and temporary order identifiers in browser storage. Clearing this data signs you out and removes saved settings and local records.</p>
-                <Button variant="secondary" size="sm" onClick={() => {
-                  void (async () => {
-                    const { revoked } = await clearPerpsxBrowserData();
-                    setSentryConsentState(false);
-                    useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
-                    useRewardsStore.getState().reset();
-                    setAudit([]);
-                    setSettings(DEFAULT_SETTINGS);
-                    // Say which actually happened. Local data always goes; the
-                    // credential can only be revoked at Polymarket while a
-                    // session is open, and claiming otherwise would leave a
-                    // user believing a shared machine is safe when it is not.
-                    pushToast(
-                      revoked
-                        ? 'PerpsX data cleared and your trading session was revoked'
-                        : 'PerpsX data cleared from this browser. Any existing trading session stays valid at Polymarket until it expires.',
-                      revoked ? 'success' : 'info',
-                    );
-                  })();
-                }}>Clear PerpsX data</Button>
+                <Button variant="secondary" size="sm" onClick={() => setConfirmClear(true)}>Clear PerpsX data</Button>
+                <Dialog
+                  open={confirmClear}
+                  onClose={() => { if (!clearing) setConfirmClear(false); }}
+                  title="Clear PerpsX data?"
+                  size="sm"
+                  footer={<DialogActions onCancel={() => setConfirmClear(false)} confirmLabel="Clear data" confirmVariant="danger" loading={clearing}
+                    onConfirm={() => {
+                      setClearing(true);
+                      void (async () => {
+                        try {
+                          const { revoked } = await clearPerpsxBrowserData();
+                          setSentryConsentState(false);
+                          useStore.setState({ token: null, user: null, wallet: null, positions: [], recentFills: [], pendingOrders: [] });
+                          useRewardsStore.getState().reset();
+                          setAudit([]);
+                          setSettings(DEFAULT_SETTINGS);
+                          // Say which actually happened. Local data always goes; the
+                          // credential can only be revoked at Polymarket while a
+                          // session is open, and claiming otherwise would leave a
+                          // user believing a shared machine is safe when it is not.
+                          pushToast(
+                            revoked
+                              ? 'PerpsX data cleared and your trading session was revoked'
+                              : 'PerpsX data cleared from this browser. Any existing trading session stays valid at Polymarket until it expires.',
+                            revoked ? 'success' : 'info',
+                          );
+                        } finally {
+                          setClearing(false);
+                          setConfirmClear(false);
+                        }
+                      })();
+                    }} />}
+                >
+                  <p className="text-sm leading-relaxed text-text-muted">This signs you out and removes your settings, chart drawings, price alerts, saved accounts and activity log from this browser, and revokes your trading session at Polymarket when it can. Your funds and positions on Polymarket are not affected. Data synced to your account stays on the server until you delete it above.</p>
+                </Dialog>
               </SettingSection>
               {getFeatureFlags().rewards && (
                 <SettingSection title="Rewards">

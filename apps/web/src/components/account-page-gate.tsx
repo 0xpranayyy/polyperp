@@ -25,9 +25,14 @@ function SessionSpinner({ message }: { message: string }) {
 export function AccountPageGate({
   state,
   children,
+  connectTitle,
+  connectDescription,
 }: {
   state: AccountState;
   children: React.ReactNode;
+  /** What connecting unlocks on this page, shown to signed-out visitors. */
+  connectTitle?: string;
+  connectDescription?: string;
 }) {
   const { token, loading, error, canTrade, expired, renewing, renew, walletReady, walletLoading, walletFailed, refresh } = state;
   const hasHydrated = useStore((s) => s._hasHydrated);
@@ -76,7 +81,7 @@ export function AccountPageGate({
     }
     return (
       <div className="max-w-[1200px] mx-auto px-4 py-8">
-        <ConnectPrompt />
+        <ConnectPrompt title={connectTitle} description={connectDescription} />
       </div>
     );
   }

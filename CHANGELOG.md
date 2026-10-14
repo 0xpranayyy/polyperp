@@ -68,6 +68,9 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Changed
 
+- Clearing PerpsX data now asks for confirmation and says exactly what is removed and what is not (funds and positions on Polymarket are never affected).
+- Wallet, Portfolio and History explain what connecting a wallet shows, with a link to explore markets first.
+- The order ticket field is now "Position value (pUSD)", since it sets the size of the position, not the margin.
 - Redesigned landing page, terminal, portfolio and mobile layouts.
 - Accessibility: WCAG 2.1 AA contrast and ARIA fixes across all routes.
 - Next.js 15.5.26 and patched dependencies.

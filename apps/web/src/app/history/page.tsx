@@ -181,7 +181,7 @@ export default function HistoryPage() {
   );
 
   return (
-    <AccountPageGate state={account}>
+    <AccountPageGate state={account} connectTitle="Connect to see your history" connectDescription="Your fills, funding payments and trade journal.">
       <div className="max-w-[1100px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
         <PageHeader
                     title="History"

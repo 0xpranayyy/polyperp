@@ -31,3 +31,6 @@ coverage
 .next-*
 **/.next-*
 docs/fundraising
+
+# Marketing assets (not part of the app)
+docs/social

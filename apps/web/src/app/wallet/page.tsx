@@ -269,7 +269,7 @@ export default function WalletPage() {
   };
 
   return (
-    <AccountPageGate state={account}>
+    <AccountPageGate state={account} connectTitle="Connect to deposit and withdraw" connectDescription="Your pUSD balance lives in your Polymarket account. Connect a wallet to see it, deposit from supported chains, or withdraw.">
       <div className="max-w-[880px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
         <PageHeader
           title="Wallet"

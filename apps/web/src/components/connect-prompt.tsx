@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 
 export function ConnectPrompt({
@@ -16,6 +17,9 @@ export function ConnectPrompt({
         <p className="text-sm text-text-muted mb-6 leading-relaxed">{description}</p>
       )}
       <WalletConnectButton />
+      <Link href="/markets" className="mt-4 text-sm text-text-muted underline-offset-4 hover:text-white hover:underline focus-ring rounded">
+        Explore markets first
+      </Link>
     </div>
   );
 }
