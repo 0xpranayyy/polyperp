@@ -13,6 +13,7 @@ import { ActivityOverview } from '@/components/admin/overview';
 import { UsersPanel } from '@/components/admin/users';
 import { DataPanel } from '@/components/admin/data';
 import { CampaignsPanel } from '@/components/admin/campaigns';
+import { StatusPanel } from '@/components/admin/status';
 
 type DayPoint = { day: string; value: number };
 interface MarketRow {
@@ -43,7 +44,7 @@ interface SentryData {
 
 const TABS = [
   { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Campaigns' }, { id: 'markets', label: 'Markets' },
-  { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'data', label: 'Data & backups' },
+  { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
   { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -362,6 +363,8 @@ export default function AdminPage() {
           {tab === 'data' && <DataPanel />}
 
           {tab === 'campaigns' && <CampaignsPanel role={data.role} />}
+
+          {tab === 'status' && <StatusPanel role={data.role} />}
 
           {tab === 'rewards' && (
             data.growth ? (

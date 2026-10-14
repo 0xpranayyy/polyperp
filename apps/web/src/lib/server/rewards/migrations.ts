@@ -214,6 +214,51 @@ export const MIGRATIONS: Migration[] = [
       where not exists (select 1 from campaigns);
     `,
   },
+  {
+    // Public status page: daily check counts per component (enough for
+    // 90-day uptime bars without keeping every sample), the latest result per
+    // component, and incidents with their timeline of updates.
+    version: 7,
+    name: 'status page',
+    sql: `
+      create table if not exists status_daily (
+        day date not null,
+        component text not null check (component ~ '^[a-z0-9_-]{1,32}$'),
+        ok integer not null default 0 check (ok >= 0),
+        degraded integer not null default 0 check (degraded >= 0),
+        down integer not null default 0 check (down >= 0),
+        primary key (day, component)
+      );
+      create table if not exists status_latest (
+        component text primary key check (component ~ '^[a-z0-9_-]{1,32}$'),
+        status text not null check (status in ('ok', 'degraded', 'down')),
+        latency_ms integer,
+        detail text,
+        checked_at timestamptz not null,
+        since timestamptz not null
+      );
+      create table if not exists status_incidents (
+        id bigserial primary key,
+        title text not null check (length(title) between 3 and 140),
+        impact text not null check (impact in ('minor', 'major', 'maintenance')),
+        components text[] not null default '{}',
+        status text not null check (status in ('investigating', 'identified', 'monitoring', 'resolved', 'scheduled')),
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        resolved_at timestamptz
+      );
+      create index if not exists status_incidents_created on status_incidents(created_at desc);
+      create table if not exists status_incident_updates (
+        id bigserial primary key,
+        incident_id bigint not null references status_incidents(id),
+        status text not null check (status in ('investigating', 'identified', 'monitoring', 'resolved', 'scheduled')),
+        body text not null check (length(body) between 1 and 2000),
+        author text not null,
+        at timestamptz not null default now()
+      );
+      create index if not exists status_incident_updates_incident on status_incident_updates(incident_id, at);
+    `,
+  },
 ];
 
 export interface MigrationResult {

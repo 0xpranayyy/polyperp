@@ -1,6 +1,6 @@
 /** Public marketing pages — slim nav only when logged out. */
 export function isMarketingRoute(pathname: string): boolean {
-  return pathname === '/' || pathname.startsWith('/legal') || pathname.startsWith('/docs');
+  return pathname === '/' || pathname.startsWith('/legal') || pathname.startsWith('/docs') || pathname === '/status';
 }
 
 export function isAuthRoute(pathname: string): boolean {

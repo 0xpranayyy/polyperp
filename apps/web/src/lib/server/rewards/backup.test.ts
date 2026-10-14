@@ -70,6 +70,11 @@ async function seed(db: Db) {
   await putPref(db, a, 'alerts', [{ id: 'x', price: 101.5 }], 1_760_000_000_123);
   await startVerification(db, a, 'a@example.com', DEFAULT_PREFS);
   await db.query(`insert into admin_audit (address, action, detail) values ($1, 'controls_change', '{"reason":"test","n":1.5}')`, [a]);
+  // Status page tables (migration 7): an incident with updates exercises the foreign key on restore.
+  await db.query(`insert into status_daily (day, component, ok, degraded, down) values ('2026-10-13', 'perps', 287, 0, 1)`);
+  await db.query(`insert into status_latest (component, status, latency_ms, detail, checked_at, since) values ('perps', 'ok', 120, '88 tickers', now(), now())`);
+  const [inc] = await db.query<{ id: number }>(`insert into status_incidents (title, impact, components, status, created_by) values ('Orders failing', 'major', '{perps}', 'monitoring', $1) returning id`, [a]);
+  await db.query(`insert into status_incident_updates (incident_id, status, body, author) values ($1, 'investigating', 'Looking', $2), ($1, 'monitoring', 'Fixed', $2)`, [inc.id, a]);
 }
 
 describe('logical backup and restore', () => {

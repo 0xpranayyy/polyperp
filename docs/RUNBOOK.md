@@ -24,6 +24,22 @@ Check the live state at `/api/ops/status`. To resume, set the items to `false` (
 
 Polymarket stays reachable directly at polymarket.com, so a pause never traps a user's funds.
 
+## Status page and uptime monitoring
+
+- **Public page:** `/status` (linked in the footer). Shows trading (Polymarket Perps), wallet setup (relayer), the Polygon network and the PerpsX database, each with 90-day uptime bars, plus open and recent incidents. Pause switches appear there automatically (for example "Trading: Paused by PerpsX").
+- **History:** Vercel Cron calls `/api/cron/status` every 5 minutes (`CRON_SECRET`) and stores daily counts per component (`status_daily`, kept 120 days) and the latest result (`status_latest`). Until it runs, the page shows a live check and "No history yet". Like the other crons, it cannot reach the app while Vercel Password Protection is on.
+- **Incidents:** `/admin` → Status page. Operators publish an incident (title, impact, affected components, first update), post updates, and resolve it; everything is public and written to the audit log. Post one whenever users are affected, and for planned maintenance (impact "maintenance").
+- **JSON:** `/api/status` (public summary) and `/api/health` (200 whenever the app is serving; no dependency checks).
+
+**External monitor (independent of Vercel).** The status page runs on the same Vercel account as the app, so a Vercel-wide problem (such as the billing suspension of October 2026) takes both down. Keep an outside monitor:
+
+1. Create a free account at UptimeRobot (or Better Stack) with the team email.
+2. Add an HTTP(S) monitor for `https://www.perpsxdex.xyz/api/health`, every 5 minutes, alerting by email and Telegram.
+3. Add a keyword monitor for `https://www.perpsxdex.xyz/api/status` that alerts when the response does **not** contain `"overall":"operational"`.
+4. Optionally publish the provider's hosted status page and set `NEXT_PUBLIC_STATUS_MONITOR_URL` to its URL; `/status` links to it.
+
+Monitors cannot reach the site while Vercel Password Protection is on; add them at launch, or use a Protection Bypass for Automation token.
+
 ## Incidents
 
 **Severity.** *SEV1*: funds at risk, credentials exposed, or wrong orders being sent. *SEV2*: trading or funding unavailable for many users. *SEV3*: degraded feature, workaround exists.

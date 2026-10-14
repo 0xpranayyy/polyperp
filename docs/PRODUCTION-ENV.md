@@ -42,7 +42,8 @@ Price-alert emails run from Vercel Cron every 5 minutes (`apps/web/vercel.json`,
 | `VERCEL_API_TOKEN` | Lets operators flip switches from `/admin`. Scoped to this team |
 | `VERCEL_TEAM_ID` | `team_AiDzXlpbJlaTUdiURmhtrLSB` |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Vercel Marketplace → Upstash (free tier). Shared rate limits; the integration may set `KV_REST_API_*` instead, both work |
-| `OPS_PAUSE_TRADING`, `OPS_PAUSE_WALLET_SETUP`, `OPS_NOTICE` | Leave `false`/empty at launch. Emergency fallback when Edge Config is not used |
+| `NEXT_PUBLIC_STATUS_MONITOR_URL` | Optional. URL of the external uptime monitor's public page; `/status` links to it (RUNBOOK → Status page) |
+| `OPS_PAUSE_TRADING`, `OPS_PAUSE_WALLET_SETUP`, `OPS_PAUSE_BUILDER_FEE`, `OPS_NOTICE` | Leave `false`/empty at launch. Emergency fallback when Edge Config is not used |
 
 ## 4. Monitoring
 
