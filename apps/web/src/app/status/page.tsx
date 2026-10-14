@@ -9,6 +9,7 @@ export const metadata: Metadata = pageMetadata({
   description: 'Live status of PerpsX and the services it depends on: trading on Polymarket Perps, wallet setup, the Polygon network and PerpsX accounts. 90-day uptime and incident history.',
   path: '/status',
 });
+// Dynamic: the pause switches are read uncached (Edge Config, no-store).
 export const dynamic = 'force-dynamic';
 
 const OVERALL_TONE: Record<OverallState, string> = {
@@ -25,8 +26,12 @@ const STATUS_LABEL: Record<IncidentStatus, string> = {
 const IMPACT_LABEL = { minor: 'Minor', major: 'Major', maintenance: 'Maintenance' } as const;
 const IMPACT_TONE = { minor: 'border-amber-300/40 text-amber-300', major: 'border-red/50 text-red', maintenance: 'border-sky-400/40 text-sky-300' } as const;
 
-const fmt = (t: number) => new Date(t).toLocaleString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + ' UTC';
-const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+// Formatters are built once: creating one per call (about 360 per render, one per
+// uptime bar) was most of this page's render time.
+const TIME_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const DAY_FMT = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+const fmt = (t: number) => `${TIME_FMT.format(t)} UTC`;
+const fmtDay = (d: string) => DAY_FMT.format(new Date(`${d}T00:00:00Z`));
 
 function ago(t: number, now: number): string {
   const m = Math.max(0, Math.round((now - t) / 60_000));
