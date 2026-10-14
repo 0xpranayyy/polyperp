@@ -1,0 +1,154 @@
+'use client';
+
+import { create } from 'zustand';
+import type { PerpsSession } from '@polymarket/client';
+import { fetchBuilderStatus, type PerpsBuilderFeeSettings } from '@/lib/polymarket/builder-auth';
+
+/**
+ * The PerpsX builder fee, browser side. The server decides whether it is on
+ * (lib/server/builder-fee.ts); here we tag trading sessions with the builder
+ * address, ask for the trader's one-time approval, and let them revoke it.
+ *
+ * Nothing here can stop someone trading: a session tagged without approval
+ * opens at zero fee, a failed tag falls back to an untagged session, and only
+ * new positions in "required" mode wait for approval. Closing never does.
+ */
+
+export interface BuilderApprovalLike {
+  builder: string;
+  maxFeeRate: string;
+  approvalVersion?: number;
+  sequence?: number;
+}
+
+/** The rate in the trader's latest grant to `builder`; 0 when none or revoked. */
+export function approvedRate(approvals: readonly BuilderApprovalLike[], builder: string): number {
+  const mine = approvals.filter((a) => a.builder.toLowerCase() === builder.toLowerCase());
+  if (mine.length === 0) return 0;
+  const latest = mine.reduce((a, b) => ((b.approvalVersion ?? 0) > (a.approvalVersion ?? 0)
+    || ((b.approvalVersion ?? 0) === (a.approvalVersion ?? 0) && (b.sequence ?? 0) > (a.sequence ?? 0)) ? b : a));
+  const rate = Number(latest.maxFeeRate);
+  return Number.isFinite(rate) && rate > 0 ? rate : 0;
+}
+
+/**
+ * Whether the trader approved exactly the current rate. Exact, not "at least":
+ * the venue charges the lower of its cap and the APPROVED rate, so a trader
+ * who approved a higher rate before PerpsX lowered it would keep paying the
+ * old rate while the app showed the new one. They are asked to approve again.
+ */
+export function approvalCovers(approvals: readonly BuilderApprovalLike[], builder: string, feeRate: string): boolean {
+  return Number(feeRate) > 0 && approvedRate(approvals, builder) === Number(feeRate);
+}
+
+/** "0.0002" → "0.02%". */
+export function formatFeeRate(rate: string | number): string {
+  const pct = Number(rate) * 100;
+  return `${pct.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}%`;
+}
+
+/** Whether an order must wait for approval. Unknown approval never blocks. */
+export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; approved: boolean | null }, reduceOnly: boolean): boolean {
+  return !reduceOnly && !!state.settings?.required && state.approved === false;
+}
+
+/** "Not now" is remembered per builder and rate in this browser; a new rate asks again. */
+export const DISMISS_KEY_PREFIX = 'px_builder_fee_dismissed:';
+const dismissKey = (s: PerpsBuilderFeeSettings) => `${DISMISS_KEY_PREFIX}${s.builderAddress.toLowerCase()}:${s.feeRate}`;
+function wasDismissed(s: PerpsBuilderFeeSettings): boolean {
+  try { return localStorage.getItem(dismissKey(s)) === '1'; } catch { return false; }
+}
+
+interface BuilderFeeStore {
+  settings: PerpsBuilderFeeSettings | null;
+  /** Approved exactly the current rate. null = not checked yet (or the check failed). */
+  approved: boolean | null;
+  /** The rate the trader actually approved (what new orders pay); 0 = none. null = unknown. */
+  approvedRate: number | null;
+  promptOpen: boolean;
+  /** "Not now": the prompt does not come back on its own (see DISMISS_KEY_PREFIX). */
+  dismissed: boolean;
+  busy: boolean;
+  setPromptOpen: (open: boolean) => void;
+  dismiss: () => void;
+}
+
+export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
+  settings: null,
+  approved: null,
+  approvedRate: null,
+  promptOpen: false,
+  dismissed: false,
+  busy: false,
+  setPromptOpen: (promptOpen) => set({ promptOpen }),
+  dismiss: () => {
+    const { settings } = get();
+    if (settings) { try { localStorage.setItem(dismissKey(settings), '1'); } catch { /* storage unavailable */ } }
+    set({ promptOpen: false, dismissed: true });
+  },
+}));
+
+async function loadSettings(): Promise<PerpsBuilderFeeSettings | null> {
+  const settings = (await fetchBuilderStatus().catch(() => null))?.perpsFee ?? null;
+  useBuilderFee.setState((s) => ({ settings, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
+  return settings;
+}
+
+/**
+ * Opens a Perps session tagged with the PerpsX builder when the fee is on.
+ * If opening fails for a builder-related reason, opens it again untagged:
+ * the fee must never be the reason someone cannot trade.
+ */
+export async function openTaggedSession<R extends object>(
+  open: (request: R) => Promise<PerpsSession>,
+  request: R,
+): Promise<PerpsSession> {
+  const settings = await loadSettings();
+  if (!settings) return open(request);
+  try {
+    return await open({ ...request, builderAttribution: settings.builderAddress });
+  } catch (err) {
+    const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+    if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
+    return open(request);
+  }
+}
+
+/** Re-read the trader's approval after a session opens. Errors leave it unknown. */
+export async function refreshBuilderApproval(session: PerpsSession): Promise<void> {
+  const settings = useBuilderFee.getState().settings ?? (await loadSettings());
+  if (!settings) { useBuilderFee.setState({ approved: null, approvedRate: null }); return; }
+  try {
+    const approvals = (await session.fetchBuilderApprovals({ builder: settings.builderAddress })) as unknown as BuilderApprovalLike[];
+    const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate);
+    const rate = approvedRate(approvals, settings.builderAddress);
+    useBuilderFee.setState((s) => ({ approved, approvedRate: rate, promptOpen: !approved && !s.dismissed ? true : s.promptOpen && !approved }));
+  } catch {
+    useBuilderFee.setState({ approved: null, approvedRate: null });
+  }
+}
+
+/** One wallet signature; no gas. Approves exactly the PerpsX rate shown to the trader. */
+export async function approveBuilderFee(session: PerpsSession): Promise<void> {
+  const settings = useBuilderFee.getState().settings;
+  if (!settings) throw new Error('The PerpsX fee is not active');
+  useBuilderFee.setState({ busy: true });
+  try {
+    await session.approveBuilderFee({ builderAddress: settings.builderAddress, maxFeeRate: settings.feeRate });
+    useBuilderFee.setState({ approved: true, approvedRate: Number(settings.feeRate), promptOpen: false });
+  } finally {
+    useBuilderFee.setState({ busy: false });
+  }
+}
+
+/** Revokes consent. New orders stop paying the fee; accepted orders keep their terms. */
+export async function revokeBuilderFee(session: PerpsSession): Promise<void> {
+  const settings = useBuilderFee.getState().settings;
+  useBuilderFee.setState({ busy: true });
+  try {
+    await session.revokeBuilderFee(settings?.builderAddress);
+    useBuilderFee.setState({ approved: false, approvedRate: 0, dismissed: true, promptOpen: false });
+  } finally {
+    useBuilderFee.setState({ busy: false });
+  }
+}

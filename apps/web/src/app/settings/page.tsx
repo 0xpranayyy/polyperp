@@ -27,6 +27,7 @@ import { pushToast } from '@/lib/toast-store';
 import { downloadCsv } from '@/lib/csv';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import { getSentryConsent, setSentryConsent, clearPerpsxBrowserData } from '@/lib/privacy';
+import { BuilderFeeSettingsSection } from '@/components/builder-fee-settings';
 import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
 import { rewardsApi, useRewardsStore } from '@/lib/rewards-client';
 import { CloudSyncSettings } from '@/components/cloud-sync-settings';
@@ -354,6 +355,7 @@ export default function SettingsPage() {
                 />
                 <AutoCancelStatusLine enabled={!!settings.trading.autoCancel} />
               </SettingSection>
+              <BuilderFeeSettingsSection />
             </>
           )}
 

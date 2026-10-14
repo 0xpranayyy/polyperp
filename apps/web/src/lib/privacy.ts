@@ -41,7 +41,7 @@ export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
-      if (key?.startsWith('px_rw_') || key?.startsWith('px_chart_drawings:')) localStorage.removeItem(key);
+      if (key?.startsWith('px_rw_') || key?.startsWith('px_chart_drawings:') || key?.startsWith('px_builder_fee_dismissed:')) localStorage.removeItem(key);
     }
   } catch { /* storage may be unavailable */ }
   // Sign this browser out of Rewards (HttpOnly cookie). Points stay on the server until the user leaves Rewards.

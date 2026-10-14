@@ -4,9 +4,10 @@ import 'server-only';
  * Operational switches for incidents. Two sources, either of which can pause:
  *
  * - Server environment variables (OPS_PAUSE_TRADING, OPS_PAUSE_WALLET_SETUP,
- *   OPS_NOTICE): change in Vercel, then redeploy.
- * - Vercel Edge Config items (opsPauseTrading, opsPauseWalletSetup, opsNotice),
- *   when EDGE_CONFIG is set: take effect within seconds, no deploy.
+ *   OPS_PAUSE_BUILDER_FEE, OPS_NOTICE): change in Vercel, then redeploy.
+ * - Vercel Edge Config items (opsPauseTrading, opsPauseWalletSetup,
+ *   opsPauseBuilderFee, opsNotice), when EDGE_CONFIG is set: take effect
+ *   within seconds, no deploy.
  *
  * See docs/RUNBOOK.md.
  */
@@ -15,6 +16,8 @@ export interface OpsFlags {
   tradingPaused: boolean;
   /** Block Polymarket wallet creation and relayer-signed funding. */
   walletSetupPaused: boolean;
+  /** Stop attributing new trading sessions to the PerpsX builder (no builder fee). */
+  builderFeePaused: boolean;
   /** Optional message shown to every visitor. */
   notice: string | null;
 }
@@ -30,6 +33,7 @@ export function envOpsFlags(): OpsFlags {
   return {
     tradingPaused: on(process.env.OPS_PAUSE_TRADING),
     walletSetupPaused: on(process.env.OPS_PAUSE_WALLET_SETUP),
+    builderFeePaused: on(process.env.OPS_PAUSE_BUILDER_FEE),
     notice: text(process.env.OPS_NOTICE),
   };
 }
@@ -70,6 +74,7 @@ export function mergeOpsFlags(env: OpsFlags, edge: Record<string, unknown>): Ops
   return {
     tradingPaused: env.tradingPaused || on(edge.opsPauseTrading),
     walletSetupPaused: env.walletSetupPaused || on(edge.opsPauseWalletSetup),
+    builderFeePaused: env.builderFeePaused || on(edge.opsPauseBuilderFee),
     notice: text(edge.opsNotice) ?? env.notice,
   };
 }

@@ -14,7 +14,8 @@ export type AuditAction =
   | 'position.tpsl'
   | 'deposit'
   | 'withdraw'
-  | 'settings.update';
+  | 'settings.update'
+  | 'builder_fee';
 
 export type AuditEntry = {
   id: string;

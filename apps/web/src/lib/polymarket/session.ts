@@ -13,6 +13,7 @@ import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, load
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { expiredLabelled, isProxyLimitError, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
+import { openTaggedSession, refreshBuilderApproval, useBuilderFee } from '@/lib/polymarket/builder-fee';
 
 export type { TradingSessionKey };
 
@@ -286,8 +287,13 @@ async function openSessionOnce(
     // On the fallback they would be another account's, so they are dropped.
     const existing = (allowResume ? resume : null) ?? loadStoredCredentials(resolved);
     const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
-    if (reusable) return { client, session: await client.openPerpsSession({ credentials: reusable }), resolved };
-    const create = () => client.openPerpsSession({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
+    // Tagged with the PerpsX builder only when the fee is switched on (see
+    // lib/polymarket/builder-fee.ts). Resumed sessions need the tag too:
+    // stored credentials do not carry attribution.
+    const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) =>
+      openTaggedSession((r) => client.openPerpsSession(r), request);
+    if (reusable) return { client, session: await open({ credentials: reusable }), resolved };
+    const create = () => open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
     try {
       return { client, session: await create(), resolved };
     } catch (err) {
@@ -337,6 +343,7 @@ async function openSessionOnce(
   saveStoredCredentials(opened.resolved, activeSession.credentials);
   startSessionListener(activeSession);
   notifySessionMeta();
+  void refreshBuilderApproval(activeSession);
   return activeSession;
 }
 
@@ -475,6 +482,7 @@ export async function closePolymarketSession() {
   activeSession = null;
   secureClient = null;
   lastWalletClient = null;
+  useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
   notifySessionMeta();
 }
 

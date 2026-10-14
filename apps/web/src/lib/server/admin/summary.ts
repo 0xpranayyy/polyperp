@@ -27,6 +27,7 @@ export function configChecklist(): { key: string; label: string; ok: boolean }[]
   return [
     { key: 'privy', label: 'Privy app id', ok: has('NEXT_PUBLIC_PRIVY_APP_ID') },
     { key: 'builder', label: 'Builder credentials (all three)', ok: has('POLY_BUILDER_API_KEY') && has('POLY_BUILDER_SECRET') && has('POLY_BUILDER_PASSPHRASE') },
+    { key: 'builder-fee', label: 'Perps builder fee settings (address + rate; switch is separate)', ok: has('PERPS_BUILDER_ADDRESS') && has('PERPS_BUILDER_FEE_RATE') },
     { key: 'session', label: 'Session secret (32+ characters)', ok: (process.env.REWARDS_JWT_SECRET?.trim().length ?? 0) >= 32 },
     { key: 'db', label: 'Database', ok: has('DATABASE_URL') && !process.env.DATABASE_URL!.startsWith('pglite:') },
     { key: 'redis', label: 'Shared rate limits (Upstash)', ok: (has('UPSTASH_REDIS_REST_URL') && has('UPSTASH_REDIS_REST_TOKEN')) || (has('KV_REST_API_URL') && has('KV_REST_API_TOKEN')) },

@@ -71,6 +71,12 @@ After the deploy, submit `https://www.perpsxdex.xyz/sitemap.xml` in both, and ch
 | `NEXT_PUBLIC_FF_CARD_ONRAMP` | `false` | Funding is enabled in the Privy dashboard |
 | `NEXT_PUBLIC_FF_ANALYTICS` | `false` | Web Analytics is enabled in Vercel |
 | `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED` | unset | Leave unset in production |
+| `PERPS_BUILDER_FEE_ENABLED` | `false` | Polymarket has registered and enabled the PerpsX Perps builder, confirmed the fee cap and terms in writing, `/legal/fees` and the Terms are approved by counsel, and the two settings below are set |
+| `PERPS_BUILDER_ADDRESS` | unset | The builder **account address** registered with Polymarket Perps (0x + 40 hex). Not the bytes32 `POLYMARKET_BUILDER_CODE` |
+| `PERPS_BUILDER_FEE_RATE` | unset | Fraction of filled notional, e.g. `0.0002` = 0.02%. Refused above `0.001` (typo guard) or above Polymarket's cap |
+| `PERPS_BUILDER_FEE_REQUIRED` | `false` | New positions need the trader's approval. Closing, reduce-only and cancels never do. Off = traders who do not approve trade without the fee |
+
+The builder fee is charged on every fill of a session tagged with the builder, including closes, but only for traders who approved it with a signature (Settings → Trading shows and revokes it). Traders pay the lower of Polymarket's cap and **the rate they approved**, not the configured rate. Changing `PERPS_BUILDER_FEE_RATE` asks everyone to approve the new rate. Until they do, traders who approved an earlier rate keep paying it (lowering the rate does not lower their fee until they re-approve), traders who never approved pay nothing, and in required mode neither can open new positions. Settings and the order ticket show the rate each trader actually pays. Pause it instantly with `opsPauseBuilderFee` (RUNBOOK → Pause switches). Live state: the `/admin` status strip.
 
 ## 6. Never set in production
 

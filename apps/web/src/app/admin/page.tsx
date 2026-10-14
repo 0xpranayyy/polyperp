@@ -23,6 +23,7 @@ interface Summary {
   address: string;
   role: 'operator' | 'viewer';
   ops: { tradingPaused: boolean; walletSetupPaused: boolean; notice: string | null };
+  builderFee: { active: { feeRate: string; required: boolean } | null; off: string | null };
   controlsConfigured: boolean;
   config: { key: string; label: string; ok: boolean }[];
   geo: { blocked: string[] };
@@ -276,6 +277,11 @@ export default function AdminPage() {
             ].filter((s) => s.show).map((s) => (
               <span key={s.text} className={clsx('rounded-full border px-2.5 py-1', s.tone === 'bad' ? 'border-red/40 text-red' : 'border-amber-300/40 text-amber-300')}>{s.text}</span>
             ))}
+            <span className="rounded-full border border-border px-2.5 py-1 text-text-muted" title="PerpsX builder fee on Polymarket Perps">
+              {data.builderFee.active
+                ? `Builder fee on · ${(Number(data.builderFee.active.feeRate) * 100).toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}%${data.builderFee.active.required ? ' · required' : ''}`
+                : `Builder fee off · ${(data.builderFee.off ?? '').replace(/_/g, ' ')}`}
+            </span>
             <span className="rounded-full border border-border px-2.5 py-1 text-text-muted">{data.role === 'operator' ? 'Operator' : 'Viewer'} · {data.deployment.environment}{data.deployment.commit ? ` · ${data.deployment.commit}` : ''}</span>
           </div>
 

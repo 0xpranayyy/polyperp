@@ -7,7 +7,7 @@ describe('ops flags', () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
   it('is open by default', async () => {
-    expect(await readOpsFlags()).toEqual({ tradingPaused: false, walletSetupPaused: false, notice: null });
+    expect(await readOpsFlags()).toEqual({ tradingPaused: false, walletSetupPaused: false, builderFeePaused: false, notice: null });
   });
 
   it('accepts common truthy spellings only', () => {
@@ -22,9 +22,9 @@ describe('ops flags', () => {
   });
 
   it('pauses if either source pauses; the Edge Config notice wins', () => {
-    const env = { tradingPaused: false, walletSetupPaused: true, notice: 'env' };
-    expect(mergeOpsFlags(env, { opsPauseTrading: true, opsNotice: 'edge' }))
-      .toEqual({ tradingPaused: true, walletSetupPaused: true, notice: 'edge' });
+    const env = { tradingPaused: false, walletSetupPaused: true, builderFeePaused: false, notice: 'env' };
+    expect(mergeOpsFlags(env, { opsPauseTrading: true, opsPauseBuilderFee: 'on', opsNotice: 'edge' }))
+      .toEqual({ tradingPaused: true, walletSetupPaused: true, builderFeePaused: true, notice: 'edge' });
     expect(mergeOpsFlags(env, {})).toEqual(env);
   });
 

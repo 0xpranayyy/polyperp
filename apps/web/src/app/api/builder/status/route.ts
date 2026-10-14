@@ -1,10 +1,24 @@
 import { NextResponse } from 'next/server';
 import { isBuilderConfigured, getBuilderCode } from '@/lib/server/builder';
+import { readBuilderFee } from '@/lib/server/builder-fee';
 
-/** Public status only — never returns the builder secret. */
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+/**
+ * Public status only — never returns the builder secret. `perpsFee` is null
+ * unless the PerpsX builder fee is switched on and Polymarket accepts it; its
+ * fields (builder address, rate) are public and shown to traders before they
+ * approve.
+ */
 export async function GET() {
-  return NextResponse.json({
-    attributionEnabled: isBuilderConfigured(),
-    builderCode: getBuilderCode(),
-  });
+  const fee = await readBuilderFee();
+  return NextResponse.json(
+    {
+      attributionEnabled: isBuilderConfigured(),
+      builderCode: getBuilderCode(),
+      perpsFee: fee.active,
+    },
+    { headers: { 'Cache-Control': 'no-store' } },
+  );
 }

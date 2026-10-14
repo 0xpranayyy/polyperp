@@ -5,6 +5,7 @@ import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRe
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
+import { builderFeeBlocksOrder, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -107,6 +108,10 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   }
   if (!opts.reduceOnly && isWalletRestricted()) {
     throw new TradingError('Wallet restricted', 'RESTRICTED');
+  }
+  if (builderFeeBlocksOrder(useBuilderFee.getState(), !!opts.reduceOnly)) {
+    useBuilderFee.setState({ promptOpen: true, dismissed: false });
+    throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
   }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');

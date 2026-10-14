@@ -11,6 +11,7 @@ export type TradingErrorCode =
   | 'RATE_LIMIT'
   | 'PAUSED'
   | 'RESTRICTED'
+  | 'FEE_APPROVAL'
   | 'UNKNOWN';
 
 export type TradingErrorPresentation = {
@@ -32,6 +33,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },
   PAUSED: { title: 'New orders are paused', detail: 'PerpsX has temporarily paused new orders. Closing positions and cancelling orders still work.', action: 'Check the notice at the top of the page and try again later.', retryable: false },
   RESTRICTED: { title: 'This wallet is restricted on PerpsX', detail: 'New positions cannot be opened from this wallet here. Closing positions, cancelling orders and withdrawing still work.', action: 'Contact the PerpsX team if you think this is a mistake.', retryable: false },
+  FEE_APPROVAL: { title: 'Approve the PerpsX fee first', detail: 'New positions on PerpsX need a one-time approval of the PerpsX fee. Nothing was sent. Closing positions and cancelling orders still work.', action: 'Approve the fee in the window that opened, then place the order again.', retryable: false },
   UNKNOWN: { title: 'Something went wrong', detail: 'The order could not be completed.', action: 'Check your open orders and try again if no order was created.', retryable: true },
 };
 

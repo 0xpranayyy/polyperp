@@ -17,6 +17,7 @@ Open tabs pick up a change within a minute.
 |---|---|
 | `opsPauseTrading` / `OPS_PAUSE_TRADING=true` | Blocks new and position-increasing orders, including scale orders and TWAP slices. Closing positions, reduce-only orders and cancellations keep working. |
 | `opsPauseWalletSetup` / `OPS_PAUSE_WALLET_SETUP=true` | `/api/funding/sign` returns 503: no new Polymarket wallets and no gasless funding. New users wait instead of falling back to their bare wallet. |
+| `opsPauseBuilderFee` / `OPS_PAUSE_BUILDER_FEE=true` | Turns the PerpsX builder fee off: new trading sessions are not attributed, so new orders pay no PerpsX fee. Applies to sessions opened after the change (a page load); a tab already open keeps its session until reloaded. Traders' approvals are kept and apply again when the pause is lifted. |
 | `opsNotice` / `OPS_NOTICE="…"` | Shows a banner on every page (max 280 characters). |
 
 Check the live state at `/api/ops/status`. To resume, set the items to `false` (and any env switch to `false`, then redeploy).

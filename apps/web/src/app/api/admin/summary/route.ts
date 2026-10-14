@@ -7,6 +7,7 @@ import { byAssetClass, monitorMarkets } from '@/lib/server/admin/market-monitor'
 import { growthMetrics } from '@/lib/server/admin/metrics';
 import { controlsConfigured } from '@/lib/server/admin/controls';
 import { readOpsFlags } from '@/lib/server/ops';
+import { readBuilderFee } from '@/lib/server/builder-fee';
 import { getPublicMarkets } from '@/lib/server/public-markets';
 import { parseCountryList } from '@/lib/geo';
 
@@ -19,8 +20,9 @@ export async function GET(req: NextRequest) {
   if (!gate.ok) return gate.response;
 
   const hasDb = !!process.env.DATABASE_URL?.trim();
-  const [ops, markets, db, growth] = await Promise.all([
+  const [ops, builderFee, markets, db, growth] = await Promise.all([
     readOpsFlags(),
+    readBuilderFee(),
     getPublicMarkets().then((ms) => {
       const rows = monitorMarkets(ms);
       return {
@@ -42,6 +44,7 @@ export async function GET(req: NextRequest) {
     address: gate.address,
     role: gate.role,
     ops,
+    builderFee,
     controlsConfigured: controlsConfigured(),
     config: configChecklist(),
     geo: { blocked: [...parseCountryList(process.env.GEO_BLOCKED_COUNTRIES)] },

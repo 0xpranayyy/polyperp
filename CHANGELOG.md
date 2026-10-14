@@ -6,6 +6,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Added
 
+- PerpsX builder fee on Polymarket Perps, **off by default**. When switched on, trading sessions are attributed to the PerpsX builder and traders who approve the fee (one signature, revocable in Settings → Trading) pay it on filled orders; traders who do not approve pay nothing. Optional "required" mode for new positions only; closing is never blocked. The server keeps it off unless Polymarket reports the builder registered and enabled and the rate within its cap, and it can be paused instantly with an Edge Config switch. The Fees page states the fee when it is on.
 - Rewards data protection: versioned database migrations, exact decimal points, an append-only points ledger enforced by database triggers, anonymous erasure records, and an integrity check (`npm run rewards:verify`).
 - Polymarket wallet setup for new users: one sign-in, wallet created and funded gaslessly through an authenticated, allow-listed server signer.
 - Polymarket account notifications in the header, with sounds for liquidation warnings.
