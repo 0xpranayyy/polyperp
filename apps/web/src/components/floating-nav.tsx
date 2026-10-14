@@ -132,12 +132,12 @@ export function FloatingNav() {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                aria-label="Search markets"
+                aria-keyshortcuts="Meta+K Control+K"
                 className="hidden sm:flex items-center gap-2 h-8 px-2.5 rounded-full border border-white/[0.08] text-text-muted text-xs hover:text-white hover:border-white/[0.14] hover:bg-white/[0.04] transition-all duration-300 focus-ring"
               >
                 <Search aria-hidden="true" size={14} />
-                <span className="hidden 2xl:inline">Search</span>
-                <kbd className="hidden 2xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-micro text-text-dim">⌘K</kbd>
+                <span className="sr-only 2xl:not-sr-only">Search</span><span className="sr-only"> markets</span>
+                <kbd aria-hidden="true" className="hidden 2xl:inline px-1.5 py-0.5 rounded-md bg-white/[0.06] text-micro text-text-dim">⌘K</kbd>
               </button>
 
               {token ? (

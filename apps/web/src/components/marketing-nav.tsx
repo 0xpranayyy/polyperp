@@ -60,13 +60,13 @@ function TickerChips({ className }: { className?: string }) {
             key={m.id}
             href={`/trade/${m.id}`}
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/[0.12] transition-colors"
-            aria-label={`${m.displaySymbol ?? m.symbol} mark price ${fmtPrice(m)}${hasChange ? `, ${up ? 'up' : 'down'} ${Math.abs(m.change24h).toFixed(2)}% in 24 hours` : ''}`}
+            title={`${m.displaySymbol ?? m.symbol} mark price`}
           >
             <span className="text-micro font-semibold text-text-dim group-hover:text-text-muted">{(m.displaySymbol ?? m.symbol).split('-')[0]}</span>
             <span className="font-data text-label tabular-nums text-white">{fmtPrice(m)}</span>
             {hasChange && (
               <span className={clsx('font-data text-micro tabular-nums', up ? 'text-green' : 'text-red')}>
-                {up ? '+' : ''}{m.change24h.toFixed(2)}%
+                {up ? '+' : ''}{m.change24h.toFixed(2)}%<span className="sr-only"> in 24 hours</span>
               </span>
             )}
           </Link>
@@ -216,12 +216,12 @@ export function MarketingNav() {
               <button
                 type="button"
                 onClick={() => setCommandOpen(true)}
-                aria-label="Search markets"
+                aria-keyshortcuts="Meta+K Control+K"
                 className="hidden md:inline-flex items-center gap-2 h-8 pl-2.5 pr-1.5 rounded-full border border-white/[0.08] text-text-muted text-xs hover:text-white hover:border-white/[0.14] hover:bg-white/[0.04] transition-all focus-ring"
               >
                 <Search aria-hidden="true" size={14} />
-                <span className="hidden lg:inline">Search</span>
-                <kbd className="inline-flex items-center gap-0.5 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-micro text-text-dim">
+                <span className="sr-only lg:not-sr-only">Search</span><span className="sr-only"> markets</span>
+                <kbd aria-hidden="true" className="inline-flex items-center gap-0.5 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-micro text-text-dim">
                   <Command aria-hidden="true" size={10} />K
                 </kbd>
               </button>

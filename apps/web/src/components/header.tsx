@@ -102,13 +102,13 @@ export function Header() {
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
-              aria-label="Search markets"
+              aria-keyshortcuts="Meta+K Control+K"
               className="flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:gap-2 sm:px-3 sm:py-1.5 rounded-full border border-border/80 text-text-muted text-sm hover:border-border-hover hover:text-white transition-all"
             >
               <Search aria-hidden="true" size={16} className="sm:hidden" />
               <Command aria-hidden="true" size={14} className="hidden sm:block" />
-              <span className="hidden sm:inline">Search</span>
-              <kbd className="hidden lg:inline ml-1 px-1.5 py-0.5 rounded-md bg-surface-2 text-micro text-text-dim">⌘K</kbd>
+              <span className="sr-only sm:not-sr-only">Search</span><span className="sr-only"> markets</span>
+              <kbd aria-hidden="true" className="hidden lg:inline ml-1 px-1.5 py-0.5 rounded-md bg-surface-2 text-micro text-text-dim">⌘K</kbd>
             </button>
 
             <Link

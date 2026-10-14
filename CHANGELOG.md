@@ -47,6 +47,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- On phones, the storage notice no longer covers the terminal's Long/Short buttons.
+- Screen-reader and voice-control names now include the visible text of the logo, the price chips and the search buttons (WCAG 2.5.3); axe reports no WCAG A/AA issues on the main pages.
 - A Polymarket wallet that PerpsX creates for a new user can now make its first deposit. The one-time approval step sends 17 approvals at once, and the funding signer refused any batch over 8.
 - On the terminal, pressing Enter on a focused button or link (Cancel, Close, a tab, Search) no longer submits the order ticket; it activates that control. The Enter shortcut still submits when no control is focused.
 - Dialogs, market search, the wallet setup prompt and the mobile docs menu now keep keyboard focus inside while open and return it to where it was when they close. Dialogs that opened already showing (keyboard shortcuts, team dashboard) previously did neither.

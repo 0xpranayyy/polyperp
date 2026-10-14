@@ -65,10 +65,14 @@ export function StorageNotice() {
       aria-label="Browser storage notice"
       className={clsx(
         'fixed left-1/2 z-[60] flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-[14px] sm:rounded-full border border-white/[0.1] bg-[#121212]/95 py-1.5 pl-4 pr-1.5 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)] backdrop-blur-xl',
-        // Sit above the app's bottom navigation on phones.
-        navMode === 'app'
-          ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
-          : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-4',
+        // Sit above the app's bottom navigation on phones, and on the
+        // terminal also above the Long/Short bar (mobile-trade-bar.tsx, below
+        // xl), which it otherwise covered on a first visit.
+        pathname?.startsWith('/trade/')
+          ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] xl:bottom-4'
+          : navMode === 'app'
+            ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
+            : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-4',
       )}
     >
       <p className="min-w-0 text-[12.5px] leading-tight text-white/65">
