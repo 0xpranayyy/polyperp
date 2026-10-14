@@ -46,6 +46,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- A Polymarket wallet that PerpsX creates for a new user can now make its first deposit. The one-time approval step sends 17 approvals at once, and the funding signer refused any batch over 8.
 - On the terminal, pressing Enter on a focused button or link (Cancel, Close, a tab, Search) no longer submits the order ticket; it activates that control. The Enter shortcut still submits when no control is focused.
 - Dialogs, market search, the wallet setup prompt and the mobile docs menu now keep keyboard focus inside while open and return it to where it was when they close. Dialogs that opened already showing (keyboard shortcuts, team dashboard) previously did neither.
 - The open mobile menu is fully opaque, so the page headline no longer shows through the links; Escape now closes it on the landing pages too.
@@ -74,6 +75,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ### Security
 
 - Funding signer restricted to the signed-in wallet and an explicit operation allow-list, with rate limits.
+- Gas-sponsored approvals are limited to pUSD and Polymarket's position tokens, approved only to Polymarket's own exchange, adapter and Perps deposit contracts. Any token could previously be approved to any spender.
 - CI now runs lint, all tests and a production dependency audit.
 
 ## Initial release
