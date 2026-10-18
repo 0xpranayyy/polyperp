@@ -92,4 +92,4 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Polymarket Perps trading interface: markets, order entry with TP/SL, positions, portfolio, wallet and history.
 - Wallet login with Privy and Perps session management.
 - Local CLOB API for development.
-- 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass. Merge and deployment are pending.
+- 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass; merged to `master` as `326a3bd`. Vercel deployment is blocked by an overdue team balance; the public URL remains disabled and migration v8 has not run there.
