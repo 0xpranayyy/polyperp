@@ -15,7 +15,7 @@ export async function GET() {
   const fee = await readBuilderFee();
   return NextResponse.json(
     {
-      attributionEnabled: isBuilderConfigured(),
+      builderCredentialsConfigured: isBuilderConfigured(),
       builderCode: getBuilderCode(),
       perpsFee: fee.active,
     },

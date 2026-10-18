@@ -4,8 +4,8 @@ export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK';
 /**
  * `close_only` and `settled` are the terminal statuses added 2026-09-27 for
- * instrument delisting. A parser that folds unknown statuses into `open`
- * leaves settled orders displayed as resting forever.
+ * instrument delisting. `unknown` preserves future venue states without
+ * claiming they are either resting or terminal.
  */
 export type OrderStatus =
   | 'pending'
@@ -15,7 +15,8 @@ export type OrderStatus =
   | 'cancelled'
   | 'rejected'
   | 'close_only'
-  | 'settled';
+  | 'settled'
+  | 'unknown';
 export type MarginMode = 'isolated' | 'cross';
 export type PositionSide = 'long' | 'short';
 export type KycTier = 0 | 1 | 2;

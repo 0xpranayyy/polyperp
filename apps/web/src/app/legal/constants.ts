@@ -1,1 +1,1 @@
-export const LAST_UPDATED = 'October 7, 2026';
+export const LAST_UPDATED = 'October 15, 2026';

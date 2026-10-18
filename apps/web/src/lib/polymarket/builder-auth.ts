@@ -1,21 +1,10 @@
 'use client';
 
 /**
- * Builder attribution status for the Polymarket Builders Program.
- *
- * The Builder secret stays server-side; the browser only learns whether
- * attribution is configured and the public builder code, via
- * /api/builder/status. Relayer requests are signed by /api/funding/sign.
- *
- * Attribution is what credits routed volume to our builder profile and puts us
- * on builders.polymarket.com, so it should be ON wherever it CAN be on. It is
- * therefore derived from whether the server actually holds credentials rather
- * than from a separate hand-set flag — the old NEXT_PUBLIC_BUILDER_ATTRIBUTION_
- * ENABLED default meant a correctly-configured deployment still routed every
- * order unattributed until someone remembered to flip it.
- *
- * `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED=false` still force-disables, for
- * environments that must not be attributed (local dev against mainnet, a fork).
+ * Builder integration configuration. Credential presence does not prove that
+ * Polymarket credits Perps orders; the separate Perps fee path is exposed only
+ * through `perpsFee`. The builder code is used by the Bridge integration.
+ * Secrets remain server-side.
  */
 
 const FORCE_DISABLED = process.env.NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED === 'false';
@@ -28,7 +17,7 @@ export interface PerpsBuilderFeeSettings {
 }
 
 export interface BuilderStatus {
-  attributionEnabled: boolean;
+  builderCredentialsConfigured: boolean;
   builderCode: string | null;
   perpsFee: PerpsBuilderFeeSettings | null;
 }
@@ -36,9 +25,9 @@ export interface BuilderStatus {
 let cached: BuilderStatus | null = null;
 let inflight: Promise<BuilderStatus> | null = null;
 
-const DISABLED: BuilderStatus = { attributionEnabled: false, builderCode: null, perpsFee: null };
+const DISABLED: BuilderStatus = { builderCredentialsConfigured: false, builderCode: null, perpsFee: null };
 
-/** Whether the server holds builder credentials. Cached for the session. */
+/** Whether the server holds builder credentials; this is not trade-credit status. */
 export async function fetchBuilderStatus(): Promise<BuilderStatus> {
   if (FORCE_DISABLED) return DISABLED;
   if (cached) return cached;
@@ -50,7 +39,7 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
       if (!res.ok) return DISABLED;
       const data = (await res.json()) as Partial<BuilderStatus>;
       return {
-        attributionEnabled: !!data.attributionEnabled,
+        builderCredentialsConfigured: data.builderCredentialsConfigured === true,
         builderCode: data.builderCode ?? null,
         perpsFee: parsePerpsFee(data.perpsFee),
       };

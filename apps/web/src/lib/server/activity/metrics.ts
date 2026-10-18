@@ -28,6 +28,8 @@ export interface SeriesPoint { t: string; pageViews: number; activeWallets: numb
 export interface ActivityOverview {
   period: Period;
   since: string;
+  generatedAt: string;
+  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
   current: Kpis;
   previous: Kpis;
   series: SeriesPoint[];
@@ -86,7 +88,7 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
   const seriesFrom = starts[0];
   const trunc = bucket === 'hour' ? "date_trunc('hour', at)" : "date_trunc('day', at at time zone 'UTC') at time zone 'UTC'";
 
-  const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified] = await Promise.all([
+  const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified, freshness] = await Promise.all([
     kpis(db, from, to),
     kpis(db, prevFrom, from),
     db.query<{ t: Date | string; wallets: unknown; volume: unknown; orders: unknown }>(
@@ -115,6 +117,13 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
     db.query<{ share: unknown }>(
       `select case when count(*) = 0 then null else (count(*) filter (where verified))::float / count(*) end as share
        from activity_events where at >= $1 and address is not null`, [from]),
+    db.query<{ latest_activity: Date | string | null; latest_page_view: Date | string | null; reported: unknown; wallet_events: unknown; unverified_wallet_events: unknown }>(
+      `select
+         (select max(at) from activity_events) as latest_activity,
+         (select max(hour) from page_views) as latest_page_view,
+         (select count(*) from activity_events where at >= $1 and at < $2) as reported,
+         (select count(*) from activity_events where at >= $1 and at < $2 and address is not null) as wallet_events,
+         (select count(*) from activity_events where at >= $1 and at < $2 and address is not null and not verified) as unverified_wallet_events`, [from, to]),
   ]);
 
   const key = (t: Date | string) => new Date(t).getTime();
@@ -124,6 +133,14 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
   return {
     period,
     since: from.toISOString(),
+    generatedAt: to.toISOString(),
+    freshness: {
+      latestActivityAt: freshness[0]?.latest_activity ? new Date(freshness[0].latest_activity).toISOString() : null,
+      latestPageViewHour: freshness[0]?.latest_page_view ? new Date(freshness[0].latest_page_view).toISOString() : null,
+      reportedEvents: n(freshness[0]?.reported),
+      walletEvents: n(freshness[0]?.wallet_events),
+      unverifiedWalletEvents: n(freshness[0]?.unverified_wallet_events),
+    },
     current,
     previous,
     series: starts.map((s) => {

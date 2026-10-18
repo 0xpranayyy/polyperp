@@ -105,7 +105,7 @@ export function chartLines(marketId: string, positions: Position[], orders: Orde
   }
   for (const o of orders) {
     if (o.marketId !== marketId) continue;
-    if (o.status !== 'open' && o.status !== 'partial' && o.status !== 'pending') continue;
+    if (o.status !== 'open' && o.status !== 'partial' && o.status !== 'pending' && o.status !== 'unknown') continue;
     if (o.tpsl) {
       // TP/SL act at the trigger price; their limit price is only used after triggering.
       const qty = o.tpsl.scope === 'position' ? 'position' : String(o.tpsl.armedQuantity ?? Math.max(0, o.size - (o.filledSize ?? 0)));

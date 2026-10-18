@@ -26,6 +26,7 @@ export async function eraseRewardsAccount(db: Db, address: string, reason: Erasu
       'insert into rewards_erasures (reason, lifetime_points, ledger_rows, fill_rows) values ($1, $2, $3, $4)',
       [reason, account.lifetime_points, counts.ledger, counts.fills]);
     await tx.query('select set_config($1, $2, true)', [ERASURE_SETTING, 'on']);
+    await tx.query('delete from kol_attributions where address = $1', [address]);
     await tx.query('delete from rewards_accounts where address = $1', [address]);
     await tx.query('select set_config($1, $2, true)', [ERASURE_SETTING, 'off']);
     return true;

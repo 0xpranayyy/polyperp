@@ -11,7 +11,9 @@ import { Section, shortAddr, timeAgo } from './shared';
 type Period = '24h' | '7d' | '30d';
 interface Kpis { pageViews: number; walletsConnected: number; activeTraders: number; newTraders: number; ordersPlaced: number; ordersFailed: number; fills: number; volume: number; deposits: number; depositUsd: number; withdrawals: number; withdrawalUsd: number }
 interface Overview {
-  available: boolean; period: Period; current: Kpis; previous: Kpis;
+  available: boolean; period: Period; generatedAt: string;
+  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
+  current: Kpis; previous: Kpis;
   series: { t: string; pageViews: number; activeWallets: number; volume: number; orders: number }[];
   funnel: { step: string; value: number }[];
   failures: { reason: string; count: number }[];
@@ -53,7 +55,7 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs size="sm" label="Period" tabs={[{ id: '24h', label: 'Last 24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]} active={period} onChange={(id) => setPeriod(id as Period)} />
-        <span className="text-[11px] text-text-dim">Compared with the previous {period === '24h' ? '24 hours' : period === '7d' ? '7 days' : '30 days'} · refreshes every 30 s</span>
+        <span className="text-[11px] text-text-dim">Compared with the previous {period === '24h' ? '24 hours' : period === '7d' ? '7 days' : '30 days'} · refreshed {data?.generatedAt ? timeAgo(data.generatedAt) : '—'} · auto refresh 30 s</span>
       </div>
 
       <Section title="PerpsX activity">
@@ -74,9 +76,19 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
           </dl>
         )}
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">
-          Reported by the PerpsX app (Polymarket has no builder attribution at a 0% fee).
-          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of wallet events came from a browser signed in as that wallet.</>}
+          PerpsX app reports these events; fills and notional are not reconciled to Polymarket records. Page loads are anonymous counts, not unique visitors.
+          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked events in this period came from a browser signed in as that wallet.</>}
         </p>
+      </Section>
+
+      <Section title="Data freshness and coverage">
+        <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x [&>div]:px-4 [&>div]:py-3">
+          <div><dt className="text-xs text-text-muted">Latest reported activity</dt><dd className="mt-1 font-data text-sm tabular-nums">{data?.freshness.latestActivityAt ? timeAgo(data.freshness.latestActivityAt) : 'No events yet'}</dd></div>
+          <div><dt className="text-xs text-text-muted">Latest page-load bucket</dt><dd className="mt-1 font-data text-sm tabular-nums">{data?.freshness.latestPageViewHour ? `${new Date(data.freshness.latestPageViewHour).toLocaleString([], { timeZone: 'UTC', dateStyle: 'medium', hour: '2-digit' })} UTC` : 'No page loads yet'}</dd></div>
+          <div><dt className="text-xs text-text-muted">Events received</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.reportedEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">in selected {period} period</dd></div>
+          <div><dt className="text-xs text-text-muted">Address-linked events without signed-in match</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.unverifiedWalletEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">of {num(data?.freshness.walletEvents ?? 0)} address-linked events</dd></div>
+        </dl>
+        <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Telemetry is sent by the browser and can be missed or altered. Use Polymarket account records to confirm executed orders, fills, fees, and positions.</p>
       </Section>
 
       <div className="grid gap-4 lg:grid-cols-2">

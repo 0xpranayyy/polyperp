@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { recordEvent } from '@/lib/server/admin/events';
+import { isSameOriginRequest } from '@/lib/server/funding/origin';
 import {
   FUND_NONCE_COOKIE, FUND_SESSION_COOKIE, FUND_SESSION_TTL_S, FundingAuthError,
   fundCookieOptions, issueFundSession, readFundSession, verifyFundSignIn, walletSetupEnabled,
@@ -17,6 +18,9 @@ export async function GET(req: NextRequest) {
 /** Exchange a signed SIWE message for a funding session cookie. */
 export async function POST(req: NextRequest) {
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
+  if (!isSameOriginRequest(req.headers.get('origin'), req.headers.get('host'))) {
+    return NextResponse.json({ error: 'forbidden_origin' }, { status: 403 });
+  }
   let body: { message?: unknown; signature?: unknown };
   try { body = await req.json(); } catch { return NextResponse.json({ error: 'bad_request' }, { status: 400 }); }
   if (typeof body.message !== 'string' || typeof body.signature !== 'string' || body.message.length > 2000) {
@@ -38,7 +42,10 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  if (!isSameOriginRequest(req.headers.get('origin'), req.headers.get('host'))) {
+    return NextResponse.json({ error: 'forbidden_origin' }, { status: 403 });
+  }
   const res = NextResponse.json({ ok: true });
   res.cookies.set(FUND_SESSION_COOKIE, '', fundCookieOptions(0));
   return res;

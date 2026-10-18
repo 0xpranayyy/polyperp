@@ -406,9 +406,14 @@ export function TradePanel({
         </div>
 
         {useTpSl && (
-          <div className="grid grid-cols-2 gap-2">
-            <Input label="Take profit" type="number" value={takeProfitPrice} onChange={(e) => setTakeProfitPrice(e.target.value)} />
-            <Input label="Stop loss" type="number" value={stopLossPrice} onChange={(e) => setStopLossPrice(e.target.value)} />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <Input label="Take profit" type="number" value={takeProfitPrice} onChange={(e) => setTakeProfitPrice(e.target.value)} />
+              <Input label="Stop loss" type="number" value={stopLossPrice} onChange={(e) => setStopLossPrice(e.target.value)} />
+            </div>
+            <p className="text-[11px] leading-relaxed text-text-dim">
+              Triggers use mark price and arm only after the entry fills completely. A partial fill can leave exposure without TP/SL protection.
+            </p>
           </div>
         )}
 

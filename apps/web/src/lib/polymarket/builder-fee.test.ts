@@ -3,7 +3,7 @@ import type { PerpsSession } from '@polymarket/client';
 
 const status = vi.hoisted(() => ({ perpsFee: null as null | { builderAddress: string; feeRate: string; required: boolean } }));
 vi.mock('@/lib/polymarket/builder-auth', () => ({
-  fetchBuilderStatus: async () => ({ attributionEnabled: true, builderCode: null, perpsFee: status.perpsFee }),
+  fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee }),
 }));
 
 const { approvalCovers, approvedRate, builderFeeBlocksOrder, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');

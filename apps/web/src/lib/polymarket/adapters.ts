@@ -152,10 +152,8 @@ export function perpsTradeToTrade(t: PerpsPublicTrade, marketId: string): Trade 
 }
 
 /**
- * Maps an exchange order status to our union. Unknown statuses resolve to
- * `cancelled` rather than `open`: a status we do not recognise is far more
- * likely to be a new terminal state than a new resting state, and showing a
- * dead order as live on the book is the worse failure.
+ * Maps an exchange order status to our union. Preserve unrecognized states as
+ * `unknown`; treating a new venue status as cancelled could hide a live order.
  */
 export function mapOrderStatus(raw: string, filled: number, total: number): Order['status'] {
   const partialOr = (fallback: Order['status']): Order['status'] =>
@@ -211,7 +209,7 @@ export function mapOrderStatus(raw: string, filled: number, total: number): Orde
       return 'settled';
 
     default:
-      return partialOr('cancelled');
+      return partialOr('unknown');
   }
 }
 

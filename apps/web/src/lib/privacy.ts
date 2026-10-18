@@ -4,7 +4,8 @@ export const SENTRY_CONSENT_KEY = 'perpsx:sentry-consent';
 const LOCAL_KEYS = [
   'perpsx:settings', 'perpsx:audit-log', 'perpsx:accounts',
   'polyperp:perps-credentials', 'polyperp:perps-account', 'polyperp', 'perpsx:sentry-consent', 'perpsx:storage-notice-dismissed',
-  'perpsx:watchlist', 'perpsx:price-alerts:v1', 'px_chart_indicators', 'px_twap_jobs', 'px_sync_meta',
+  'perpsx:watchlist', 'perpsx:price-alerts:v1', 'perpsx:funding-ops:v1', 'px_chart_indicators', 'px_twap_jobs', 'px_sync_meta',
+  'px_journal', 'px_share_hide_amounts',
 ];
 
 export function getSentryConsent(): boolean {
@@ -52,6 +53,9 @@ export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
   try {
     await fetch('/api/sync/session', { method: 'DELETE', credentials: 'same-origin' });
   } catch { /* sync may be disabled */ }
+  try {
+    await fetch('/api/kol/attribution', { method: 'DELETE', credentials: 'same-origin' });
+  } catch { /* attribution may be disabled */ }
   try {
     for (let i = sessionStorage.length - 1; i >= 0; i--) {
       const key = sessionStorage.key(i);

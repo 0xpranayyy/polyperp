@@ -6,6 +6,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Added
 
+- Internal KOL campaign tracking in `/admin`: creator, campaign and per-post link IDs; custom short codes; first-touch Rewards attribution; campaign/platform breakdown; paginated search and CSV export. Clicks are daily aggregates without stored IP/device identifiers. Browser-reported fills are labeled unverified and are not suitable for payouts.
 - Public status page at `/status`: live state of trading, wallet setup, the Polygon network and PerpsX accounts, 90-day uptime bars from checks every 5 minutes, pause switches shown automatically, and incidents with updates that the team publishes from the dashboard. `/api/status` and `/api/health` for external uptime monitors.
 - PerpsX builder fee on Polymarket Perps, **off by default**. When switched on, trading sessions are attributed to the PerpsX builder and traders who approve the fee (one signature, revocable in Settings → Trading) pay it on filled orders; traders who do not approve pay nothing. Optional "required" mode for new positions only; closing is never blocked. The server keeps it off unless Polymarket reports the builder registered and enabled and the rate within its cap, and it can be paused instantly with an Edge Config switch. The Fees page states the fee when it is on.
 - Rewards data protection: versioned database migrations, exact decimal points, an append-only points ledger enforced by database triggers, anonymous erasure records, and an integrity check (`npm run rewards:verify`).
@@ -48,6 +49,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Fixed
 
+- The Builder status API now reports whether credentials are configured, instead of implying that Perps trades are attributed. Unknown Perps order statuses remain visible instead of being mislabeled as canceled. The trade ticket explains that entry TP/SL triggers use mark price and do not arm until the entry is fully filled; partial fills may remain unprotected.
 - On phones, the storage notice no longer covers the terminal's Long/Short buttons.
 - Screen-reader and voice-control names now include the visible text of the logo, the price chips and the search buttons (WCAG 2.5.3); axe reports no WCAG A/AA issues on the main pages.
 - A Polymarket wallet that PerpsX creates for a new user can now make its first deposit. The one-time approval step sends 17 approvals at once, and the funding signer refused any batch over 8.
@@ -90,3 +92,4 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Polymarket Perps trading interface: markets, order entry with TP/SL, positions, portfolio, wallet and history.
 - Wallet login with Privy and Perps session management.
 - Local CLOB API for development.
+- 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass. Merge and deployment are pending.

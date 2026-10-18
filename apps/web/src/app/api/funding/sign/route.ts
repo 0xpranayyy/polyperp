@@ -5,6 +5,7 @@ import { readOpsFlags } from '@/lib/server/ops';
 import { recordEvent } from '@/lib/server/admin/events';
 import { FUND_SESSION_COOKIE, rateLimited, readFundSession, walletSetupEnabled } from '@/lib/server/funding/auth';
 import { checkRelayerRequest } from '@/lib/server/funding/policy';
+import { isSameOriginRequest } from '@/lib/server/funding/origin';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { isRestricted } from '@/lib/server/admin/users';
 
@@ -21,6 +22,9 @@ export const runtime = 'nodejs';
  */
 export async function POST(req: NextRequest) {
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
+  if (!isSameOriginRequest(req.headers.get('origin'), req.headers.get('host'))) {
+    return NextResponse.json({ error: 'forbidden_origin' }, { status: 403 });
+  }
   if ((await readOpsFlags()).walletSetupPaused) return NextResponse.json({ error: 'paused' }, { status: 503, headers: { 'Retry-After': '300' } });
   const signer = await readFundSession(req.cookies.get(FUND_SESSION_COOKIE)?.value);
   if (!signer) return NextResponse.json({ error: 'sign_in_required' }, { status: 401 });

@@ -81,4 +81,9 @@ describe('chart lines', () => {
       { price: 71_000, color: '#ff9f43', title: 'SL 0.5', style: 'dotted' },
     ]);
   });
+
+  it('keeps an unrecognized venue status visible as a potentially active order', () => {
+    const lines = chartLines('6', [], [order({ status: 'unknown' })], (n) => n.toString());
+    expect(lines).toEqual([{ price: 80_000, color: '#7cc4ff', title: 'Buy 0.75 @ 80000', style: 'dashed' }]);
+  });
 });

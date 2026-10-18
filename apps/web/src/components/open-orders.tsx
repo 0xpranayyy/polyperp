@@ -120,6 +120,9 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                   {o.status === 'pending' && (
                     <span className="text-xs text-amber-400">Pending</span>
                   )}
+                  {o.status === 'unknown' && (
+                    <span className="text-xs text-amber-400" title="Polymarket returned a status PerpsX does not recognize. Check the exchange before acting.">Status update needed</span>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">
                   {o.tpsl

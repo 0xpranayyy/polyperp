@@ -158,8 +158,8 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
     <Card className="!p-5">
       <h2 className="text-sm font-semibold mb-1">Invite traders</h2>
       <p className="text-xs text-text-muted mb-4">
-        Earn {Math.round(REWARDS_CONFIG.referralShare * 100)}% of the volume points your referrals earn. They get a {REWARDS_CONFIG.welcomeBonus}-point
-        welcome bonus after their first ${REWARDS_CONFIG.welcomeBonusVolumeUsd} of volume.
+        Earn {Math.round(REWARDS_CONFIG.referralShare * 100)}% of the volume points your referrals earn. They receive a {REWARDS_CONFIG.welcomeBonus}-point
+        bonus after ${REWARDS_CONFIG.welcomeBonusVolumeUsd.toLocaleString()} of their fill volume is recorded in Rewards.
       </p>
       <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-2 pl-3 pr-1 py-1">
         <code className="flex-1 min-w-0 truncate text-xs text-text-muted select-all">{link || profile.referralCode}</code>
@@ -171,7 +171,7 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
       <p className="sr-only" aria-live="polite">{copied ? 'Referral link copied' : ''}</p>
       <dl className="mt-5 grid grid-cols-3 gap-4">
         <div>
-          <dt className="text-xs text-text-muted">Traders referred</dt>
+          <dt className="text-xs text-text-muted">Joined with your code</dt>
           <dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count}</dd>
         </div>
         <div>

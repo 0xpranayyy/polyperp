@@ -13,6 +13,7 @@ import { ActivityOverview } from '@/components/admin/overview';
 import { UsersPanel } from '@/components/admin/users';
 import { DataPanel } from '@/components/admin/data';
 import { CampaignsPanel } from '@/components/admin/campaigns';
+import { KolCampaignsPanel } from '@/components/admin/kol-campaigns';
 import { StatusPanel } from '@/components/admin/status';
 
 type DayPoint = { day: string; value: number };
@@ -43,7 +44,7 @@ interface SentryData {
 }
 
 const TABS = [
-  { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Campaigns' }, { id: 'markets', label: 'Markets' },
+  { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Email campaigns' }, { id: 'kols', label: 'KOLs' }, { id: 'markets', label: 'Markets' },
   { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
   { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
@@ -363,6 +364,8 @@ export default function AdminPage() {
           {tab === 'data' && <DataPanel />}
 
           {tab === 'campaigns' && <CampaignsPanel role={data.role} />}
+
+          {tab === 'kols' && <KolCampaignsPanel role={data.role} />}
 
           {tab === 'status' && <StatusPanel role={data.role} />}
 

@@ -52,6 +52,17 @@ describe('joinRewards', () => {
     expect(again).toEqual({ created: false, referralCode: first.referralCode });
   });
 
+  it('handles two simultaneous joins for the same wallet idempotently', async () => {
+    const results = await Promise.all([
+      joinRewards(db, { address: A, now: NOW }),
+      joinRewards(db, { address: A, now: NOW }),
+    ]);
+    expect(results.filter((r) => r.created)).toHaveLength(1);
+    expect(results[0].referralCode).toBe(results[1].referralCode);
+    const profile = await getProfile(db, A, NOW);
+    expect(profile?.referralCode).toBe(results[0].referralCode);
+  });
+
   it('binds a valid referral, never a self-referral, and unlocks the referrer badge', async () => {
     const { referralCode } = await joinRewards(db, { address: A, now: NOW });
     await joinRewards(db, { address: B, referralCode, now: NOW });

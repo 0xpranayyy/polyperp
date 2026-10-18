@@ -10,7 +10,7 @@ import {
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
-import { clearReferral, pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
+import { captureReferral, clearReferral, pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
 
 function JoinPanel() {
@@ -20,8 +20,13 @@ function JoinPanel() {
   const sessionAddress = useRewardsStore((s) => s.address);
   const refresh = useRewardsStore((s) => s.refresh);
   const [busy, setBusy] = useState(false);
-  const referral = typeof window === 'undefined' ? null : pendingReferral();
+  const [referral, setReferral] = useState<string | null>(null);
   const otherWallet = !!sessionAddress && !!address && sessionAddress !== address.toLowerCase();
+
+  useEffect(() => {
+    captureReferral(window.location.search);
+    setReferral(pendingReferral());
+  }, []);
 
   const join = async () => {
     if (!walletClient || !address) return;
@@ -33,9 +38,12 @@ function JoinPanel() {
       }
       if (!joined) {
         const res = await rewardsApi.join({ referralCode: pendingReferral() });
-        clearReferral();
         if (res.created) pushToast('Welcome to PerpsX Rewards. Your fills now earn points.', 'success');
       }
+      // A successfully authenticated existing account cannot accept this code;
+      // clear it too, so it cannot leak to another wallet on this browser.
+      clearReferral();
+      setReferral(null);
       await refresh({ force: true });
     } catch (err) {
       const rejected = err instanceof Error && /reject|denied|cancel/i.test(err.message);

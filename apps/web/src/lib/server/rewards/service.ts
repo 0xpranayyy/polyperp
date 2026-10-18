@@ -247,28 +247,30 @@ export async function joinRewards(db: Db, input: JoinInput): Promise<{ created: 
       if (row && row.address !== address) referrer = row.address;
     }
 
-    let code = '';
-    for (let i = 0; i < 8 && !code; i++) {
-      const candidate = makeReferralCode(input.random);
-      const taken = await tx.query('select 1 from rewards_accounts where referral_code = $1', [candidate]);
-      if (!taken.length) code = candidate;
-    }
-    if (!code) throw new RewardsError('referral_code_exhausted', 500);
-
     const tradingAccount = input.tradingAccount && /^0x[0-9a-fA-F]{40}$/.test(input.tradingAccount)
       ? input.tradingAccount.toLowerCase()
       : null;
-    await tx.query(
-      `insert into rewards_accounts (address, trading_account, referral_code, referred_by, joined_at)
-       values ($1, $2, $3, $4, $5)`,
-      [address, tradingAccount, code, referrer, new Date(input.now)],
-    );
+    for (let i = 0; i < 8; i++) {
+      const candidate = makeReferralCode(input.random);
+      const inserted = await tx.query(
+        `insert into rewards_accounts (address, trading_account, referral_code, referred_by, joined_at)
+         values ($1, $2, $3, $4, $5) on conflict do nothing returning referral_code`,
+        [address, tradingAccount, candidate, referrer, new Date(input.now)],
+      );
+      if (inserted.length) {
+        if (referrer) {
+          const derived = await refreshDerived(tx, referrer, input.now, []);
+          await refreshTotals(tx, referrer, derived.seasons);
+        }
+        return { created: true, referralCode: candidate };
+      }
 
-    if (referrer) {
-      const derived = await refreshDerived(tx, referrer, input.now, []);
-      await refreshTotals(tx, referrer, derived.seasons);
+      // A simultaneous join for this address may have won while this request
+      // was generating its code. Return that committed account idempotently.
+      const raced = await getAccount(tx, address);
+      if (raced) return { created: false, referralCode: raced.referral_code };
     }
-    return { created: true, referralCode: code };
+    throw new RewardsError('referral_code_exhausted', 500);
   });
 }
 

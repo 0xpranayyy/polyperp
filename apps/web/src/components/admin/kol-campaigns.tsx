@@ -1,0 +1,197 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Copy, Download, ExternalLink, Pause, Play, Plus, Search } from 'lucide-react';
+import { Button, Card, Input, Skeleton } from '@/components/ui';
+import { Dialog } from '@/components/ui/dialog';
+import { downloadCsv } from '@/lib/csv';
+import { fmtUsd } from '@/lib/format-market';
+import { pushToast } from '@/lib/toast-store';
+import { Section } from './shared';
+
+type LinkRow = { id: number; code: string; label: string; platform: string; destinationPath: string; active: boolean; clicks: number; signups: number; orderWallets: number; reportedFills: number; reportedVolume: number; createdAt: string };
+type CampaignRow = {
+  id: number; creatorId: number; creatorName: string; creatorSlug: string; creatorStatus: string;
+  name: string; platform: string; status: string; startsAt: string | null; endsAt: string | null; createdAt: string;
+  clicks: number; signups: number; connectedWallets: number; orderWallets: number;
+  reportedFillWallets: number; reportedFills: number; reportedVolume: number; returnedAfter7d: number; links: LinkRow[];
+};
+type Creator = { id: number; name: string; slug: string; status: string };
+type Data = { available: boolean; trackingReady: boolean; page: number; pageSize: number; total: number; period: string; attributionWindowDays: number; campaigns: CampaignRow[]; creators: Creator[] };
+
+const blank = { creatorId: '', creatorName: '', creatorSlug: '', campaignName: '', platform: 'x', linkCode: '', linkLabel: 'Main link', destinationPath: '/markets' };
+const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+const errors: Record<string, string> = { slug_or_code_in_use: 'That KOL URL or code is already taken.', attribution_unavailable: 'Attribution signing is not configured on the server.', forbidden: 'This action needs an operator wallet.', invalid_destination: 'Use a PerpsX path such as /markets or /trade/6.', invalid_date_range: 'End time must be after start time.' };
+
+async function request(path: string, method = 'GET', body?: Record<string, unknown>) {
+  const res = await fetch(path, { method, cache: 'no-store', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(errors[String(data.error)] ?? String(data.error ?? `HTTP ${res.status}`).replace(/_/g, ' '));
+  return data;
+}
+
+export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
+  const [data, setData] = useState<Data | null>(null);
+  const [page, setPage] = useState(1);
+  const [period, setPeriod] = useState('30d');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<CampaignRow | null>(null);
+  const [form, setForm] = useState(blank);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const q = new URLSearchParams({ page: String(page), pageSize: '25', period, q: query });
+      const next = await request(`/api/admin/kol-campaigns?${q}`) as Data;
+      setData(next);
+      setEditing((current) => current ? next.campaigns.find((row) => row.id === current.id) ?? null : null);
+      return next;
+    } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not load KOL campaigns', 'error'); return null; }
+  }, [page, period, query]);
+  useEffect(() => { void load(); }, [load]);
+
+  const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
+  const create = async () => {
+    setBusy(true);
+    try {
+      await request('/api/admin/kol-campaigns', 'POST', {
+        ...(form.creatorId ? { creatorId: Number(form.creatorId) } : { creatorName: form.creatorName, creatorSlug: form.creatorSlug }),
+        campaignName: form.campaignName, platform: form.platform, linkCode: form.linkCode,
+        linkLabel: form.linkLabel, destinationPath: form.destinationPath,
+      });
+      pushToast('KOL campaign created', 'success'); setCreateOpen(false); setForm(blank); await load();
+    } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not create campaign', 'error'); }
+    finally { setBusy(false); }
+  };
+
+  const mutate = async (path: string, body: Record<string, unknown>, success: string) => {
+    setBusy(true);
+    try { await request(path, 'PATCH', body); pushToast(success, 'success'); await load(); }
+    catch (e) { pushToast(e instanceof Error ? e.message : 'Update failed', 'error'); }
+    finally { setBusy(false); }
+  };
+
+  if (!data) return <Skeleton className="h-64 w-full" />;
+  if (!data.available) return <Card><p className="text-sm text-text-muted">KOL attribution needs the database.</p></Card>;
+  const operator = role === 'operator';
+  const campaignRows = data.campaigns;
+
+  return (
+    <div className="space-y-4">
+      <Card className="space-y-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div><p className="font-medium">KOL campaigns</p><p className="mt-1 text-xs text-text-muted">Manage hundreds of creators, campaigns, custom referral IDs, and post-level links.</p></div>
+          <div className="flex gap-2">
+            <select aria-label="Attribution reporting period" value={period} onChange={(e) => { setPeriod(e.target.value); setPage(1); }} className="h-9 rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-xs text-white focus-ring">
+              <option value="7d">7 days</option><option value="30d">30 days</option><option value="90d">90 days</option><option value="all">All time</option>
+            </select>
+            <Button size="sm" disabled={!operator} onClick={() => { setForm(blank); setCreateOpen(true); }}><Plus aria-hidden="true" size={14} />New KOL campaign</Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 text-[11px] text-text-dim">
+          <span>First-touch attribution · {data.attributionWindowDays}-day window</span><span>·</span>
+          <span>Clicks include repeat visits and may include bots; no IP or device identifiers stored</span><span>·</span>
+          <span>Sign-ups count Rewards joins only</span><span>·</span>
+          <span>Fill metrics are browser-reported, not Polymarket-reconciled; do not use for payouts</span>
+        </div>
+      </Card>
+      {!data.trackingReady && <Card className="border-red/30 text-sm text-red">KOL link attribution is not active: the server needs a 32-character REWARDS_JWT_SECRET. Existing referral links are unaffected.</Card>}
+
+      <Section title={`Campaigns · ${data.total.toLocaleString()}`} actions={<div className="flex items-center gap-2">
+        <label className="relative"><Search aria-hidden="true" size={13} className="absolute left-2 top-2.5 text-text-dim" /><input aria-label="Search KOL campaigns" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setQuery(search.trim()); setPage(1); } }} placeholder="Search KOL or campaign" className="h-8 w-44 rounded-[var(--radius-control)] border border-white/[0.09] bg-black pl-7 pr-2 text-xs text-white focus-ring" /></label>
+        <Button size="sm" variant="ghost" onClick={() => { setQuery(search.trim()); setPage(1); }}>Search</Button>
+        {campaignRows.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-links-${period}.csv`, ['creator', 'creator_id', 'campaign', 'campaign_id', 'campaign_platform', 'link_label', 'link_id', 'referral_id', 'link_platform', 'click_requests', 'rewards_signups', 'signed_order_wallets', 'reported_fills_unverified', 'reported_volume_unverified'], campaignRows.flatMap((c) => c.links.map((l) => [c.creatorName, c.creatorId, c.name, c.id, c.platform, l.label, l.id, l.code, l.platform, l.clicks, l.signups, l.orderWallets, l.reportedFills, l.reportedVolume])))}><Download aria-hidden="true" size={13} />Link CSV</Button>}
+      </div>}>
+        {campaignRows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No KOL campaigns match this search.</p> : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[980px] text-xs">
+              <thead className="text-text-muted"><tr className="border-b border-border">{['KOL / campaign', 'Links', 'Click requests', 'Rewards joins', 'Order wallets', 'Reported fills', 'Reported volume*', '7d return'].map((h, i) => <th key={h} scope="col" className={`px-3 py-2 font-medium ${i > 1 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+              <tbody>{campaignRows.map((c) => (
+                <tr key={c.id} className="cursor-pointer border-b border-border/60 hover:bg-white/[0.03]" onClick={() => setEditing(c)}>
+                  <td className="px-3 py-3"><span className="font-medium">{c.creatorName}</span><span className="block text-text-dim">KOL ID: {c.creatorSlug} · {c.name} · {c.platform} · {c.status}</span></td>
+                  <td className="px-3 py-3 text-left font-data tabular-nums">{c.links.length}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.clicks.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.signups.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.orderWallets.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.reportedFills.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{fmtUsd(c.reportedVolume)}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.returnedAfter7d.toLocaleString()}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+        <div className="flex items-center justify-between border-t border-border px-4 py-2 text-xs text-text-muted">
+          <span>Page {data.page} of {Math.max(1, Math.ceil(data.total / data.pageSize))}</span>
+          <div className="flex gap-2"><Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button><Button size="sm" variant="ghost" disabled={page >= Math.ceil(data.total / data.pageSize)} onClick={() => setPage((p) => p + 1)}>Next</Button></div>
+        </div>
+      </Section>
+
+      {createOpen && <Dialog open onClose={() => setCreateOpen(false)} title="Create KOL campaign" size="xl">
+        <div className="space-y-3">
+          <label className="block text-xs text-text-muted">Creator
+            <select value={form.creatorId} onChange={(e) => set({ creatorId: e.target.value })} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring">
+              <option value="">Create a new KOL</option>{data.creators.map((c) => <option key={c.id} value={c.id}>{c.name} · {c.slug} · {c.status}</option>)}
+            </select>
+          </label>
+          {!form.creatorId && <div className="grid gap-3 sm:grid-cols-2"><Input label="KOL name" value={form.creatorName} onChange={(e) => set({ creatorName: e.target.value })} maxLength={100} placeholder="Creator name" /><Input label="KOL internal ID" value={form.creatorSlug} onChange={(e) => set({ creatorSlug: slug(e.target.value) })} maxLength={40} placeholder="creator-name" /></div>}
+          <div className="grid gap-3 sm:grid-cols-2"><Input label="Campaign name" value={form.campaignName} onChange={(e) => set({ campaignName: e.target.value })} maxLength={100} placeholder="Beta announcement" /><Input label="Platform" value={form.platform} onChange={(e) => set({ platform: e.target.value })} maxLength={40} placeholder="x, telegram, youtube" /></div>
+          <div className="grid gap-3 sm:grid-cols-2"><Input label="Custom referral ID / short-link code" value={form.linkCode} onChange={(e) => set({ linkCode: slug(e.target.value) })} maxLength={40} placeholder="creator-x-post-1" /><Input label="Link label (post or placement)" value={form.linkLabel} onChange={(e) => set({ linkLabel: e.target.value })} maxLength={80} placeholder="Pinned X post" /></div>
+          <Input label="PerpsX destination path" value={form.destinationPath} onChange={(e) => set({ destinationPath: e.target.value })} maxLength={300} placeholder="/markets" />
+          <p className="text-[11px] text-text-dim">The tracked URL will be /r/{form.linkCode || 'your-code'}. Create a separate link ID for each post or channel. External redirect URLs are not allowed.</p>
+          <div className="flex justify-end gap-2 border-t border-border pt-3"><Button size="sm" variant="ghost" onClick={() => setCreateOpen(false)}>Cancel</Button><Button size="sm" loading={busy} disabled={!operator || !form.campaignName || !form.platform || !form.linkLabel || !form.linkCode || (!form.creatorId && (!form.creatorName || !form.creatorSlug))} onClick={() => void create()}>Create campaign</Button></div>
+        </div>
+      </Dialog>}
+
+      {editing && <CampaignDetail campaign={editing} operator={operator} busy={busy} onClose={() => setEditing(null)} onMutate={mutate} onChanged={load} />}
+    </div>
+  );
+}
+
+function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged }: { campaign: CampaignRow; operator: boolean; busy: boolean; onClose: () => void; onMutate: (path: string, body: Record<string, unknown>, success: string) => Promise<void>; onChanged: () => Promise<unknown> }) {
+  const [name, setName] = useState(campaign.name);
+  const [platform, setPlatform] = useState(campaign.platform);
+  const [status, setStatus] = useState(campaign.status);
+  const [creatorName, setCreatorName] = useState(campaign.creatorName);
+  const [newLink, setNewLink] = useState({ code: '', label: '', platform: campaign.platform, destinationPath: '/markets' });
+  const [adding, setAdding] = useState(false);
+  const appOrigin = typeof window === 'undefined' ? '' : window.location.origin;
+  const toggleLink = async (link: LinkRow) => onMutate(`/api/admin/kol-links/${link.id}`, { label: link.label, code: link.code, platform: link.platform, destinationPath: link.destinationPath, active: !link.active }, link.active ? 'Link paused' : 'Link enabled');
+  const toggleCreator = async () => onMutate(`/api/admin/kols/${campaign.creatorId}`, { name: creatorName, status: campaign.creatorStatus === 'active' ? 'paused' : 'active' }, campaign.creatorStatus === 'active' ? 'KOL paused' : 'KOL enabled');
+  const saveCampaign = async () => onMutate(`/api/admin/kol-campaigns/${campaign.id}`, { name, platform, status, startsAt: campaign.startsAt, endsAt: campaign.endsAt }, 'Campaign updated');
+  const addLink = async () => {
+    setAdding(true);
+    try {
+      await request(`/api/admin/kol-campaigns/${campaign.id}/links`, 'POST', newLink);
+      pushToast('Tracking link added', 'success'); setNewLink({ code: '', label: '', platform: campaign.platform, destinationPath: '/markets' }); await onChanged(); onClose();
+    } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not add link', 'error'); }
+    finally { setAdding(false); }
+  };
+  const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); pushToast('Link copied', 'success'); } catch { pushToast(url, 'info'); } };
+
+  return <Dialog open onClose={onClose} title={`${campaign.creatorName} · ${campaign.name}`} size="xl">
+    <div className="space-y-4 text-sm">
+      <div className="grid gap-3 sm:grid-cols-2"><Input label="KOL name" value={creatorName} onChange={(e) => setCreatorName(e.target.value)} maxLength={100} /><div className="flex items-end gap-2"><Button size="sm" variant="secondary" disabled={!operator || creatorName === campaign.creatorName} onClick={() => void onMutate(`/api/admin/kols/${campaign.creatorId}`, { name: creatorName, status: campaign.creatorStatus }, 'KOL updated')}>Save KOL</Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleCreator()}>{campaign.creatorStatus === 'active' ? <><Pause size={13} />Pause KOL</> : <><Play size={13} />Resume KOL</>}</Button></div></div>
+      <div className="grid gap-3 sm:grid-cols-3"><Input label="Campaign" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /><Input label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={40} /><label className="block text-xs text-text-muted">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring"><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label></div>
+      <Button size="sm" variant="secondary" disabled={!operator || busy || (name === campaign.name && platform === campaign.platform && status === campaign.status)} onClick={() => void saveCampaign()}>Save campaign</Button>
+      <Section title={`Tracking links (${campaign.links.length})`}>
+        {campaign.links.map((link) => {
+          const url = `${appOrigin}/r/${link.code}`;
+          return <div key={link.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2 last:border-0">
+            <div className="min-w-0"><p className="font-medium">{link.label} <span className="ml-1 text-[10px] text-text-dim">ID {link.id} · {link.platform} · {link.active ? 'active' : 'paused'}</span></p><a href={url} target="_blank" rel="noreferrer" className="break-all font-data text-[11px] text-text-muted underline-offset-2 hover:underline">{url}<ExternalLink aria-hidden="true" size={10} className="ml-1 inline" /></a><p className="text-[10px] text-text-dim">Destination {link.destinationPath} · {link.clicks.toLocaleString()} clicks · {link.signups} Rewards joins · {link.orderWallets} order wallets · {link.reportedFills} reported fills · {fmtUsd(link.reportedVolume)} reported</p></div>
+            <div className="flex gap-1"><Button size="sm" variant="ghost" aria-label={`Copy ${link.label} link`} onClick={() => void copy(url)}><Copy aria-hidden="true" size={13} /></Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleLink(link)}>{link.active ? <><Pause aria-hidden="true" size={12} />Pause</> : <><Play aria-hidden="true" size={12} />Enable</>}</Button></div>
+          </div>;
+        })}
+        <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-[1fr_1fr_0.7fr_1fr_auto]"><Input label="Referral ID / short code" value={newLink.code} onChange={(e) => setNewLink((v) => ({ ...v, code: slug(e.target.value) }))} maxLength={40} placeholder="creator-telegram" /><Input label="Placement label" value={newLink.label} onChange={(e) => setNewLink((v) => ({ ...v, label: e.target.value }))} maxLength={80} placeholder="Telegram bio" /><Input label="Platform" value={newLink.platform} onChange={(e) => setNewLink((v) => ({ ...v, platform: e.target.value.toLowerCase() }))} maxLength={40} placeholder="telegram" /><Input label="Destination" value={newLink.destinationPath} onChange={(e) => setNewLink((v) => ({ ...v, destinationPath: e.target.value }))} maxLength={300} /><Button size="sm" className="self-end" loading={adding} disabled={!operator || !newLink.code || !newLink.label || !newLink.platform} onClick={() => void addLink()}><Plus aria-hidden="true" size={13} />Add link</Button></div>
+      </Section>
+      <div className="rounded-lg border border-amber-300/20 bg-amber-300/[0.04] p-3 text-xs text-amber-100/80">
+        <p className="font-medium">Metric definitions</p>
+        <p className="mt-1">{campaign.signups} Rewards sign-ups attributed; {campaign.connectedWallets} signed wallet connections; {campaign.orderWallets} signed accounts with a reported order; {campaign.reportedFillWallets} signed accounts with reported fills; {campaign.returnedAfter7d} returned after seven days.</p>
+        <p className="mt-1">Reported fill volume: {fmtUsd(campaign.reportedVolume)} ({campaign.reportedFills} fill events). This is browser-reported activity, not reconciled to Polymarket fills; it is not suitable for payouts or revenue accounting.</p>
+      </div>
+      <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
+    </div>
+  </Dialog>;
+}

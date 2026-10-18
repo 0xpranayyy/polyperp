@@ -20,6 +20,7 @@ export interface AccountExport {
   email: { email: string; verifiedAt: string | null; prefs: unknown; sentNotifications: number } | null;
   syncedPreferences: Record<string, { updatedAt: number; value: unknown }>;
   activity: Record<string, unknown>[];
+  campaignAttribution: Record<string, unknown> | null;
 }
 
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v);
@@ -38,8 +39,12 @@ export async function exportAccountData(db: Db, address: string, now = Date.now(
     db.query<{ n: string | number }>('select count(*) as n from email_sends where address = $1', [a]),
     db.query<{ key: string; value: unknown; updated_at: string | number }>('select key, value, updated_at from user_prefs where address = $1', [a]),
   ]);
-  const activity = await db.query<Record<string, unknown>>(
-    'select at, type, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at', [a]);
+  const [activity, campaignRows] = await Promise.all([
+    db.query<Record<string, unknown>>(
+      'select at, type, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at', [a]),
+    db.query<Record<string, unknown>>(
+      'select creator_id, campaign_id, link_id, first_click_at, attributed_at, created_at from kol_attributions where address = $1', [a]),
+  ]);
   const e = emailRows[0];
   return {
     address: a,
@@ -47,6 +52,7 @@ export async function exportAccountData(db: Db, address: string, now = Date.now(
     rewards: { account: account ? clean(account) : null, ledger: ledger.map(clean), fills: fills.map(clean), achievements: achievements.map(clean), seasonTotals: seasonTotals.map(clean) },
     email: e ? { email: e.email, verifiedAt: (iso(e.verified_at) as string | null) ?? null, prefs: typeof e.prefs === 'string' ? JSON.parse(e.prefs) : e.prefs, sentNotifications: Number(sends[0]?.n ?? 0) } : null,
     activity: activity.map(clean),
+    campaignAttribution: campaignRows[0] ? clean(campaignRows[0]) : null,
     syncedPreferences: Object.fromEntries(prefs.map((p) => [p.key, { updatedAt: Number(p.updated_at), value: typeof p.value === 'string' ? JSON.parse(p.value) : p.value }])),
   };
 }

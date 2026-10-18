@@ -259,6 +259,75 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists status_incident_updates_incident on status_incident_updates(incident_id, at);
     `,
   },
+  {
+    version: 8,
+    name: 'KOL campaign attribution',
+    sql: `
+      create table if not exists kol_creators (
+        id bigserial primary key,
+        name text not null check (length(name) between 1 and 100),
+        slug text not null unique check (slug ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'),
+        status text not null default 'active' check (status in ('active', 'paused')),
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      );
+      create index if not exists kol_creators_status_created on kol_creators(status, created_at desc);
+
+      create table if not exists kol_campaigns (
+        id bigserial primary key,
+        creator_id bigint not null references kol_creators(id),
+        name text not null check (length(name) between 1 and 100),
+        platform text not null check (length(platform) between 1 and 40),
+        status text not null default 'active' check (status in ('active', 'paused', 'ended')),
+        starts_at timestamptz,
+        ends_at timestamptz,
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        check (ends_at is null or starts_at is null or ends_at > starts_at)
+      );
+      create index if not exists kol_campaigns_creator_created on kol_campaigns(creator_id, created_at desc);
+      create index if not exists kol_campaigns_status_dates on kol_campaigns(status, starts_at, ends_at);
+
+      create table if not exists kol_links (
+        id bigserial primary key,
+        campaign_id bigint not null references kol_campaigns(id),
+        code text not null unique check (code ~ '^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$'),
+        label text not null check (length(label) between 1 and 80),
+        platform text not null check (length(platform) between 1 and 40),
+        destination_path text not null default '/' check (destination_path like '/%' and destination_path not like '//%' and destination_path !~ '[[:space:]]'),
+        active boolean not null default true,
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      );
+      create index if not exists kol_links_campaign_created on kol_links(campaign_id, created_at desc);
+
+      -- Clicks are aggregated by UTC day and link; no IP, user agent or raw click identifier is retained.
+      create table if not exists kol_link_click_daily (
+        day text not null check (day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'),
+        link_id bigint not null references kol_links(id),
+        clicks integer not null default 0 check (clicks >= 0),
+        primary key (day, link_id)
+      );
+      create index if not exists kol_link_click_daily_link_day on kol_link_click_daily(link_id, day desc);
+
+      -- First-touch attribution is separate from user-to-user Rewards referrals and awards no points.
+      create table if not exists kol_attributions (
+        address text primary key check (address ~ '^0x[0-9a-f]{40}$'),
+        creator_id bigint not null references kol_creators(id),
+        campaign_id bigint not null references kol_campaigns(id),
+        link_id bigint not null references kol_links(id),
+        first_click_at timestamptz not null,
+        attributed_at timestamptz not null default now(),
+        created_at timestamptz not null default now()
+      );
+      create index if not exists kol_attributions_campaign_created on kol_attributions(campaign_id, created_at desc);
+      create index if not exists kol_attributions_creator_created on kol_attributions(creator_id, created_at desc);
+      create index if not exists kol_attributions_link_created on kol_attributions(link_id, created_at desc);
+    `,
+  },
 ];
 
 export interface MigrationResult {
