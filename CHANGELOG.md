@@ -4,6 +4,10 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Changed
+
+- Reuse an unexpired Polymarket trading session when users sign out and back in on the same browser. Renewal is no longer triggered by a background timer; users can renew from the session indicator, or approve a new session after expiry. Added an explicit per-browser revoke action in Settings → Privacy.
+
 ### Added
 
 - Internal KOL campaign tracking in `/admin`: creator, campaign and per-post link IDs; custom short codes; first-touch Rewards attribution; campaign/platform breakdown; paginated search and CSV export. Clicks are daily aggregates without stored IP/device identifiers. Browser-reported fills are labeled unverified and are not suitable for payouts.

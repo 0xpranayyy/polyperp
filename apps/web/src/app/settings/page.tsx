@@ -454,7 +454,7 @@ export default function SettingsPage() {
                 />
               </SettingSection>
               <SettingSection title="Stored on this device">
-                <p className="text-xs leading-relaxed text-text-muted mb-3">PerpsX keeps preferences, account labels and roles, a capped audit log, app session state, Polymarket trading-session credentials, and temporary order identifiers in browser storage. Clearing this data signs you out and removes saved settings and local records.</p>
+                <p className="text-xs leading-relaxed text-text-muted mb-3">PerpsX keeps preferences, account labels and roles, a capped audit log, app session state, Polymarket trading-session credentials, and temporary order identifiers in browser storage. Signing out keeps this browser’s trading key for reuse until it expires. Clear data attempts to revoke it first when the trading session is active; if you are already signed out, revoke it from Trading sessions before clearing browser storage.</p>
                 <Button variant="secondary" size="sm" onClick={() => setConfirmClear(true)}>Clear PerpsX data</Button>
                 <Dialog
                   open={confirmClear}

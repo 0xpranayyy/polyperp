@@ -14,7 +14,6 @@ import { AnalyticsMount } from '@/components/analytics';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
 import { LiquidationWatcher } from '@/components/liquidation-watcher';
-import { SessionRenewTimer } from '@/components/session-renew-timer';
 import { RewardsSync } from '@/components/rewards-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { PageViewTracker } from '@/components/page-view-tracker';
@@ -58,7 +57,6 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
       <QueryClientProvider client={queryClient}>
         <WalletAuthSync />
         <PolymarketSessionSync />
-        <SessionRenewTimer />
         <LiquidationWatcher />
         <AutoCancelGuard />
         <WalletSetupPrompt />

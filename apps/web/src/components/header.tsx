@@ -69,10 +69,12 @@ export function Header() {
   const unrealizedPnl = positions.reduce((s, p) => s + p.unrealizedPnl, 0);
 
   const handleLogout = () => {
-    logout();
-    if (authenticated) void privyLogout();
     setMenuOpen(false);
-    router.push('/');
+    void (async () => {
+      if (authenticated) await privyLogout();
+      logout();
+      router.push('/');
+    })();
   };
 
   return (

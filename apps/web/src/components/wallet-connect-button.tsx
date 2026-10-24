@@ -22,7 +22,7 @@ export function WalletConnectButton({
   label = 'Connect',
   className,
 }: WalletConnectButtonProps) {
-  const { ready, authenticated, login, logout, user } = usePrivy();
+  const { ready, authenticated, login, logout: privyLogout, user } = usePrivy();
   const token = useStore((s) => s.token);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
   const [privyTimedOut, setPrivyTimedOut] = useState(false);
@@ -128,7 +128,12 @@ export function WalletConnectButton({
   return (
     <button
       type="button"
-      onClick={() => logout()}
+      onClick={() => {
+        void (async () => {
+          await privyLogout();
+          useStore.getState().logout();
+        })();
+      }}
       className={clsx(
         'inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-2 border border-border text-sm font-medium hover:border-border-hover transition-all',
         className,

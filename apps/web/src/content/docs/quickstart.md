@@ -13,11 +13,12 @@ Select **Connect** in the top bar. PerpsX uses Privy for wallet connection, so y
 
 ## 2. Open a trading session
 
-The first time you open [The Terminal](/trade/6), PerpsX asks your wallet to sign a message that creates a **trading session**. The session lets the terminal place and cancel orders for you.
+The first time you open [The Terminal](/trade/6), PerpsX asks your wallet to sign a message that creates a **trading session**. The session lets the terminal place and cancel orders for you. On this browser, PerpsX reuses the approved session until it expires (up to 7 days), so signing out and back in should not ask for approval again.
 
 - One signature, no transaction, no gas.
 - Sessions last **7 days** and PerpsX offers to renew one in its final hour.
-- Clearing PerpsX data in **Settings → Privacy** revokes the session when it can.
+- Signing out of PerpsX keeps this browser's key so you can resume without another approval. On a shared device, open **Settings → Privacy → Trading sessions** and choose **Revoke this browser** to end its access at Polymarket; a future sign-in will need a new approval.
+- Clearing browser data alone cannot revoke a key at Polymarket. Revoke it from **Settings → Privacy → Trading sessions** before clearing data when possible.
 
 > [!TIP]
 > The session indicator in the top bar shows whether a session is active and when it expires.

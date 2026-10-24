@@ -105,9 +105,11 @@ export const useStore = create<AppState>()(
       },
 
       logout: () => {
-        void import('@/lib/polymarket/session').then(({ closePolymarketSession, setStoredCredentials }) => {
+        // App sign-out ends this tab's in-memory session, but keeps the local
+        // delegated key so the same browser can resume it without another
+        // wallet approval. Revoke the key explicitly from Settings → Privacy.
+        void import('@/lib/polymarket/session').then(({ closePolymarketSession }) => {
           void closePolymarketSession();
-          setStoredCredentials(null);
         });
         set({ token: null, user: null, wallet: null, positions: [], recentFills: [] });
       },

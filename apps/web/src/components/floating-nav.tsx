@@ -85,10 +85,12 @@ export function FloatingNav() {
   if (isAuthPage) return null;
 
   const handleLogout = () => {
-    logout();
-    if (authenticated) void privyLogout();
     setMobileNavOpen(false);
-    router.push('/');
+    void (async () => {
+      if (authenticated) await privyLogout();
+      logout();
+      router.push('/');
+    })();
   };
 
   return (

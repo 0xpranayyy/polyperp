@@ -37,7 +37,6 @@ export function WalletAuthSync() {
     if (!authenticated) {
       if (token) {
         void closePolymarketSession();
-        setStoredCredentials(null);
         logout();
       }
       return;
@@ -49,9 +48,9 @@ export function WalletAuthSync() {
 
     const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
     const meta = getSessionMeta();
-    const needsRenew = sameWallet && (meta.expired || meta.nearExpiry);
+    const needsRenew = sameWallet && meta.expired;
 
-    if (sameWallet && meta.connected && !meta.expired && !meta.nearExpiry) return;
+    if (sameWallet && meta.connected && !meta.expired) return;
     if (signing.current) return;
     // Waiting for the user to set up their Polymarket wallet (WalletSetupPrompt).
     if (walletSetupRequired) return;
