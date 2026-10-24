@@ -49,6 +49,23 @@ export async function readWalletPusd(polymarketWallet: string): Promise<bigint> 
   });
 }
 
+/** Estimate the Polygon gas for a direct pUSD transfer and read the sender's POL balance. */
+export async function preflightPolygonPusdTransfer(owner: string, amount: bigint) {
+  const client = publicClientFor(polygon);
+  const request = {
+    account: owner as `0x${string}`,
+    to: PUSD_ADDRESS as `0x${string}`,
+    data: encodeFunctionData({ abi: erc20Abi, functionName: 'transfer', args: ['0x000000000000000000000000000000000000dEaD', amount] }),
+  };
+  const [availablePol, gasPrice] = await Promise.all([
+    client.getBalance({ address: owner as `0x${string}` }),
+    client.getGasPrice(),
+  ]);
+  let gas: bigint;
+  try { gas = await client.estimateGas(request); } catch { gas = BigInt(65_000); }
+  return { availablePol, estimatedGas: (gas * gasPrice * BigInt(13)) / BigInt(10) };
+}
+
 export interface SourceBalances { token: bigint; native: bigint }
 
 export async function readSourceBalances(asset: BridgeAsset, owner: string): Promise<SourceBalances> {

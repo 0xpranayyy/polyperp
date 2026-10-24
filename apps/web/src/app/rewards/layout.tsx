@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { PRIVATE_PAGE, pageMetadata, rewardsPublic } from '@/lib/seo';
+import { BetaPageGate } from '@/lib/server/beta/page-gate';
 
 // Indexed only while the program is open to the public.
 export const metadata: Metadata = rewardsPublic()
@@ -8,5 +9,5 @@ export const metadata: Metadata = rewardsPublic()
   : { ...PRIVATE_PAGE, title: 'Rewards' };
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return children;
+  return <BetaPageGate allowRecovery>{children}</BetaPageGate>;
 }

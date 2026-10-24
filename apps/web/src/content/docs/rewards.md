@@ -5,12 +5,14 @@ category: rewards
 order: 1
 ---
 
-PerpsX Rewards turns your trading activity into **points**. Joining is optional and takes one free wallet signature. There is no transaction and no gas.
+PerpsX Rewards is available during the private beta. Joining is optional and takes one free wallet signature. There is no transaction and no gas. Trading-volume points and trading-based referral credits are currently paused while PerpsX implements wallet-ownership verification for fills.
 
 > [!IMPORTANT]
 > Points have **no cash value**. They are not a token, security or claim on PerpsX, cannot be transferred or sold, and may be adjusted or reset. See the [Rewards terms](/legal/rewards).
 
 ## Earning points
+
+No new fill-based points, trading quests, streaks, achievements or trading-based referral credits are awarded during this pause. Existing Rewards history remains stored and has not been recalculated. Do not treat historic volume or point totals as independently verified trading activity.
 
 {{rewards-earning}}
 
@@ -32,14 +34,14 @@ One-off badges for milestones such as your first maker fill, five different mark
 
 ## Referrals
 
-Share your link from the Rewards page. You earn a share of the volume points your referrals earn, and they get a welcome bonus after their first trading volume.
+You can share a referral link from the Rewards page. Trading-based referral credits are paused until fill ownership can be verified.
 
 ## How fills are checked
 
-While PerpsX is open, your browser reports your own fills to Rewards about once a minute. Each fill is accepted only if its **trade ID, price, size and time** match Polymarket's public trade record. Each side of a trade can earn points for one account only.
+The current public trade tape can confirm that a fill happened and match its **trade ID, price, size and time**, but it does not identify the wallet that made it. For that reason, fill syncing and fill-based awards are paused until ownership can be independently verified.
 
 > [!NOTE]
-> The public record does not identify traders, so this check proves a trade happened, not who made it. The leaderboard says so. Claiming fills that are not yours, trading with yourself or farming referrals can lead to points being removed.
+> Existing point totals and past claims have not been retroactively verified or recalculated. Do not rely on them as proof of wallet-owned trading activity or for payouts.
 
 ## Leaving
 

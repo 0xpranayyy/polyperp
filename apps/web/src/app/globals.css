@@ -34,10 +34,11 @@
   --color-red: #ff5252;
   --color-red-dim: #ff525220;
   --color-accent: #ffffff;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-terminal-mono), ui-monospace, SFMono-Regular, monospace;
-  /* Numbers use Inter with tabular figures (as Polymarket Perps does); monospace is for code only. */
-  --font-data: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  /* Use installed system fonts so production builds do not depend on Google Fonts being reachable. */
+  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
+  /* Numbers use the same system sans stack with tabular figures; monospace is for code only. */
+  --font-data: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
   --radius-control: 0.875rem;
   --radius-panel: 1.25rem;
   --radius-pill: 9999px;
@@ -121,6 +122,82 @@ input[type="range"] { accent-color: white; }
 .dot-grid-fine {
   background-image: radial-gradient(circle, rgba(255, 255, 255, 0.07) 1px, transparent 1px);
   background-size: 14px 14px;
+}
+
+.landing-hero__backdrop::before,
+.landing-hero__backdrop::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.landing-hero__backdrop::before {
+  inset: 0;
+  background:
+    radial-gradient(ellipse 40rem 26rem at 50% 18%, rgba(201, 255, 51, 0.075), transparent 72%),
+    radial-gradient(ellipse 56rem 28rem at 50% 78%, rgba(201, 255, 51, 0.035), transparent 74%);
+}
+
+.landing-hero__backdrop::after {
+  inset: 16rem 0 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+  background-size: 72px 72px;
+  mask-image: linear-gradient(to bottom, transparent, #000 18%, #000 58%, transparent 96%);
+  opacity: 0.48;
+}
+
+@media (max-width: 767px) {
+  .landing-hero__backdrop::before {
+    background:
+      radial-gradient(ellipse 24rem 22rem at 50% 16%, rgba(201, 255, 51, 0.065), transparent 74%),
+      radial-gradient(ellipse 34rem 22rem at 50% 78%, rgba(201, 255, 51, 0.028), transparent 76%);
+  }
+
+  .landing-hero__backdrop::after {
+    inset-block-start: 20rem;
+    background-size: 56px 56px;
+    opacity: 0.34;
+  }
+}
+
+.landing-hero__preview-stage {
+  position: relative;
+  isolation: isolate;
+}
+
+.landing-hero__preview-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 8% -2% -7%;
+  border-radius: 2rem;
+  background: radial-gradient(ellipse at 52% 48%, rgba(201, 255, 51, 0.13), rgba(113, 151, 20, 0.045) 42%, transparent 74%);
+  filter: blur(34px);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .landing-hero__preview-stage::before {
+    inset: 12% -2% -4%;
+    filter: blur(28px);
+    opacity: 0.55;
+  }
+}
+
+@media (min-width: 1280px) {
+  .landing-hero__backdrop::before {
+    background:
+      radial-gradient(ellipse 38rem 30rem at 73% 48%, rgba(201, 255, 51, 0.07), transparent 73%),
+      radial-gradient(ellipse 30rem 26rem at 10% 38%, rgba(201, 255, 51, 0.025), transparent 76%);
+  }
+
+  .landing-hero__backdrop::after {
+    inset: 4rem 0 2rem 26%;
+    mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 72%, transparent 100%);
+  }
 }
 
 .landing-panel {

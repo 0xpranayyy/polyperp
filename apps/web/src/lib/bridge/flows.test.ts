@@ -20,6 +20,7 @@ import {
 } from './flows';
 import { deserialize, type DepositOp, type FundingOp, type OpAction, type WithdrawOp } from './ops';
 import { validateDepositAmount } from '@/lib/polymarket/funding';
+import { setBetaClientStatus } from '@/lib/beta-client';
 
 const assets = parseSupportedAssets(liveAssets);
 const find = (chainId: string, symbol: string) => assets.find((a) => a.chainId === chainId && a.symbol === symbol)!;
@@ -77,7 +78,7 @@ function harness(): Harness {
   const deps: FundingDeps = {
     bridge: {
       async createDepositAddresses(w) { calls.push(`deposit-addresses:${w}`); return ADDRS; },
-      async createWithdrawalAddresses(r) { calls.push(`withdraw-addresses:${r.toChainId}:${r.recipient}`); return WD_ADDRS; },
+      async createWithdrawalAddresses(r) { calls.push(`withdraw-addresses:${r.toChainId}:${r.recipient}`); return { addresses: WD_ADDRS, sponsorshipGrant: null }; },
       async getQuote(r: QuoteRequest) { calls.push(`quote:${r.fromChainId}->${r.toChainId}:${r.fromAmountBaseUnit}`); return { ...state.quote, at: state.t }; },
       async getStatus(a) { calls.push(`status:${a}`); return { transactions: state.status }; },
     },
@@ -104,6 +105,7 @@ function harness(): Harness {
     },
     wallet: {
       async readPusd() { return state.walletPusd; },
+      async withdrawalPreflight() { return { mode: 'relayed', walletType: 'deposit-wallet' }; },
       async transferPusd(to, amount) {
         calls.push(`transfer:${to}:${amount}`);
         if (state.transferResult === 'reject') throw rejection();
@@ -132,7 +134,12 @@ const tx = (over: Partial<BridgeTransaction>): BridgeTransaction => ({
 });
 
 let h: Harness;
-beforeEach(() => { h = harness(); });
+beforeEach(() => {
+  // These flow tests model an already-authorized beta user. Access gating is
+  // exercised separately by beta-client and server authorization tests.
+  setBetaClientStatus('active');
+  h = harness();
+});
 
 describe('deposit from another wallet or exchange (QR)', () => {
   it('creates bridge addresses for the Polymarket wallet and picks the chain family', async () => {
@@ -252,6 +259,18 @@ describe('withdraw to an external chain', () => {
     const r = await review();
     expect(r.quote.estToTokenBaseUnit).toBe('9998226');
     expect(h.calls.some((c) => c.startsWith('withdraw-addresses'))).toBe(false);
+  });
+
+  it('blocks an EOA review before Perps withdrawal when the estimated Polygon fee exceeds POL balance', async () => {
+    h.deps.wallet.withdrawalPreflight = async () => ({ mode: 'direct', walletType: 'eoa', estimatedGas: BigInt(2), availablePol: BigInt(1), sufficient: false });
+    await expect(review()).rejects.toMatchObject({ code: 'insufficient' });
+    expect(h.calls.some((c) => c.startsWith('perps-withdraw'))).toBe(false);
+  });
+
+  it('keeps a direct EOA gas estimate and balance in the review data', async () => {
+    h.deps.wallet.withdrawalPreflight = async () => ({ mode: 'direct', walletType: 'eoa', estimatedGas: BigInt(2), availablePol: BigInt(3), sufficient: true });
+    const result = await review();
+    expect(result.transferPreflight).toMatchObject({ mode: 'direct', sufficient: true, estimatedGas: BigInt(2), availablePol: BigInt(3) });
   });
 
   it('runs both stages and sends Polygon pUSD to the EVM bridge address even for a Solana destination', async () => {

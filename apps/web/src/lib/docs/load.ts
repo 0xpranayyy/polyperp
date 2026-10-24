@@ -2,7 +2,7 @@ import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Marked, type Tokens } from 'marked';
-import { REWARDS_CONFIG, TIERS } from '@polyperp/shared';
+import { TIERS } from '@polyperp/shared';
 import { SHORTCUT_GROUPS } from '@/lib/shortcuts';
 import { DOC_CATEGORIES, type DocCategoryId, type DocMeta } from './categories';
 
@@ -49,13 +49,8 @@ const DIRECTIVES: Record<string, () => string> = {
   'rewards-earning': () => [
     '| Activity | Points |',
     '| --- | --- |',
-    `| Trading volume | 1 point per $${REWARDS_CONFIG.usdPerPoint} of notional |`,
-    `| Maker fills | ×${REWARDS_CONFIG.makerMultiplier} on volume points |`,
-    `| Daily volume cap | ${REWARDS_CONFIG.dailyVolumeCap.toLocaleString('en-US')} volume points per UTC day |`,
-    `| Streak bonus | ${REWARDS_CONFIG.streakBonusPerDay} × streak length from day ${REWARDS_CONFIG.streakBonusFromDay}, up to ${REWARDS_CONFIG.streakBonusCap} per day |`,
-    `| Referrals | ${Math.round(REWARDS_CONFIG.referralShare * 100)}% of your referrals' volume points |`,
-    `| Welcome bonus (referred traders) | ${REWARDS_CONFIG.welcomeBonus} points after $${REWARDS_CONFIG.welcomeBonusVolumeUsd} of volume |`,
-    '| Liquidations and settlements | 0 |',
+    '| Fill-based awards | Paused until wallet ownership can be independently verified |',
+    '| Existing Rewards history | Retained; not retroactively recalculated |',
   ].join('\n'),
 };
 

@@ -24,6 +24,7 @@ function memoryStore(): BackupStore & { objects: Map<string, string> } {
 
 function verifier(tape: PublicTrade[]): TradeVerifier {
   return {
+    ownershipVerified: true,
     verify: (fills: ClaimedFill[]) => verifyAgainstTape(fills, async (_id, start, end) => ({
       trades: tape.filter((t) => t.timestamp >= start && t.timestamp <= end), complete: true })),
     assetClass: async () => 'crypto',

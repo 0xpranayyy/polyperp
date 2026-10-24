@@ -12,6 +12,7 @@
     "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web && npm run typecheck -w @polyperp/backup",
     "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web && npm run test -w @polyperp/backup",
     "rewards:migrate": "tsx scripts/rewards-migrate.ts",
+    "builder-earnings:worker": "tsx scripts/perps-builder-earnings-worker.ts",
     "rewards:verify": "tsx scripts/rewards-verify.ts",
     "rewards:restore": "tsx scripts/rewards-restore.ts",
     "smoke:mainnet": "node scripts/smoke-mainnet.mjs",
@@ -37,6 +38,12 @@
   },
   "overrides": {
     "axios": "^1.20.0",
-    "next": { "postcss": "^8.5.28" }
+    "next": {
+      "postcss": "^8.5.28"
+    }
+  },
+  "dependencies": {
+    "@neon/config": "^1.9.3",
+    "@neon/env": "^1.6.4"
   }
 }

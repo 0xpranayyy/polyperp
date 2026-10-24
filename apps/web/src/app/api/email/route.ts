@@ -5,12 +5,15 @@ import { rateLimited } from '@/lib/server/rate-limit';
 import { emailFeatureEnabled, prefsFrom, sendVerificationEmail } from '@/lib/server/email/notify';
 import { gateEmail, originOf } from '@/lib/server/email/http';
 import { DEFAULT_PREFS, getSubscription, maskEmail, normalizeEmail, removeSubscription, RESEND_COOLDOWN_MS, startVerification, updatePrefs } from '@/lib/server/email/subscriptions';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Email notification status for the signed-in wallet. */
 export async function GET(req: NextRequest) {
+  const beta = await requireBetaApi(req, { recovery: true });
+  if (!beta.ok) return beta.response;
   if (!emailFeatureEnabled()) return NextResponse.json({ enabled: false }, { headers: noStore });
   const address = await sessionAddress(req);
   if (!address) return NextResponse.json({ enabled: true, signedIn: false }, { headers: noStore });
@@ -26,6 +29,8 @@ export async function GET(req: NextRequest) {
 
 /** Add or change the email and send a confirmation link. */
 export async function POST(req: NextRequest) {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const gate = await gateEmail(req);
   if (!gate.ok) return gate.response;
   const address = gate.address!;
@@ -53,6 +58,8 @@ export async function POST(req: NextRequest) {
 
 /** Change which emails are sent. */
 export async function PATCH(req: NextRequest) {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const gate = await gateEmail(req);
   if (!gate.ok) return gate.response;
   const db = await rewardsDb();
@@ -65,6 +72,8 @@ export async function PATCH(req: NextRequest) {
 
 /** Remove the email and its send history. */
 export async function DELETE(req: NextRequest) {
+  const beta = await requireBetaApi(req, { recovery: true });
+  if (!beta.ok) return beta.response;
   const gate = await gateEmail(req);
   if (!gate.ok) return gate.response;
   await removeSubscription(await rewardsDb(), gate.address!);

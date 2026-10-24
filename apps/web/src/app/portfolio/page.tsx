@@ -19,6 +19,7 @@ import { fmtPrice } from '@/lib/format-market';
 import { timeAgo, usd } from '@/lib/format-account';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
 import { ArrowUpRight, ChevronRight, Wallet } from 'lucide-react';
+import { useBetaClientStatus } from '@/lib/beta-client';
 
 const INTERVAL_MAP: Record<ReturnType<typeof rangeToQuery>['interval'], PerpsPnlInterval> = {
   '1h': PerpsPnlInterval.OneHour,
@@ -27,6 +28,7 @@ const INTERVAL_MAP: Record<ReturnType<typeof rangeToQuery>['interval'], PerpsPnl
 };
 
 export default function PortfolioPage() {
+  const betaStatus = useBetaClientStatus();
   const account = useAccountData(15_000);
   const { wallet, positions, fills } = account;
   const markets = useStableMarkets(5_000);
@@ -78,8 +80,8 @@ export default function PortfolioPage() {
           title="Portfolio"
           description="Balances, open positions, equity and recent fills for your Polymarket account."
           actions={<>
-            <Button asChild variant="secondary" size="sm"><Link href="/wallet"><Wallet aria-hidden="true" size={14} />Deposit</Link></Button>
-            <Button asChild size="sm"><Link href={DEFAULT_TRADE_HREF}>The Terminal<ArrowUpRight aria-hidden="true" size={14} /></Link></Button>
+            {betaStatus !== 'recovery_only' && <Button asChild variant="secondary" size="sm"><Link href="/wallet"><Wallet aria-hidden="true" size={14} />Deposit</Link></Button>}
+            {betaStatus !== 'recovery_only' && <Button asChild size="sm"><Link href={DEFAULT_TRADE_HREF}>The Terminal<ArrowUpRight aria-hidden="true" size={14} /></Link></Button>}
           </>}
         />
 

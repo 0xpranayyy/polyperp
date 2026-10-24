@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { createWalletClient, custom, type WalletClient } from 'viem';
 import { polygon } from 'viem/chains';
@@ -18,8 +18,10 @@ export function usePolymarketWalletClient() {
   const [walletClient, setWalletClient] = useState<WalletClient | null>(null);
   const [building, setBuilding] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const walletsRef = useRef(wallets);
   walletsRef.current = wallets;
+  const retryWallet = useCallback(() => setRetryNonce((n) => n + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -84,7 +86,7 @@ export function usePolymarketWalletClient() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [authenticated, address]);
+  }, [authenticated, address, retryNonce]);
 
   const walletReady = !!walletClient;
   const walletLoading = building;
@@ -98,6 +100,7 @@ export function usePolymarketWalletClient() {
     walletLoading,
     /** Wallet is connected but a signer could not be built within the timeout — show a retry, not a spinner. */
     walletFailed: failed,
+    retryWallet,
     privyReady,
   };
 }

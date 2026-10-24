@@ -19,6 +19,7 @@ const LEARN = [
   { label: 'FAQ', href: '/#faq' },
   { label: 'Fees', href: '/legal/fees' },
   { label: 'Risk disclosure', href: '/legal/risk' },
+  { label: 'Whitepaper', href: '/whitepaper' },
   { label: 'Status', href: '/status' },
 ];
 const LEGAL = [

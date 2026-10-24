@@ -291,7 +291,7 @@ async function openSessionOnce(
     // lib/polymarket/builder-fee.ts). Resumed sessions need the tag too:
     // stored credentials do not carry attribution.
     const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) =>
-      openTaggedSession((r) => client.openPerpsSession(r), request);
+      openTaggedSession((r) => client.openPerpsSession(r), request, resolved);
     if (reusable) return { client, session: await open({ credentials: reusable }), resolved };
     const create = () => open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
     try {
@@ -482,7 +482,7 @@ export async function closePolymarketSession() {
   activeSession = null;
   secureClient = null;
   lastWalletClient = null;
-  useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
+  useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false, selfBuilderAccount: false });
   notifySessionMeta();
 }
 

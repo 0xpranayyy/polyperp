@@ -13,9 +13,16 @@ export default function Error({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const chunkLoadError = error.name === 'ChunkLoadError' || /loading chunk \d+ failed/i.test(error.message);
+
   useEffect(() => {
     Sentry.captureException(error);
   }, [error]);
+
+  const retry = () => {
+    if (chunkLoadError) window.location.reload();
+    else reset();
+  };
 
   // Raw messages can expose internals (URLs, stack hints); show them only in development.
   const detail = process.env.NODE_ENV === 'development' && error.message
@@ -34,7 +41,7 @@ export default function Error({
         <p className="mb-6 rounded-full border border-white/[0.08] px-3 py-1 font-mono text-micro text-text-dim">Ref {error.digest}</p>
       )}
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <Button onClick={reset}>Try again</Button>
+        <Button onClick={retry}>{chunkLoadError ? 'Reload app' : 'Try again'}</Button>
         <Button asChild variant="secondary"><Link href="/markets">Markets</Link></Button>
       </div>
     </div>

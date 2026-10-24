@@ -4,6 +4,7 @@ import { RewardsError } from '@/lib/server/rewards/service';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { rateLimited } from '@/lib/server/rate-limit';
 import { MAX_BATCH, parseActivity, recordActivity } from '@/lib/server/activity/ingest';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,9 @@ export async function POST(req: NextRequest) {
          on conflict (hour) do update set count = page_views.count + 1`);
       return new NextResponse(null, { status: 204 });
     }
+
+    const beta = await requireBetaApi(req, { recovery: true });
+    if (!beta.ok) return beta.response;
 
     const raw = Array.isArray(body.events) ? body.events.slice(0, MAX_BATCH) : [];
     const events = raw.map((e) => parseActivity(e)).filter((e) => e !== null);

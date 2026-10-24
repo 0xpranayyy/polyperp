@@ -17,6 +17,7 @@ import {
   type BridgeAsset,
 } from './assets';
 import type { BridgeQuote, BridgeTransaction, QuoteRequest } from './client';
+import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   depositStageFromBridge,
   matchBridgeTx,
@@ -32,7 +33,7 @@ import {
 export interface FundingDeps {
   bridge: {
     createDepositAddresses(wallet: string): Promise<BridgeAddresses>;
-    createWithdrawalAddresses(req: { polymarketWallet: string; toChainId: string; toTokenAddress: string; recipient: string }): Promise<BridgeAddresses>;
+    createWithdrawalAddresses(req: { polymarketWallet: string; toChainId: string; toTokenAddress: string; recipient: string; amountBase: bigint }): Promise<{ addresses: BridgeAddresses; sponsorshipGrant: string | null }>;
     getQuote(req: QuoteRequest): Promise<BridgeQuote>;
     getStatus(bridgeAddress: string): Promise<{ transactions: BridgeTransaction[] }>;
   };
@@ -48,8 +49,9 @@ export interface FundingDeps {
   };
   wallet: {
     readPusd(polymarketWallet: string): Promise<bigint>;
+    withdrawalPreflight(amountBase: bigint): Promise<WithdrawalPreflight>;
     /** transferErc20 of pUSD from the Polymarket wallet (owner signer). Resolves with the tx hash. */
-    transferPusd(to: string, amountBase: bigint): Promise<string>;
+    transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null): Promise<string>;
   };
   ops: {
     get(id: string): FundingOp | undefined;
@@ -94,6 +96,7 @@ function assetRef(a: BridgeAsset) {
  * address for the chain's family and track incoming transfers to it.
  */
 export async function startQrDeposit(deps: FundingDeps, args: { polymarketWallet: string; asset: BridgeAsset; family: AddressFamily }): Promise<DepositOp> {
+  assertBetaClientAction('new-risk');
   const open = deps.ops.all().find((o): o is DepositOp => o.kind === 'deposit' && o.method === 'qr'
     && o.polymarketWallet.toLowerCase() === args.polymarketWallet.toLowerCase()
     && o.source.chainId === args.asset.chainId && o.source.address === args.asset.address && o.stage === 'awaiting-funds');
@@ -137,6 +140,7 @@ export async function sendConnectedDeposit(
   deps: FundingDeps,
   args: { polymarketWallet: string; asset: BridgeAsset; amountBase: bigint; send: (to: string) => Promise<string> },
 ): Promise<DepositOp> {
+  assertBetaClientAction('new-risk');
   const addresses = await deps.bridge.createDepositAddresses(args.polymarketWallet);
   if (!addresses.evm) throw new FlowError('The bridge returned no EVM deposit address.', 'unsupported');
   const before = await deps.wallet.readPusd(args.polymarketWallet).catch(() => null);
@@ -228,7 +232,13 @@ export interface WithdrawReview {
   amount: string;
   amountBase: bigint;
   quote: BridgeQuote;
+  transferPreflight: WithdrawalPreflight;
 }
+
+export type WithdrawalPreflight =
+  | { mode: 'relayed'; walletType: 'deposit-wallet' }
+  | { mode: 'direct'; walletType: 'eoa'; estimatedGas: bigint; availablePol: bigint; sufficient: boolean }
+  | { mode: 'unsupported'; walletType: 'proxy' | 'safe' | 'unknown'; reason: string };
 
 /** Validate and quote an external withdrawal. Creates nothing (no /withdraw address yet). */
 export async function reviewWithdraw(deps: FundingDeps, args: { polymarketWallet: string; destination: BridgeAsset; family: AddressFamily | null; recipient: string; amount: string; withdrawable: number }): Promise<WithdrawReview> {
@@ -242,11 +252,17 @@ export async function reviewWithdraw(deps: FundingDeps, args: { polymarketWallet
   if (amount > args.withdrawable) throw new FlowError(`Only $${args.withdrawable.toFixed(2)} is withdrawable right now. Open positions and pending activity reserve the rest.`, 'insufficient');
   // pUSD is the source; its USD value is taken as its face value for the minimum check.
   if (amount < args.destination.minUsd) throw new FlowError(`The bridge minimum for ${args.destination.symbol} on ${args.destination.chainName} is $${args.destination.minUsd}.`, 'below-minimum');
+  const transferPreflight = await deps.wallet.withdrawalPreflight(amountBase);
+  if (transferPreflight.mode === 'direct' && !transferPreflight.sufficient) {
+    const needed = (Number(transferPreflight.estimatedGas) / 1e18).toFixed(6);
+    const available = (Number(transferPreflight.availablePol) / 1e18).toFixed(6);
+    throw new FlowError(`This transfer is estimated to need about ${needed} POL for Polygon gas; the wallet has ${available} POL. Add POL or use a supported Polymarket Deposit Wallet.`, 'insufficient');
+  }
   const quote = await deps.bridge.getQuote({
     fromAmountBaseUnit: amountBase.toString(), fromChainId: POLYGON_CHAIN_ID, fromTokenAddress: PUSD_ADDRESS,
     recipientAddress: recipient, toChainId: args.destination.chainId, toTokenAddress: args.destination.address,
   });
-  return { polymarketWallet: args.polymarketWallet, destination: args.destination, family: args.family, recipient, amount: args.amount, amountBase, quote };
+  return { polymarketWallet: args.polymarketWallet, destination: args.destination, family: args.family, recipient, amount: args.amount, amountBase, quote, transferPreflight };
 }
 
 /** Stage 1 of an external withdrawal: Perps → Polymarket wallet. Then continues to stage 2. */
@@ -337,15 +353,16 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
   }
 
   // Generated only now, as the docs require.
-  const addresses = await deps.bridge.createWithdrawalAddresses({
-    polymarketWallet: op.polymarketWallet, toChainId: op.destination.chainId, toTokenAddress: op.destination.address, recipient: op.recipient,
+  const addressResult = await deps.bridge.createWithdrawalAddresses({
+    polymarketWallet: op.polymarketWallet, toChainId: op.destination.chainId, toTokenAddress: op.destination.address, recipient: op.recipient, amountBase,
   });
+  const addresses = addressResult.addresses;
   if (!addresses.evm) throw new FlowError('The bridge returned no EVM withdrawal address.', 'unsupported');
   deps.ops.update(id, { bridgeAddress: addresses.evm, reviewedQuote: fresh, transferAmountBase: amountBase.toString(), error: null });
 
   if (!deps.ops.begin(id, 'bridge-transfer')) throw new FlowError('Already sending this withdrawal to the bridge.', 'busy');
   try {
-    const hash = await deps.wallet.transferPusd(addresses.evm, amountBase);
+    const hash = await deps.wallet.transferPusd(addresses.evm, amountBase, addressResult.sponsorshipGrant);
     deps.ops.end(id, { transferTxHash: hash, stage: 'bridging' });
   } catch (e) {
     if (isUserRejection(e)) {

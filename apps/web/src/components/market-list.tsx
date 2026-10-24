@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { ArrowDown, ArrowUp, ArrowUpDown, Search, SearchX, SlidersHorizontal, Star } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
 import { EmptyState, Skeleton, Tabs } from '@/components/ui';
+import { MarketIcon } from '@/components/market-icon';
 import { fmtFundingRate, fmtPrice, fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { useWatchlist } from '@/lib/watchlist';
 import { annualizedFunding, applyScreen, DEFAULT_SCREEN, PRESETS, type Screen } from '@/lib/screener';
@@ -22,12 +23,6 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'commodity', label: 'Commodities' },
 ];
 
-export const CLASS_TONE: Record<AssetClass, string> = {
-  crypto: 'text-amber-300 bg-amber-300/10 border-amber-300/20',
-  equity: 'text-sky-300 bg-sky-300/10 border-sky-300/20',
-  index: 'text-violet-300 bg-violet-300/10 border-violet-300/20',
-  commodity: 'text-orange-300 bg-orange-300/10 border-orange-300/20',
-};
 const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity' };
 
 const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className?: string }[] = [
@@ -58,15 +53,6 @@ function sortValue(m: Market, key: SortKey): number | string {
     case 'volume': return m.volume24h;
     case 'leverage': return m.maxLeverage;
   }
-}
-
-function Monogram({ m }: { m: Market }) {
-  const label = (m.displaySymbol ?? m.symbol).replace(/-.*$/, '');
-  return (
-    <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold', CLASS_TONE[m.assetClass])}>
-      {label.slice(0, 3)}
-    </span>
-  );
 }
 
 function StarButton({ id, symbol }: { id: string; symbol: string }) {
@@ -268,7 +254,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                     {/* Mobile card */}
                     <div className="flex items-center justify-between gap-3 sm:hidden">
                       <div className="flex min-w-0 items-center gap-3">
-                        <Monogram m={m} />
+                        <MarketIcon market={m} />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{m.symbol}</p>
                           <p className="truncate text-xs text-text-dim">{fmtUsd(m.volume24h)} vol · {m.maxLeverage}×</p>
@@ -282,7 +268,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                     {/* Desktop row */}
                     <div className={clsx('hidden sm:grid', GRID)}>
                       <div className="flex min-w-0 items-center gap-3">
-                        <Monogram m={m} />
+                        <MarketIcon market={m} />
                         <div className="min-w-0">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <span className="whitespace-nowrap">{m.symbol}</span>

@@ -92,6 +92,25 @@ export async function readFundSession(token: string | undefined): Promise<string
   }
 }
 
+export type WithdrawalGrant = { signer: string; wallet: string; to: string; amount: string };
+
+/** Short-lived authorization for one exact pUSD transfer to a bridge-generated address. */
+export async function issueWithdrawalGrant(claims: WithdrawalGrant): Promise<string> {
+  return new SignJWT({ typ: 'withdrawal-transfer', wallet: claims.wallet.toLowerCase(), to: claims.to.toLowerCase(), amount: claims.amount })
+    .setProtectedHeader({ alg: 'HS256' }).setSubject(claims.signer.toLowerCase()).setIssuedAt().setExpirationTime('3m').sign(key());
+}
+
+export async function readWithdrawalGrant(token: string | undefined, signer: string): Promise<Omit<WithdrawalGrant, 'signer'> | null> {
+  if (!token || !secret()) return null;
+  try {
+    const { payload } = await jwtVerify(token, key());
+    if (payload.typ !== 'withdrawal-transfer' || payload.sub?.toLowerCase() !== signer.toLowerCase()
+      || typeof payload.wallet !== 'string' || typeof payload.to !== 'string' || typeof payload.amount !== 'string'
+      || !/^0x[0-9a-f]{40}$/.test(payload.wallet) || !/^0x[0-9a-f]{40}$/.test(payload.to) || !/^\d+$/.test(payload.amount)) return null;
+    return { wallet: payload.wallet, to: payload.to, amount: payload.amount };
+  } catch { return null; }
+}
+
 /** 40 signing requests per minute per signer, shared across instances when Redis is configured. */
 export function rateLimited(signer: string): Promise<boolean> {
   return sharedRateLimited(`fund:${signer}`, 40);

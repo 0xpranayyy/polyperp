@@ -10,7 +10,6 @@ import {
 import type { Market } from '@polyperp/shared';
 import { NavBrandMark } from '@/components/brand/logo';
 import { CommandPalette } from './command-palette';
-import { WalletConnectButton } from './wallet-connect-button';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { isMarketingRoute } from '@/lib/app-shell';
 import { getFeatureFlags } from '@/lib/feature-flags';
@@ -225,19 +224,11 @@ export function MarketingNav() {
                   <Command aria-hidden="true" size={10} />K
                 </kbd>
               </button>
-              {/* Wrapped: the button's own `inline-flex` would beat a `hidden` class on it. */}
-              <div className="hidden sm:block">
-                <WalletConnectButton
-                  label="Connect"
-                  className="!h-8 !py-0 !px-3.5 !bg-transparent !text-white border border-white/[0.14] hover:!bg-white/[0.06]"
-                />
-              </div>
               <Link
-                href={DEFAULT_TRADE_HREF}
-                className="group inline-flex items-center gap-1 h-8 sm:h-9 px-3.5 sm:px-4 rounded-full bg-brand text-black text-sm font-semibold active:scale-[0.98] transition-all focus-ring"
+                href="/invite"
+                className="inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-full bg-brand px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus-ring"
               >
-                Launch app
-                <ArrowUpRight aria-hidden="true" size={15} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                Enter beta <ArrowUpRight aria-hidden="true" size={15} />
               </Link>
               <button
                 type="button"
@@ -280,9 +271,6 @@ export function MarketingNav() {
                     <Icon aria-hidden="true" size={15} className="text-text-dim" />{label}
                   </Link>
                 ))}
-              </div>
-              <div className="pt-3 mt-2 border-t border-white/[0.06]">
-                <WalletConnectButton label="Connect wallet" className="w-full min-h-[44px] !bg-transparent !text-white border border-white/[0.14]" />
               </div>
               <p className="flex items-center gap-1.5 px-1 pt-3 text-micro text-text-dim">
                 <BookOpen aria-hidden="true" size={12} />Trading perpetuals carries a high risk of loss.

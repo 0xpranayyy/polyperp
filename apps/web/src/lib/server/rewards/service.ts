@@ -336,6 +336,9 @@ export async function ingestFills(
   db: Db,
   input: { address: string; fills: unknown; now: number; verifier: TradeVerifier },
 ): Promise<IngestResult> {
+  if (!input.verifier.ownershipVerified) {
+    throw new RewardsError('fill_ownership_unverified', 503);
+  }
   const address = normalizeAddress(input.address);
   const { now, verifier } = input;
   if (!Array.isArray(input.fills)) throw new RewardsError('invalid_body', 400);

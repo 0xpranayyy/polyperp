@@ -49,3 +49,4 @@ contracts/artifacts/
 
 # Superseded fundraising decks, kept locally only
 /docs/fundraising/archive/
+.neon

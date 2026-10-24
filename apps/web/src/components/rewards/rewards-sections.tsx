@@ -158,8 +158,7 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
     <Card className="!p-5">
       <h2 className="text-sm font-semibold mb-1">Invite traders</h2>
       <p className="text-xs text-text-muted mb-4">
-        Earn {Math.round(REWARDS_CONFIG.referralShare * 100)}% of the volume points your referrals earn. They receive a {REWARDS_CONFIG.welcomeBonus}-point
-        bonus after ${REWARDS_CONFIG.welcomeBonusVolumeUsd.toLocaleString()} of their fill volume is recorded in Rewards.
+        You can share your referral link during the private beta. Trading-based referral credits are paused until fill ownership can be verified.
       </p>
       <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-2 pl-3 pr-1 py-1">
         <code className="flex-1 min-w-0 truncate text-xs text-text-muted select-all">{link || profile.referralCode}</code>
@@ -175,7 +174,7 @@ export function ReferralCard({ profile }: { profile: RewardsProfile }) {
           <dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count}</dd>
         </div>
         <div>
-          <dt className="text-xs text-text-muted">Points earned</dt>
+          <dt className="text-xs text-text-muted">Recorded points</dt>
           <dd className="mt-1 text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</dd>
         </div>
         <div>
@@ -374,7 +373,7 @@ export function HowPointsWork() {
           <li>Trade on <span className="text-white font-medium">{REWARDS_CONFIG.streakBonusFromDay}+ days in a row</span> for a daily streak bonus of up to {REWARDS_CONFIG.streakBonusCap} points.</li>
           <li>Three <span className="text-white font-medium">daily quests</span> and one-off <span className="text-white font-medium">achievements</span> add bonus points.</li>
           <li>Seasons run weekly from Monday 00:00 UTC. Lifetime points set your tier.</li>
-          <li>Fills sync from this browser about once a minute while PerpsX is open, and each one is checked against Polymarket&apos;s public trade record. Fills older than 7 days are not counted.</li>
+          <li>Trading-volume point sync is paused during the private beta. Polymarket&apos;s public trade record does not identify the wallet that made a fill.</li>
         </ul>
         <div>
           <table className="w-full text-sm">

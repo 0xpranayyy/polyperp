@@ -9,6 +9,7 @@ import { fromBaseUnits, isValidAddressForFamily, revalidateAsset, type BridgeAss
 import { executeWithdraw, reviewWithdraw, type FundingDeps, type WithdrawReview } from '@/lib/bridge/flows';
 import { QUOTE_MAX_AGE_MS } from '@/lib/bridge/ops';
 import { SearchSelect, type SelectItem } from './search-select';
+import { formatEther } from 'viem';
 
 /** Strip payment-URI wrappers (`ethereum:0x…@1?value=`, `solana:…`, `bitcoin:…?amount=`). */
 export function addressFromScan(raw: string): string {
@@ -165,7 +166,11 @@ export function WithdrawExternal({
             <div className="flex justify-between gap-4"><dt className="text-text-muted">Asset</dt><dd>{review.destination.symbol} <span className="text-text-dim">{review.destination.address.slice(0, 6)}…{review.destination.address.slice(-4)}</span></dd></div>
             <div className="flex justify-between gap-4"><dt className="text-text-muted">Amount from Perps</dt><dd className="tabular-nums">{review.amount} pUSD</dd></div>
             <div className="gap-4"><dt className="text-text-muted">Recipient</dt><dd className="mt-1 break-all font-mono text-[12px]">{review.recipient}</dd></div>
-            <div className="flex justify-between gap-4"><dt className="text-text-muted">Network fee (est.)</dt><dd className="tabular-nums">{q?.fees.gasUsd != null ? `$${q.fees.gasUsd.toFixed(4)}` : '—'}</dd></div>
+            <div className="flex justify-between gap-4"><dt className="text-text-muted">Polygon transfer gas</dt><dd className="tabular-nums">
+              {review.transferPreflight.mode === 'relayed' ? 'Covered by Polymarket relayer' : review.transferPreflight.mode === 'direct' ? `≈ ${Number(formatEther(review.transferPreflight.estimatedGas)).toFixed(6)} POL · paid by you` : 'Unavailable for this wallet'}
+            </dd></div>
+            {review.transferPreflight.mode === 'direct' && <div className="flex justify-between gap-4"><dt className="text-text-muted">POL available</dt><dd className="tabular-nums">{Number(formatEther(review.transferPreflight.availablePol)).toFixed(6)} POL</dd></div>}
+            <div className="flex justify-between gap-4"><dt className="text-text-muted">Bridge route gas (est.)</dt><dd className="tabular-nums">{q?.fees.gasUsd != null ? `$${q.fees.gasUsd.toFixed(4)}` : '—'} <span className="text-text-dim">in route quote</span></dd></div>
             <div className="flex justify-between gap-4"><dt className="text-text-muted">{q?.fees.appFeeLabel ?? 'Bridge fee'}</dt><dd className="tabular-nums">{q?.fees.appFeeUsd != null ? `$${q.fees.appFeeUsd.toFixed(2)}` : '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-text-muted">Price impact</dt><dd className="tabular-nums">{q?.fees.totalImpactUsd != null ? `$${q.fees.totalImpactUsd.toFixed(4)}` : '—'}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-white">Estimated received</dt>
@@ -174,14 +179,16 @@ export function WithdrawExternal({
             {q?.estCheckoutTimeMs != null && <div className="flex justify-between gap-4"><dt className="text-text-muted">Estimated time</dt><dd className="tabular-nums">{Math.max(1, Math.round(q.estCheckoutTimeMs / 1000))}s</dd></div>}
           </dl>
           <p className="mt-3 text-xs text-text-dim">
-            Two steps, each signed by your wallet: Perps sends the pUSD to your Polymarket wallet, then it is sent to a bridge address created for this recipient. A fresh quote is checked before the second step.
+            Perps first returns pUSD to your Polymarket wallet. Then that wallet sends pUSD to a bridge address created for this recipient. The Polygon transfer fee above is separate from bridge-route costs. A fresh quote is checked before the second step.
           </p>
+          {review.transferPreflight.mode === 'relayed' && <p className="mt-2 text-xs text-text-dim">The relayer pays the Polygon transaction gas; the network still charges a fee.</p>}
+          {review.transferPreflight.mode === 'unsupported' && <p role="alert" className="mt-2 text-xs text-amber-300">{review.transferPreflight.reason} Use an EOA with POL or switch to a Polymarket Deposit Wallet before continuing.</p>}
           {stale ? (
             <Button className="mt-4 w-full" variant="secondary" loading={busy} onClick={() => void doReview()}>Quote expired — refresh</Button>
           ) : (
             <div className="mt-4 flex gap-2">
               <Button variant="ghost" onClick={() => setReview(null)}>Edit</Button>
-              <Button className="flex-1" loading={busy} disabled={disabled} onClick={() => void confirm()}>Confirm withdrawal</Button>
+              <Button className="flex-1" loading={busy} disabled={disabled || review.transferPreflight.mode === 'unsupported'} onClick={() => void confirm()}>Confirm withdrawal</Button>
             </div>
           )}
           {!stale && <p className="mt-2 text-center text-[11px] text-text-dim tabular-nums">Quote valid for {Math.max(0, Math.ceil((QUOTE_MAX_AGE_MS - age) / 1000))}s</p>}

@@ -39,11 +39,11 @@ describe('builder fee approval', () => {
     expect(formatFeeRate('0.000125')).toBe('0.0125%');
   });
 
-  it('blocks only new positions, only in required mode, only when approval is known to be missing', () => {
+  it('blocks new exposure without confirmed approval in required mode, while allowing closes', () => {
     const req = { ...fee, required: true };
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, false)).toBe(true);
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, true)).toBe(false); // closing never waits
-    expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(false); // unknown never blocks
+    expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
     expect(builderFeeBlocksOrder({ settings: req, approved: true }, false)).toBe(false);
     expect(builderFeeBlocksOrder({ settings: fee, approved: false }, false)).toBe(false); // optional mode
     expect(builderFeeBlocksOrder({ settings: null, approved: false }, false)).toBe(false); // switched off
@@ -58,7 +58,7 @@ describe('builder fee approval', () => {
 });
 
 describe('openTaggedSession', () => {
-  beforeEach(() => { status.perpsFee = null; useBuilderFee.setState({ settings: null, approved: null, promptOpen: false, dismissed: false }); });
+  beforeEach(() => { status.perpsFee = null; useBuilderFee.setState({ settings: null, selfBuilderAccount: false, approved: null, promptOpen: false, dismissed: false }); });
 
   it('does not tag while the fee is off', async () => {
     const open = vi.fn(async (_: object) => fakeSession);
@@ -73,6 +73,14 @@ describe('openTaggedSession', () => {
     expect(open).toHaveBeenCalledWith({ expiresIn: 1, builderAttribution: B });
   });
 
+  it('opens the builder account without attribution or a trader approval prompt', async () => {
+    status.perpsFee = fee;
+    const open = vi.fn(async (_: object) => fakeSession);
+    await openTaggedSession(open, { expiresIn: 1 }, B.toUpperCase());
+    expect(open).toHaveBeenCalledWith({ expiresIn: 1 });
+    expect(useBuilderFee.getState()).toMatchObject({ selfBuilderAccount: true, settings: null, promptOpen: false });
+  });
+
   it('falls back to an untagged session on a builder error', async () => {
     status.perpsFee = fee;
     const open = vi.fn(async (r: object) => {
@@ -81,6 +89,16 @@ describe('openTaggedSession', () => {
     });
     await expect(openTaggedSession(open, { expiresIn: 1 })).resolves.toBe(fakeSession);
     expect(open).toHaveBeenLastCalledWith({ expiresIn: 1 });
+  });
+
+  it('does not fall back to an untagged session in required mode', async () => {
+    status.perpsFee = { ...fee, required: true };
+    const open = vi.fn(async (r: object) => {
+      if ('builderAttribution' in r) throw new Error('builder unavailable');
+      return fakeSession;
+    });
+    await expect(openTaggedSession(open, { expiresIn: 1 })).rejects.toThrow(/builder unavailable/);
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('never retries signing or unrelated errors (no second wallet prompt)', async () => {

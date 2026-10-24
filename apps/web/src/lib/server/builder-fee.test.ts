@@ -37,10 +37,11 @@ describe('builder fee settings', () => {
   it('stays off unless Polymarket has the builder registered, enabled and under its cap', () => {
     const s = { builderAddress: ADDR, feeRate: '0.0002', required: false };
     expect(checkAgainstVenue(s, null)).toBe('status_unavailable');
-    expect(checkAgainstVenue(s, { registered: false, enabled: true, maxFeeRate: 0.001 })).toBe('not_registered');
-    expect(checkAgainstVenue(s, { registered: true, enabled: false, maxFeeRate: 0.001 })).toBe('builder_disabled');
-    expect(checkAgainstVenue(s, { registered: true, enabled: true, maxFeeRate: 0.0001 })).toBe('above_cap');
-    expect(checkAgainstVenue(s, { registered: true, enabled: true, maxFeeRate: 0.0002 })).toBeNull();
+    expect(checkAgainstVenue(s, { registered: false, enabled: true, admissionEnabled: true, maxFeeRate: 0.001 })).toBe('not_registered');
+    expect(checkAgainstVenue(s, { registered: true, enabled: false, admissionEnabled: true, maxFeeRate: 0.001 })).toBe('builder_disabled');
+    expect(checkAgainstVenue(s, { registered: true, enabled: true, admissionEnabled: false, maxFeeRate: 0.001 })).toBe('admission_disabled');
+    expect(checkAgainstVenue(s, { registered: true, enabled: true, admissionEnabled: true, maxFeeRate: 0.0001 })).toBe('above_cap');
+    expect(checkAgainstVenue(s, { registered: true, enabled: true, admissionEnabled: true, maxFeeRate: 0.0002 })).toBeNull();
   });
 });
 
@@ -59,6 +60,15 @@ describe('readBuilderFee', () => {
     stubOn();
     vi.stubGlobal('fetch', venue({ address: ADDR, registered: true, enabled: true, admission_enabled: true, max_fee_rate: '0.0005' }));
     expect(await readBuilderFee()).toEqual({ active: { builderAddress: ADDR, feeRate: '0.0002', required: false }, off: null });
+  });
+
+  it('keeps fees off when admission is disabled or the status omits that field', async () => {
+    stubOn();
+    vi.stubGlobal('fetch', venue({ address: ADDR, registered: true, enabled: true, admission_enabled: false, max_fee_rate: '0.0005' }));
+    expect((await readBuilderFee(10)).off).toBe('admission_disabled');
+    resetBuilderStatusCache();
+    vi.stubGlobal('fetch', venue({ address: ADDR, registered: true, enabled: true, max_fee_rate: '0.0005' }));
+    expect((await readBuilderFee(11)).off).toBe('status_unavailable');
   });
 
   it('turns off when the pause switch is on', async () => {

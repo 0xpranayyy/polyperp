@@ -5,6 +5,7 @@ import { rateLimited } from '@/lib/server/rate-limit';
 import { sendLiquidationEmail, type LiquidationPayload } from '@/lib/server/email/notify';
 import { gateEmail, originOf } from '@/lib/server/email/http';
 import { getSubscription } from '@/lib/server/email/subscriptions';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,8 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : N
  * side every 6 hours.
  */
 export async function POST(req: NextRequest) {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const gate = await gateEmail(req);
   if (!gate.ok) return gate.response;
   const address = gate.address!;

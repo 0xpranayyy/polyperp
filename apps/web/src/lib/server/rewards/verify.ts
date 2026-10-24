@@ -18,6 +18,8 @@ export type VerifyOutcome =
   | { status: 'deferred' };
 
 export interface TradeVerifier {
+  /** True only when the verifier independently binds each fill to the claimant wallet. */
+  ownershipVerified: boolean;
   verify(fills: ClaimedFill[]): Promise<Map<string, VerifyOutcome>>;
   assetClass(instrumentId: number): Promise<AssetClass | null>;
 }

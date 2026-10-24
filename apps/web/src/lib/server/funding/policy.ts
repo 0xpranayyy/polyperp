@@ -70,6 +70,21 @@ const APPROVABLE_ERC1155 = new Set([CONDITIONAL_TOKENS, POSITION_MANAGER]);
 const MAX_CALLS = 32;
 const erc1155ApprovalAbi = parseAbi(['function setApprovalForAll(address operator, bool approved)']);
 
+/** Recovery accounts may make read-only relayer lookups and one pre-authorized pUSD bridge transfer. */
+export function isRecoveryRelayerRequest(req: { method?: unknown; path?: unknown; body?: unknown }): boolean {
+  const method = String(req.method ?? '').toUpperCase();
+  if (method === 'GET') return true; // checkRelayerRequest has already allow-listed the GET path/address.
+  if (method !== 'POST' || req.path !== '/submit') return false;
+  try {
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body as Record<string, unknown>;
+    const params = body?.depositWalletParams as { calls?: unknown } | undefined;
+    const calls = Array.isArray(params?.calls) ? params.calls as Record<string, unknown>[] : [];
+    return body?.type === 'WALLET' && calls.length === 1
+      && lower(calls[0]?.target) === PUSD
+      && lower(calls[0]?.data).slice(0, 10) === SEL.transfer;
+  } catch { return false; }
+}
+
 function approvalAllowed(target: string, data: string, sel: string): boolean {
   try {
     if (sel === SEL.approve) {
@@ -97,7 +112,7 @@ function callAllowed(call: { target?: unknown; data?: unknown; value?: unknown }
   return false;
 }
 
-export function checkRelayerRequest(req: { method?: unknown; path?: unknown; body?: unknown }, signer: string): PolicyResult {
+export function checkRelayerRequest(req: { method?: unknown; path?: unknown; body?: unknown }, signer: string, withdrawalGrant?: { wallet: string; to: string; amount: string } | null): PolicyResult {
   const method = String(req.method ?? '').toUpperCase();
   const path = typeof req.path === 'string' ? req.path : '';
   const me = signer.toLowerCase();
@@ -125,12 +140,21 @@ export function checkRelayerRequest(req: { method?: unknown; path?: unknown; bod
     if (lower(body.to) !== DEPOSIT_WALLET_FACTORY) return { ok: false, reason: 'unexpected relayer target' };
     if (body.type === 'WALLET-CREATE') return { ok: true };
     if (body.type === 'WALLET') {
-      const params = body.depositWalletParams as { calls?: unknown } | undefined;
+      const params = body.depositWalletParams as { calls?: unknown; depositWallet?: unknown } | undefined;
       const calls = Array.isArray(params?.calls) ? (params!.calls as Record<string, unknown>[]) : null;
       // setupTradingApprovals() sends every missing approval in one batch: 17
       // for a new Deposit Wallet with SDK 0.12. The old cap of 8 refused that
       // batch, so a wallet PerpsX created could never make its first deposit.
       if (!calls || calls.length === 0 || calls.length > MAX_CALLS) return { ok: false, reason: 'bad call list' };
+      const transfers = calls.filter((call) => lower(call.target) === PUSD && lower(call.data).slice(0, 10) === SEL.transfer);
+      if (transfers.length) {
+        if (transfers.length !== 1 || calls.length !== 1 || !withdrawalGrant) return { ok: false, reason: 'pUSD transfer requires an exact withdrawal grant' };
+        if (lower(params?.depositWallet) !== withdrawalGrant.wallet.toLowerCase()) return { ok: false, reason: 'transfer wallet does not match withdrawal grant' };
+        try {
+          const { args } = decodeFunctionData({ abi: erc20Abi, data: String(transfers[0].data) as `0x${string}` });
+          if (lower(args[0]) !== withdrawalGrant.to.toLowerCase() || String(args[1]) !== withdrawalGrant.amount) return { ok: false, reason: 'transfer does not match withdrawal grant' };
+        } catch { return { ok: false, reason: 'invalid pUSD transfer' }; }
+      }
       return calls.every(callAllowed) ? { ok: true } : { ok: false, reason: 'call not allowed' };
     }
     return { ok: false, reason: `type ${String(body.type)} not allowed` };

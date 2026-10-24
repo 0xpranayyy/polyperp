@@ -63,6 +63,8 @@ export class RewardsApiError extends Error {
 }
 
 export const rewardsEnabled = () => getFeatureFlags().rewards;
+/** Fill syncing stays off until the server can verify that each fill belongs to the signed-in wallet. */
+export const rewardsFillSyncEnabled = () => process.env.NEXT_PUBLIC_REWARDS_FILL_SYNC_ENABLED === 'true';
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api/rewards/${path}`, {

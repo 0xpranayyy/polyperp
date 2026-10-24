@@ -9,9 +9,14 @@ export function operatorAddresses(): Set<string> {
   return parseAddresses(process.env.OPERATOR_ADDRESSES);
 }
 
+/** Beta-only operators can manage invite access without gaining platform-wide controls. */
+export function betaOperatorAddresses(): Set<string> {
+  return parseAddresses(process.env.BETA_OPERATOR_ADDRESSES);
+}
+
 /** Wallets allowed to view the dashboard: ADMIN_ADDRESSES plus operators. */
 export function adminAddresses(): Set<string> {
-  return new Set([...parseAddresses(process.env.ADMIN_ADDRESSES), ...operatorAddresses()]);
+  return new Set([...parseAddresses(process.env.ADMIN_ADDRESSES), ...operatorAddresses(), ...betaOperatorAddresses()]);
 }
 
 export type AdminRole = 'operator' | 'viewer';

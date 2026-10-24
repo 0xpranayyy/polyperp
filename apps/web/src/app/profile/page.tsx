@@ -51,6 +51,7 @@ export default function ProfilePage() {
   const [displayName, setDisplayName] = useState('');
   const [saving, setSaving] = useState(false);
   const [tradingAccount, setTradingAccount] = useState<string | null>(null);
+  const [betaReferral, setBetaReferral] = useState<{ allowance: number; used: number; remaining: number; code: string | null } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -58,6 +59,16 @@ export default function ProfilePage() {
     api.getPortfolioStats(token)
       .then((s) => { setStats(s); setStatsState('ready'); })
       .catch(() => setStatsState('error'));
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    let live = true;
+    void fetch('/api/beta/me', { credentials: 'same-origin', cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => { if (live && data?.referral) setBetaReferral(data.referral); })
+      .catch(() => undefined);
+    return () => { live = false; };
   }, [token]);
 
   useEffect(() => {
@@ -179,6 +190,16 @@ export default function ProfilePage() {
           </div>
           <ChevronRight aria-hidden="true" size={16} className="shrink-0 text-text-dim" />
         </Link>
+      )}
+
+      {betaReferral && betaReferral.allowance > 0 && (
+        <Card className="mb-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">{betaReferral.remaining} of {betaReferral.allowance} invitations remaining. Invites grant app access only; there are no points or payouts.</p></div>
+            {betaReferral.code && <CopyButton value={`${typeof window !== 'undefined' ? window.location.origin : ''}/invite?code=${betaReferral.code}`} label="beta invite link" />}
+          </div>
+          {betaReferral.code && <p className="break-all font-mono text-xs text-text-dim">{typeof window !== 'undefined' ? `${window.location.origin}/invite?code=${betaReferral.code}` : 'Invite link available'}</p>}
+        </Card>
       )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">

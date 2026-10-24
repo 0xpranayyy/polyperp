@@ -4,11 +4,14 @@ import { noStore, readJson, requireSession, rewardsRoute } from '@/lib/server/re
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { joinRewards } from '@/lib/server/rewards/service';
 import { attributeKolSignup, KOL_COOKIE } from '@/lib/server/kol-attribution';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const POST = rewardsRoute(async (req) => {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const address = await requireSession(req);
   const body = await readJson(req);
   const db = await rewardsDb();

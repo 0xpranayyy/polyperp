@@ -21,6 +21,9 @@ import { createSiweMessage } from 'viem/siwe';
  */
 
 let statusCache: boolean | null = null;
+let activeWithdrawalGrant: string | null = null;
+
+export function setFundingWithdrawalGrant(grant: string | null) { activeWithdrawalGrant = grant; }
 
 /** Whether the server can create and fund Deposit Wallets (Builder credentials configured). */
 export async function walletSetupAvailable(): Promise<boolean> {
@@ -90,7 +93,14 @@ export function getFundingClient(walletClient: WalletClient, wallet?: string): P
       const { createSecureClient } = await import('@polymarket/client');
       return createSecureClient({
         signer: signerFrom(walletClient),
-        apiKey: remoteBuilderSigning({ url: '/api/funding/sign', credentials: 'same-origin' }),
+        apiKey: remoteBuilderSigning({
+          url: '/api/funding/sign', credentials: 'same-origin',
+          headers: () => {
+            const headers: Record<string, string> = {};
+            if (activeWithdrawalGrant) headers['x-perpsx-withdrawal-grant'] = activeWithdrawalGrant;
+            return headers;
+          },
+        }),
         ...(wallet ? { wallet } : {}),
       });
     })();

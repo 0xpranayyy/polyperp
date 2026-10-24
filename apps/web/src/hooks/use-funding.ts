@@ -18,6 +18,9 @@ import { publicClientFor, readWalletPusd, type ConnectedEvmWallet } from '@/lib/
 import { polygon } from 'viem/chains';
 import { pollBridge, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
 import { isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
+import { getSessionMeta, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
+import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
+import { preflightPolygonPusdTransfer } from '@/lib/bridge/evm';
 
 /** Real implementations of everything the bridge flows touch. */
 export function useFundingDeps(): FundingDeps {
@@ -28,7 +31,21 @@ export function useFundingDeps(): FundingDeps {
     return {
       bridge: {
         createDepositAddresses: async (w) => createDepositAddresses(w, { builderCode: await builder() }),
-        createWithdrawalAddresses: async (r) => createWithdrawalAddresses(r, { builderCode: await builder() }),
+        createWithdrawalAddresses: async (r) => {
+          const meta = getSessionMeta();
+          if (meta.walletType === '3' && await walletSetupAvailable()) {
+            // Establish the signed funding session before asking the server to create a bound bridge address.
+            await getFundingClientForActiveAccount();
+            const res = await fetch('/api/funding/withdrawal-address', {
+              method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ wallet: r.polymarketWallet, toChainId: r.toChainId, toTokenAddress: r.toTokenAddress, recipient: r.recipient, amount: r.amountBase.toString() }),
+            });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(body.error ?? 'Could not prepare the relayed withdrawal');
+            return { addresses: body.addresses, sponsorshipGrant: body.grant as string };
+          }
+          return { addresses: await createWithdrawalAddresses(r, { builderCode: await builder() }), sponsorshipGrant: null };
+        },
         getQuote: (r) => getQuote(r),
         getStatus: (a) => getBridgeStatus(a),
       },
@@ -48,7 +65,20 @@ export function useFundingDeps(): FundingDeps {
       },
       wallet: {
         readPusd: (w) => readWalletPusd(w),
-        transferPusd: (to, amount) => fundingApi.transferPusd(to, amount),
+        withdrawalPreflight: async (amountBase) => {
+          const meta = getSessionMeta();
+          if (meta.walletType === '3' && await walletSetupAvailable()) {
+            const client = await getFundingClientForActiveAccount();
+            if (client) return { mode: 'relayed', walletType: 'deposit-wallet' };
+          }
+          if (meta.walletType === '0' && meta.accountWallet) {
+            const estimate = await preflightPolygonPusdTransfer(meta.accountWallet, amountBase);
+            return { mode: 'direct', walletType: 'eoa', ...estimate, sufficient: estimate.availablePol >= estimate.estimatedGas };
+          }
+          const walletType = meta.walletType === '1' ? 'proxy' : meta.walletType === '2' ? 'safe' : 'unknown';
+          return { mode: 'unsupported', walletType, reason: 'PerpsX has no configured relayer credentials for this account type.' };
+        },
+        transferPusd: (to, amount, grant) => fundingApi.transferPusd(to, amount, grant),
       },
       ops: {
         get: (id) => store().ops.find((o) => o.id === id),

@@ -5,6 +5,7 @@ import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRe
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
+import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
 import { builderFeeBlocksOrder, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
@@ -33,6 +34,7 @@ import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/
 import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
+import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   FundingOutcomeError,
   normalizeFundingError,
@@ -102,6 +104,7 @@ function marketById(id: string): Market {
 }
 
 function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void {
+  assertBetaClientAction(opts.reduceOnly ? 'recovery' : 'new-risk');
   // Operator pause (see lib/server/ops.ts): closing and reducing stay possible.
   if (!opts.reduceOnly && isTradingPaused()) {
     throw new TradingError('New orders are paused', 'PAUSED');
@@ -827,6 +830,7 @@ export const api = {
     _token: string,
     opts: { marketId: string; takeProfitPrice?: number; stopLossPrice?: number },
   ) => {
+    assertBetaClientAction('new-risk');
     const session = requireSession();
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketById(opts.marketId);
@@ -898,6 +902,7 @@ export const api = {
 
   /** Add (positive) or remove (negative) isolated margin on a position. */
   updateMargin: async (_token: string, marketId: string, amount: number) => {
+    assertBetaClientAction('new-risk');
     const session = requireSession();
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketById(marketId);
@@ -912,6 +917,7 @@ export const api = {
   },
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+    assertBetaClientAction('new-risk');
     const session = requireSession();
     // Gasless through the funding client for Deposit Wallet accounts; otherwise
     // the trading client (own-wallet accounts pay Polygon gas).
@@ -979,6 +985,7 @@ export const api = {
   depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
 
   withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+    assertBetaClientAction('recovery');
     const session = requireSession();
     const client = requireSecureClient();
     const before = await api.getBalance(_token);
@@ -1059,19 +1066,23 @@ export const fundingApi = {
   },
 
   /** pUSD from the Polymarket wallet to `to`, signed by the account's owner signer. Resolves with the tx hash. */
-  async transferPusd(to: string, amountBase: bigint): Promise<string> {
+  async transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null): Promise<string> {
+    assertBetaClientAction('recovery');
     const client = (await getFundingClientForActiveAccount().catch(() => null)) ?? requireSecureClient();
     // Signed: never retried (a retry could send twice).
-    const handle = await runSignedOnce('Transfer to bridge', () => client.transferErc20({
-      amount: amountBase,
-      recipientAddress: to,
-      // pUSD collateral token (docs: perps/fund-your-account).
-      tokenAddress: PUSD_ADDRESS,
-      metadata: 'PerpsX withdrawal to bridge',
-    }));
-    const { transactionHash } = await handle.wait();
-    logAudit('withdraw', `${Number(amountBase) / 1e6} pUSD sent to bridge ${to}`, { ok: true });
-    return String(transactionHash);
+    setFundingWithdrawalGrant(sponsorshipGrant ?? null);
+    try {
+      const handle = await runSignedOnce('Transfer to bridge', () => client.transferErc20({
+        amount: amountBase,
+        recipientAddress: to,
+        // pUSD collateral token (docs: perps/fund-your-account).
+        tokenAddress: PUSD_ADDRESS,
+        metadata: 'PerpsX withdrawal to bridge',
+      }));
+      const { transactionHash } = await handle.wait();
+      logAudit('withdraw', `${Number(amountBase) / 1e6} pUSD sent to bridge ${to}`, { ok: true });
+      return String(transactionHash);
+    } finally { setFundingWithdrawalGrant(null); }
   },
 
   async depositStatus(hash: string): Promise<'confirmed' | 'pending' | 'removed' | 'unknown'> {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { encodeFunctionData, erc20Abi, parseAbi } from 'viem';
 import { production } from '@polymarket/client';
 import {
-  APPROVAL_SPENDERS, checkRelayerRequest, CONDITIONAL_TOKENS, DEPOSIT_WALLET_FACTORY, PERPS_DEPOSIT, POSITION_MANAGER, PUSD,
+  APPROVAL_SPENDERS, checkRelayerRequest, CONDITIONAL_TOKENS, DEPOSIT_WALLET_FACTORY, isRecoveryRelayerRequest, PERPS_DEPOSIT, POSITION_MANAGER, PUSD,
 } from './policy';
 
 const ME = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
@@ -39,9 +39,20 @@ describe('relayer signing policy', () => {
     expect(checkRelayerRequest({ method: 'POST', path: '/submit', body: JSON.stringify({ type: 'SAFE-CREATE', from: ME, to: DEPOSIT_WALLET_FACTORY }) }, ME).ok).toBe(false);
   });
 
-  it('allows approvals, pUSD transfers and Perps deposits in a WALLET batch', () => {
+  it('allows approvals and Perps deposits, but requires a withdrawal grant for pUSD transfers', () => {
     expect(checkRelayerRequest(wallet([{ target: PUSD, data: approve }, { target: PERPS_DEPOSIT, data: deposit }]), ME).ok).toBe(true);
-    expect(checkRelayerRequest(wallet([{ target: PUSD, data: transfer }]), ME).ok).toBe(true);
+    expect(checkRelayerRequest(wallet([{ target: PUSD, data: transfer }]), ME).ok).toBe(false);
+    expect(checkRelayerRequest(wallet([{ target: PUSD, data: transfer }]), ME, { wallet: OTHER, to: OTHER, amount: '1000000' }).ok).toBe(true);
+    expect(checkRelayerRequest(wallet([{ target: PUSD, data: transfer }]), ME, { wallet: OTHER, to: ME, amount: '1000000' }).ok).toBe(false);
+    expect(checkRelayerRequest(wallet([{ target: PUSD, data: transfer }]), ME, { wallet: OTHER, to: OTHER, amount: '2' }).ok).toBe(false);
+  });
+
+  it('limits revoked recovery signing to read-only lookups and a pUSD transfer', () => {
+    expect(isRecoveryRelayerRequest({ method: 'GET', path: '/deployed?address=' + ME })).toBe(true);
+    expect(isRecoveryRelayerRequest({ method: 'POST', path: '/submit', body: JSON.stringify({ type: 'WALLET-CREATE', depositWalletParams: { calls: [] } }) })).toBe(false);
+    expect(isRecoveryRelayerRequest(wallet([{ target: PUSD, data: transfer }]))).toBe(true);
+    expect(isRecoveryRelayerRequest(wallet([{ target: PUSD, data: approve }]))).toBe(false);
+    expect(isRecoveryRelayerRequest(wallet([{ target: PUSD, data: transfer }, { target: PUSD, data: transfer }]))).toBe(false);
   });
 
   it('allows the full approval batch setupTradingApprovals() sends for a new Deposit Wallet', () => {

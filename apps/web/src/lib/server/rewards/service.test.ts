@@ -14,6 +14,8 @@ const C = '0x' + 'c'.repeat(40);
 function makeVerifier(tape: PublicTrade[], opts: { failFetch?: boolean } = {}): TradeVerifier & { calls: number } {
   const v = {
     calls: 0,
+    // Test-only verifier stands in for an independently ownership-verified source.
+    ownershipVerified: true,
     verify: (fills: ClaimedFill[]) =>
       verifyAgainstTape(fills, async (_id, start, end) => {
         v.calls++;
@@ -84,6 +86,17 @@ describe('joinRewards', () => {
 });
 
 describe('ingestFills', () => {
+  it('fails closed when a verifier cannot prove wallet ownership', async () => {
+    await joinRewards(db, { address: A, now: NOW });
+    const t = trade(100, 1);
+    const verifier = { ...makeVerifier([t.tape]), ownershipVerified: false };
+    await expect(ingestFills(db, { address: A, fills: [t.claim()], now: NOW, verifier }))
+      .rejects.toMatchObject({ code: 'fill_ownership_unverified', status: 503 });
+    expect((await getProfile(db, A, NOW))!.lifetimePoints).toBe(0);
+    const rows = await db.query('select 1 from rewards_fills where address = $1', [A]);
+    expect(rows).toHaveLength(0);
+  });
+
   it('rejects callers who have not joined', async () => {
     await expect(ingestFills(db, { address: A, fills: [], now: NOW, verifier: makeVerifier([]) }))
       .rejects.toMatchObject({ code: 'not_joined', status: 403 });

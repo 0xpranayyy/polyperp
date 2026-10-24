@@ -84,6 +84,23 @@ For any SEV1 or SEV2:
 - When someone leaves: remove their access the same day and rotate any secret they could read.
 - Rotate builder credentials and session secrets at least every six months, and immediately after any suspected exposure.
 
+## Builder receipt analytics
+
+`/admin` → **Attribution** reads the private Polymarket Perps builder receipt ledger. It is separate from browser-reported activity in Overview. It reports only fills attributed to the registered builder; it is not a count of all PerpsX orders or total Polymarket volume. The receipt-fee card is a sum of `builder_fee` rows, not a settled account balance. Use Polymarket's authenticated settled earnings summary before reporting realized revenue.
+
+**Data path.** The standalone `scripts/perps-builder-earnings-worker.ts` process authenticates with the builder account's Perps proxy and secret, subscribes to `builderFills`, and backfills REST receipts on startup, reconnect and on a timer. It deduplicates on `earning_id`; a daily 90-day reconciliation also fetches Polymarket's settled earnings summary at the same `as_of_sequence` and compares fills and fees by asset. It refuses to start if `/v1/account/credentials` does not return the configured `PERPS_BUILDER_ADDRESS`. Trader wallets are HMAC-fingerprinted and only the fingerprint is persisted. The hash key must remain stable; changing it makes old and new unique-trader counts incomparable.
+
+**First setup.**
+
+1. Apply schema migration 9 with the app's migration credential before starting the worker: `DATABASE_URL='<app database URL>' npm run rewards:migrate`.
+2. Create a dedicated Postgres login for the collector in Neon. Give it only `CONNECT` to the database, `USAGE` on `public`, `SELECT, INSERT` on `public.perps_builder_earnings`, and `SELECT, UPDATE` on `public.perps_builder_ingestion_state`. Do not use the app's full-access database URL as the worker credential.
+3. In a separate always-on Node 24 worker service, set `BUILDER_ANALYTICS_DATABASE_URL` to that restricted role's direct Postgres connection; set `PERPS_BUILDER_ADDRESS`, `PERPS_BUILDER_PROXY`, `PERPS_BUILDER_SECRET`, and a random stable `PERPS_BUILDER_TRADER_HASH_SECRET` (at least 32 characters). Obtain Perps proxy credentials from the dedicated builder account. These are not CLOB/relayer `POLY_BUILDER_*` credentials. Keep all values in the worker host's secret manager, never in the browser or public environment variables.
+4. Set the worker start command to `npm run builder-earnings:worker`, keep one replica (the database advisory lock also prevents a second collector), and enable automatic restart on failure. Do not expose an inbound public port.
+5. Check `/admin` → Attribution: the stream should connect, REST reconciliation should complete, and the earnings-summary check should match by asset and sequence. Review worker logs for `builder_worker_started` and `builder_receipts_reconciled`; the logs omit credentials and trader addresses.
+6. Before making a public or investor claim, validate one eligible attributed receipt using a separately approved test trader. A real trade moves funds; use a small amount and wallet only with explicit operator authorization. Confirm the receipt once in the UI and reconcile receipt fees with Polymarket's settled earnings summary. Do not turn on builder fees as part of this analytics setup.
+
+**Recovery.** If the worker is down, the dashboard marks the last REST sync stale. Restarting performs an overlapping backfill and a 90-day reconciliation; duplicate receipts are ignored by the primary key. For an authentication error, verify the builder account, proxy key and secret in the worker host, rotate credentials there if needed, then restart. Never paste credentials into chat or issue logs. If the 90-day reconciliation or summary comparison fails, treat the dashboard as incomplete and do not use it for revenue claims until reconciled.
+
 ## Backups
 
 Three layers protect the database (Rewards, email subscriptions, synced preferences, audit log):
@@ -132,3 +149,50 @@ Run it after every migration, after every restore, and monthly. If it fails: pau
 **Restore drill (monthly):** automatic, see Backups. Check that the month's run passed; if it failed, treat it as an incident.
 
 **What is not in the database:** positions, balances, orders and trade history live on Polymarket and are never lost by a PerpsX outage. Browser-only data (journal notes without sync, chart drawings, alerts) lives on the user's device unless they turn on sync.
+
+## Invite-only beta: founder and operator guide
+
+Yeh gate sirf PerpsX app ka access control karta hai. Yeh Polymarket ko directly use karne se kisi ko nahi rok sakta, aur PerpsX funds custody nahi karta. Beta invite sirf app access deta hai—Rewards points, tokens, commission ya payout nahi. Existing Rewards program alag aur unchanged hai. Beta access ke liye waitlist ya email collection nahi hai.
+
+### Testers invite karne se pehle
+
+1. `DATABASE_URL` ko team ke Postgres database par set karo. `NEXT_PUBLIC_PRIVY_APP_ID` wahi Privy app hona chahiye jo site use karti hai.
+2. Production ke liye `BETA_SESSION_KEY` mein kam se kam 32 random bytes ka server-only secret set karo aur use stable rakho. Legacy `BETA_SESSION_SECRET` fallback hai. Key badalne se active sessions invalidate aur stored referral codes unreadable ho sakte hain. Secret ko repo, browser variable, chat ya is document mein kabhi mat daalo.
+3. Beta invite manager wallet ko `BETA_OPERATOR_ADDRESSES` mein rakho. Isse sirf Beta access controls par write permission milegi; baaki `/admin` read-only rahega. Existing team controls ke liye `ADMIN_ADDRESSES` aur `OPERATOR_ADDRESSES` alag hain. Privy sign-in se admin rights nahi milte; admin wallet se SIWE sign-in bhi chahiye.
+4. Intended database par `apps/web` se `npm run rewards:migrate` chalao. `schema_migrations` mein version 11 verify karo; allowed admin se sign in karke `/api/admin/beta` check karo. App database kholte waqt migration ensure bhi karta hai, lekin real launch se pehle migration explicitly apply aur verify karo.
+5. Launch mode `INVITE_ONLY` rakho. Naye database mein yahi default hai. Is release mein public mode kholne ka dashboard/API control disabled hai.
+
+### Ek tester ko access dena
+
+1. Operator wallet se `/admin` kholo aur **Beta access** tab chuno.
+2. Audit reason (kam se kam 5 characters), code ki use limit, aur optional expiry bharo; phir code banao. Raw code sirf ek baar dikhega—`/invite?code=…` link turant copy karke tester ko private bhejo. Operator invite ka raw code database mein nahi rakha jata, sirf hash.
+3. Tester link khole, Privy se wallet sign in kare, aur code redeem kare. Account key verified Privy identity hai; server usse random internal PerpsX ID se map karta hai. Wallet address beta user ID nahi hai.
+4. **Beta access** refresh karke internal ID, admission source, status aur last seen check karo. Isse Rewards membership ya points nahi badalte.
+
+Tester pehle sign in kar chuka hai par link kho gaya ho, toh woh `/invite` par dobara sign in kare. Uska internal ID list mein aa jayega; operator us ID par **Grant access** use kar sakta hai.
+
+### Referrals (optional aur operator-controlled)
+
+1. Sirf selected, already admitted users ko referral allowance do. **Beta access** mein total allowance set karo. Platform unke liye link banata hai, jo Profile mein remaining count ke saath dikhega.
+2. Link unhe bhejo ya unhe share karne do. Har successful first redemption ek allowance consume karta hai. Redemption atomic hai; invalid, expired, disabled, exhausted, revoked aur self-referral reject hote hain.
+3. Allowance badhane se total limit badalti hai, remaining count nahi. Points, token, fee share ya compensation promise mat karo—iss referral mein kuch bhi financial incentive nahi hai.
+
+### Access safely rokna
+
+- **Disable invite** karne se us code ka aage use band hoga. Jo log pehle redeem kar chuke hain unka access nahi katega.
+- **User revoke** alag action hai; audit reason zaroor do. User nayi exposure ya deposit nahi kar payega. Recovery mein balance dekhna, open orders cancel karna, position reduce/close karna aur available funds withdraw karna allowed rahega. Relayer sirf reviewed, exact bridge withdrawal transfer sign karega; pehle safe read-only lookups bhi allowed hain.
+- Recovery action fail ho toh uncertain transaction ko blindly retry mat bolo. Polymarket Open Orders, Positions, Activity aur transaction status pehle check karo. User Polymarket ko directly bhi use kar sakta hai.
+- Galti se revoke ho toh operator explicit **Grant access** kare; entitlement history delete mat karo. Beta operator dusre admin controls nahi chala sakta.
+
+### Launch mode
+
+Yeh deployment invite-only hi rahega. Public access ke liye alag reviewed release, access-flow verification aur launch approval chahiye; is beta panel ya API se public mode enable nahi ho sakta.
+
+Mode badalne se pehle login, invite redemption, expired/disabled/exhausted codes, simultaneous redemption, self-referral rejection, operator authorization, recovery withdrawal, order cancellation, audit records aur database backup verify karo. Support coverage aur Sentry/status monitoring tayyar rakho. Funds move karne wale test ke liye production wallet use mat karo. Live funding/withdrawal test ke liye operator se specific wallet aur amount pehle agree hona chahiye.
+
+### Gate kya karta hai, aur kya nahi
+
+- Server Privy ka signed access token verify karta hai aur short-lived HttpOnly PerpsX session banata hai. Protected pages aur first-party APIs har request par entitlement check karte hain; database/config issue ho toh access deny hota hai.
+- PerpsX order browser se seedha Polymarket ko jaata hai. Gate PerpsX pages aur APIs ko control karta hai; Polymarket account revoke nahi karta, dusri apps ko block nahi kar sakta, aur direct Polymarket interaction rokne ki guarantee nahi deta.
+- Landing, docs, status aur health public rehte hain. Existing Rewards join/points/referrals alag hain. Email verification/unsubscribe callbacks chal sakte hain; email settings aur account sync protected hain.
+- Waitlist nahi hai. Tester admit karne ka tareeqa: private invite code banao aur selected user ko bhejo. Public signup ya public invite distribution alag launch decision hai.

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { usePrivy } from '@privy-io/react-auth';
 import { REWARDS_CONFIG } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
+import { useBetaClientStatus } from '@/lib/beta-client';
 import { pushToast } from '@/lib/toast-store';
 import {
   captureReferral,
@@ -13,6 +14,7 @@ import {
   loadSyncedKeys,
   rewardsApi,
   rewardsEnabled,
+  rewardsFillSyncEnabled,
   RewardsApiError,
   saveSyncedKeys,
   useRewardsStore,
@@ -34,6 +36,7 @@ const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 
 export function RewardsSync() {
   const pathname = usePathname();
   const { authenticated, user } = usePrivy();
+  const betaStatus = useBetaClientStatus();
   const status = useRewardsStore((s) => s.status);
   const sessionAddress = useRewardsStore((s) => s.address);
   const refresh = useRewardsStore((s) => s.refresh);
@@ -49,10 +52,10 @@ export function RewardsSync() {
     void refresh();
   }, [authenticated, connected, refresh]);
 
-  const active = status === 'joined' && !!sessionAddress && sessionAddress === connected;
+  const active = betaStatus === 'active' && status === 'joined' && !!sessionAddress && sessionAddress === connected;
 
   useEffect(() => {
-    if (!active || !sessionAddress) return;
+    if (!active || !sessionAddress || !rewardsFillSyncEnabled()) return;
     let cancelled = false;
     let running = false;
 

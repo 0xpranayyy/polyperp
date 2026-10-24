@@ -1,0 +1,51 @@
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createTestDb, resetTestDb } from '@/test/pglite-db';
+import type { Db } from './rewards/db';
+import { builderAnalytics, parseBuilderAnalyticsPeriod } from './builder-analytics';
+
+const NOW = Date.UTC(2026, 9, 23, 12);
+let db: Db;
+
+beforeAll(async () => { db = await createTestDb(); }, 60_000);
+beforeEach(async () => {
+  await resetTestDb(db);
+  await db.query('insert into perps_builder_ingestion_state (singleton) values (true)');
+});
+
+describe('builder receipt analytics', () => {
+  it('defaults unknown periods safely', () => {
+    expect(parseBuilderAnalyticsPeriod('24h')).toBe('24h');
+    expect(parseBuilderAnalyticsPeriod('invalid')).toBe('7d');
+    expect(parseBuilderAnalyticsPeriod(null)).toBe('7d');
+  });
+
+  it('counts unique fingerprints and receipt-side totals without including older rows', async () => {
+    const at = (ms: number) => new Date(ms).toISOString();
+    const insert = (earning: string, fingerprint: string, buy: boolean, notional: string, fee: string, time: number) => db.query(
+      `insert into perps_builder_earnings
+        (earning_id,trade_id,order_id,instrument_id,trader_fingerprint,buy,liquidity_side,notional,builder_fee,fee,total_fee,fee_rate,fee_asset,price,quantity,sequence,occurred_at)
+       values ($1,$2,$3,6,$4,$5,'taker',$6,$7,'0.01','0.02','0.0002','pUSD','100','1',$8,$9) on conflict (earning_id) do nothing`,
+      [earning, earning, earning, fingerprint, buy, notional, fee, time, at(time)],
+    );
+    await insert('e1', 'a'.repeat(64), true, '20', '0.004', NOW - 60 * 60_000);
+    await insert('e1', 'a'.repeat(64), true, '20', '0.004', NOW - 60 * 60_000); // stream + REST replay
+    await insert('e2', 'a'.repeat(64), false, '30', '0.006', NOW - 2 * 60 * 60_000);
+    await insert('e3', 'b'.repeat(64), true, '99', '0.0198', NOW - 40 * 24 * 60 * 60_000);
+
+    const week = await builderAnalytics(db, '7d', NOW);
+    expect(week.metrics).toMatchObject({ receipts: 2, traders: 1, notional: 50, buyNotional: 20, sellNotional: 30, builderFeesByAsset: [{ asset: 'pUSD', amount: 0.01 }] });
+    expect(week.coverage).toBe('attributed_receipts_only');
+    const start = NOW - 90 * 24 * 60 * 60_000;
+    const asOfSequence = NOW + 1;
+    const summary = { start_timestamp: start, end_timestamp: NOW, as_of_sequence: asOfSequence, trader_count: 2, active_approval_count: 1,
+      data: [{ fee_asset: 'pUSD', fill_count: 3, notional: '149', builder_fee: '0.0298' }] };
+    await db.query(
+      `update perps_builder_ingestion_state set settled_summary = $1::jsonb, settled_summary_start = $2,
+         settled_summary_end = $3, settled_summary_synced_at = $3, settled_summary_as_of_sequence = $4 where singleton = true`,
+      [JSON.stringify(summary), at(start), at(NOW), asOfSequence],
+    );
+    const all = await builderAnalytics(db, 'all', NOW);
+    expect(all.metrics).toMatchObject({ receipts: 3, traders: 2, notional: 149, builderFeesByAsset: [{ asset: 'pUSD', amount: 0.0298 }] });
+    expect(all.earningsSummary?.reconciliation).toEqual([{ asset: 'pUSD', receiptFills: 3, summaryFills: 3, receiptFees: 0.0298, summaryFees: 0.0298, difference: 0 }]);
+  });
+});

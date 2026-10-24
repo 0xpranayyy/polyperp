@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from '../rewards/db';
-import { adminAddresses, configChecklist, dbStats } from './summary';
+import { adminAddresses, betaOperatorAddresses, configChecklist, dbStats, operatorAddresses, roleOf } from './summary';
 
 describe('admin summary', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -9,6 +9,17 @@ describe('admin summary', () => {
   it('parses the admin allow-list strictly', () => {
     vi.stubEnv('ADMIN_ADDRESSES', `0x${'A'.repeat(40)}, nope, 0x123`);
     expect([...adminAddresses()]).toEqual([`0x${'a'.repeat(40)}`]);
+  });
+
+  it('keeps beta-only operators read-only outside beta controls', () => {
+    const wallet = `0x${'b'.repeat(40)}`;
+    vi.stubEnv('BETA_OPERATOR_ADDRESSES', wallet);
+    vi.stubEnv('ADMIN_ADDRESSES', '');
+    vi.stubEnv('OPERATOR_ADDRESSES', '');
+    expect(betaOperatorAddresses().has(wallet)).toBe(true);
+    expect(adminAddresses().has(wallet)).toBe(true);
+    expect(roleOf(wallet)).toBe('viewer');
+    expect(operatorAddresses().has(wallet)).toBe(false);
   });
 
   it('reports configuration as booleans only', () => {

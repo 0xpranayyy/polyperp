@@ -9,11 +9,11 @@
     "start": "node dist/index.js"
   },
   "dependencies": {
-    "@polyperp/shared": "*",
     "@fastify/cors": "^10.0.2",
     "@fastify/websocket": "^11.0.2",
-    "fastify": "^5.2.1",
+    "@polyperp/shared": "*",
     "better-sqlite3": "^11.8.1",
+    "fastify": "5.12.6",
     "nanoid": "^5.1.0",
     "viem": "^2.22.12",
     "ws": "^8.18.0"

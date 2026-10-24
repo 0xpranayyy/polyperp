@@ -7,11 +7,13 @@ import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { pushToast } from '@/lib/toast-store';
 
 const PRIVY_READY_TIMEOUT_MS = 4000;
 
 type WalletConnectButtonProps = {
-  /** Primary white pill — use for marketing CTAs */
+  /** Primary pill — use for marketing CTAs */
   variant?: 'default' | 'primary';
   label?: string;
   className?: string;
@@ -25,7 +27,19 @@ export function WalletConnectButton({
   const { ready, authenticated, login, logout: privyLogout, user } = usePrivy();
   const token = useStore((s) => s.token);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
+  const { walletFailed, retryWallet } = usePolymarketWalletClient();
   const [privyTimedOut, setPrivyTimedOut] = useState(false);
+
+  const startLogin = async () => {
+    try {
+      await login();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      if (!/cancel|reject|denied/i.test(message)) {
+        pushToast('Wallet connection could not start. Please try again.', 'error');
+      }
+    }
+  };
 
   useEffect(() => {
     if (ready) {
@@ -60,16 +74,33 @@ export function WalletConnectButton({
 
   if (!ready && privyTimedOut) {
     return (
-      <Link
-        href={DEFAULT_TRADE_HREF}
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
           primaryClass,
           className,
         )}
       >
-        Open The Terminal
-      </Link>
+        Retry wallet
+      </button>
+    );
+  }
+
+  if (!sessionSyncing && authenticated && !token && walletFailed) {
+    return (
+      <button
+        type="button"
+        onClick={retryWallet}
+        className={clsx(
+          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-colors hover:bg-white/[0.06]',
+          primaryClass,
+          className,
+        )}
+      >
+        Retry wallet
+      </button>
     );
   }
 
@@ -95,7 +126,7 @@ export function WalletConnectButton({
     return (
       <button
         type="button"
-        onClick={() => void login()}
+        onClick={() => void startLogin()}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
           primaryClass,
@@ -117,7 +148,7 @@ export function WalletConnectButton({
           className,
         )}
       >
-        Open The Terminal
+        Open terminal
       </Link>
     );
   }

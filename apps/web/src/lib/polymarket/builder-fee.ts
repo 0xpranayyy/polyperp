@@ -9,9 +9,9 @@ import { fetchBuilderStatus, type PerpsBuilderFeeSettings } from '@/lib/polymark
  * (lib/server/builder-fee.ts); here we tag trading sessions with the builder
  * address, ask for the trader's one-time approval, and let them revoke it.
  *
- * Nothing here can stop someone trading: a session tagged without approval
- * opens at zero fee, a failed tag falls back to an untagged session, and only
- * new positions in "required" mode wait for approval. Closing never does.
+ * Optional mode never blocks trading if attribution is unavailable. In
+ * required mode, new exposure needs confirmed approval and a tagged session;
+ * reduce-only/closing orders remain available.
  */
 
 export interface BuilderApprovalLike {
@@ -47,9 +47,9 @@ export function formatFeeRate(rate: string | number): string {
   return `${pct.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
-/** Whether an order must wait for approval. Unknown approval never blocks. */
+/** Whether an order must wait for confirmed fee approval. */
 export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; approved: boolean | null }, reduceOnly: boolean): boolean {
-  return !reduceOnly && !!state.settings?.required && state.approved === false;
+  return !reduceOnly && !!state.settings?.required && state.approved !== true;
 }
 
 /** "Not now" is remembered per builder and rate in this browser; a new rate asks again. */
@@ -61,6 +61,8 @@ function wasDismissed(s: PerpsBuilderFeeSettings): boolean {
 
 interface BuilderFeeStore {
   settings: PerpsBuilderFeeSettings | null;
+  /** This session is trading as the builder account; self-attribution is not supported. */
+  selfBuilderAccount: boolean;
   /** Approved exactly the current rate. null = not checked yet (or the check failed). */
   approved: boolean | null;
   /** The rate the trader actually approved (what new orders pay); 0 = none. null = unknown. */
@@ -75,6 +77,7 @@ interface BuilderFeeStore {
 
 export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
   settings: null,
+  selfBuilderAccount: false,
   approved: null,
   approvedRate: null,
   promptOpen: false,
@@ -96,26 +99,48 @@ async function loadSettings(): Promise<PerpsBuilderFeeSettings | null> {
 
 /**
  * Opens a Perps session tagged with the PerpsX builder when the fee is on.
- * If opening fails for a builder-related reason, opens it again untagged:
- * the fee must never be the reason someone cannot trade.
+ * Optional mode may fall back to an untagged session if the venue rejects the
+ * builder selector. Required mode must preserve attribution and surfaces the
+ * failure instead of silently opening an untagged session.
  */
 export async function openTaggedSession<R extends object>(
   open: (request: R) => Promise<PerpsSession>,
   request: R,
+  traderAddress?: string,
 ): Promise<PerpsSession> {
   const settings = await loadSettings();
-  if (!settings) return open(request);
+  if (!settings) {
+    useBuilderFee.setState({ selfBuilderAccount: false });
+    return open(request);
+  }
+  if (traderAddress?.toLowerCase() === settings.builderAddress.toLowerCase()) {
+    // Polymarket requires the builder and trader to be different accounts.
+    // Keep this builder account usable for operations/testing, but never ask it
+    // to approve or charge itself through the PerpsX trader flow.
+    useBuilderFee.setState({
+      settings: null,
+      selfBuilderAccount: true,
+      approved: null,
+      approvedRate: null,
+      promptOpen: false,
+      dismissed: true,
+    });
+    return open(request);
+  }
+  useBuilderFee.setState({ selfBuilderAccount: false });
   try {
     return await open({ ...request, builderAttribution: settings.builderAddress });
   } catch (err) {
     const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
     if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
+    if (settings.required) throw err;
     return open(request);
   }
 }
 
 /** Re-read the trader's approval after a session opens. Errors leave it unknown. */
 export async function refreshBuilderApproval(session: PerpsSession): Promise<void> {
+  if (useBuilderFee.getState().selfBuilderAccount) return;
   const settings = useBuilderFee.getState().settings ?? (await loadSettings());
   if (!settings) { useBuilderFee.setState({ approved: null, approvedRate: null }); return; }
   try {

@@ -27,6 +27,7 @@ import { WithdrawExternal } from '@/components/funding/withdraw-external';
 import { OperationCard } from '@/components/funding/operation-card';
 import { fromBaseUnits, PUSD_DECIMALS } from '@/lib/bridge/assets';
 import type { DepositOp } from '@/lib/bridge/ops';
+import { useBetaClientStatus } from '@/lib/beta-client';
 
 
 /**
@@ -106,6 +107,8 @@ function BridgeUnavailable({ message, onRetry }: { message: string; onRetry: () 
 }
 
 export default function WalletPage() {
+  const betaStatus = useBetaClientStatus();
+  const recoveryOnly = betaStatus === 'recovery_only';
   const account = useAccountData(15_000);
   const { wallet, refresh, canTrade, token } = account;
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
@@ -115,6 +118,7 @@ export default function WalletPage() {
   // Which action is in flight, so only that button shows progress.
   const [busyAction, setBusyAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit');
+  useEffect(() => { if (recoveryOnly) setMode('withdraw'); }, [recoveryOnly]);
   const [status, setStatus] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [retryAction, setRetryAction] = useState<'deposit' | 'withdraw' | null>(null);
@@ -274,8 +278,9 @@ export default function WalletPage() {
         <PageHeader
           title="Wallet"
           description={<>Move pUSD collateral in and out of Polymarket Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.</>}
-          actions={gasless ? <Badge variant="default">Gasless</Badge> : undefined}
+          actions={!recoveryOnly && gasless ? <Badge variant="default">Gasless</Badge> : undefined}
         />
+        {recoveryOnly && <div role="status" className="mb-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-sm text-amber-100">Beta access is not active. Deposits are disabled; you can withdraw available funds.</div>}
 
         {polymarketWallet && (
           <p className="mb-3 text-xs text-text-dim">
@@ -312,7 +317,7 @@ export default function WalletPage() {
         <Card className="mb-4 !p-0">
           <div className="border-b border-border p-2">
             <div role="tablist" aria-label="Transfer direction" className="grid grid-cols-2 gap-1">
-              {(['deposit', 'withdraw'] as const).map((m) => (
+              {(['deposit', 'withdraw'] as const).filter((m) => !recoveryOnly || m === 'withdraw').map((m) => (
                 <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
                   className={clsx(
                     'flex items-center justify-center gap-2 rounded-[calc(var(--radius-panel)-8px)] py-2.5 text-sm font-medium transition-all focus-ring',

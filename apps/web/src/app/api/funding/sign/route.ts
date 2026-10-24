@@ -3,11 +3,12 @@ import { buildHmacSignature } from '@polymarket/client';
 import { getBuilderCredentials } from '@/lib/server/builder';
 import { readOpsFlags } from '@/lib/server/ops';
 import { recordEvent } from '@/lib/server/admin/events';
-import { FUND_SESSION_COOKIE, rateLimited, readFundSession, walletSetupEnabled } from '@/lib/server/funding/auth';
-import { checkRelayerRequest } from '@/lib/server/funding/policy';
+import { FUND_SESSION_COOKIE, rateLimited, readFundSession, readWithdrawalGrant, walletSetupEnabled } from '@/lib/server/funding/auth';
+import { checkRelayerRequest, isRecoveryRelayerRequest } from '@/lib/server/funding/policy';
 import { isSameOriginRequest } from '@/lib/server/funding/origin';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { isRestricted } from '@/lib/server/admin/users';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 
@@ -21,6 +22,8 @@ export const runtime = 'nodejs';
  * general signing oracle: CLOB, Perps and any other relayer paths are refused.
  */
 export async function POST(req: NextRequest) {
+  const beta = await requireBetaApi(req, { recovery: true });
+  if (!beta.ok) return beta.response;
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
   if (!isSameOriginRequest(req.headers.get('origin'), req.headers.get('host'))) {
     return NextResponse.json({ error: 'forbidden_origin' }, { status: 403 });
@@ -35,8 +38,14 @@ export async function POST(req: NextRequest) {
 
   let input: { method?: unknown; path?: unknown; body?: unknown };
   try { input = await req.json(); } catch { return NextResponse.json({ error: 'bad_request' }, { status: 400 }); }
-  const verdict = checkRelayerRequest(input, signer);
+  const grant = await readWithdrawalGrant(req.headers.get('x-perpsx-withdrawal-grant') ?? undefined, signer);
+  const verdict = checkRelayerRequest(input, signer, grant);
   if (!verdict.ok) return NextResponse.json({ error: 'not_allowed', reason: verdict.reason }, { status: 403 });
+  if (beta.recoveryOnly) {
+    if (!isRecoveryRelayerRequest(input) || (String(input.method).toUpperCase() === 'POST' && !grant)) {
+      return NextResponse.json({ error: 'recovery_action_not_allowed' }, { status: 403 });
+    }
+  }
   if (String(input.method).toUpperCase() === 'POST') {
     const type = (() => { try { return (typeof input.body === 'string' ? JSON.parse(input.body) : input.body)?.type; } catch { return null; } })();
     if (type === 'WALLET-CREATE') recordEvent('wallet_create_signed');

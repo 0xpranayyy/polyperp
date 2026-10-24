@@ -10,6 +10,7 @@ import {
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { useBetaClientStatus } from '@/lib/beta-client';
 import { captureReferral, clearReferral, pendingReferral, rewardsApi, rewardsEnabled, RewardsApiError, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
 
@@ -38,7 +39,7 @@ function JoinPanel() {
       }
       if (!joined) {
         const res = await rewardsApi.join({ referralCode: pendingReferral() });
-        if (res.created) pushToast('Welcome to PerpsX Rewards. Your fills now earn points.', 'success');
+        if (res.created) pushToast('Welcome to PerpsX Rewards.', 'success');
       }
       // A successfully authenticated existing account cannot accept this code;
       // clear it too, so it cannot leak to another wallet on this browser.
@@ -59,10 +60,9 @@ function JoinPanel() {
 
   return (
     <Card className="!p-6 sm:!p-8">
-      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Every trade earns points.</h1>
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">PerpsX Rewards</h1>
       <p className="mt-3 max-w-xl text-text-muted">
-        Earn points for the volume you trade on PerpsX, with bonuses for daily quests, trading streaks and referrals.
-        Joining takes one wallet signature. No transaction, no gas.
+        Rewards enrollment is available during the private beta. Trading-volume points and trading-based referral credits are paused while we verify that each fill belongs to the wallet claiming it. Joining takes one wallet signature. No transaction, no gas.
       </p>
       {referral && <p className="mt-3 text-sm text-text-muted">Referral code <span className="font-mono text-white">{referral}</span> will be applied when you join.</p>}
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -84,6 +84,8 @@ function JoinPanel() {
 
 export default function RewardsPage() {
   const { authenticated, user } = usePrivy();
+  const betaStatus = useBetaClientStatus();
+  const recoveryOnly = betaStatus === 'recovery_only';
   const status = useRewardsStore((s) => s.status);
   const profile = useRewardsStore((s) => s.profile);
   const sessionAddress = useRewardsStore((s) => s.address);
@@ -104,6 +106,8 @@ export default function RewardsPage() {
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in space-y-4">
+      <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Trading-volume points and trading-based referral credits are paused during the private beta while fill ownership verification is completed. Existing Rewards history is retained and has not been recalculated.</Card></div>
+      {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Beta access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
       {showProfile ? (
         <>
           <h1 className="sr-only">Rewards</h1>
@@ -111,7 +115,7 @@ export default function RewardsPage() {
           <RewardsStatsStrip profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
-            <ReferralCard profile={profile} />
+            {!recoveryOnly && <ReferralCard profile={profile} />}
           </div>
           <AchievementsGrid profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
@@ -131,10 +135,16 @@ export default function RewardsPage() {
           action={<Button variant="secondary" size="sm" onClick={() => void refresh({ force: true })}>Retry</Button>} /></Card>
       ) : (
         <>
-          <JoinPanel />
-          <RewardsHowItWorks />
-          <Leaderboard />
-          <HowPointsWork />
+          {recoveryOnly ? (
+            <Card><EmptyState title="Rewards is read-only" description="This account has no Rewards profile to show. An active PerpsX beta invitation is required to join." /></Card>
+          ) : (
+            <>
+              <JoinPanel />
+              <RewardsHowItWorks />
+              <Leaderboard />
+              <HowPointsWork />
+            </>
+          )}
         </>
       )}
     </div>

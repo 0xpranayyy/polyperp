@@ -1,0 +1,37 @@
+import Link from 'next/link';
+import { ArrowDownToLine, ArrowUpRight, ShieldAlert } from 'lucide-react';
+import { Card, Button } from '@/components/ui';
+import { BetaRecoveryActions } from '@/components/beta-recovery-actions';
+import { cookies } from 'next/headers';
+import { BETA_SESSION_COOKIE, readBetaSession } from '@/lib/server/beta/auth';
+import { betaAccess } from '@/lib/server/beta/service';
+import { rewardsDb } from '@/lib/server/rewards/postgres';
+
+export default async function BetaRecoveryPage() {
+  let inviteRequired = false;
+  try {
+    const token = (await cookies()).get(BETA_SESSION_COOKIE)?.value;
+    const userId = await readBetaSession(token);
+    if (userId) inviteRequired = (await betaAccess(await rewardsDb(), userId)).inviteRequired;
+  } catch { /* Recovery controls remain visible if the status check is temporarily unavailable. */ }
+  return (
+    <main className="mx-auto flex min-h-[70vh] max-w-xl items-center px-4 py-12">
+      <Card className="w-full space-y-5 !p-6 sm:!p-8">
+        <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/[0.08] text-amber-200"><ShieldAlert size={19} aria-hidden="true" /></div>
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Account recovery</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
+          <p className="mt-2 text-sm leading-6 text-text-muted">{inviteRequired ? 'This account has not been admitted to the private beta. Until an invite is redeemed, you cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.' : 'Beta access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
+        </div>
+        {inviteRequired && <Button asChild variant="secondary" className="w-full"><Link href="/invite">Redeem an invite code</Link></Button>}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button asChild><Link href="/portfolio">Review positions</Link></Button>
+          <Button asChild variant="secondary"><Link href="/wallet?mode=withdraw"><ArrowDownToLine size={14} aria-hidden="true" />Withdraw funds</Link></Button>
+        </div>
+        <BetaRecoveryActions />
+        <p className="text-xs leading-5 text-text-dim">PerpsX controls access to this app. You can also reach Polymarket directly for account support.</p>
+        <a className="inline-flex items-center gap-1 text-xs text-text-muted underline-offset-2 hover:text-white hover:underline" href="https://polymarket.com/perps" target="_blank" rel="noreferrer">Open Polymarket Perps<ArrowUpRight size={12} aria-hidden="true" /></a>
+      </Card>
+    </main>
+  );
+}

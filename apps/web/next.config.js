@@ -85,7 +85,7 @@ module.exports = nextConfig;
 try {
   if (process.env.SENTRY_DSN || process.env.NEXT_PUBLIC_SENTRY_DSN) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { withSentryConfig } = require('@sentry/nextjs');
+    const { withSentryConfig } = require('@sentry/nextjs/config');
     module.exports = withSentryConfig(nextConfig, {
       silent: true,
       widenClientFileUpload: true,

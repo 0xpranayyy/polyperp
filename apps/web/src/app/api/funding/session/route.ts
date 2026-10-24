@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { recordEvent } from '@/lib/server/admin/events';
+import { requireBetaApi } from '@/lib/server/beta/http';
 import { isSameOriginRequest } from '@/lib/server/funding/origin';
 import {
   FUND_NONCE_COOKIE, FUND_SESSION_COOKIE, FUND_SESSION_TTL_S, FundingAuthError,
@@ -17,6 +18,8 @@ export async function GET(req: NextRequest) {
 
 /** Exchange a signed SIWE message for a funding session cookie. */
 export async function POST(req: NextRequest) {
+  const beta = await requireBetaApi(req, { recovery: true });
+  if (!beta.ok) return beta.response;
   if (!walletSetupEnabled()) return NextResponse.json({ error: 'not_available' }, { status: 404 });
   if (!isSameOriginRequest(req.headers.get('origin'), req.headers.get('host'))) {
     return NextResponse.json({ error: 'forbidden_origin' }, { status: 403 });

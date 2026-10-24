@@ -12,14 +12,16 @@ Without these, the app does not work or a launch-critical feature is off.
 |---|---|---|---|
 | `NEXT_PUBLIC_PRIVY_APP_ID` | Wallet login | dashboard.privy.io | Already set |
 | `NEXT_PUBLIC_RPC_URL` | Polygon RPC | `https://polygon.drpc.org` or a paid RPC | Must **not** be `polygon-rpc.com` (dead) |
-| `NEXT_PUBLIC_APP_URL` | Canonical site URL | `https://www.perpsxdex.xyz` | Used by sitemap, share links, emails |
-| `POLY_BUILDER_API_KEY` | Builder credentials (wallet setup, gasless funding) | polymarket.com/settings?tab=builder | **Missing in Production today.** Use production-only keys, not the dev ones |
-| `POLY_BUILDER_SECRET` | ″ | ″ | Server only |
-| `POLY_BUILDER_PASSPHRASE` | ″ | ″ | Server only |
-| `POLYMARKET_BUILDER_CODE` | Public builder code | Same page | |
+| `NEXT_PUBLIC_APP_URL` | Canonical site URL | `https://perpsxdex.xyz` | Use the apex host consistently for sitemap, share links and emails |
+| `POLY_BUILDER_API_KEY` | Builder credentials (wallet setup, gasless funding) | polymarket.com/settings?tab=builder | A Production variable exists (checked 22 Oct 2026; value not inspected). Verify it is a current production-only key; revoke any older exposed key |
+| `POLY_BUILDER_SECRET` | ″ | ″ | Server only; verify key rotation/revocation status |
+| `POLY_BUILDER_PASSPHRASE` | ″ | ″ | Server only; verify key rotation/revocation status |
+| `POLYMARKET_BUILDER_CODE` | Public builder code | Same page | A Production variable exists; the separate Perps builder-address flow is configured independently |
 | `REWARDS_JWT_SECRET` | Signs wallet sign-in cookies | `openssl rand -base64 48` | 32+ characters; rotating it signs everyone out |
 | `DATABASE_URL` | Postgres for Rewards, email, sync, audit | Vercel Marketplace → Neon | Never `pglite:` in production |
-| `GEO_BLOCKED_COUNTRIES` | Blocked jurisdictions (ISO codes, comma separated) | **Counsel** + Polymarket's restricted list | Empty blocks nothing |
+| `GEO_BLOCKED_COUNTRIES` | Blocked jurisdictions (ISO codes, comma separated) | **Counsel** + Polymarket's restricted list | Empty blocks nothing. Current page middleware is not an order-level control; validate order gating before allowing Perps access from any restricted jurisdiction. |
+
+External bridge withdrawals use the Builder relayer only for Polymarket Deposit Wallet accounts when the three Builder credentials and funding-session secret are configured. That covers relayer gas for the pUSD transfer to the bridge; it does not remove Polygon network gas. Direct EOAs see a POL estimate and must have enough POL. Safe/Proxy relaying is not enabled unless separate official Relayer API credentials and a reviewed server-side signing path are configured. The PerpsX Builder Code is attribution and does not sponsor gas.
 
 ## 2. Email
 
@@ -38,6 +40,8 @@ Price-alert emails run from Vercel Cron every 5 minutes (`apps/web/vercel.json`,
 |---|---|
 | `ADMIN_ADDRESSES` | Team wallets that can view `/admin` |
 | `OPERATOR_ADDRESSES` | Wallets that can also pause trading and send product updates |
+| `BETA_OPERATOR_ADDRESSES` | Beta invite management; these wallets stay read-only elsewhere in admin |
+| `BETA_SESSION_KEY` | Sensitive random key, 32+ bytes; stable across deployments for beta sessions and referral-code encryption |
 | `EDGE_CONFIG` | Connect an Edge Config store (Vercel → Storage); instant pause switches |
 | `VERCEL_API_TOKEN` | Lets operators flip switches from `/admin`. Scoped to this team |
 | `VERCEL_TEAM_ID` | `team_AiDzXlpbJlaTUdiURmhtrLSB` |
@@ -59,10 +63,10 @@ Price-alert emails run from Vercel Cron every 5 minutes (`apps/web/vercel.json`,
 
 | Variable | Notes |
 |---|---|
-| `GOOGLE_SITE_VERIFICATION` | Google Search Console → add `https://www.perpsxdex.xyz` → HTML tag method → the `content` value |
+| `GOOGLE_SITE_VERIFICATION` | Google Search Console → add `https://perpsxdex.xyz` → HTML tag method → the `content` value |
 | `BING_SITE_VERIFICATION` | Bing Webmaster Tools → meta tag method (or import from Search Console instead) |
 
-After the deploy, submit `https://www.perpsxdex.xyz/sitemap.xml` in both, and check a market page with Google's Rich Results Test.
+After the deploy, submit `https://perpsxdex.xyz/sitemap.xml` in both, and check a market page with Google's Rich Results Test.
 
 ## 5. Feature flags (decide per launch)
 
@@ -72,12 +76,19 @@ After the deploy, submit `https://www.perpsxdex.xyz/sitemap.xml` in both, and ch
 | `NEXT_PUBLIC_FF_CARD_ONRAMP` | `false` | Funding is enabled in the Privy dashboard |
 | `NEXT_PUBLIC_FF_ANALYTICS` | `false` | Web Analytics is enabled in Vercel |
 | `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED` | unset | Leave unset in production |
-| `PERPS_BUILDER_FEE_ENABLED` | `false` | Polymarket has registered and enabled the PerpsX Perps builder, confirmed the fee cap and terms in writing, `/legal/fees` and the Terms are approved by counsel, and the two settings below are set |
-| `PERPS_BUILDER_ADDRESS` | unset | The builder **account address** registered with Polymarket Perps (0x + 40 hex). Not the bytes32 `POLYMARKET_BUILDER_CODE` |
-| `PERPS_BUILDER_FEE_RATE` | unset | Fraction of filled notional, e.g. `0.0002` = 0.02%. Refused above `0.001` (typo guard) or above Polymarket's cap |
+| `PERPS_BUILDER_FEE_ENABLED` | `false` | Leave `false` while PerpsX charges no builder fee. Only enable after a deliberate pricing decision and updated trader disclosure. |
+| `PERPS_BUILDER_ADDRESS` | `0xa36adFc1075cf8B22093135ee93b57F6e4d24b61` | Perps builder account address supplied by the team. Confirm Polymarket has registered/enabled it before switching fees on. It is not the bytes32 `POLYMARKET_BUILDER_CODE` used by Bridge/CLOB |
+| `PERPS_BUILDER_FEE_RATE` | `0` | Keep at zero while PerpsX charges no builder fee. A zero rate disables the PerpsX fee; it does not preserve fee-bearing attribution receipts. |
 | `PERPS_BUILDER_FEE_REQUIRED` | `false` | New positions need the trader's approval. Closing, reduce-only and cancels never do. Off = traders who do not approve trade without the fee |
 
-The builder fee is charged on every fill of a session tagged with the builder, including closes, but only for traders who approved it with a signature (Settings → Trading shows and revokes it). Traders pay the lower of Polymarket's cap and **the rate they approved**, not the configured rate. Changing `PERPS_BUILDER_FEE_RATE` asks everyone to approve the new rate. Until they do, traders who approved an earlier rate keep paying it (lowering the rate does not lower their fee until they re-approve), traders who never approved pay nothing, and in required mode neither can open new positions. Settings and the order ticket show the rate each trader actually pays. Pause it instantly with `opsPauseBuilderFee` (RUNBOOK → Pause switches). Live state: the `/admin` status strip.
+
+**Production configuration check — 24 October 2026:** Per user direction, PerpsX's builder fee is set to disabled and rate zero in the Vercel Production environment. A redeployment is required for the setting to apply to live sessions. Polymarket's own trading fees, funding payments and any network/provider costs remain separate. While disabled, the app does not request builder-fee approval or tag new sessions for PerpsX attribution. Existing accepted orders may retain their saved builder terms; do not cancel a user's orders without their authorization.
+
+### Builder earnings collector
+
+The private receipt collector runs as a separate, single-replica Node 24 worker; it is not a Vercel function and never handles orders or signing. Its process uses the Perps account proxy credentials (not `POLY_BUILDER_*`) and a restricted direct Postgres URL. Set `BUILDER_ANALYTICS_DATABASE_URL`, `PERPS_BUILDER_PROXY`, `PERPS_BUILDER_SECRET`, and `PERPS_BUILDER_TRADER_HASH_SECRET` only in the worker host. The web app needs only its existing `DATABASE_URL`. Do not set these as `NEXT_PUBLIC_*` or copy them into Vercel's web environment. Follow RUNBOOK → Builder receipt analytics for the migration, database grants, startup check and reconciliation steps.
+
+The worker verifies the credential account address against `PERPS_BUILDER_ADDRESS`, listens to private `builderFills`, and backfills overlapping REST windows with `earning_id` deduplication. It performs a daily 90-day backfill and compares receipt totals to Polymarket's settled earnings summary using the same `as_of_sequence`, grouped by fee asset. Trader addresses are HMAC-fingerprinted before storage. Keep the fingerprint key stable; changing it makes historical unique-trader counts incomparable. The `/admin` Attribution tab reports attributed receipts only, not all PerpsX or venue activity. Treat fees as reconciled only when the displayed asset-level fill and fee checks match.
 
 ## 6. Never set in production
 
@@ -105,20 +116,18 @@ Vercel sets `VERCEL`, `VERCEL_ENV`, `VERCEL_REGION`, `VERCEL_GIT_COMMIT_SHA`, `V
 ## 8. Outside the code
 
 - **Neon**: production database on a paid plan with the longest history retention it allows, and the production branch protected. Run `npm run rewards:migrate` (the app also migrates on first use), then `npm run rewards:verify`. See RUNBOOK → Rewards data.
-- **Privy**: add `https://www.perpsxdex.xyz` (and `perpsxdex.xyz`) to allowed origins; enable funding if the card on-ramp is on.
-- **Resend**: domain `perpsxdex.xyz` is verified. Delete the leaked full-access key `re_PX71…`.
-- **Polymarket**: confirm the builder fee setting; ask the team about the per-wallet session-key limit.
-- **Legal**: blocked-country list; Terms sections marked for counsel; privacy contact; postal address for marketing email if required.
+- **Privy**: allow `https://perpsxdex.xyz` as the canonical origin. Keep `www` only if it is intentionally supported and redirects to the apex; enable funding only if the on-ramp is part of launch.
+- **Resend**: domain `perpsxdex.xyz` is verified. Revoke and rotate the previously disclosed full-access key; confirm the replacement is limited to the required sending scope and the old key no longer works.
+- **Polymarket**: confirm the per-wallet session-key limit. For Perps builder attribution, separately verify address enablement, trader approval, a matched fill and its earnings receipt; CLOB builder status is not proof of Perps attribution.
+- **Legal/product**: configure the approved blocked-country list and verify order-level enforcement; confirm the monitored privacy contact and approved launch access mode. Legal review is reported complete by the founder; do not invent restricted-country values.
 
 ## 9. Launch steps
 
-1. Set everything in sections 1–4 for **Production**.
-2. Merge PR #8 after the checklist in it is complete.
-3. Production deploys from `master` are switched off in `apps/web/vercel.json`. To release, remove the `git.deploymentEnabled` block in a reviewed pull request, or deploy deliberately with `vercel --prod`, with the owner's go-ahead.
-4. After the deploy:
-   - Check `/admin` → System: every service healthy and every configuration item set.
-   - Send one product-update test to yourself.
-   - Check `/admin` → Data & backups: last backup and drill healthy.
-   - **Price-alert cron:** while Vercel Password Protection was on, `/api/cron/price-alerts` never ran (no invocations in the logs). After removing the password, confirm within 10 minutes: `vercel logs --environment production --no-branch --since 15m --query price-alerts` must show runs every 5 minutes.
-5. Remove Vercel Password Protection only on launch day, after the checks above that need it on.
-6. Watch Sentry and `/admin` for the first hour.
+1. Resolve Vercel billing/account blocks. Confirm the team-approved launch mode, canonical apex and DNS/TLS. Keep project SSO on while preparing.
+2. Reconcile this checklist against Production variable names and values in Vercel without copying secrets into docs or chat. Confirm key rotation/revocation and the counsel-approved jurisdiction list; do not proceed if either is unknown.
+3. Review and merge one release candidate to the protected release branch with CI green. Confirm schema migrations and backup status; deploy while SSO remains on.
+4. With SSO on, verify `/status`, `/api/health`, `/admin` roles, pause switches, database migration/integrity, backup freshness/restore drill, email test and scheduled jobs. Confirm unauthenticated admin and cron requests are rejected.
+5. Run controlled, bounded wallet tests: create/connect, deposit, order, fill, cancel, close, margin changes and withdrawal/settlement. Reconcile exchange orders, positions and fills; verify alerts and error handling. Do not use a high-value wallet for first acceptance checks.
+6. Confirm the geo restriction is enforced by the order path, not only by page navigation. Run an approved load test and incident/pause rehearsal; verify vendor quotas and monitoring alerts.
+7. Make and record a go/no-go decision. Only then change project-wide SSO/access settings to the approved beta or public mode; confirm both `https://perpsxdex.xyz` and the Vercel alias behave as intended.
+8. Watch Sentry, `/admin`, provider status and support reports during the launch window. Pause new exposure if order state, funding, market data or reconciliation becomes unreliable; keep position-reducing/closing paths available where safe.

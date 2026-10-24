@@ -4,12 +4,15 @@ import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { RewardsError } from '@/lib/server/rewards/service';
 import { rateLimited, syncRoute } from '@/lib/server/sync/http';
 import { MAX_VALUE_BYTES, deletePrefs, getPrefs, isSyncKey, putPref } from '@/lib/server/sync/prefs';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** The signed-in wallet's synced preferences, or `address: null` when signed out. */
 export const GET = syncRoute(async (req) => {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const address = await sessionAddress(req);
   if (!address) return NextResponse.json({ address: null }, { headers: noStore });
   if (await rateLimited(address)) throw new RewardsError('rate_limited', 429);
@@ -18,6 +21,8 @@ export const GET = syncRoute(async (req) => {
 
 /** Store one preference: `{ key, value, updatedAt }`. Older writes are ignored. */
 export const PUT = syncRoute(async (req) => {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const address = await requireSession(req);
   if (await rateLimited(address)) throw new RewardsError('rate_limited', 429);
   const body = await readJson(req);
@@ -31,6 +36,8 @@ export const PUT = syncRoute(async (req) => {
 
 /** Delete everything this wallet has synced. */
 export const DELETE = syncRoute(async (req) => {
+  const beta = await requireBetaApi(req, { recovery: true });
+  if (!beta.ok) return beta.response;
   const address = await requireSession(req);
   await deletePrefs(await rewardsDb(), address);
   return NextResponse.json({ ok: true }, { headers: noStore });

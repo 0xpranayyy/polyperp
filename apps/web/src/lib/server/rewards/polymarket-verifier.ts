@@ -39,6 +39,8 @@ const fetchTape: TapeFetcher = async (instrumentId, start, end) => {
 };
 
 export const polymarketVerifier: TradeVerifier = {
+  // The public trade tape confirms a fill happened, but does not identify either wallet.
+  ownershipVerified: false,
   verify: (fills) => verifyAgainstTape(fills, fetchTape),
   async assetClass(instrumentId) {
     if (!instrumentClasses || Date.now() - instrumentClasses.at > INSTRUMENT_TTL_MS) {

@@ -328,6 +328,139 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists kol_attributions_link_created on kol_attributions(link_id, created_at desc);
     `,
   },
+  {
+    version: 9,
+    name: 'Perps builder receipt analytics',
+    sql: `
+      -- Polymarket receipts are the source of truth for attributed fills and
+      -- builder fees. Store a keyed trader fingerprint rather than raw wallets.
+      create table if not exists perps_builder_earnings (
+        earning_id text primary key,
+        trade_id text not null,
+        order_id text not null,
+        client_order_id text,
+        instrument_id integer not null,
+        trader_fingerprint text not null check (trader_fingerprint ~ '^[0-9a-f]{64}$'),
+        buy boolean not null,
+        liquidity_side text not null check (liquidity_side in ('maker', 'taker')),
+        notional numeric(38,18) not null check (notional >= 0),
+        builder_fee numeric(38,18) not null check (builder_fee >= 0),
+        fee numeric(38,18) not null check (fee >= 0),
+        total_fee numeric(38,18) not null check (total_fee >= 0),
+        fee_rate numeric(20,12) not null check (fee_rate >= 0),
+        fee_asset text not null,
+        price numeric(38,18) not null check (price >= 0),
+        quantity numeric(38,18) not null check (quantity >= 0),
+        sequence bigint not null check (sequence >= 0),
+        occurred_at timestamptz not null,
+        received_at timestamptz not null default now()
+      );
+      create index if not exists perps_builder_earnings_at on perps_builder_earnings(occurred_at desc);
+      create index if not exists perps_builder_earnings_sequence on perps_builder_earnings(sequence desc);
+      create index if not exists perps_builder_earnings_instrument_at on perps_builder_earnings(instrument_id, occurred_at desc);
+
+      create table if not exists perps_builder_ingestion_state (
+        singleton boolean primary key default true check (singleton),
+        builder_address text,
+        configured boolean not null default false,
+        ws_connected boolean not null default false,
+        last_ws_message_at timestamptz,
+        last_rest_sync_at timestamptz,
+        last_deep_reconcile_at timestamptz,
+        as_of_sequence bigint,
+        latest_receipt_sequence bigint,
+        latest_receipt_at timestamptz,
+        settled_summary jsonb,
+        settled_summary_start timestamptz,
+        settled_summary_end timestamptz,
+        settled_summary_synced_at timestamptz,
+        settled_summary_as_of_sequence bigint,
+        last_error text,
+        updated_at timestamptz not null default now()
+      );
+      insert into perps_builder_ingestion_state(singleton) values (true) on conflict (singleton) do nothing;
+    `,
+  },
+  {
+    version: 10,
+    name: 'invite-only beta access',
+    sql: `
+      create table if not exists beta_users (
+        id uuid primary key,
+        privy_subject text not null unique,
+        created_at timestamptz not null default now(),
+        last_seen_at timestamptz not null default now()
+      );
+      create table if not exists beta_entitlements (
+        user_id uuid primary key references beta_users(id) on delete restrict,
+        status text not null check (status in ('active', 'revoked')),
+        source text not null check (source in ('invite', 'referral', 'operator')),
+        granted_at timestamptz not null default now(),
+        granted_by text,
+        revoked_at timestamptz,
+        revoked_by text,
+        revoked_reason text,
+        check ((status = 'active' and revoked_at is null) or status = 'revoked')
+      );
+      create table if not exists beta_invite_codes (
+        id bigserial primary key,
+        code_hash text not null unique check (code_hash ~ '^[0-9a-f]{64}$'),
+        code_ciphertext text,
+        kind text not null check (kind in ('admin', 'referral')),
+        owner_user_id uuid references beta_users(id) on delete restrict,
+        max_redemptions integer not null check (max_redemptions > 0),
+        redeemed_count integer not null default 0 check (redeemed_count >= 0),
+        expires_at timestamptz,
+        disabled_at timestamptz,
+        created_by text,
+        created_at timestamptz not null default now(),
+        check ((kind = 'referral' and owner_user_id is not null and code_ciphertext is not null and expires_at is null)
+            or (kind = 'admin' and owner_user_id is null and code_ciphertext is null))
+      );
+      create index if not exists beta_invite_codes_owner on beta_invite_codes(owner_user_id) where owner_user_id is not null;
+      create table if not exists beta_referral_allowances (
+        user_id uuid primary key references beta_users(id) on delete restrict,
+        allowance integer not null default 0 check (allowance >= 0),
+        used integer not null default 0 check (used >= 0 and used <= allowance),
+        updated_by text not null,
+        updated_at timestamptz not null default now()
+      );
+      create table if not exists beta_redemptions (
+        user_id uuid primary key references beta_users(id) on delete restrict,
+        invite_id bigint not null references beta_invite_codes(id) on delete restrict,
+        referred_by_user_id uuid references beta_users(id) on delete restrict,
+        redeemed_at timestamptz not null default now(),
+        check (referred_by_user_id is null or referred_by_user_id <> user_id)
+      );
+      create index if not exists beta_redemptions_invite on beta_redemptions(invite_id, redeemed_at desc);
+      create table if not exists beta_launch_mode (
+        singleton boolean primary key default true check (singleton),
+        mode text not null check (mode in ('INVITE_ONLY', 'PUBLIC')),
+        updated_by text,
+        updated_at timestamptz not null default now()
+      );
+      insert into beta_launch_mode(singleton, mode) values (true, 'INVITE_ONLY') on conflict (singleton) do nothing;
+    `,
+  },
+  {
+    version: 11,
+    name: 'beta account export and privacy erasure',
+    sql: `
+      -- Preserve a pseudonymous audit row while removing the Privy identity.
+      -- A null subject is never accepted as a signed-in user.
+      alter table beta_users alter column privy_subject drop not null;
+      alter table beta_users add column if not exists erased_at timestamptz;
+
+      -- Erased referral codes remain as non-redeemable history for existing
+      -- receipts, but their owner, recoverable code and lookup hash are removed.
+      alter table beta_invite_codes drop constraint if exists beta_invite_codes_check;
+      alter table beta_invite_codes add constraint beta_invite_codes_owner_shape check (
+        (kind = 'referral' and owner_user_id is not null and code_ciphertext is not null and expires_at is null)
+        or (kind = 'referral' and owner_user_id is null and code_ciphertext is null and disabled_at is not null)
+        or (kind = 'admin' and owner_user_id is null and code_ciphertext is null)
+      );
+    `,
+  },
 ];
 
 export interface MigrationResult {

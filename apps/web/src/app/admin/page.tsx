@@ -15,6 +15,8 @@ import { DataPanel } from '@/components/admin/data';
 import { CampaignsPanel } from '@/components/admin/campaigns';
 import { KolCampaignsPanel } from '@/components/admin/kol-campaigns';
 import { StatusPanel } from '@/components/admin/status';
+import { BuilderAnalyticsPanel } from '@/components/admin/builder-analytics';
+import { BetaAccessPanel } from '@/components/admin/beta-access';
 
 type DayPoint = { day: string; value: number };
 interface MarketRow {
@@ -46,7 +48,7 @@ interface SentryData {
 const TABS = [
   { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Email campaigns' }, { id: 'kols', label: 'KOLs' }, { id: 'markets', label: 'Markets' },
   { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
-  { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
+  { id: 'attribution', label: 'Attribution' }, { id: 'beta', label: 'Beta access' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -305,6 +307,8 @@ export default function AdminPage() {
               </Section>
             </>
           )}
+          {tab === 'attribution' && <BuilderAnalyticsPanel />}
+          {tab === 'beta' && <BetaAccessPanel />}
 
           {tab === 'markets' && data.markets && (
             <>

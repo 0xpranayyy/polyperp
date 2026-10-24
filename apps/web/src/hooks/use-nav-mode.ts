@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
-import { isAuthRoute, isMarketingRoute, resolveNavMode, type NavMode } from '@/lib/app-shell';
+import { isChromeHiddenRoute, isMarketingRoute, resolveNavMode, type NavMode } from '@/lib/app-shell';
 
 export function useNavMode(): NavMode {
   const pathname = usePathname();
@@ -12,7 +12,7 @@ export function useNavMode(): NavMode {
   const hasHydrated = useStore((s) => s._hasHydrated);
   const { authenticated, ready: privyReady } = usePrivy();
 
-  if (isAuthRoute(pathname)) return 'hidden';
+  if (isChromeHiddenRoute(pathname)) return 'hidden';
 
   if (!hasHydrated) {
     return isMarketingRoute(pathname) ? 'marketing' : 'app';

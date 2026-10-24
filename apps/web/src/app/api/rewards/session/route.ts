@@ -3,12 +3,15 @@ import { NONCE_COOKIE, SESSION_COOKIE, SESSION_TTL_S, cookieOptions, issueSessio
 import { noStore, readJson, rewardsRoute } from '@/lib/server/rewards/http';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { RewardsError, getProfile } from '@/lib/server/rewards/service';
+import { requireBetaApi } from '@/lib/server/beta/http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /** Exchange a signed SIWE message for a 30-day rewards session cookie. */
 export const POST = rewardsRoute(async (req) => {
+  const beta = await requireBetaApi(req);
+  if (!beta.ok) return beta.response;
   const body = await readJson(req);
   if (typeof body.message !== 'string' || typeof body.signature !== 'string' || body.message.length > 4_000) {
     throw new RewardsError('invalid_body', 400);

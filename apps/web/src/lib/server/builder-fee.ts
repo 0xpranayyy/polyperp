@@ -1,4 +1,5 @@
 import 'server-only';
+import { createPublicClient } from '@polymarket/client';
 import { readOpsFlags } from './ops';
 
 /**
@@ -27,9 +28,8 @@ import { readOpsFlags } from './ops';
 /** Typo guard: 0.1% of notional. A rate like 0.02 (2%) is refused outright. */
 export const MAX_FEE_RATE = 0.001;
 
-const PERPS_API = 'https://api.perpetuals.polymarket.com';
 const STATUS_TTL_MS = 5 * 60_000;
-const STATUS_TIMEOUT_MS = 3_000;
+const perpsStatusClient = createPublicClient();
 
 const on = (v: string | undefined) => /^(1|true|yes|on)$/i.test(v?.trim() ?? '');
 
@@ -42,7 +42,7 @@ export interface BuilderFeeSettings {
 
 export type BuilderFeeOff =
   | 'switched_off' | 'paused' | 'bad_address' | 'bad_rate'
-  | 'status_unavailable' | 'not_registered' | 'builder_disabled' | 'above_cap';
+  | 'status_unavailable' | 'not_registered' | 'builder_disabled' | 'admission_disabled' | 'above_cap';
 
 /** Parse the environment. Pure, so the guards are testable. */
 export function parseBuilderFeeSettings(env: Record<string, string | undefined>): BuilderFeeSettings | BuilderFeeOff {
@@ -61,6 +61,7 @@ export function parseBuilderFeeSettings(env: Record<string, string | undefined>)
 export interface PublicBuilderStatus {
   registered: boolean;
   enabled: boolean;
+  admissionEnabled: boolean;
   maxFeeRate: number;
 }
 
@@ -68,6 +69,7 @@ export function checkAgainstVenue(settings: BuilderFeeSettings, status: PublicBu
   if (!status) return 'status_unavailable';
   if (!status.registered) return 'not_registered';
   if (!status.enabled) return 'builder_disabled';
+  if (!status.admissionEnabled) return 'admission_disabled';
   if (!(Number(settings.feeRate) <= status.maxFeeRate)) return 'above_cap';
   return null;
 }
@@ -78,11 +80,12 @@ async function fetchPublicBuilderStatus(address: string, now: number): Promise<P
   if (statusCache && statusCache.address === address && now - statusCache.at < STATUS_TTL_MS) return statusCache.status;
   let status: PublicBuilderStatus | null = null;
   try {
-    const res = await fetch(`${PERPS_API}/v1/info/builder?address=${address}`, { cache: 'no-store', signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
-    const body = (await res.json()) as { registered?: unknown; enabled?: unknown; max_fee_rate?: unknown };
-    const cap = Number(body.max_fee_rate);
-    if (res.ok && typeof body.registered === 'boolean' && typeof body.enabled === 'boolean' && Number.isFinite(cap)) {
-      status = { registered: body.registered, enabled: body.enabled, maxFeeRate: cap };
+    // Use Polymarket's SDK parser so new/missing status fields fail closed.
+    const body = await perpsStatusClient.fetchPerpsBuilderStatus({ address });
+    const cap = Number(body.maxFeeRate);
+    if (typeof body.registered === 'boolean' && typeof body.enabled === 'boolean'
+      && typeof body.admissionEnabled === 'boolean' && Number.isFinite(cap)) {
+      status = { registered: body.registered, enabled: body.enabled, admissionEnabled: body.admissionEnabled, maxFeeRate: cap };
     }
   } catch {
     status = null; // fee stays off; trading is unaffected

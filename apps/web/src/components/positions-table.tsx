@@ -1,6 +1,6 @@
 'use client';
 
-import { Layers } from 'lucide-react';
+import { Layers, X } from 'lucide-react';
 import { useState } from 'react';
 import clsx from 'clsx';
 import type { Position } from '@polyperp/shared';
@@ -8,16 +8,20 @@ import { useStore } from '@/lib/store';
 import { ShareTradeButton } from '@/components/share-trade';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
-import { trackActivity } from '@/lib/activity-client';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from './ui/button';
-import { Badge, EmptyState, Input } from '@/components/ui';
+import { Badge, Dialog, DialogActions, EmptyState, Input } from '@/components/ui';
 import { liqDistancePct, isNearLiquidation } from '@/lib/risk';
-import { fmtPrice } from '@/lib/format-market';
+import { fmtPrice, fmtUsd } from '@/lib/format-market';
 import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
-import { CloseSizeError } from '@/lib/trading-tools';
+import { closeQuantity, CloseSizeError } from '@/lib/trading-tools';
+import { useBetaClientStatus } from '@/lib/beta-client';
+
+const CLOSE_PERCENTAGES = [0.25, 0.5, 0.75, 1] as const;
 
 export function PositionsTable({ positions, embedded = false }: { positions: Position[]; embedded?: boolean }) {
+  const betaStatus = useBetaClientStatus();
+  const recoveryOnly = betaStatus === 'recovery_only';
   const decimalsFor = usePriceDecimals();
   const precision = useMarketPrecision();
   const { token, refreshWallet, refreshPositions, available } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, available: s.wallet?.availableBalance ?? 0 })));
@@ -25,9 +29,12 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
   // One inline tool open at a time: TP/SL, close, or margin.
   const [panel, setPanel] = useState<{ id: string; kind: 'close' | 'margin' } | null>(null);
   const [limitClose, setLimitClose] = useState('');
+  const [closePct, setClosePct] = useState(1);
+  const [closeType, setCloseType] = useState<'market' | 'limit'>('market');
   const [marginDir, setMarginDir] = useState<'add' | 'remove'>('add');
   const [marginAmt, setMarginAmt] = useState('');
   const [confirmCloseAll, setConfirmCloseAll] = useState(false);
+  const [closeAllProgress, setCloseAllProgress] = useState<{ completed: number; total: number; symbol: string } | null>(null);
   const [tp, setTp] = useState('');
   const [sl, setSl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -37,13 +44,12 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
     setBusy(true);
     try {
       await api.closePosition(token, p.id, { pct, limitPrice });
-      if (pct === 1 && limitPrice == null) trackActivity(token, { type: 'position_closed', ref: `pc:${p.id}:${Date.now()}`, market: p.symbol, side: p.side });
       await refreshWallet();
       await refreshPositions();
       setPanel(null);
       pushToast(limitPrice
-        ? `Reduce-only limit to close ${Math.round(pct * 100)}% of ${p.symbol} placed at $${fmtPrice(limitPrice, decimalsFor(p.marketId))}`
-        : pct === 1 ? `Close submitted for ${p.symbol}` : `Close ${Math.round(pct * 100)}% of ${p.symbol} submitted`, 'success');
+        ? `Reduce-only limit close (${Math.round(pct * 100)}%) placed for ${p.symbol} at $${fmtPrice(limitPrice, decimalsFor(p.marketId))}. Track it in Open Orders.`
+        : `Reduce-only market close (${Math.round(pct * 100)}%) submitted for ${p.symbol}. Check Positions and Open Orders to confirm the fill.`, 'success');
     } catch (e) {
       pushToast(e instanceof CloseSizeError || e instanceof Error ? e.message : 'Close failed', 'error');
     } finally {
@@ -52,18 +58,35 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
   };
 
   const closeAll = async () => {
-    if (!token) return;
+    if (!token || positions.length === 0) return;
     setBusy(true);
-    let failed = 0;
+    const unconfirmed: string[] = [];
     // Sequential: each close is its own signed order; a failure does not stop the rest.
-    for (const p of positions) {
-      try { await api.closePosition(token, p.id); } catch { failed += 1; }
+    try {
+      for (let i = 0; i < positions.length; i += 1) {
+        const p = positions[i];
+        setCloseAllProgress({ completed: i, total: positions.length, symbol: p.symbol });
+        try {
+          await api.closePosition(token, p.id);
+        } catch {
+          unconfirmed.push(p.symbol);
+        }
+        setCloseAllProgress({ completed: i + 1, total: positions.length, symbol: p.symbol });
+      }
+      await Promise.allSettled([refreshWallet(), refreshPositions()]);
+      if (unconfirmed.length) {
+        const names = [...new Set(unconfirmed)];
+        const listed = names.slice(0, 3).join(', ');
+        const more = names.length > 3 ? ` and ${names.length - 3} more` : '';
+        pushToast(`Submitted ${positions.length - unconfirmed.length} of ${positions.length} close requests; could not confirm ${unconfirmed.length} (${listed}${more}). Check Positions and Open Orders before retrying.`, 'error');
+      } else {
+        pushToast(`Close orders submitted for ${positions.length} positions. Check Positions and Open Orders to confirm fills.`, 'success');
+      }
+    } finally {
+      setBusy(false);
+      setCloseAllProgress(null);
+      setConfirmCloseAll(false);
     }
-    await refreshWallet();
-    await refreshPositions();
-    setBusy(false);
-    setConfirmCloseAll(false);
-    pushToast(failed ? `Close submitted for ${positions.length - failed} of ${positions.length} positions. Check the rest.` : `Close submitted for all ${positions.length} positions`, failed ? 'error' : 'success');
   };
 
   const submitMargin = async (p: Position) => {
@@ -91,7 +114,18 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
     setTpslFor(null);
     setPanel((cur) => (cur?.id === p.id && cur.kind === kind ? null : { id: p.id, kind }));
     setLimitClose('');
+    setClosePct(1);
+    setCloseType('market');
     setMarginAmt('');
+  };
+
+  const getCloseQuantity = (p: Position, pct: number): number | null => {
+    const marketPrecision = precision(p.marketId);
+    try {
+      return closeQuantity(p.size, pct, marketPrecision.qty, pct < 1 ? marketPrecision.minSize : 0);
+    } catch {
+      return null;
+    }
   };
 
   const openTpSl = (p: Position) => {
@@ -134,10 +168,9 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
         <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
           <span className="text-xs text-text-dim">{positions.length} open positions</span>
           <div className="flex items-center gap-2">
-            {confirmCloseAll && <Button size="sm" variant="ghost" onClick={() => setConfirmCloseAll(false)}>Keep them</Button>}
-            <Button size="sm" variant={confirmCloseAll ? 'primary' : 'ghost'} disabled={busy}
-              onClick={() => (confirmCloseAll ? void closeAll() : setConfirmCloseAll(true))}>
-              {confirmCloseAll ? `Close all ${positions.length} at market` : 'Close all'}
+            <Button size="sm" variant="secondary" className="!border-red/20 !text-red hover:!bg-red/10" disabled={busy}
+              onClick={() => setConfirmCloseAll(true)}>
+              <X aria-hidden="true" size={13} />Close all
             </Button>
           </div>
         </div>
@@ -203,9 +236,9 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             </div>
             <div className="flex gap-1.5 flex-wrap">
               <SharePosition position={p} />
-              <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
-              {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
-              <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
+              {!recoveryOnly && <Button variant="ghost" size="sm" disabled={busy} onClick={() => openTpSl(p)}>TP/SL</Button>}
+              {!recoveryOnly && p.marginMode === 'isolated' && <Button variant="ghost" size="sm" disabled={busy} aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
+              <Button variant="secondary" size="sm" disabled={busy} className="!border-red/20 !text-red hover:!bg-red/10" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}><X aria-hidden="true" size={13} />Close</Button>
             </div>
           </div>
 
@@ -241,33 +274,113 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
             </span>
             <div className="flex justify-end gap-1.5 flex-wrap">
               <SharePosition position={p} />
-              <Button variant="ghost" size="sm" onClick={() => openTpSl(p)}>TP/SL</Button>
-              {p.marginMode === 'isolated' && <Button variant="ghost" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
-              <Button variant="secondary" size="sm" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}>Close</Button>
+              {!recoveryOnly && <Button variant="ghost" size="sm" disabled={busy} onClick={() => openTpSl(p)}>TP/SL</Button>}
+              {!recoveryOnly && p.marginMode === 'isolated' && <Button variant="ghost" size="sm" disabled={busy} aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}
+              <Button variant="secondary" size="sm" disabled={busy} className="!border-red/20 !text-red hover:!bg-red/10" aria-expanded={panel?.id === p.id && panel.kind === 'close'} onClick={() => togglePanel(p, 'close')}><X aria-hidden="true" size={13} />Close</Button>
             </div>
           </div>
 
           {panel?.id === p.id && panel.kind === 'close' && (
-            <div className="px-4 pb-4 bg-surface/50">
-              <p className="mb-2 pt-1 text-xs text-text-muted">Close at market (reduce-only, your slippage limit applies)</p>
-              <div className="grid grid-cols-4 gap-1.5">
-                {[0.25, 0.5, 0.75, 1].map((pct) => {
-                  const pr = precision(p.marketId);
-                  let qty: string;
-                  try { qty = pct === 1 ? String(p.size) : String(Math.floor(p.size * pct * 10 ** pr.qty + 1e-9) / 10 ** pr.qty); } catch { qty = '—'; }
-                  return (
-                    <Button key={pct} size="sm" variant={pct === 1 ? 'primary' : 'secondary'} disabled={busy} onClick={() => void handleClose(p, pct)}>
-                      <span className="flex flex-col leading-tight"><span>{pct * 100}%</span><span className="text-[10px] font-normal opacity-70 tabular-nums">{qty}</span></span>
-                    </Button>
-                  );
-                })}
-              </div>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <Input label="Or close all at a limit price" type="number" inputMode="decimal" placeholder={fmtPrice(p.markPrice, decimalsFor(p.marketId))} value={limitClose} onChange={(e) => setLimitClose(e.target.value)} />
+            <div className="border-t border-border bg-surface/50 px-4 pb-4 pt-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Close {p.symbol}</h3>
+                  <p className="mt-1 text-xs text-text-muted">
+                    Reduce-only order · {p.side} position · current size {p.size.toFixed(precision(p.marketId).qty)}
+                  </p>
                 </div>
-                <Button size="sm" variant="secondary" disabled={busy || !(Number(limitClose) > 0)} onClick={() => void handleClose(p, 1, Number(limitClose))}>Place limit close</Button>
+                <button type="button" disabled={busy} onClick={() => setPanel(null)} aria-label="Cancel close" className="rounded-full p-1.5 text-text-dim hover:bg-white/[0.06] hover:text-white disabled:opacity-40">
+                  <X aria-hidden="true" size={15} />
+                </button>
               </div>
+
+              <div className="mt-4">
+                <p className="mb-2 text-xs font-medium text-text-muted">Choose how much to close</p>
+                <div role="group" aria-label="Position amount to close" className="grid grid-cols-4 gap-2">
+                  {CLOSE_PERCENTAGES.map((pct) => {
+                    const qty = getCloseQuantity(p, pct);
+                    const selected = closePct === pct;
+                    return (
+                      <Button
+                        key={pct}
+                        size="sm"
+                        variant={selected ? 'primary' : 'secondary'}
+                        disabled={busy || qty == null}
+                        aria-pressed={selected}
+                        title={qty == null ? `Below the minimum close size of ${precision(p.marketId).minSize}` : undefined}
+                        className="!h-11 flex-col gap-0.5 px-1.5 py-1"
+                        onClick={() => setClosePct(pct)}
+                      >
+                        <span>{pct * 100}%</span>
+                        <span className="text-[10px] font-normal opacity-70 tabular-nums">
+                          {qty == null ? 'Too small' : qty.toFixed(precision(p.marketId).qty)}
+                        </span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2.5">
+                <div>
+                  <p className="text-[11px] text-text-dim">Selected close</p>
+                  <p className="mt-0.5 text-sm font-medium tabular-nums text-white">
+                    {closePct * 100}% · {getCloseQuantity(p, closePct)?.toFixed(precision(p.marketId).qty) ?? '—'} {p.symbol}
+                  </p>
+                </div>
+                {getCloseQuantity(p, closePct) != null && (
+                  <p className="text-right text-[11px] text-text-muted">
+                    Approx. notional at mark<br />
+                    <span className="font-data text-xs tabular-nums text-white">
+                      {fmtUsd((p.positionValue && p.size > 0 ? p.positionValue / p.size : p.markPrice) * (getCloseQuantity(p, closePct) ?? 0))}
+                    </span>
+                  </p>
+                )}
+              </div>
+
+              <div role="group" aria-label="Close order type" className="mt-3 grid grid-cols-2 gap-1 rounded-[var(--radius-control)] border border-border bg-surface-2 p-1">
+                {(['market', 'limit'] as const).map((type) => (
+                  <button key={type} type="button" disabled={busy} aria-pressed={closeType === type} onClick={() => setCloseType(type)}
+                    className={clsx('rounded-[calc(var(--radius-control)-4px)] px-3 py-2 text-xs font-medium capitalize transition-colors focus-ring disabled:opacity-40', closeType === type ? 'bg-white/[0.1] text-white' : 'text-text-muted hover:text-white')}>
+                    {type === 'market' ? 'Market' : 'Limit'}
+                  </button>
+                ))}
+              </div>
+
+              {closeType === 'limit' && (
+                <div className="mt-3">
+                  <Input
+                    label="Limit price"
+                    hint="Reduce-only GTC order. It stays open until it fills or you cancel it."
+                    type="number"
+                    inputMode="decimal"
+                    step={10 ** -decimalsFor(p.marketId)}
+                    min="0"
+                    placeholder={fmtPrice(p.markPrice, decimalsFor(p.marketId))}
+                    suffix="pUSD"
+                    value={limitClose}
+                    disabled={busy}
+                    onChange={(e) => setLimitClose(e.target.value)}
+                  />
+                </div>
+              )}
+
+              <p className="mt-3 text-[11px] leading-relaxed text-text-dim">
+                {closeType === 'market'
+                  ? 'Market close uses your slippage limit and may fill only part of the order. Any remaining position stays open.'
+                  : 'A limit order is not an immediate close. Track it in Open Orders; any unfilled amount remains exposed.'}
+              </p>
+              <Button
+                size="md"
+                variant="danger"
+                className="mt-3 w-full"
+                loading={busy}
+                disabled={getCloseQuantity(p, closePct) == null || (closeType === 'limit' && !(Number(limitClose) > 0))}
+                onClick={() => void handleClose(p, closePct, closeType === 'limit' ? Number(limitClose) : undefined)}
+              >
+                <X aria-hidden="true" size={15} />
+                {closeType === 'market' ? `Close ${closePct * 100}% at market` : `Place ${closePct * 100}% limit close`}
+              </Button>
             </div>
           )}
 
@@ -319,6 +432,52 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
           )}
         </div>
       ))}
+      <Dialog
+        open={confirmCloseAll}
+        onClose={() => !busy && setConfirmCloseAll(false)}
+        title={`Close all ${positions.length} positions?`}
+        size="md"
+        footer={
+          <DialogActions
+            onCancel={() => setConfirmCloseAll(false)}
+            onConfirm={() => void closeAll()}
+            cancelLabel="Keep positions"
+            confirmLabel={`Close ${positions.length} positions`}
+            confirmVariant="danger"
+            loading={busy}
+          />
+        }
+      >
+        {closeAllProgress ? (
+          <div role="status" className="space-y-3">
+            <p className="text-sm text-white">
+              {closeAllProgress.completed >= closeAllProgress.total
+                ? 'All close requests submitted'
+                : `Submitting ${closeAllProgress.completed + 1} of ${closeAllProgress.total} · ${closeAllProgress.symbol}`}
+            </p>
+            <div role="progressbar" aria-label="Submitting close orders" aria-valuemin={0} aria-valuemax={closeAllProgress.total} aria-valuenow={closeAllProgress.completed} className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+              <div className="h-full rounded-full bg-brand transition-[width]" style={{ width: `${(closeAllProgress.completed / closeAllProgress.total) * 100}%` }} />
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="text-sm leading-relaxed text-text-muted">
+              PerpsX will submit one reduce-only market order for each open position. Orders use your slippage limit; execution may be partial or unfilled.
+            </p>
+            <ul className="mt-4 max-h-40 divide-y divide-border overflow-y-auto rounded-xl border border-border px-3">
+              {positions.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <span className="font-medium text-white">{p.symbol} <span className="font-normal capitalize text-text-muted">{p.side}</span></span>
+                  <span className="font-data tabular-nums text-text-muted">{p.size.toFixed(precision(p.marketId).qty)}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs leading-relaxed text-text-dim">
+              Submitted orders are not confirmed fills. Check Positions and Open Orders before retrying any request that does not complete.
+            </p>
+          </>
+        )}
+      </Dialog>
     </div>
   );
 }
