@@ -8,6 +8,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { useTradingSession } from '@/hooks/use-trading-session';
 import { pushToast } from '@/lib/toast-store';
 
 const PRIVY_READY_TIMEOUT_MS = 4000;
@@ -27,7 +28,11 @@ export function WalletConnectButton({
   const { ready, authenticated, login, logout: privyLogout, user } = usePrivy();
   const token = useStore((s) => s.token);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
-  const { walletFailed, retryWallet } = usePolymarketWalletClient();
+  const sessionSyncingSigner = useStore((s) => s.sessionSyncingSigner);
+  const sessionSyncStage = useStore((s) => s.sessionSyncStage);
+  const { address, walletFailed, retryWallet } = usePolymarketWalletClient();
+  const { restoreState, renew, renewing, sessionOpenPending } = useTradingSession();
+  const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
   const [privyTimedOut, setPrivyTimedOut] = useState(false);
 
   const startLogin = async () => {
@@ -88,7 +93,7 @@ export function WalletConnectButton({
     );
   }
 
-  if (!sessionSyncing && authenticated && !token && walletFailed) {
+  if (!currentSessionSyncing && authenticated && !token && walletFailed) {
     return (
       <button
         type="button"
@@ -104,7 +109,25 @@ export function WalletConnectButton({
     );
   }
 
-  if (sessionSyncing || (authenticated && !token)) {
+  if (authenticated && !token && (restoreState === 'timed_out' || restoreState === 'failed')) {
+    return (
+      <button
+        type="button"
+        onClick={() => void renew()}
+        disabled={sessionOpenPending || renewing}
+        className={clsx(
+          'inline-flex items-center justify-center text-sm font-medium transition-colors hover:bg-white/[0.06] disabled:opacity-50',
+          variant === 'primary' ? 'min-h-[48px] px-8 rounded-full' : 'px-4 py-2 rounded-full',
+          primaryClass,
+          className,
+        )}
+      >
+        {sessionOpenPending ? 'Session check pending…' : renewing ? 'Checking…' : 'Retry session'}
+      </button>
+    );
+  }
+
+  if (currentSessionSyncing) {
     return (
       <button
         type="button"
@@ -117,7 +140,28 @@ export function WalletConnectButton({
         )}
       >
         <Spinner size="sm" tone="current" />
-        Opening session…
+        {sessionSyncStage === 'verifying_access' ? 'Checking access…'
+          : sessionSyncStage === 'preparing_wallet' ? 'Preparing wallet…'
+            : sessionSyncStage === 'restoring_session' ? 'Restoring session…'
+              : sessionSyncStage === 'finishing_sign_in' ? 'Finishing sign-in…'
+                : 'Preparing session…'}
+      </button>
+    );
+  }
+
+  if (authenticated && !token) {
+    return (
+      <button
+        type="button"
+        onClick={() => void renew()}
+        disabled={renewing || sessionOpenPending || !address}
+        className={clsx(
+          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300 disabled:opacity-50',
+          primaryClass,
+          className,
+        )}
+      >
+        {sessionOpenPending ? 'Checking session…' : renewing ? 'Approving…' : label === 'Connect' ? 'Approve trading session' : label}
       </button>
     );
   }

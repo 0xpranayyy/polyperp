@@ -35,7 +35,13 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
 
   inflight = (async () => {
     try {
-      const res = await fetch('/api/builder/status', { cache: 'no-store' });
+      // Session creation may need to show a wallet signature promptly. Builder
+      // status is optional when no PerpsX fee is configured; never let a slow
+      // status endpoint hold the wallet approval flow open indefinitely.
+      const res = await fetch('/api/builder/status', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5_000),
+      });
       if (!res.ok) return DISABLED;
       const data = (await res.json()) as Partial<BuilderStatus>;
       return {

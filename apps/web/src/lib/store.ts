@@ -6,6 +6,7 @@ import type { Market, Position, Wallet, OrderBook, Trade, Fill, Order, UserProfi
 import { api } from './api';
 import { trackFills } from './activity-client';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from './rate-limit';
+import { refreshWalletAccountDataInBackground } from './wallet-account-refresh';
 
 interface AppState {
   token: string | null;
@@ -13,7 +14,9 @@ interface AppState {
   _hasHydrated: boolean;
   setHasHydrated: () => void;
   sessionSyncing: boolean;
-  setSessionSyncing: (syncing: boolean) => void;
+  sessionSyncingSigner: string | null;
+  sessionSyncStage: 'verifying_access' | 'preparing_wallet' | 'restoring_session' | 'finishing_sign_in' | null;
+  setSessionSyncing: (syncing: boolean, signer?: string, stage?: AppState['sessionSyncStage']) => void;
   /** A new signer needs a Polymarket wallet created before a session can open. */
   walletSetupRequired: boolean;
   setWalletSetupRequired: (v: boolean) => void;
@@ -65,7 +68,17 @@ export const useStore = create<AppState>()(
       _hasHydrated: false,
       setHasHydrated: () => set({ _hasHydrated: true }),
       sessionSyncing: false,
-      setSessionSyncing: (syncing) => set({ sessionSyncing: syncing }),
+      sessionSyncingSigner: null,
+      sessionSyncStage: null,
+      setSessionSyncing: (syncing, signer, stage) => set((state) => {
+        const normalized = signer?.toLowerCase() ?? null;
+        if (!syncing && normalized && state.sessionSyncingSigner !== normalized) return state;
+        return {
+          sessionSyncing: syncing,
+          sessionSyncingSigner: syncing ? normalized : null,
+          sessionSyncStage: syncing ? stage ?? state.sessionSyncStage : null,
+        };
+      }),
       walletSetupRequired: false,
       setWalletSetupRequired: (v) => set({ walletSetupRequired: v }),
       wallet: null,
@@ -100,8 +113,13 @@ export const useStore = create<AppState>()(
 
       loginWithWallet: async (result) => {
         set({ token: result.token, user: result.user });
-        await get().refreshWallet();
-        await get().refreshPositions();
+        // Authentication must not wait on market/account APIs. These refreshes
+        // are non-critical and may be slow or unavailable while a session is
+        // being restored; blocking here hid the approval/retry controls.
+        refreshWalletAccountDataInBackground([
+          () => get().refreshWallet(),
+          () => get().refreshPositions(),
+        ]);
       },
 
       logout: () => {

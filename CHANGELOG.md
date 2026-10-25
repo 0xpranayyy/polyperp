@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-10-25
+
+- Improved mobile session recovery: wallet providers are not rebuilt during pending signatures, session checks show a safe timeout state, and slow optional builder-status checks no longer block approval.
+
 Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]

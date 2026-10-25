@@ -1,16 +1,24 @@
 'use client';
 
 import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getSessionMeta,
+  isSessionOpenPending,
+  getSessionRestoreState,
+  getSessionRestoreStage,
   onSessionMetaChange,
+  openPolymarketSession,
   renewPolymarketSession,
   setStoredCredentials,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { useStore } from '@/lib/store';
+import { displayNameFor, upsertAccount } from '@/lib/accounts';
+import { WalletSetupRequiredError } from '@/lib/polymarket/session';
+import { SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 
 export type TradingSessionState = {
   connected: boolean;
@@ -29,16 +37,28 @@ export type TradingSessionState = {
   walletReady: boolean;
   walletLoading: boolean;
   walletFailed: boolean;
+  retryWallet: () => void;
+  restoreState: ReturnType<typeof getSessionRestoreState>;
+  restoreStage: ReturnType<typeof getSessionRestoreStage>;
+  sessionOpenPending: boolean;
   renew: () => Promise<boolean>;
 };
 
 export function useTradingSession(): TradingSessionState {
-  const { walletClient, walletReady, walletLoading, walletFailed, address } = usePolymarketWalletClient();
-  const [meta, setMeta] = useState(() => getSessionMeta());
+  const { walletClient, walletReady, walletLoading, walletFailed, retryWallet, address } = usePolymarketWalletClient();
+  const [meta, setMeta] = useState(() => getSessionMeta(address));
+  const [restoreState, setRestoreState] = useState(() => getSessionRestoreState(address));
+  const [restoreStage, setRestoreStage] = useState(() => getSessionRestoreStage(address));
   const [renewing, setRenewing] = useState(false);
+  const currentAddress = useRef(address?.toLowerCase() ?? null);
+  currentAddress.current = address?.toLowerCase() ?? null;
 
   useEffect(() => {
-    const tick = () => setMeta(getSessionMeta());
+    const tick = () => {
+      setMeta(getSessionMeta(address));
+      setRestoreState(getSessionRestoreState(address));
+      setRestoreStage(getSessionRestoreStage(address));
+    };
     tick();
     const unsub = onSessionMetaChange(tick);
     const interval = setInterval(tick, 5000);
@@ -46,7 +66,7 @@ export function useTradingSession(): TradingSessionState {
       unsub();
       clearInterval(interval);
     };
-  }, []);
+  }, [address]);
 
   const renew = useCallback(async () => {
     if (!walletReady || !walletClient) {
@@ -60,20 +80,67 @@ export function useTradingSession(): TradingSessionState {
     }
     setRenewing(true);
     try {
-      const session = await renewPolymarketSession(walletClient);
+      const current = getSessionMeta(address);
+      const shouldRestore = restoreState === 'failed' || restoreState === 'timed_out'
+        || (restoreState === 'idle' && !current.connected);
       const walletAddress = address ?? walletClient.account?.address;
-      if (walletAddress) setStoredCredentials(session.credentials, walletAddress);
-      setMeta(getSessionMeta());
-      pushToast('Trading session renewed', 'success');
+      const operation = shouldRestore
+        ? openPolymarketSession(walletClient)
+        : renewPolymarketSession(walletClient);
+      const finish = async (session: Awaited<typeof operation>) => {
+        if (!walletAddress || currentAddress.current !== walletAddress.toLowerCase()) return;
+        setStoredCredentials(session.credentials, walletAddress);
+        const store = useStore.getState();
+        if (store.user?.walletAddress?.toLowerCase() !== walletAddress.toLowerCase()) {
+          upsertAccount(walletAddress);
+          await store.loginWithWallet({
+            user: {
+              id: walletAddress,
+              email: `${walletAddress.toLowerCase()}@wallet.polyperp`,
+              displayName: displayNameFor(walletAddress),
+              walletAddress,
+              proxyWalletAddress: session.credentials.proxy,
+              kycTier: 0,
+              region: 'unspecified',
+              onboardingComplete: true,
+              createdAt: new Date().toISOString(),
+            },
+            token: walletAddress,
+          });
+        }
+        if (currentAddress.current !== walletAddress.toLowerCase()) return;
+        setMeta(getSessionMeta(walletAddress));
+        pushToast(shouldRestore ? 'Trading session ready' : 'Trading session renewed', 'success');
+      };
+      const outcome = await waitForSessionUi(operation, SESSION_RESTORE_UI_TIMEOUT_MS, () => {
+        setMeta(getSessionMeta(address));
+      });
+      if (outcome.status === 'timed_out') {
+        // The SDK result is unknown, so keep its signer lock and disable any
+        // second approval. Adopt a late success for this wallet when it settles.
+        pushToast('Wallet approval is still processing. Keep PerpsX open; retry will appear when it finishes.', 'info');
+        operation.then(finish).catch((error) => {
+          if (currentAddress.current !== walletAddress?.toLowerCase()) return;
+          captureException(error, { source: 'renew-session-late' });
+          pushToast(sessionErrorMessage(error, 'Wallet approval did not complete. You can retry now.'), 'error');
+        });
+        return false;
+      }
+      if (outcome.status === 'failed') throw outcome.error;
+      await finish(outcome.value);
       return true;
     } catch (err) {
+      if (err instanceof WalletSetupRequiredError) {
+        useStore.getState().setWalletSetupRequired(true);
+        return false;
+      }
       captureException(err, { source: 'renew-session' });
       pushToast(sessionErrorMessage(err, 'Failed to renew session'), 'error');
       return false;
     } finally {
       setRenewing(false);
     }
-  }, [walletClient, walletReady, walletLoading, address]);
+  }, [walletClient, walletReady, walletLoading, address, restoreState]);
 
   return {
     ...meta,
@@ -82,6 +149,10 @@ export function useTradingSession(): TradingSessionState {
     walletReady,
     walletLoading,
     walletFailed,
+    retryWallet,
+    restoreState,
+    restoreStage,
+    sessionOpenPending: isSessionOpenPending(address),
     renew,
   };
 }

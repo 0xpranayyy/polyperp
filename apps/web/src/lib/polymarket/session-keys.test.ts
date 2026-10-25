@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expiredLabelled, isProxyLimitError, PROXY_LIMIT, SESSION_LABEL, slotsToFree, toSessionKeys } from './session-keys';
+import { expiredLabelled, isProxyLimitError, PROXY_LIMIT, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys } from './session-keys';
 
 const NOW = 1_800_000_000_000;
 const H = 3_600_000;
@@ -43,4 +43,21 @@ describe('slotsToFree', () => {
 it('recognizes the limit error', () => {
   expect(isProxyLimitError(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'))).toBe(true);
   expect(isProxyLimitError(new Error('network down'))).toBe(false);
+});
+
+describe('saved session validation', () => {
+  it('resumes only a matching, unexpired key', () => {
+    const keys = toSessionKeys([key(8, SESSION_LABEL, NOW + H)], CURRENT, NOW);
+    expect(savedSessionKeyState(keys, key(8, SESSION_LABEL, NOW).proxy)).toBe('valid');
+    expect(savedSessionKeyState(keys, key(9, SESSION_LABEL, NOW).proxy)).toBe('invalid');
+    expect(savedSessionKeyState(toSessionKeys([key(8, SESSION_LABEL, NOW - H)], CURRENT, NOW), key(8, SESSION_LABEL, NOW).proxy)).toBe('invalid');
+  });
+
+  it('treats only authorization responses as proof of revocation', () => {
+    expect(savedSessionRequestFailure(401)).toBe('invalid');
+    expect(savedSessionRequestFailure(403)).toBe('invalid');
+    expect(savedSessionRequestFailure(429)).toBe('unavailable');
+    expect(savedSessionRequestFailure(503)).toBe('unavailable');
+    expect(savedSessionRequestFailure(null)).toBe('unavailable');
+  });
 });

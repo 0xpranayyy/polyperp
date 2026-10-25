@@ -21,6 +21,21 @@ export type TradingSessionKey = {
   perpsx: boolean;
 };
 
+export type SavedSessionKeyState = 'valid' | 'invalid' | 'unavailable';
+
+/** Only a confirmed authorization failure proves a saved credential is invalid. */
+export function savedSessionRequestFailure(status: number | null): SavedSessionKeyState {
+  return status === 401 || status === 403 ? 'invalid' : 'unavailable';
+}
+
+export function savedSessionKeyState(
+  keys: TradingSessionKey[],
+  proxy: string,
+): Exclude<SavedSessionKeyState, 'unavailable'> {
+  const current = keys.find((key) => key.proxy.toLowerCase() === proxy.toLowerCase());
+  return current && !current.expired ? 'valid' : 'invalid';
+}
+
 export function toSessionKeys(
   raw: { proxy: unknown; label?: string | null; expiresAt: number }[],
   currentProxy: string,

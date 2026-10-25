@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { createWalletClient, custom, type WalletClient } from 'viem';
 import { polygon } from 'viem/chains';
+import { isSessionOpenPending } from '@/lib/polymarket/session';
 
 /** How long to wait for Privy's wallet client before treating it as failed instead of spinning forever. */
 const WALLET_CLIENT_TIMEOUT_MS = 8_000;
@@ -16,6 +17,7 @@ export function usePolymarketWalletClient() {
   const isConnected = authenticated && !!address;
 
   const [walletClient, setWalletClient] = useState<WalletClient | null>(null);
+  const [walletClientAddress, setWalletClientAddress] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
   const [failed, setFailed] = useState(false);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -23,16 +25,41 @@ export function usePolymarketWalletClient() {
   walletsRef.current = wallets;
   const retryWallet = useCallback(() => setRetryNonce((n) => n + 1), []);
 
+  // Mobile wallet browsers suspend this tab while showing their signing UI.
+  // Rebuilding the provider on return can invalidate that in-flight signer,
+  // leaving the SDK waiting with no prompt. Reacquire only after an actual
+  // provider failure and only when no session operation is unresolved.
+  useEffect(() => {
+    let lastRefresh = 0;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || !authenticated || !address || !failed) return;
+      if (isSessionOpenPending(address)) return;
+      const now = Date.now();
+      if (now - lastRefresh < 1_000) return;
+      lastRefresh = now;
+      retryWallet();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [authenticated, address, failed, retryWallet]);
+
   useEffect(() => {
     let cancelled = false;
     setFailed(false);
 
     if (!authenticated || !address) {
       setWalletClient(null);
+      setWalletClientAddress(null);
       setBuilding(false);
       return;
     }
 
+    // Never expose a client created for a previous account while a mobile
+    // wallet is reconnecting or changing accounts.
+    setWalletClient(null);
+    setWalletClientAddress(null);
     setBuilding(true);
     const timer = setTimeout(() => {
       if (!cancelled) {
@@ -58,10 +85,11 @@ export function usePolymarketWalletClient() {
       }
 
       try {
-        if (wallet.chainId !== `eip155:${polygon.id}`) {
-          await wallet.switchChain(polygon.id);
-        }
-        if (cancelled) return;
+        // Session approval is an off-chain signature. Do not trigger a network
+        // switch as a side effect of rendering/auth hydration: mobile wallet
+        // browsers often suspend or reject prompts that are not user initiated.
+        // The wallet client is bound to Polygon for typed-data domain encoding;
+        // funding flows request a chain switch from their explicit action.
         const provider = await wallet.getEthereumProvider();
         if (cancelled) return;
         const client = createWalletClient({
@@ -71,6 +99,7 @@ export function usePolymarketWalletClient() {
         });
         clearTimeout(timer);
         setWalletClient(client);
+        setWalletClientAddress(address.toLowerCase());
         setBuilding(false);
         setFailed(false);
       } catch {
@@ -88,14 +117,14 @@ export function usePolymarketWalletClient() {
     };
   }, [authenticated, address, retryNonce]);
 
-  const walletReady = !!walletClient;
+  const walletReady = !!walletClient && walletClientAddress === address?.toLowerCase();
   const walletLoading = building;
 
   return {
     address,
     isConnected,
     authenticated,
-    walletClient: walletClient ?? undefined,
+    walletClient: walletReady ? walletClient ?? undefined : undefined,
     walletReady,
     walletLoading,
     /** Wallet is connected but a signer could not be built within the timeout — show a retry, not a spinner. */

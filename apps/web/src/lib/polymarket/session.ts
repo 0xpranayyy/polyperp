@@ -9,11 +9,12 @@ import {
 import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
-import { clearResolvedAccount, clearStoredCredentials, loadResolvedAccount, loadStoredCredentials, saveResolvedAccount, saveStoredCredentials } from '@/lib/polymarket/credentials';
+import { clearResolvedAccount, clearSessionCredentials, clearStoredCredentials, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
-import { expiredLabelled, isProxyLimitError, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
+import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
 import { openTaggedSession, refreshBuilderApproval, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 
 export type { TradingSessionKey };
 
@@ -24,6 +25,12 @@ export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
 let publicClient: ReturnType<typeof createPublicClient> | null = null;
 let secureClient: SecureClient | null = null;
 let activeSession: PerpsSession | null = null;
+export type SessionRestoreState = 'idle' | 'restoring' | 'approval_required' | 'failed' | 'timed_out';
+export type SessionRestoreStage = 'initializing' | 'account_lookup' | 'credential_check' | 'waiting_for_another_tab' | 'polymarket' | 'ready' | 'failed';
+const restoreBySigner = new Map<string, { state: SessionRestoreState; stage: SessionRestoreStage }>();
+let latestRestoreSigner: string | null = null;
+let lastSessionOpenMode: 'resumed' | 'created' = 'created';
+const sessionOpenModeBySigner = new Map<string, 'resumed' | 'created'>();
 /** The wallet client the current session was opened with (for the funding client). */
 let lastWalletClient: WalletClient | null = null;
 
@@ -51,12 +58,20 @@ export function getPublicClient() {
 }
 
 export function getStoredCredentials(wallet?: string) {
-  if (wallet) return loadStoredCredentials(wallet);
+  if (wallet) {
+    const account = loadResolvedAccount(wallet) ?? wallet;
+    return loadSessionCredentials(wallet, account) ?? loadStoredCredentials(wallet);
+  }
   return activeSession?.credentials ?? null;
 }
 
 export function setStoredCredentials(creds: PerpsCredentials | null, wallet?: string) {
-  if (creds && wallet) saveStoredCredentials(wallet, creds);
+  if (creds && wallet) {
+    const signer = lastWalletClient?.account?.address;
+    const account = secureClient?.account.wallet;
+    if (signer && account && signer.toLowerCase() === wallet.toLowerCase()) saveSessionCredentials(signer, String(account), creds);
+    else saveSessionCredentials(wallet, loadResolvedAccount(wallet) ?? wallet, creds);
+  }
   if (!creds) clearStoredCredentials();
 }
 
@@ -64,7 +79,69 @@ export function getActiveSession() {
   return activeSession;
 }
 
-export function getSessionMeta() {
+export function getSessionRestoreState(wallet?: string): SessionRestoreState {
+  const signer = wallet?.toLowerCase();
+  if (signer) {
+    const status = restoreBySigner.get(signer);
+    if (status && status.state !== 'idle') return status.state;
+    if (activeSession && secureClient?.account.signer.toLowerCase() === signer) return 'idle';
+    return getCachedRestoreState(wallet!);
+  }
+  return latestRestoreSigner ? restoreBySigner.get(latestRestoreSigner)?.state ?? 'idle' : 'idle';
+}
+
+export function getSessionRestoreStage(wallet?: string): SessionRestoreStage {
+  if (wallet) return restoreBySigner.get(wallet.toLowerCase())?.stage ?? 'initializing';
+  return latestRestoreSigner ? restoreBySigner.get(latestRestoreSigner)?.stage ?? 'initializing' : 'initializing';
+}
+
+export function isSessionOpenPending(wallet?: string): boolean {
+  if (!wallet) return openInflight.size > 0;
+  return openInflight.has(`session:${wallet.toLowerCase()}`);
+}
+
+function getCachedRestoreState(wallet: string): SessionRestoreState {
+  const account = loadResolvedAccount(wallet) ?? wallet;
+  const cached = loadSessionCredentials(wallet, account);
+  if (!cached) return 'idle';
+  if (cached.expiresAt <= Date.now()) return 'approval_required';
+  // Cached credentials alone do not mean a restore is running. Only the real
+  // open operation sets `restoring`; auth sync has its own visible loading state.
+  return 'idle';
+}
+
+export function getLastSessionOpenMode(wallet?: string): 'resumed' | 'created' {
+  return wallet ? sessionOpenModeBySigner.get(wallet.toLowerCase()) ?? lastSessionOpenMode : lastSessionOpenMode;
+}
+
+function setSessionRestoreState(state: SessionRestoreState, signer: string, stage?: SessionRestoreStage) {
+  const key = signer.toLowerCase();
+  latestRestoreSigner = key;
+  const resolvedStage = stage ?? (state === 'idle' ? 'ready' : state === 'failed' || state === 'approval_required' ? 'failed' : getSessionRestoreStage(key));
+  restoreBySigner.set(key, { state, stage: resolvedStage });
+  notifySessionMeta();
+}
+
+function setSessionRestoreStage(stage: SessionRestoreStage, signer: string) {
+  const key = signer.toLowerCase();
+  latestRestoreSigner = key;
+  restoreBySigner.set(key, { state: restoreBySigner.get(key)?.state ?? 'restoring', stage });
+  notifySessionMeta();
+}
+
+export function getSessionMeta(wallet?: string) {
+  if (wallet && activeSession && secureClient?.account.signer.toLowerCase() !== wallet.toLowerCase()) {
+    return {
+      connected: false,
+      expired: false,
+      nearExpiry: false,
+      expiresAt: null,
+      proxy: null,
+      accountWallet: null,
+      signer: null,
+      walletType: null,
+    };
+  }
   const creds = activeSession?.credentials;
   const expiresAt = creds?.expiresAt ?? null;
   const expired = !!activeSession && expiresAt != null && expiresAt <= Date.now();
@@ -187,16 +264,47 @@ const PERPS_API = 'https://api.perpetuals.polymarket.com';
 
 /**
  * Whether this address already has a Polymarket Perps account (public lookup,
- * no signature). Unknown on a network error, so callers fall back to the
- * usual flow.
+ * no signature). Unknown on a network error, so callers stop and let the user
+ * retry instead of treating an outage as proof that no account exists.
  */
-export async function isPerpsAccountRegistered(address: string): Promise<boolean> {
+export type PerpsAccountRegistration = 'registered' | 'not_registered' | 'unknown';
+
+export class PerpsAccountLookupError extends Error {
+  constructor() {
+    super('Could not verify your Polymarket Perps account. Try again before setting up a wallet.');
+    this.name = 'PerpsAccountLookupError';
+  }
+}
+
+export class SessionApprovalRequiredError extends Error {
+  constructor(readonly reason: 'expired' | 'revoked' | 'missing') {
+    const detail = reason === 'expired'
+      ? 'Your Polymarket trading session expired. Approve a new session to trade.'
+      : reason === 'revoked'
+        ? 'Polymarket no longer accepts this browser’s trading session. Approve a new session to continue.'
+        : 'Approve a Polymarket trading session to trade on this browser.';
+    super(detail);
+    this.name = 'SessionApprovalRequiredError';
+  }
+}
+
+export class SessionRestoreUnavailableError extends Error {
+  constructor() {
+    super('Could not verify the saved Polymarket session. Check your connection and retry; no new session was requested.');
+    this.name = 'SessionRestoreUnavailableError';
+  }
+}
+
+export async function isPerpsAccountRegistered(address: string): Promise<PerpsAccountRegistration> {
   try {
     const res = await fetch(`${PERPS_API}/v1/info/registered?address=${address.toLowerCase()}`, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return false;
-    return (await res.json() as { registered?: unknown }).registered === true;
+    if (!res.ok) return 'unknown';
+    const registered = (await res.json() as { registered?: unknown }).registered;
+    if (registered === true) return 'registered';
+    if (registered === false) return 'not_registered';
+    return 'unknown';
   } catch {
-    return false;
+    return 'unknown';
   }
 }
 
@@ -222,12 +330,13 @@ export function getAccountIdentity() {
  * the renew timer, React's development double-mount — share one attempt
  * instead of each creating a key.
  */
-let openInflight: { key: string; promise: Promise<PerpsSession> } | null = null;
+const openInflight = new Map<string, Promise<PerpsSession>>();
 
 function singleFlight(key: string, run: () => Promise<PerpsSession>): Promise<PerpsSession> {
-  if (openInflight?.key === key) return openInflight.promise;
-  const promise = run().finally(() => { if (openInflight?.promise === promise) openInflight = null; });
-  openInflight = { key, promise };
+  const existing = openInflight.get(key);
+  if (existing) return existing;
+  const promise = run().finally(() => { if (openInflight.get(key) === promise) openInflight.delete(key); });
+  openInflight.set(key, promise);
   return promise;
 }
 
@@ -238,28 +347,86 @@ function singleFlight(key: string, run: () => Promise<PerpsSession>): Promise<Pe
  */
 function withSessionLock<T>(signer: string, run: () => Promise<T>): Promise<T> {
   const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
-  if (!locks) return run();
-  return locks.request(`perpsx-session:${signer}`, run) as Promise<T>;
+  setSessionRestoreStage('waiting_for_another_tab', signer);
+  return withBoundedSessionLock(signer, run, locks, SESSION_LOCK_WAIT_TIMEOUT_MS);
 }
 
 export function openPolymarketSession(
   walletClient: WalletClient,
-  resume?: PerpsCredentials | null,
   accountWallet?: string,
+  isCurrent: () => boolean = () => true,
 ): Promise<PerpsSession> {
   const signer = walletClient.account?.address?.toLowerCase() ?? '';
-  return singleFlight(`open:${signer}:${accountWallet?.toLowerCase() ?? ''}`, () => withSessionLock(signer, () => openSessionOnce(walletClient, resume, accountWallet)));
+  const flightKey = `session:${signer}`;
+  const existing = openInflight.get(flightKey);
+  if (existing) {
+    return existing.catch((error) => {
+      // A newer authentication identity may have joined the old signer flight.
+      // Once that attempt has settled stale, start the new identity's attempt;
+      // its saved credential is reconciled before any key can be created.
+      if (error instanceof StaleSessionAttemptError && isCurrent()) {
+        return openPolymarketSession(walletClient, accountWallet, isCurrent);
+      }
+      throw error;
+    });
+  }
+  return singleFlight(flightKey, async () => {
+    setSessionRestoreState('restoring', signer, 'initializing');
+    const startedAt = Date.now();
+    const timeout = setTimeout(() => {
+      if (restoreBySigner.get(signer)?.state === 'restoring') {
+        restoreBySigner.set(signer, { state: 'timed_out', stage: getSessionRestoreStage(signer) });
+        notifySessionMeta();
+        console.warn('[perps-session] restore exceeded UI deadline', {
+          stage: getSessionRestoreStage(signer),
+          elapsedMs: Date.now() - startedAt,
+          outcome: 'still_pending',
+        });
+      }
+    }, SESSION_RESTORE_UI_TIMEOUT_MS);
+    try {
+      const session = await withSessionLock(signer, () => openSessionOnce(walletClient, accountWallet, isCurrent));
+      if (!isCurrent()) {
+        await session.close().catch(() => {});
+        throw new StaleSessionAttemptError();
+      }
+      setSessionRestoreState('idle', signer);
+      return session;
+    } catch (error) {
+      if (error instanceof StaleSessionAttemptError) {
+        setSessionRestoreState('idle', signer);
+      } else {
+        const failedAtStage = getSessionRestoreStage(signer);
+        setSessionRestoreState(error instanceof SessionApprovalRequiredError ? 'approval_required' : 'failed', signer);
+        console.warn('[perps-session] restore failed', {
+          stage: failedAtStage,
+          elapsedMs: Date.now() - startedAt,
+          outcome: error instanceof SessionApprovalRequiredError ? error.reason : error instanceof SessionLockWaitTimeoutError ? 'lock_timeout' : 'failed',
+        });
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+  });
+}
+
+class StaleSessionAttemptError extends Error {
+  constructor() {
+    super('Wallet changed while the Polymarket session was opening.');
+    this.name = 'StaleSessionAttemptError';
+  }
 }
 
 async function openSessionOnce(
   walletClient: WalletClient,
-  resume?: PerpsCredentials | null,
   accountWallet?: string,
+  isCurrent: () => boolean = () => true,
 ): Promise<PerpsSession> {
-  const { createSecureClient } = await import('@polymarket/client');
-
   const signerAddress = walletClient.account?.address;
   if (!signerAddress) throw new Error('Wallet address unavailable');
+  setSessionRestoreStage('initializing', signerAddress);
+  const { createSecureClient } = await import('@polymarket/client');
 
   /**
    * Open against the Polymarket Deposit Wallet, falling back to the signer's
@@ -283,24 +450,43 @@ async function openSessionOnce(
   const openWith = async (wallet: string | undefined, allowResume: boolean) => {
     const client = await createSecureClient(secureClientOptions(walletClient, wallet));
     const resolved = client.account.wallet;
-    // Caller-supplied credentials belong to the wallet we were asked to open.
-    // On the fallback they would be another account's, so they are dropped.
-    const existing = (allowResume ? resume : null) ?? loadStoredCredentials(resolved);
+    if (wallet && resolved.toLowerCase() !== wallet.toLowerCase()) {
+      throw new Error('Polymarket resolved a different account than the one selected. Reconnect the intended wallet and retry.');
+    }
+    const existing = allowResume ? loadSessionCredentials(signerAddress, String(resolved)) : null;
+    if (existing) {
+      if (existing.expiresAt <= Date.now()) throw new SessionApprovalRequiredError('expired');
+      setSessionRestoreStage('credential_check', signerAddress);
+      const validation = await validateSavedCredential(existing);
+      if (validation === 'unavailable') throw new SessionRestoreUnavailableError();
+      if (validation === 'invalid') throw new SessionApprovalRequiredError('revoked');
+    }
     const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
     // Tagged with the PerpsX builder only when the fee is switched on (see
     // lib/polymarket/builder-fee.ts). Resumed sessions need the tag too:
     // stored credentials do not carry attribution.
     const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) =>
       openTaggedSession((r) => client.openPerpsSession(r), request, resolved);
-    if (reusable) return { client, session: await open({ credentials: reusable }), resolved };
+    if (reusable) {
+      const session = await open({ credentials: reusable });
+      lastSessionOpenMode = session.credentials.proxy.toLowerCase() === reusable.proxy.toLowerCase() ? 'resumed' : 'created';
+      sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
+      return { client, session, resolved };
+    }
     const create = () => open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
     try {
-      return { client, session: await create(), resolved };
+      const session = await create();
+      lastSessionOpenMode = 'created';
+      sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
+      return { client, session, resolved };
     } catch (err) {
       // Every slot is taken. Free one and retry once; if nothing can be
       // freed, the original error reaches the user.
       if (!isProxyLimitError(err) || !(await freeSessionSlots(client))) throw err;
-      return { client, session: await create(), resolved };
+      const session = await create();
+      lastSessionOpenMode = 'created';
+      sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
+      return { client, session, resolved };
     }
   };
 
@@ -313,12 +499,17 @@ async function openSessionOnce(
   // With nothing remembered (a new browser, or after clearing data), someone
   // who already trades on Perps as their wallet's own address keeps that
   // account, as PerpsX always opened it, instead of being offered a new one.
-  const preferred = accountWallet
+  const rememberedAccount = accountWallet
     ?? loadResolvedAccount(signerAddress)
-    ?? (loadStoredCredentials(signerAddress) ? signerAddress : undefined)
-    ?? (await isPerpsAccountRegistered(signerAddress) ? signerAddress : undefined);
+    ?? (loadStoredCredentials(signerAddress) ? signerAddress : undefined);
+  setSessionRestoreStage('account_lookup', signerAddress);
+  const registration = rememberedAccount ? null : await isPerpsAccountRegistered(signerAddress);
+  if (registration === 'unknown') throw new PerpsAccountLookupError();
+  const preferred = rememberedAccount
+    ?? (registration === 'registered' ? signerAddress : undefined);
 
   let opened: Awaited<ReturnType<typeof openWith>>;
+  setSessionRestoreStage('polymarket', signerAddress);
   try {
     opened = await openWith(preferred, true);
   } catch (err) {
@@ -332,6 +523,13 @@ async function openSessionOnce(
     opened = await openWith(signerAddress, false);
   }
 
+  if (!isCurrent()) {
+    saveResolvedAccount(signerAddress, opened.resolved);
+    saveSessionCredentials(signerAddress, String(opened.resolved), opened.session.credentials);
+    await opened.session.close().catch(() => {});
+    throw new StaleSessionAttemptError();
+  }
+  if (activeSession && activeSession !== opened.session) await closePolymarketSession();
   secureClient = opened.client;
   activeSession = opened.session;
   lastWalletClient = walletClient;
@@ -340,7 +538,7 @@ async function openSessionOnce(
   // Credentials belong to the resolved Polymarket ACCOUNT wallet, not the
   // signer: one signer can control several Polymarket wallets, and keying on
   // the signer would hand one account's credentials to another.
-  saveStoredCredentials(opened.resolved, activeSession.credentials);
+  saveSessionCredentials(signerAddress, String(opened.resolved), activeSession.credentials);
   startSessionListener(activeSession);
   notifySessionMeta();
   void refreshBuilderApproval(activeSession);
@@ -382,14 +580,39 @@ export function renewPolymarketSession(
 ): Promise<PerpsSession> {
   const signer = walletClient.account?.address;
   if (!signer) return Promise.reject(new Error('Wallet address unavailable'));
-  return singleFlight(`renew:${signer.toLowerCase()}`, async () => {
+  return singleFlight(`session:${signer.toLowerCase()}`, async () => {
+    setSessionRestoreState('restoring', signer, 'initializing');
+    const startedAt = Date.now();
+    const timeout = setTimeout(() => {
+      if (restoreBySigner.get(signer.toLowerCase())?.state !== 'restoring') return;
+      restoreBySigner.set(signer.toLowerCase(), {
+        state: 'timed_out',
+        stage: getSessionRestoreStage(signer),
+      });
+      notifySessionMeta();
+      console.warn('[perps-session] renewal exceeded UI deadline', {
+        stage: getSessionRestoreStage(signer),
+        elapsedMs: Date.now() - startedAt,
+        outcome: 'still_pending',
+      });
+    }, SESSION_RESTORE_UI_TIMEOUT_MS);
     // Keep trading as the same Polymarket account across a renewal.
     const current = accountWallet ?? secureClient?.account.wallet;
     const previous = activeSession?.credentials ?? (current ? loadStoredCredentials(current) : null);
-    clearStoredCredentials();
+    if (current) clearSessionCredentials(signer, current);
+    else clearStoredCredentials();
     if (!accountWallet) clearResolvedAccount();
     await closePolymarketSession();
-    const session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, null, current));
+    let session: PerpsSession;
+    try {
+      session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, current));
+      setSessionRestoreState('idle', signer);
+    } catch (error) {
+      setSessionRestoreState('failed', signer);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     if (previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
       await revokeProxy(previous.proxy);
     }
@@ -432,10 +655,35 @@ async function fetchSessionKeys(creds: PerpsCredentials): Promise<TradingSession
   const { PerpsCredentialsResponseSchema } = await import('@polymarket/bindings/perps');
   const res = await fetch(`${PERPS_API}/v1/account/credentials`, {
     headers: { 'POLYMARKET-PROXY': creds.proxy, 'POLYMARKET-SECRET': creds.secret },
+    signal: AbortSignal.timeout(7000),
   });
-  if (!res.ok) throw new Error(`Polymarket returned ${res.status}`);
+  if (!res.ok) throw new SessionCredentialRequestError(res.status);
   const { keys } = PerpsCredentialsResponseSchema.parse(await res.json());
   return toSessionKeys(keys, creds.proxy, Date.now());
+}
+
+class SessionCredentialRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Polymarket returned ${status} while checking the saved session`);
+    this.name = 'SessionCredentialRequestError';
+  }
+}
+
+type SavedCredentialValidation = 'valid' | 'invalid' | 'unavailable';
+
+/**
+ * Validate cached credentials before asking the SDK to resume them. The SDK
+ * may fall back to creating a new key when resume credentials are rejected;
+ * a transient API outage must never be mistaken for revocation.
+ */
+async function validateSavedCredential(creds: PerpsCredentials): Promise<SavedCredentialValidation> {
+  try {
+    const keys = await fetchSessionKeys(creds);
+    return savedSessionKeyState(keys, creds.proxy);
+  } catch (error) {
+    if (error instanceof SessionCredentialRequestError) return savedSessionRequestFailure(error.status);
+    return 'unavailable';
+  }
 }
 
 /**
