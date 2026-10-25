@@ -10,11 +10,13 @@ import { Section, timeAgo } from './shared';
 type Period = '24h' | '7d' | '30d' | 'all';
 interface Data {
   available: boolean;
+  receiptMetricsAvailable: boolean;
+  receiptUnavailableReason: string | null;
   period: Period;
   generatedAt: string;
   coverage: 'attributed_receipts_only';
-  metrics: { receipts: number; traders: number; notional: number; buyNotional: number; sellNotional: number; builderFeesByAsset: { asset: string; amount: number }[]; latestReceiptAt: string | null };
-  ingestion: { builderAddress: string | null; configured: boolean; wsConnected: boolean; lastWsMessageAt: string | null; lastRestSyncAt: string | null; lastDeepReconcileAt: string | null; asOfSequence: number | null; latestReceiptSequence: number | null; latestReceiptAt: string | null; lastError: string | null };
+  metrics: { receipts: number; traders: number; notional: number; buyNotional: number; sellNotional: number; builderFeesByAsset: { asset: string; amount: number }[]; latestReceiptAt: string | null } | null;
+  ingestion: { builderAddress: string | null; configured: boolean; wsConnected: boolean; lastWsMessageAt: string | null; lastRestSyncAt: string | null; lastDeepReconcileAt: string | null; asOfSequence: number | null; latestReceiptSequence: number | null; sequenceCaughtUp: boolean; latestReceiptAt: string | null; lastError: string | null };
   earningsSummary: null | { syncedAt: string | null; start: string | null; end: string | null; asOfSequence: number | null; traderCount: number; activeApprovalCount: number; reconciliation: { asset: string; receiptFills: number; summaryFills: number; receiptFees: number; summaryFees: number; difference: number }[] };
 }
 
@@ -44,7 +46,7 @@ export function BuilderAnalyticsPanel() {
   if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load builder receipt analytics. <button className="underline" onClick={() => void load(period)}>Retry</button></p></Card>;
   if (data && !data.available) return <Card><p className="text-sm text-text-muted">Builder receipt analytics need the database.</p></Card>;
 
-  const m = data?.metrics;
+  const m = data?.receiptMetricsAvailable ? data.metrics : null;
   const i = data?.ingestion;
   const freshness = i?.lastRestSyncAt ? `${timeAgo(i.lastRestSyncAt)} · REST backfill` : 'No successful REST sync yet';
   const tiles = [
@@ -64,7 +66,7 @@ export function BuilderAnalyticsPanel() {
       </div>
 
       <Section title="Polymarket Perps builder receipts">
-        {!m ? <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : (
+        {!data ? <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : !m ? <p className="px-4 py-4 text-sm text-text-muted">{data.receiptUnavailableReason ?? 'Receipt metrics are currently unavailable.'}</p> : (
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+7)]:border-b-0">
             {tiles.map((tile) => <div key={tile.label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{tile.label}</dt><dd className="mt-1 truncate font-data text-lg font-semibold tabular-nums">{tile.value}</dd><dd className="truncate text-[11px] text-text-dim">{tile.hint}</dd></div>)}
           </dl>
@@ -73,12 +75,13 @@ export function BuilderAnalyticsPanel() {
       </Section>
 
       <Section title="Collector health">
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
           <div><p className="text-xs text-text-muted">Live receipt stream</p><p className="mt-1 flex items-center gap-1.5 text-sm">{i?.wsConnected ? <CheckCircle2 size={14} className="text-green" /> : <AlertTriangle size={14} className="text-amber-300" />}{i?.wsConnected ? 'Connected' : 'Not connected'}</p></div>
           <div><p className="text-xs text-text-muted">Last REST reconciliation</p><p className="mt-1 text-sm tabular-nums">{i?.lastRestSyncAt ? timeAgo(i.lastRestSyncAt) : 'Not yet synced'}</p></div>
           <div><p className="text-xs text-text-muted">Last stream receipt</p><p className="mt-1 text-sm tabular-nums">{i?.lastWsMessageAt ? timeAgo(i.lastWsMessageAt) : 'No stream receipt yet'}</p></div>
           <div><p className="text-xs text-text-muted">Last deep backfill</p><p className="mt-1 text-sm tabular-nums">{i?.lastDeepReconcileAt ? timeAgo(i.lastDeepReconcileAt) : 'Not yet completed'}</p></div>
           <div><p className="text-xs text-text-muted">Indexed sequence</p><p className="mt-1 font-data text-sm tabular-nums">{i?.asOfSequence == null ? '—' : number(i.asOfSequence)}</p></div>
+          <div><p className="text-xs text-text-muted">REST index coverage</p><p className={clsx('mt-1 text-sm', i?.sequenceCaughtUp ? 'text-green' : 'text-amber-200')}>{i?.sequenceCaughtUp ? 'Caught up' : `Behind latest receipt${i?.latestReceiptSequence == null ? '' : ` · ${number(i.latestReceiptSequence)}`}`}</p></div>
         </div>
         {!i?.configured && <p className="border-t border-border px-4 py-3 text-xs text-amber-200">The collector has not authenticated. Configure its worker-only Perps credentials and confirm they belong to the registered builder account.</p>}
         {i?.lastError && <p className="border-t border-border px-4 py-3 text-xs text-red">Latest collector error: {i.lastError}</p>}

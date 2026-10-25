@@ -3,6 +3,7 @@ import { gateAdmin } from '@/lib/server/admin/auth';
 import { builderAnalytics, parseBuilderAnalyticsPeriod } from '@/lib/server/builder-analytics';
 import { noStore } from '@/lib/server/rewards/http';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
+import { readBuilderFee } from '@/lib/server/builder-fee';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,5 +14,6 @@ export async function GET(req: NextRequest) {
   if (!gate.ok) return gate.response;
   if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ available: false }, { headers: noStore });
   const period = parseBuilderAnalyticsPeriod(req.nextUrl.searchParams.get('period'));
-  return NextResponse.json(await builderAnalytics(await rewardsDb(), period), { headers: noStore });
+  const [db, builderFee] = await Promise.all([rewardsDb(), readBuilderFee()]);
+  return NextResponse.json(await builderAnalytics(db, period, Date.now(), builderFee.active !== null), { headers: noStore });
 }

@@ -9,7 +9,7 @@ let db: Db;
 beforeAll(async () => { db = await createTestDb(); }, 60_000);
 beforeEach(async () => {
   await resetTestDb(db);
-  await db.query('insert into perps_builder_ingestion_state (singleton) values (true)');
+  await db.query('insert into perps_builder_ingestion_state (singleton, configured, last_rest_sync_at, as_of_sequence) values (true, true, $1, 0)', [new Date(NOW).toISOString()]);
 });
 
 describe('builder receipt analytics', () => {
@@ -32,7 +32,7 @@ describe('builder receipt analytics', () => {
     await insert('e2', 'a'.repeat(64), false, '30', '0.006', NOW - 2 * 60 * 60_000);
     await insert('e3', 'b'.repeat(64), true, '99', '0.0198', NOW - 40 * 24 * 60 * 60_000);
 
-    const week = await builderAnalytics(db, '7d', NOW);
+    const week = await builderAnalytics(db, '7d', NOW, true);
     expect(week.metrics).toMatchObject({ receipts: 2, traders: 1, notional: 50, buyNotional: 20, sellNotional: 30, builderFeesByAsset: [{ asset: 'pUSD', amount: 0.01 }] });
     expect(week.coverage).toBe('attributed_receipts_only');
     const start = NOW - 90 * 24 * 60 * 60_000;
@@ -44,8 +44,32 @@ describe('builder receipt analytics', () => {
          settled_summary_end = $3, settled_summary_synced_at = $3, settled_summary_as_of_sequence = $4 where singleton = true`,
       [JSON.stringify(summary), at(start), at(NOW), asOfSequence],
     );
-    const all = await builderAnalytics(db, 'all', NOW);
+    const all = await builderAnalytics(db, 'all', NOW, true);
     expect(all.metrics).toMatchObject({ receipts: 3, traders: 2, notional: 149, builderFeesByAsset: [{ asset: 'pUSD', amount: 0.0298 }] });
     expect(all.earningsSummary?.reconciliation).toEqual([{ asset: 'pUSD', receiptFills: 3, summaryFills: 3, receiptFees: 0.0298, summaryFees: 0.0298, difference: 0 }]);
+  });
+
+  it('keeps receipt metrics unavailable when attribution is inactive', async () => {
+    const result = await builderAnalytics(db, '7d', NOW, false);
+    expect(result.receiptMetricsAvailable).toBe(false);
+    expect(result.metrics).toBeNull();
+    expect(result.receiptUnavailableReason).toMatch(/not active/);
+  });
+
+  it('marks receipts unavailable while REST sync is stale or sequence is behind', async () => {
+    await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1 where singleton = true', [new Date(NOW - 11 * 60_000).toISOString()]);
+    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
+    await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1, as_of_sequence = 40, latest_receipt_sequence = 41 where singleton = true', [new Date(NOW).toISOString()]);
+    const result = await builderAnalytics(db, '7d', NOW, true);
+    expect(result.receiptMetricsAvailable).toBe(false);
+    expect(result.metrics).toBeNull();
+    expect(result.ingestion.sequenceCaughtUp).toBe(false);
+  });
+
+  it('does not treat an uninitialized or future REST sync as fresh', async () => {
+    await db.query('update perps_builder_ingestion_state set as_of_sequence = null where singleton = true');
+    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
+    await db.query('update perps_builder_ingestion_state set as_of_sequence = 0, last_rest_sync_at = $1 where singleton = true', [new Date(NOW + 60_000).toISOString()]);
+    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
   });
 });

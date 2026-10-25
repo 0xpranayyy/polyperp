@@ -2,6 +2,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from '../rewards/db';
 import { adminAddresses, betaOperatorAddresses, configChecklist, dbStats, operatorAddresses, roleOf } from './summary';
+import { recordActivity } from '../activity/ingest';
 
 describe('admin summary', () => {
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -39,7 +40,10 @@ describe('admin summary', () => {
 
     it('counts accounts, recent traders, volume and sync users', async () => {
       await db.query("insert into rewards_accounts (address, referral_code) values ('0xa', 'A1'), ('0xb', 'B1')");
-      await db.query("insert into rewards_fills (trade_id, side, address, instrument_id, price, quantity, notional_usd, is_maker, ts, day, points) values ('t1','buy','0xa',6,100,1,100,false,now(),'2026-10-10',1), ('t2','sell','0xa',6,100,2,200,true,now(),'2026-10-10',2)");
+      await recordActivity(db, `0x${'a'.repeat(40)}`, true, [
+        { type: 'order_filled', ref: 'summary-t1', notionalUsd: 100 },
+        { type: 'order_filled', ref: 'summary-t2', notionalUsd: 200 },
+      ]);
       await db.query("insert into user_prefs (address, key, value, updated_at) values ('0xc','alerts','[]',1)");
       expect(await dbStats(db)).toEqual({ rewardsAccounts: 2, newAccounts7d: 2, activeTraders7d: 1, reportedVolume7d: 300, syncWallets: 1 });
     });

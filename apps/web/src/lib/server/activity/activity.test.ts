@@ -74,8 +74,8 @@ describe('activityOverview', () => {
     await db.query(`insert into page_views (hour, count) values ($1, 7), ($2, 3)`, [new Date(NOW - 5 * H - 30 * 60_000), new Date(NOW - 26 * H - 30 * 60_000)]);
 
     const o = await activityOverview(db, '24h', NOW);
-    expect(o.current).toMatchObject({ pageViews: 7, walletsConnected: 2, activeTraders: 1, newTraders: 1, ordersPlaced: 1, ordersFailed: 3, fills: 1, volume: 100, deposits: 1, depositUsd: 25 });
-    expect(o.previous).toMatchObject({ pageViews: 3, activeTraders: 1, fills: 1, volume: 50, newTraders: 1 });
+    expect(o.current).toMatchObject({ pageViews: 7, walletsConnected: 2, activeTraders: 1, firstObservedTraders: 1, ordersPlaced: 1, ordersFailed: 3, fills: 1, volume: 100, deposits: 1, depositUsd: 25 });
+    expect(o.previous).toMatchObject({ pageViews: 3, activeTraders: 1, fills: 1, volume: 50, firstObservedTraders: 1 });
     expect(o.funnel.map((f) => f.value)).toEqual([7, 2, 1, 1]);
     expect(o.failures).toEqual([{ reason: 'rate_limit', count: 2 }, { reason: 'validation', count: 1 }]);
     expect(o.markets).toEqual([{ market: 'BTC-USD', volume: 100, fills: 1, traders: 1 }]);
@@ -86,11 +86,27 @@ describe('activityOverview', () => {
     expect(o.verifiedShare).toBeCloseTo(5 / 8);
   });
 
-  it('daily buckets end with today', () => {
+  it('uses complete UTC buckets aligned with the period window', () => {
     const s = bucketStarts('7d', NOW);
     expect(s).toHaveLength(7);
-    expect(s.at(-1)!.toISOString()).toBe('2026-10-12T00:00:00.000Z');
-    expect(s[0].toISOString()).toBe('2026-10-06T00:00:00.000Z');
+    expect(s.at(-1)!.toISOString()).toBe('2026-10-11T00:00:00.000Z');
+    expect(s[0].toISOString()).toBe('2026-10-05T00:00:00.000Z');
+  });
+
+  it('bounds chart sums to the KPI window and counts only actual order placements in the funnel', async () => {
+    await recordActivity(db, A, true, [
+      { type: 'order_placed', ref: 'period-place', at: NOW - 2 * H },
+      { type: 'order_filled', ref: 'period-fill', at: NOW - 2 * H, notionalUsd: 25 },
+      { type: 'order_filled', ref: 'late-fill', at: NOW - 10 * 60_000, notionalUsd: 900 },
+    ], NOW);
+    const o = await activityOverview(db, '24h', NOW);
+    expect(o.since).toBe('2026-10-11T12:00:00.000Z');
+    expect(o.windowEnd).toBe('2026-10-12T12:00:00.000Z');
+    expect(o.generatedAt).toBe(new Date(NOW).toISOString());
+    expect(o.current.volume).toBe(25);
+    expect(o.series.reduce((sum, point) => sum + point.volume, 0)).toBe(o.current.volume);
+    expect(o.funnel.find((step) => step.step === 'Placed an order')?.value).toBe(1);
+    expect(o.funnel.find((step) => step.step === 'Got a fill')?.value).toBe(1);
   });
 });
 

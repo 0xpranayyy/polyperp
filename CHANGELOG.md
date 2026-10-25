@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-10-26 — Admin analytics accuracy
+- Aligned Activity charts and totals to complete UTC windows, clarified reported-versus-verified metrics and retained-history limits, used the same event source for Rewards volume, and gated builder-receipt totals on active attribution plus fresh, caught-up indexing.
+
 ## 2026-10-25 — Team dashboard render reliability
 - Fixed the Activity overview crash caused by an invalid date/time formatter option combination; malformed or missing timestamps now render a safe status.
 - Added dashboard and per-panel error boundaries so a client rendering exception is reported and contained instead of replacing the whole Team dashboard.
