@@ -12,7 +12,7 @@ export interface Kpis {
   pageViews: number;
   walletsConnected: number;
   activeTraders: number;
-  newTraders: number;
+  firstObservedTraders: number;
   ordersPlaced: number;
   ordersFailed: number;
   fills: number;
@@ -28,6 +28,7 @@ export interface SeriesPoint { t: string; pageViews: number; activeWallets: numb
 export interface ActivityOverview {
   period: Period;
   since: string;
+  windowEnd: string;
   generatedAt: string;
   freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
   current: Kpis;
@@ -64,29 +65,32 @@ async function kpis(db: Db, from: Date, to: Date): Promise<Kpis> {
      ) f where first >= $1 and first < $2`, [from, to]);
   const [pv] = await db.query<{ c: unknown }>('select coalesce(sum(count), 0) as c from page_views where hour >= $1 and hour < $2', [from, to]);
   return {
-    pageViews: n(pv.c), walletsConnected: n(r.wallets), activeTraders: n(r.traders), newTraders: n(fresh.c),
+    pageViews: n(pv.c), walletsConnected: n(r.wallets), activeTraders: n(r.traders), firstObservedTraders: n(fresh.c),
     ordersPlaced: n(r.placed), ordersFailed: n(r.failed), fills: n(r.fills), volume: n(r.volume),
     deposits: n(r.deposits), depositUsd: n(r.deposit_usd), withdrawals: n(r.withdrawals), withdrawalUsd: n(r.withdrawal_usd),
   };
 }
 
-/** Bucket start times, oldest first, ending with the bucket that contains `now`. */
+/** Full UTC bucket starts, oldest first, aligned with the complete KPI window. */
 export function bucketStarts(period: Period, now: number): Date[] {
   const { bucket, buckets } = PERIODS[period];
   const end = new Date(now);
   if (bucket === 'hour') end.setUTCMinutes(0, 0, 0); else end.setUTCHours(0, 0, 0, 0);
   const step = bucket === 'hour' ? 3_600_000 : 86_400_000;
-  return Array.from({ length: buckets }, (_, i) => new Date(end.getTime() - (buckets - 1 - i) * step));
+  return Array.from({ length: buckets }, (_, i) => new Date(end.getTime() - (buckets - i) * step));
 }
 
 export async function activityOverview(db: Db, period: Period, now = Date.now()): Promise<ActivityOverview> {
   const { ms, bucket } = PERIODS[period];
   const to = new Date(now);
-  const from = new Date(now - ms);
-  const prevFrom = new Date(now - 2 * ms);
+  if (bucket === 'hour') to.setUTCMinutes(0, 0, 0); else to.setUTCHours(0, 0, 0, 0);
+  const from = new Date(to.getTime() - ms);
+  const prevFrom = new Date(from.getTime() - ms);
   const starts = bucketStarts(period, now);
   const seriesFrom = starts[0];
-  const trunc = bucket === 'hour' ? "date_trunc('hour', at)" : "date_trunc('day', at at time zone 'UTC') at time zone 'UTC'";
+  const trunc = bucket === 'hour'
+    ? "date_trunc('hour', at at time zone 'UTC') at time zone 'UTC'"
+    : "date_trunc('day', at at time zone 'UTC') at time zone 'UTC'";
 
   const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified, freshness] = await Promise.all([
     kpis(db, from, to),
@@ -95,22 +99,22 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
       `select ${trunc} as t, count(distinct address) as wallets,
               coalesce(sum(notional_usd) filter (where type = 'order_filled'), 0) as volume,
               count(*) filter (where type = 'order_placed') as orders
-       from activity_events where at >= $1 group by 1`, [seriesFrom]),
+       from activity_events where at >= $1 and at < $2 group by 1`, [seriesFrom, to]),
     db.query<{ t: Date | string; c: unknown }>(
       `select ${bucket === 'hour' ? 'hour' : "date_trunc('day', hour at time zone 'UTC') at time zone 'UTC'"} as t, sum(count) as c
-       from page_views where hour >= $1 group by 1`, [seriesFrom]),
+       from page_views where hour >= $1 and hour < $2 group by 1`, [seriesFrom, to]),
     db.query<Record<string, unknown>>(
       `select count(distinct address) filter (where type = 'wallet_connected') as connected,
-              count(distinct address) filter (where type in ('order_placed', 'order_filled')) as placed,
+              count(distinct address) filter (where type = 'order_placed') as placed,
               count(distinct address) filter (where type = 'order_filled') as filled
-       from activity_events where at >= $1`, [from]),
+       from activity_events where at >= $1 and at < $2`, [from, to]),
     db.query<{ reason: string | null; c: unknown }>(
       `select coalesce(reason, 'unknown') as reason, count(*) as c from activity_events
-       where type = 'order_failed' and at >= $1 group by 1 order by 2 desc limit 8`, [from]),
+       where type = 'order_failed' and at >= $1 and at < $2 group by 1 order by 2 desc limit 8`, [from, to]),
     db.query<{ market: string; volume: unknown; fills: unknown; traders: unknown }>(
       `select market, sum(notional_usd) as volume, count(*) as fills, count(distinct address) as traders
-       from activity_events where type = 'order_filled' and at >= $1 and market is not null
-       group by market order by 2 desc nulls last limit 10`, [from]),
+       from activity_events where type = 'order_filled' and at >= $1 and at < $2 and market is not null
+       group by market order by 2 desc nulls last limit 10`, [from, to]),
     db.query<{ at: Date | string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notional_usd: unknown; reason: string | null }>(
       'select at, type, address, verified, market, side, notional_usd, reason from activity_events order by at desc, id desc limit 40'),
     retentionCohorts(db, now),
@@ -133,7 +137,8 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
   return {
     period,
     since: from.toISOString(),
-    generatedAt: to.toISOString(),
+    windowEnd: to.toISOString(),
+    generatedAt: new Date(now).toISOString(),
     freshness: {
       latestActivityAt: freshness[0]?.latest_activity ? new Date(freshness[0].latest_activity).toISOString() : null,
       latestPageViewHour: freshness[0]?.latest_page_view ? new Date(freshness[0].latest_page_view).toISOString() : null,

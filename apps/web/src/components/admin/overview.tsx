@@ -9,9 +9,9 @@ import { AreaChart, Funnel, Kpi, RankBars, RetentionGrid } from './charts';
 import { Section, shortAddr, timeAgo } from './shared';
 
 type Period = '24h' | '7d' | '30d';
-interface Kpis { pageViews: number; walletsConnected: number; activeTraders: number; newTraders: number; ordersPlaced: number; ordersFailed: number; fills: number; volume: number; deposits: number; depositUsd: number; withdrawals: number; withdrawalUsd: number }
+interface Kpis { pageViews: number; walletsConnected: number; activeTraders: number; firstObservedTraders: number; ordersPlaced: number; ordersFailed: number; fills: number; volume: number; deposits: number; depositUsd: number; withdrawals: number; withdrawalUsd: number }
 interface Overview {
-  available: boolean; period: Period; generatedAt: string;
+  available: boolean; period: Period; generatedAt: string; windowEnd: string;
   freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
   current: Kpis; previous: Kpis;
   series: { t: string; pageViews: number; activeWallets: number; volume: number; orders: number }[];
@@ -62,12 +62,13 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
   const p = data?.previous;
   const bucket = period === '24h' ? 'hour' : 'day';
   const placedTotal = (k?: Kpis) => (k ? k.ordersPlaced + k.ordersFailed : 0);
+  const periodLabel = period === '24h' ? '24 complete UTC hours' : period === '7d' ? '7 complete UTC days' : '30 complete UTC days';
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs size="sm" label="Period" tabs={[{ id: '24h', label: 'Last 24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]} active={period} onChange={(id) => setPeriod(id as Period)} />
-        <span className="text-[11px] text-text-dim">Compared with the previous {period === '24h' ? '24 hours' : period === '7d' ? '7 days' : '30 days'} · refreshed {data?.generatedAt ? timeAgo(data.generatedAt) : '—'} · auto refresh 30 s</span>
+        <Tabs size="sm" label="Period" tabs={[{ id: '24h', label: '24h' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]} active={period} onChange={(id) => setPeriod(id as Period)} />
+        <span className="text-[11px] text-text-dim">{periodLabel}, compared with the preceding window · refreshed {data?.generatedAt ? timeAgo(data.generatedAt) : '—'} · auto refresh 30 s</span>
       </div>
 
       <Section title="PerpsX activity">
@@ -75,21 +76,20 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+7)]:border-b-0">
             <Kpi label="Page views" value={num(c.pageViews)} current={c.pageViews} previous={p.pageViews} hint="Anonymous page loads; no cookies" />
             <Kpi label="Wallets connected" value={num(c.walletsConnected)} current={c.walletsConnected} previous={p.walletsConnected} />
-            <Kpi label="Active traders" value={num(c.activeTraders)} current={c.activeTraders} previous={p.activeTraders} hint="Wallets that placed an order or got a fill" />
-            <Kpi label="New traders" value={num(c.newTraders)} current={c.newTraders} previous={p.newTraders} hint="First order ever in this period" />
-            <Kpi label="Volume (fills)" value={fmtUsd(c.volume)} current={c.volume} previous={p.volume} hint="Notional of reported fills" />
-            <Kpi label="Fills" value={num(c.fills)} current={c.fills} previous={p.fills} />
-            <Kpi label="Orders placed" value={num(c.ordersPlaced)} current={c.ordersPlaced} previous={p.ordersPlaced} />
-            <Kpi label="Orders failed" value={num(c.ordersFailed)} current={c.ordersFailed} previous={p.ordersFailed} goodWhen="down" />
-            <Kpi label="Failure rate" value={pct(c.ordersFailed, placedTotal(c))} current={placedTotal(c) ? c.ordersFailed / placedTotal(c) : 0} previous={placedTotal(p) ? p.ordersFailed / placedTotal(p) : 0} goodWhen="down" />
-            <Kpi label="Deposits" value={fmtUsd(c.depositUsd)} current={c.depositUsd} previous={p.depositUsd} hint={`${c.deposits} deposits`} />
-            <Kpi label="Withdrawals" value={fmtUsd(c.withdrawalUsd)} current={c.withdrawalUsd} previous={p.withdrawalUsd} goodWhen="down" hint={`${c.withdrawals} withdrawals`} />
-            <Kpi label="Net flow" value={fmtUsd(c.depositUsd - c.withdrawalUsd)} current={c.depositUsd - c.withdrawalUsd} previous={p.depositUsd - p.withdrawalUsd} />
+            <Kpi label="Reported active traders" value={num(c.activeTraders)} current={c.activeTraders} previous={p.activeTraders} hint="Wallets with a reported order or fill" />
+            <Kpi label="First observed traders" value={num(c.firstObservedTraders)} current={c.firstObservedTraders} previous={p.firstObservedTraders} hint="First order in stored event history; not a lifetime count" />
+            <Kpi label="Reported fill volume" value={fmtUsd(c.volume)} current={c.volume} previous={p.volume} hint="Reported notional; not verified against Polymarket" />
+            <Kpi label="Reported fills" value={num(c.fills)} current={c.fills} previous={p.fills} />
+            <Kpi label="Reported orders" value={num(c.ordersPlaced)} current={c.ordersPlaced} previous={p.ordersPlaced} />
+            <Kpi label="Reported order failures" value={num(c.ordersFailed)} current={c.ordersFailed} previous={p.ordersFailed} goodWhen="down" />
+            <Kpi label="Reported failure rate" value={pct(c.ordersFailed, placedTotal(c))} current={placedTotal(c) ? c.ordersFailed / placedTotal(c) : 0} previous={placedTotal(p) ? p.ordersFailed / placedTotal(p) : 0} goodWhen="down" />
+            <Kpi label="Reported deposits" value={fmtUsd(c.depositUsd)} current={c.depositUsd} previous={p.depositUsd} hint={`${c.deposits} app reports; not ledger-confirmed`} />
+            <Kpi label="Reported withdrawals" value={fmtUsd(c.withdrawalUsd)} current={c.withdrawalUsd} previous={p.withdrawalUsd} goodWhen="down" hint={`${c.withdrawals} app reports; not ledger-confirmed`} />
           </dl>
         )}
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">
-          PerpsX app reports these events; fills and notional are not reconciled to Polymarket records. Page loads are anonymous counts, not unique visitors.
-          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked events in this period came from a browser signed in as that wallet.</>}
+          PerpsX app reports these events; fills and notional are not reconciled to Polymarket records. Deposits and withdrawals are not settlement-confirmed. Page loads are anonymous counts, not unique visitors.
+          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked reports came from a browser session signed in as that wallet; this confirms the reporting identity, not the reported trade.</>}
         </p>
       </Section>
 
@@ -105,7 +105,7 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
 
       <div className="grid gap-4 lg:grid-cols-2">
         {(['pageViews', 'activeWallets', 'volume', 'orders'] as const).map((k) => (
-          <Section key={k} title={{ pageViews: 'Page views', activeWallets: 'Active wallets', volume: 'Fill volume', orders: 'Orders placed' }[k]}>
+          <Section key={k} title={{ pageViews: 'Page views', activeWallets: 'Active reported wallets', volume: 'Reported fill volume', orders: 'Reported orders placed' }[k]}>
             {!data ? <div className="p-4"><Skeleton className="h-40 w-full" /></div> : (
               <AreaChart title={`Per ${bucket}`} bucket={bucket} format={k === 'volume' ? fmtUsd : (v) => Math.round(v).toLocaleString()}
                 points={data.series.map((s) => ({ t: s.t, v: s[k] }))} />
@@ -120,11 +120,11 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Section title="Retention by first week">{data ? <RetentionGrid rows={data.retention} /> : <div className="p-4"><Skeleton className="h-32 w-full" /></div>}</Section>
-        <Section title="Top markets on PerpsX">
+        <Section title="Wallet activity by first recorded week">{data ? <><RetentionGrid rows={data.retention} /><p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">A cohort starts with a wallet’s first event in stored activity history; a return is any recorded event. This is not a lifetime retention measure.</p></> : <div className="p-4"><Skeleton className="h-32 w-full" /></div>}</Section>
+        <Section title="Top markets by reported activity">
           {!data ? <div className="p-4"><Skeleton className="h-32 w-full" /></div> : data.markets.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No fills in this period.</p> : (
             <table className="w-full text-xs">
-              <thead className="text-text-muted"><tr className="border-b border-border">{['Market', 'Volume', 'Fills', 'Traders'].map((h, i) => <th key={h} scope="col" className={clsx('px-4 py-2 font-medium', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr></thead>
+              <thead className="text-text-muted"><tr className="border-b border-border">{['Market', 'Reported volume', 'Reported fills', 'Wallets'].map((h, i) => <th key={h} scope="col" className={clsx('px-4 py-2 font-medium', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr></thead>
               <tbody className="font-data tabular-nums">
                 {data.markets.map((m) => (
                   <tr key={m.market} className="border-b border-border/60 last:border-0">

@@ -25,16 +25,23 @@ export function fillDays(rows: { day: string; value: number }[], days: number, n
 }
 
 export async function growthMetrics(db: Db, days = 30, now = Date.now()): Promise<Growth> {
-  const since = new Date(now - days * 86_400_000).toISOString();
+  // Daily charts use UTC calendar days, including today's partial bucket.
+  const firstDay = new Date(now);
+  firstDay.setUTCHours(0, 0, 0, 0);
+  firstDay.setUTCDate(firstDay.getUTCDate() - (days - 1));
+  const since = firstDay.toISOString();
+  const today = new Date(now).toISOString().slice(0, 10);
   const [signups, volume, events, traders, referrers] = await Promise.all([
     db.query<{ day: string; value: string | number }>(
-      "select to_char(joined_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*) as value from rewards_accounts where joined_at >= $1 group by 1", [since]),
+      "select to_char(joined_at at time zone 'UTC', 'YYYY-MM-DD') as day, count(*) as value from rewards_accounts where joined_at >= $1 and joined_at <= $2 group by 1", [since, new Date(now)]),
     db.query<{ day: string; value: string | number }>(
-      'select day, sum(notional_usd) as value from rewards_fills where ts >= $1 group by 1', [since]),
+      `select to_char(at at time zone 'UTC', 'YYYY-MM-DD') as day, sum(notional_usd) as value
+       from activity_events where type = 'order_filled' and at >= $1 and at <= $2 group by 1`, [since, new Date(now)]),
     db.query<{ day: string; type: string; value: string | number }>(
-      'select day, type, count as value from ops_events where day >= $1', [since.slice(0, 10)]),
+      'select day, type, count as value from ops_events where day >= $1 and day <= $2', [since.slice(0, 10), today]),
     db.query<{ address: string; volume: string | number; fills: string | number }>(
-      "select address, sum(notional_usd) as volume, count(*) as fills from rewards_fills where ts >= now() - interval '7 days' group by address order by 2 desc limit 10"),
+      "select address, sum(notional_usd) as volume, count(*) as fills from activity_events where type = 'order_filled' and address is not null and at >= $1 and at <= $2 group by address order by 2 desc limit 10",
+      [new Date(now - 7 * 86_400_000), new Date(now)]),
     db.query<{ address: string; referred: string | number }>(
       'select referred_by as address, count(*) as referred from rewards_accounts where referred_by is not null group by 1 order by 2 desc limit 10'),
   ]);

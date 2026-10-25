@@ -383,7 +383,7 @@ function AdminPageContent() {
               <>
                 <div className="grid gap-4 md:grid-cols-2">
                   <Section title={`Rewards signups, 30 days (${sum(data.growth.signups)})`}><DayBars points={data.growth.signups} format={(v) => String(v)} /></Section>
-                  <Section title={`Reported volume, 30 days (${fmtUsd(sum(data.growth.reportedVolume))})`}><DayBars points={data.growth.reportedVolume} format={fmtUsd} /></Section>
+                  <Section title={`Browser-reported fill volume, 30 UTC days (${fmtUsd(sum(data.growth.reportedVolume))})`}><DayBars points={data.growth.reportedVolume} format={fmtUsd} /></Section>
                 </div>
                 <Section title="Server events, 30 days">
                   {Object.keys(data.growth.events).length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No events recorded yet. Wallet creations, gasless transactions and sign-ins are counted here (counts only, no addresses).</p> : (
@@ -395,7 +395,7 @@ function AdminPageContent() {
                   )}
                 </Section>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Section title="Top traders, 7 days (reported)">
+                  <Section title="Top reported fill wallets, 7 days">
                     <ul className="divide-y divide-border text-sm">
                       {data.growth.topTraders.length === 0 ? <li className="px-4 py-4 text-text-muted">No reported fills yet.</li> : data.growth.topTraders.map((t, i) => (
                         <li key={t.address} className="flex justify-between px-4 py-2"><span><span className="mr-2 text-text-dim">{i + 1}</span><span className="font-data">{t.address}</span></span><span className="font-data tabular-nums">{fmtUsd(t.volume)} <span className="text-text-dim">· {t.fills} fills</span></span></li>

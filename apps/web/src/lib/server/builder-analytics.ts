@@ -15,7 +15,7 @@ export function parseBuilderAnalyticsPeriod(value: string | null): BuilderAnalyt
 }
 
 /** Receipt-reconciled metrics. These describe attributed receipts, not all PerpsX activity. */
-export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, now = Date.now()) {
+export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, now = Date.now(), attributionActive = false) {
   const duration = BUILDER_ANALYTICS_PERIODS[period];
   const from = duration == null ? null : new Date(now - duration).toISOString();
   const [totals] = await db.query<{
@@ -36,12 +36,25 @@ export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, n
      where ($1::timestamptz is null or occurred_at >= $1) group by fee_asset order by fee_asset`, [from],
   );
   const [state] = await db.query<{
-    builder_address: string | null; configured: boolean; ws_connected: boolean;
+    builder_address: string | null; configured: boolean; ws_connected: boolean; last_error: string | null;
     last_ws_message_at: string | null; last_rest_sync_at: string | null; last_deep_reconcile_at: string | null;
-    as_of_sequence: number | null; latest_receipt_sequence: number | null; latest_receipt_at: string | null; last_error: string | null;
+    as_of_sequence: number | null; latest_receipt_sequence: number | null; latest_receipt_at: string | null;
     settled_summary: { start_timestamp: number; end_timestamp: number; as_of_sequence: number; trader_count: number; active_approval_count: number; data: { fee_asset: string; fill_count: number; notional: string; builder_fee: string }[] } | null;
     settled_summary_start: string | null; settled_summary_end: string | null; settled_summary_synced_at: string | null; settled_summary_as_of_sequence: number | null;
   }>('select builder_address, configured, ws_connected, last_ws_message_at, last_rest_sync_at, last_deep_reconcile_at, as_of_sequence, latest_receipt_sequence, latest_receipt_at, settled_summary, settled_summary_start, settled_summary_end, settled_summary_synced_at, settled_summary_as_of_sequence, last_error from perps_builder_ingestion_state where singleton = true');
+
+  const restSyncMs = state?.last_rest_sync_at ? new Date(state.last_rest_sync_at).getTime() : Number.NaN;
+  const asOfSequence = state?.as_of_sequence == null ? null : Number(state.as_of_sequence);
+  const latestReceiptSequence = state?.latest_receipt_sequence == null ? null : Number(state.latest_receipt_sequence);
+  const sequenceCaughtUp = asOfSequence != null && (latestReceiptSequence == null || asOfSequence >= latestReceiptSequence);
+  const restSyncAgeMs = now - restSyncMs;
+  const collectorFresh = Boolean(state?.configured && Number.isFinite(restSyncMs)
+    && restSyncAgeMs >= 0 && restSyncAgeMs <= 10 * 60_000 && !state.last_error && sequenceCaughtUp);
+  const receiptMetricsAvailable = attributionActive && collectorFresh;
+  const receiptUnavailableReason = !attributionActive
+    ? 'PerpsX builder attribution is not active; zero-fee orders are not confirmed as tagged.'
+    : !sequenceCaughtUp ? 'The REST receipt index has not caught up with the newest stream sequence.'
+      : !collectorFresh ? 'The receipt collector is not configured or its latest reconciliation is stale.' : null;
 
   let reconciliation: { asset: string; receiptFills: number; summaryFills: number; receiptFees: number; summaryFees: number; difference: number }[] = [];
   if (state?.settled_summary && state.settled_summary_start && state.settled_summary_end && state.settled_summary_as_of_sequence != null) {
@@ -64,10 +77,12 @@ export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, n
 
   return {
     available: true as const,
+    receiptMetricsAvailable,
+    receiptUnavailableReason,
     period,
     generatedAt: new Date(now).toISOString(),
     coverage: 'attributed_receipts_only' as const,
-    metrics: {
+    metrics: receiptMetricsAvailable ? {
       receipts: Number(totals?.receipts ?? 0),
       traders: Number(totals?.traders ?? 0),
       notional: Number(totals?.notional ?? 0),
@@ -75,7 +90,7 @@ export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, n
       sellNotional: Number(totals?.sell_notional ?? 0),
       builderFeesByAsset: fees.map((r) => ({ asset: r.fee_asset, amount: Number(r.builder_fees) })),
       latestReceiptAt: totals?.latest_receipt_at ?? null,
-    },
+    } : null,
     ingestion: {
       builderAddress: state?.builder_address ?? null,
       configured: Boolean(state?.configured),
@@ -85,6 +100,7 @@ export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, n
       lastDeepReconcileAt: state?.last_deep_reconcile_at ?? null,
       asOfSequence: state?.as_of_sequence == null ? null : Number(state.as_of_sequence),
       latestReceiptSequence: state?.latest_receipt_sequence == null ? null : Number(state.latest_receipt_sequence),
+      sequenceCaughtUp,
       latestReceiptAt: state?.latest_receipt_at ?? null,
       lastError: state?.last_error ?? null,
     },

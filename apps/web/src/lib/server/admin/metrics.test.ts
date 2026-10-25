@@ -4,6 +4,7 @@ import type { Db } from '../rewards/db';
 import { incrementEvent } from './events';
 import { fillDays, growthMetrics } from './metrics';
 import { audit, auditLog, toEdgeItems } from './controls';
+import { recordActivity } from '../activity/ingest';
 
 describe('team dashboard data', () => {
   let db: Db;
@@ -20,11 +21,15 @@ describe('team dashboard data', () => {
     const now = Date.now();
     await incrementEvent(db, 'wallet_create_signed', now);
     await incrementEvent(db, 'wallet_create_signed', now);
-    await db.query("insert into rewards_accounts (address, referral_code) values ('0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'A'), ('0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'B')");
+    const trader = `0x${'c'.repeat(40)}`;
+    await recordActivity(db, trader, true, [{ type: 'order_filled', ref: 'growth-fill', notionalUsd: 125, at: now - 60 * 60_000 }], now);
+    await db.query("insert into rewards_accounts (address, referral_code, joined_at) values ('0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'A', $1), ('0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'B', $1)", [new Date(now)]);
     await db.query("update rewards_accounts set referred_by = '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' where address = '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'");
     const g = await growthMetrics(db, 7, now);
     expect(g.events.wallet_create_signed.at(-1)).toEqual({ day: new Date(now).toISOString().slice(0, 10), value: 2 });
     expect(g.signups.at(-1)?.value).toBe(2);
+    expect(g.reportedVolume.at(-1)).toEqual({ day: new Date(now).toISOString().slice(0, 10), value: 125 });
+    expect(g.topTraders[0]).toMatchObject({ address: '0xcccc…cccc', volume: 125, fills: 1 });
     expect(g.topReferrers).toEqual([{ address: '0xaaaa…aaaa', referred: 1 }]);
   });
 
