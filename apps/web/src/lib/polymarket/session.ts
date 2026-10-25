@@ -122,6 +122,16 @@ function setSessionRestoreState(state: SessionRestoreState, signer: string, stag
   notifySessionMeta();
 }
 
+/** Mark an authenticated signer as needing a Perps session only after saved credentials were checked. */
+export function markSessionApprovalRequired(signer: string) {
+  setSessionRestoreState('approval_required', signer);
+}
+
+/** Keep access/API failures separate from a confirmed missing or expired session. */
+export function markSessionRestoreFailed(signer: string) {
+  setSessionRestoreState('failed', signer);
+}
+
 function setSessionRestoreStage(stage: SessionRestoreStage, signer: string) {
   const key = signer.toLowerCase();
   latestRestoreSigner = key;

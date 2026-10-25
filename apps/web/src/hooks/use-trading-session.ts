@@ -16,6 +16,7 @@ import { captureException } from '@/lib/observability';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useStore } from '@/lib/store';
+import { useShallow } from 'zustand/react/shallow';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
@@ -37,6 +38,8 @@ export type TradingSessionState = {
   walletReady: boolean;
   walletLoading: boolean;
   walletFailed: boolean;
+  identityState: 'loading' | 'connected' | 'disconnected';
+  sessionSyncing: boolean;
   retryWallet: () => void;
   restoreState: ReturnType<typeof getSessionRestoreState>;
   restoreStage: ReturnType<typeof getSessionRestoreStage>;
@@ -45,13 +48,22 @@ export type TradingSessionState = {
 };
 
 export function useTradingSession(): TradingSessionState {
-  const { walletClient, walletReady, walletLoading, walletFailed, retryWallet, address } = usePolymarketWalletClient();
+  const { walletClient, walletReady, walletLoading, walletFailed, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
+  const { sessionSyncing, sessionSyncingSigner } = useStore(useShallow((s) => ({
+    sessionSyncing: s.sessionSyncing,
+    sessionSyncingSigner: s.sessionSyncingSigner,
+  })));
   const [meta, setMeta] = useState(() => getSessionMeta(address));
   const [restoreState, setRestoreState] = useState(() => getSessionRestoreState(address));
   const [restoreStage, setRestoreStage] = useState(() => getSessionRestoreStage(address));
   const [renewing, setRenewing] = useState(false);
   const currentAddress = useRef(address?.toLowerCase() ?? null);
   currentAddress.current = address?.toLowerCase() ?? null;
+  const normalizedAddress = address?.toLowerCase() ?? null;
+  const syncingCurrentWallet = sessionSyncing && sessionSyncingSigner === normalizedAddress;
+  const identityState: TradingSessionState['identityState'] = !privyReady || (authenticated && (!address || !walletReady))
+    ? 'loading'
+    : authenticated && !!address ? 'connected' : 'disconnected';
 
   useEffect(() => {
     const tick = () => {
@@ -82,7 +94,7 @@ export function useTradingSession(): TradingSessionState {
     try {
       const current = getSessionMeta(address);
       const shouldRestore = restoreState === 'failed' || restoreState === 'timed_out'
-        || (restoreState === 'idle' && !current.connected);
+        || (restoreState === 'idle' && !current.connected && !current.expired);
       const walletAddress = address ?? walletClient.account?.address;
       const operation = shouldRestore
         ? openPolymarketSession(walletClient)
@@ -149,6 +161,8 @@ export function useTradingSession(): TradingSessionState {
     walletReady,
     walletLoading,
     walletFailed,
+    identityState,
+    sessionSyncing: syncingCurrentWallet,
     retryWallet,
     restoreState,
     restoreStage,
