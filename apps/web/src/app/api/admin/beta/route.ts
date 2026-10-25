@@ -47,9 +47,10 @@ export async function POST(req: NextRequest) {
           const invite = await createAdminInvite(tx, gate.address, {
             maxRedemptions: Number(body.maxRedemptions),
             expiresAt: typeof body.expiresAt === 'string' && body.expiresAt ? body.expiresAt : null,
+            customCode: typeof body.customCode === 'string' ? body.customCode : null,
           });
           output = { ...output, invite };
-          detail = { ...detail, maxRedemptions: invite.maxRedemptions, expiresAt: invite.expiresAt };
+          detail = { ...detail, maxRedemptions: invite.maxRedemptions, expiresAt: invite.expiresAt, customCode: typeof body.customCode === 'string' && body.customCode.trim().length > 0 };
           break;
         }
         case 'disable_invite': {
@@ -93,6 +94,10 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json(result, { headers: betaNoStore });
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23505'
+      && 'constraint' in error && error.constraint === 'beta_invite_codes_code_hash_key') {
+      return NextResponse.json({ error: 'invite_code_in_use' }, { status: 409, headers: betaNoStore });
+    }
     return NextResponse.json({ error: error instanceof BetaError ? error.code : 'beta_action_failed' }, { status: error instanceof BetaError ? error.status : 503, headers: betaNoStore });
   }
 }

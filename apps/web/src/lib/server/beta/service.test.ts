@@ -1,9 +1,10 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { createTestDb, resetTestDb } from '@/test/pglite-db';
 import type { Db } from '../rewards/db';
 import {
   betaAccess, betaProfile, createAdminInvite, currentBetaMode, disableAdminInvite, ensureBetaUser,
-  grantUserAccess, redeemBetaCode, revokeUserAccess, setLaunchMode, setReferralAllowance,
+  createKolInviteBatch, disableKolInviteBatch, grantUserAccess, listKolInviteBatches, redeemBetaCode, revokeUserAccess, setLaunchMode, setReferralAllowance,
 } from './service';
 
 const OP = `0x${'a'.repeat(40)}`;
@@ -24,8 +25,14 @@ describe('beta invitations and entitlements', () => {
       mode: 'INVITE_ONLY', entitled: false, recoveryOnly: true, inviteRequired: true, revoked: false,
     });
     const invite = await createAdminInvite(db, OP, { maxRedemptions: 1, expiresAt: null });
+    expect(invite.code).toMatch(/^[A-Z0-9]{12}$/);
     expect(await redeemBetaCode(db, account, invite.code)).toEqual({ status: 'admitted' });
     expect(await betaAccess(db, account)).toMatchObject({ entitled: true, recoveryOnly: false, inviteRequired: false, revoked: false });
+    const profile = await betaProfile(db, account);
+    expect(profile.referral).toMatchObject({ allowance: 3, used: 0, remaining: 3 });
+    expect(profile.referral.codes).toHaveLength(3);
+    expect(profile.referral.codes.every((entry) => entry.code?.length === 12)).toBe(true);
+    expect(new Set(profile.referral.codes.map((entry) => entry.code)).size).toBe(3);
   });
 
   it('defaults to invite-only, admits once, and repeated redemption consumes no extra use', async () => {
@@ -36,6 +43,15 @@ describe('beta invitations and entitlements', () => {
     expect(await redeemBetaCode(db, account, invite.code)).toEqual({ status: 'already_admitted' });
     await expect(redeemBetaCode(db, await user('two'), invite.code)).rejects.toMatchObject({ code: 'invite_exhausted', status: 410 });
     expect(await betaAccess(db, account)).toMatchObject({ entitled: true, recoveryOnly: false, source: 'invite' });
+  });
+
+  it('continues to redeem a previously issued long-format code', async () => {
+    const account = await user('legacy-code');
+    const legacyCode = 'PX-01234567-89ABCDEF-01234567-89ABCDEF';
+    const normalized = legacyCode.replace(/[^A-Z0-9]/g, '');
+    await db.query(`insert into beta_invite_codes (code_hash, kind, max_redemptions, created_by)
+      values ($1, 'admin', 1, $2)`, [createHash('sha256').update(normalized).digest('hex'), OP]);
+    expect(await redeemBetaCode(db, account, legacyCode)).toEqual({ status: 'admitted' });
   });
 
   it('reports invalid, expired, and disabled invitations without granting access', async () => {
@@ -71,8 +87,30 @@ describe('beta invitations and entitlements', () => {
     await grantUserAccess(db, OP, referrer);
     await expect(setReferralAllowance(db, OP, referrer, -1)).rejects.toMatchObject({ code: 'invalid_allowance' });
     await expect(setReferralAllowance(db, OP, referrer, 101)).rejects.toMatchObject({ code: 'invalid_allowance' });
-    const [row] = await db.query('select 1 from beta_referral_allowances where user_id = $1', [referrer]);
-    expect(row).toBeUndefined();
+    const [row] = await db.query<{ allowance: number }>('select allowance from beta_referral_allowances where user_id = $1', [referrer]);
+    expect(Number(row.allowance)).toBe(3);
+  });
+
+  it('creates KOL batches of distinct one-use codes without treating tracking clicks as access', async () => {
+    const [creator] = await db.query<{ id: number }>("insert into kol_creators (name, slug, created_by) values ('KOL', 'kol-test', $1) returning id", [OP]);
+    const [campaign] = await db.query<{ id: number }>("insert into kol_campaigns (creator_id, name, platform, created_by) values ($1, 'Beta cohort', 'x', $2) returning id", [creator.id, OP]);
+    const [link] = await db.query<{ id: number }>("insert into kol_links (campaign_id, code, label, platform, created_by) values ($1, 'kol-beta-link', 'Announcement', 'x', $2) returning id", [campaign.id, OP]);
+    const batch = await db.tx((tx) => createKolInviteBatch(tx, OP, { campaignId: Number(campaign.id), linkId: Number(link.id), count: 3, expiresAt: null, reason: 'beta cohort' }));
+    expect(new Set(batch.codes).size).toBe(3);
+    expect(batch.codes.every((code) => /^[A-Z0-9]{12}$/.test(code))).toBe(true);
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([{ id: batch.batchId, count: 3, redeemed: 0, available: 3, linkId: Number(link.id) }]);
+    const invited = await user('kol-admit');
+    await redeemBetaCode(db, invited, batch.codes[0]);
+    const reused = await user('kol-reuse');
+    await expect(redeemBetaCode(db, reused, batch.codes[0])).rejects.toMatchObject({ code: 'invite_exhausted' });
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([{ id: batch.batchId, redeemed: 1, available: 2 }]);
+    await db.tx(async (tx) => {
+      const disabled = await disableKolInviteBatch(tx, batch.batchId);
+      expect(disabled).toBe(2);
+    });
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([{ id: batch.batchId, redeemed: 1, available: 0 }]);
+    const afterDisable = await user('kol-disabled-code');
+    await expect(redeemBetaCode(db, afterDisable, batch.codes[1])).rejects.toMatchObject({ code: 'invite_disabled' });
   });
 
   it('keeps revoked users revoked in public mode and preserves entitlements on rollback', async () => {

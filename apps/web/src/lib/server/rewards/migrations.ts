@@ -461,6 +461,31 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    version: 12,
+    name: 'single-use beta referrals and KOL invite batches',
+    sql: `
+      create table if not exists kol_invite_batches (
+        id bigserial primary key,
+        campaign_id bigint not null references kol_campaigns(id) on delete restrict,
+        link_id bigint references kol_links(id) on delete restrict,
+        created_by text not null,
+        audit_reason text not null,
+        expires_at timestamptz,
+        created_at timestamptz not null default now()
+      );
+      alter table beta_invite_codes add column if not exists kol_batch_id bigint references kol_invite_batches(id) on delete restrict;
+      create index if not exists beta_invite_codes_kol_batch on beta_invite_codes(kol_batch_id) where kol_batch_id is not null;
+      create index if not exists kol_invite_batches_campaign on kol_invite_batches(campaign_id, created_at desc);
+      -- Existing explicit allowances and redemptions are kept as-is. New
+      -- admissions receive the default allowance in the service transaction.
+      insert into beta_referral_allowances (user_id, allowance, used, updated_by)
+        select e.user_id, 3, 0, 'system:beta-default' from beta_entitlements e
+        join beta_users u on u.id = e.user_id
+        where e.status = 'active' and u.erased_at is null
+        on conflict (user_id) do nothing;
+    `,
+  },
 ];
 
 export interface MigrationResult {

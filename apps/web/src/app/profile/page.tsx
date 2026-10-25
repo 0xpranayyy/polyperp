@@ -51,7 +51,7 @@ export default function ProfilePage() {
   const [displayName, setDisplayName] = useState('');
   const [saving, setSaving] = useState(false);
   const [tradingAccount, setTradingAccount] = useState<string | null>(null);
-  const [betaReferral, setBetaReferral] = useState<{ allowance: number; used: number; remaining: number; code: string | null } | null>(null);
+  const [betaReferral, setBetaReferral] = useState<{ allowance: number; used: number; remaining: number; codes: { id: number; status: string; code: string | null; expiresAt: string | null }[]; code?: string | null } | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -196,9 +196,11 @@ export default function ProfilePage() {
         <Card className="mb-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">{betaReferral.remaining} of {betaReferral.allowance} invitations remaining. Invites grant app access only; there are no points or payouts.</p></div>
-            {betaReferral.code && <CopyButton value={`${typeof window !== 'undefined' ? window.location.origin : ''}/invite?code=${betaReferral.code}`} label="beta invite link" />}
           </div>
-          {betaReferral.code && <p className="break-all font-mono text-xs text-text-dim">{typeof window !== 'undefined' ? `${window.location.origin}/invite?code=${betaReferral.code}` : 'Invite link available'}</p>}
+          {(betaReferral.codes ?? []).map((invite, index) => {
+            const link = invite.code ? `${typeof window !== 'undefined' ? window.location.origin : ''}/invite?code=${invite.code}` : null;
+            return <div key={invite.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"><div className="min-w-0"><p className="text-[11px] text-text-dim">Invite {index + 1} · {invite.status}{invite.expiresAt ? ` · expires ${new Date(invite.expiresAt).toLocaleDateString()}` : ''}</p>{link && <p className="truncate break-all font-mono text-xs text-text-muted">{link}</p>}</div>{link && <CopyButton value={link} label={`beta invite ${index + 1}`} />}</div>;
+          })}
         </Card>
       )}
 

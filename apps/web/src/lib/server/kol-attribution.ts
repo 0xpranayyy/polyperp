@@ -199,6 +199,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
             coalesce(fills.fill_count, 0) as reported_fills,
             coalesce(fills.volume, 0) as reported_volume,
             coalesce(retained.value, 0) as returned_after_7d,
+            coalesce(beta_admissions.value, 0) as beta_admissions,
             coalesce(links.items, '[]'::json) as links
      from kol_campaigns c join kol_creators k on k.id = c.creator_id
      left join lateral (select sum(d.clicks) as value from kol_links l join kol_link_click_daily d on d.link_id = l.id
@@ -214,6 +215,8 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
      left join lateral (select count(distinct a.address) as value from kol_attributions a join activity_events e on e.address = a.address
        where a.campaign_id = c.id and e.verified and e.at >= a.first_click_at + interval '7 days'
          and ($1::timestamptz is null or e.at >= $1) and ($1::timestamptz is null or a.created_at >= $1)) retained on true
+     left join lateral (select count(*) as value from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
+       join kol_invite_batches b on b.id = i.kol_batch_id where b.campaign_id = c.id and ($1::timestamptz is null or r.redeemed_at >= $1)) beta_admissions on true
      left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'label', l.label, 'platform', l.platform,
        'destinationPath', l.destination_path, 'active', l.active, 'clicks', coalesce(d.value, 0), 'createdAt', l.created_at,
        'signups', (select count(*) from kol_attributions a where a.link_id = l.id and ($1::timestamptz is null or a.created_at >= $1)),
@@ -222,7 +225,10 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
        'reportedFills', (select count(*) from kol_attributions a join activity_events e on e.address = a.address
          where a.link_id = l.id and e.verified and e.type = 'order_filled' and e.at >= a.first_click_at and ($1::timestamptz is null or e.at >= $1)),
        'reportedVolume', (select coalesce(sum(e.notional_usd), 0) from kol_attributions a join activity_events e on e.address = a.address
-         where a.link_id = l.id and e.verified and e.type = 'order_filled' and e.at >= a.first_click_at and ($1::timestamptz is null or e.at >= $1)))
+         where a.link_id = l.id and e.verified and e.type = 'order_filled' and e.at >= a.first_click_at and ($1::timestamptz is null or e.at >= $1)),
+       'betaAdmissions', (select count(*) from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
+         join kol_invite_batches b on b.id = i.kol_batch_id where b.link_id = l.id and ($1::timestamptz is null or r.redeemed_at >= $1))
+       )
        order by l.id) as items from kol_links l left join lateral (
          select sum(clicks) as value from kol_link_click_daily where link_id = l.id
            and ($1::timestamptz is null or day >= to_char($1::date, 'YYYY-MM-DD'))
@@ -242,6 +248,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
       createdAt: new Date(r.created_at as string).toISOString(), clicks: numeric(r.clicks), signups: numeric(r.signups),
       connectedWallets: numeric(r.connected_wallets), orderWallets: numeric(r.order_wallets), reportedFillWallets: numeric(r.reported_fill_wallets),
       reportedFills: numeric(r.reported_fills), reportedVolume: numeric(r.reported_volume), returnedAfter7d: numeric(r.returned_after_7d),
+      betaAdmissions: numeric(r.beta_admissions),
       links: typeof r.links === 'string' ? JSON.parse(r.links) : r.links,
     })),
   };

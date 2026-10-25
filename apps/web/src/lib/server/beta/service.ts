@@ -1,5 +1,5 @@
 import 'server-only';
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { Db } from '../rewards/db';
 
 export type BetaMode = 'INVITE_ONLY' | 'PUBLIC';
@@ -14,7 +14,8 @@ const encryptionKey = () => {
   if (secret.length < 32) throw new BetaError('beta_not_configured', 503);
   return createHash('sha256').update(`perpsx-beta-referral:v1:${secret}`).digest();
 };
-const makeCode = () => `PX-${randomBytes(16).toString('hex').toUpperCase().match(/.{1,8}/g)!.join('-')}`;
+const INVITE_ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const makeCode = () => Array.from({ length: 12 }, () => INVITE_ALPHABET[randomInt(INVITE_ALPHABET.length)]).join('');
 
 function encryptCode(code: string): string {
   const iv = randomBytes(12);
@@ -83,21 +84,60 @@ export async function betaAccess(db: Db, userId: string): Promise<BetaAccess> {
 }
 
 export async function betaProfile(db: Db, userId: string) {
-  const [access, allowanceRows, codeRows] = await Promise.all([
-    betaAccess(db, userId),
+  const access = await betaAccess(db, userId);
+  if (access.entitled) await db.tx((tx) => ensureReferralAllowanceAndCodes(tx, userId, null, true));
+  const [allowanceRows, codeRows] = await Promise.all([
     db.query<{ allowance: number; used: number }>('select allowance, used from beta_referral_allowances where user_id = $1', [userId]),
-    db.query<{ code_ciphertext: string }>(
-      `select code_ciphertext from beta_invite_codes where owner_user_id = $1 and kind = 'referral' and disabled_at is null`, [userId]),
+    db.query<{ id: number; code_ciphertext: string; redeemed_count: number; max_redemptions: number; expires_at: string | null; disabled_at: string | null }>(
+      `select id, code_ciphertext, redeemed_count, max_redemptions, expires_at, disabled_at from beta_invite_codes where owner_user_id = $1 and kind = 'referral'
+       order by id`, [userId]),
   ]);
   const allowance = Number(allowanceRows[0]?.allowance ?? 0);
   const used = Number(allowanceRows[0]?.used ?? 0);
-  const encrypted = codeRows[0]?.code_ciphertext;
-  const referralCode = access.entitled && allowance > used && encrypted ? decryptCode(encrypted) : null;
-  return { ...access, referral: { allowance, used, remaining: Math.max(0, allowance - used), code: referralCode } };
+  const codes = access.entitled ? codeRows.map((row) => ({
+    id: Number(row.id), status: row.disabled_at ? 'disabled' as const : row.expires_at && new Date(row.expires_at).getTime() <= Date.now() ? 'expired' as const : Number(row.redeemed_count) >= Number(row.max_redemptions) ? 'redeemed' as const : 'available' as const,
+    expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+    code: !row.disabled_at && (!row.expires_at || new Date(row.expires_at).getTime() > Date.now()) && Number(row.redeemed_count) < Number(row.max_redemptions) ? decryptCode(row.code_ciphertext) : null,
+  })) : [];
+  const availableCodes = codes.flatMap((row) => row.code ? [row.code] : []);
+  return { ...access, referral: { allowance, used, remaining: Math.max(0, allowance - used), codes, code: availableCodes[0] ?? null } };
+}
+
+async function ensureReferralAllowanceAndCodes(db: Db, userId: string, actor: string | null, createDefault: boolean) {
+  if (createDefault) {
+    await db.query(`insert into beta_referral_allowances (user_id, allowance, used, updated_by)
+        values ($1, 3, 0, $2) on conflict (user_id) do nothing`, [userId, actor ?? 'system:beta-default']);
+  }
+  const [allowanceRow] = await db.query<{ allowance: number; used: number }>(
+    'select allowance, used from beta_referral_allowances where user_id = $1 for update', [userId]);
+  if (!allowanceRow) return;
+  const remaining = Math.max(0, Number(allowanceRow.allowance) - Number(allowanceRow.used));
+  const active = await db.query<{ id: number; redeemed_count: number; max_redemptions: number }>(
+    `select id, redeemed_count, max_redemptions from beta_invite_codes
+       where owner_user_id = $1 and kind = 'referral' and disabled_at is null order by id for update`, [userId]);
+  // A pre-existing shared code can retain only one further redemption.
+  let usable = 0;
+  for (const row of active) {
+    if (usable >= remaining) {
+      await db.query('update beta_invite_codes set disabled_at = now() where id = $1', [row.id]);
+    } else if (Number(row.redeemed_count) < Number(row.max_redemptions)) {
+      if (Number(row.max_redemptions) !== Number(row.redeemed_count) + 1) {
+        await db.query('update beta_invite_codes set max_redemptions = $2 where id = $1', [row.id, Number(row.redeemed_count) + 1]);
+      }
+      usable++;
+    }
+  }
+  for (let i = usable; i < remaining; i++) {
+    const code = makeCode();
+    await db.query(`insert into beta_invite_codes (code_hash, code_ciphertext, kind, owner_user_id, max_redemptions)
+        values ($1, $2, 'referral', $3, 1)`, [hashCode(code), encryptCode(code), userId]);
+  }
 }
 
 export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
   const normalized = normalizeCode(rawCode);
+  // New generated codes are 12 characters. Leave the wider bound in place so
+  // already-issued PX-prefixed codes remain redeemable.
   if (normalized.length < 12 || normalized.length > 64) throw new BetaError('invite_invalid', 400);
   return db.tx(async (tx) => {
     const user = await tx.query<{ id: string }>('select id from beta_users where id = $1 for update', [userId]);
@@ -116,7 +156,7 @@ export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
     if (!code) throw new BetaError('invite_invalid', 400);
     if (code.disabled_at) throw new BetaError('invite_disabled', 410);
     if (code.expires_at && new Date(code.expires_at).getTime() <= Date.now()) throw new BetaError('invite_expired', 410);
-    if (code.kind === 'admin' && code.redeemed_count >= code.max_redemptions) throw new BetaError('invite_exhausted', 410);
+    if (code.redeemed_count >= code.max_redemptions) throw new BetaError('invite_exhausted', 410);
 
     let referrer: string | null = null;
     if (code.kind === 'referral') {
@@ -127,6 +167,7 @@ export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
         `update beta_referral_allowances set used = used + 1, updated_at = now()
          where user_id = $1 and used < allowance returning user_id`, [code.owner_user_id]);
       if (!consumed.length) throw new BetaError('invite_exhausted', 410);
+      await tx.query('update beta_invite_codes set redeemed_count = redeemed_count + 1 where id = $1', [code.id]);
       referrer = code.owner_user_id;
     } else {
       await tx.query('update beta_invite_codes set redeemed_count = redeemed_count + 1 where id = $1', [code.id]);
@@ -135,11 +176,12 @@ export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
       `insert into beta_entitlements (user_id, status, source) values ($1, 'active', $2)
        on conflict (user_id) do nothing`, [userId, code.kind === 'admin' ? 'invite' : 'referral']);
     await tx.query('insert into beta_redemptions (user_id, invite_id, referred_by_user_id) values ($1, $2, $3)', [userId, code.id, referrer]);
+    await ensureReferralAllowanceAndCodes(tx, userId, null, true);
     return { status: 'admitted' as const };
   });
 }
 
-export async function createAdminInvite(db: Db, actor: string, input: { maxRedemptions: number; expiresAt: string | null }) {
+export async function createAdminInvite(db: Db, actor: string, input: { maxRedemptions: number; expiresAt: string | null; customCode?: string | null }) {
   const max = Math.floor(input.maxRedemptions);
   if (!Number.isFinite(max) || max < 1 || max > 10_000) throw new BetaError('invalid_redemption_limit', 400);
   let expiresAt: Date | null = null;
@@ -147,11 +189,76 @@ export async function createAdminInvite(db: Db, actor: string, input: { maxRedem
     expiresAt = new Date(input.expiresAt);
     if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now()) throw new BetaError('invalid_expiry', 400);
   }
-  const code = makeCode();
+  let code = makeCode();
+  if (input.customCode?.trim()) {
+    const candidate = input.customCode.trim().toUpperCase();
+    const normalized = normalizeCode(candidate);
+    // Keep custom codes compatible with redemption's normalization while
+    // allowing readable words, numbers, and optional separators.
+    if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(candidate) || normalized.length < 12 || normalized.length > 32) {
+      throw new BetaError('invalid_custom_invite_code', 400);
+    }
+    const [existing] = await db.query<{ id: number }>('select id from beta_invite_codes where code_hash = $1 limit 1', [hashCode(candidate)]);
+    if (existing) throw new BetaError('invite_code_in_use', 409);
+    code = candidate;
+  }
   await db.query(
     `insert into beta_invite_codes (code_hash, kind, max_redemptions, expires_at, created_by)
      values ($1, 'admin', $2, $3, $4)`, [hashCode(code), max, expiresAt?.toISOString() ?? null, actor]);
   return { code, maxRedemptions: max, expiresAt: expiresAt?.toISOString() ?? null };
+}
+
+export async function createKolInviteBatch(db: Db, actor: string, input: {
+  campaignId: number; linkId: number | null; count: number; expiresAt: string | null; reason: string;
+}) {
+  const campaignId = Math.floor(input.campaignId);
+  const count = Math.floor(input.count);
+  if (!Number.isSafeInteger(campaignId) || campaignId < 1) throw new BetaError('kol_campaign_not_found', 404);
+  if (!Number.isInteger(count) || count < 1 || count > 1000) throw new BetaError('invalid_batch_size', 400);
+  if (input.reason.trim().length < 5) throw new BetaError('reason_required', 400);
+  let expiresAt: Date | null = null;
+  if (input.expiresAt) {
+    expiresAt = new Date(input.expiresAt);
+    if (!Number.isFinite(expiresAt.getTime()) || expiresAt.getTime() <= Date.now() || expiresAt.getTime() > Date.now() + 90 * 86400_000) {
+      throw new BetaError('invalid_expiry', 400);
+    }
+  }
+  const [campaign] = await db.query('select id from kol_campaigns where id = $1', [campaignId]);
+  if (!campaign) throw new BetaError('kol_campaign_not_found', 404);
+  if (input.linkId !== null) {
+    const [link] = await db.query('select id from kol_links where id = $1 and campaign_id = $2', [input.linkId, campaignId]);
+    if (!link) throw new BetaError('kol_link_not_found', 404);
+  }
+  const [batch] = await db.query<{ id: number }>(`insert into kol_invite_batches
+      (campaign_id, link_id, created_by, audit_reason, expires_at) values ($1,$2,$3,$4,$5) returning id`,
+      [campaignId, input.linkId, actor, input.reason.trim().slice(0, 500), expiresAt?.toISOString() ?? null]);
+  if (!batch) throw new BetaError('beta_unavailable', 503);
+  const codes: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const code = makeCode();
+    await db.query(`insert into beta_invite_codes
+        (code_hash, kind, max_redemptions, expires_at, created_by, kol_batch_id)
+        values ($1,'admin',1,$2,$3,$4)`, [hashCode(code), expiresAt?.toISOString() ?? null, actor, batch.id]);
+    codes.push(code);
+  }
+  return { batchId: Number(batch.id), campaignId, linkId: input.linkId, count, expiresAt: expiresAt?.toISOString() ?? null, codes };
+}
+
+export async function listKolInviteBatches(db: Db, campaignId: number) {
+  const rows = await db.query<Record<string, unknown>>(`select b.id, b.campaign_id, b.link_id, b.created_by, b.expires_at, b.created_at,
+      count(i.id)::int as code_count, count(i.id) filter (where i.redeemed_count > 0)::int as redeemed,
+      count(i.id) filter (where i.disabled_at is null and (i.expires_at is null or i.expires_at > now()) and i.redeemed_count < i.max_redemptions)::int as available
+    from kol_invite_batches b left join beta_invite_codes i on i.kol_batch_id = b.id
+    where b.campaign_id = $1 group by b.id order by b.created_at desc limit 100`, [campaignId]);
+  return rows.map((r) => ({ id: Number(r.id), campaignId: Number(r.campaign_id), linkId: r.link_id === null ? null : Number(r.link_id),
+    createdBy: r.created_by, expiresAt: r.expires_at ? new Date(r.expires_at as string).toISOString() : null,
+    createdAt: new Date(r.created_at as string).toISOString(), count: Number(r.code_count), redeemed: Number(r.redeemed), available: Number(r.available) }));
+}
+
+export async function disableKolInviteBatch(db: Db, batchId: number) {
+  const rows = await db.query(`update beta_invite_codes set disabled_at = coalesce(disabled_at, now())
+    where kol_batch_id = $1 and redeemed_count = 0 returning id`, [batchId]);
+  return rows.length;
 }
 
 export async function setLaunchMode(db: Db, actor: string, mode: BetaMode): Promise<void> {
@@ -168,6 +275,7 @@ export async function grantUserAccess(db: Db, actor: string, userId: string): Pr
      values ($1, 'active', 'operator', $2)
      on conflict (user_id) do update set status = 'active', source = 'operator', granted_at = now(), granted_by = excluded.granted_by, revoked_at = null, revoked_by = null, revoked_reason = null`,
     [userId, actor]);
+  await ensureReferralAllowanceAndCodes(db, userId, actor, true);
 }
 
 export async function revokeUserAccess(db: Db, actor: string, userId: string, reason: string): Promise<void> {
@@ -175,6 +283,8 @@ export async function revokeUserAccess(db: Db, actor: string, userId: string, re
     `update beta_entitlements set status = 'revoked', revoked_at = now(), revoked_by = $2, revoked_reason = $3
      where user_id = $1 and status = 'active' returning user_id`, [userId, actor, reason.trim().slice(0, 500)]);
   if (!result.length) throw new BetaError('active_entitlement_not_found', 404);
+  await db.query(`update beta_invite_codes set disabled_at = coalesce(disabled_at, now())
+    where owner_user_id = $1 and kind = 'referral' and redeemed_count < max_redemptions`, [userId]);
 }
 
 export async function setReferralAllowance(db: Db, actor: string, userId: string, allowance: number) {
@@ -190,21 +300,11 @@ export async function setReferralAllowance(db: Db, actor: string, userId: string
        where excluded.allowance >= beta_referral_allowances.used
        returning used`, [userId, next, actor]);
     if (!rows.length) throw new BetaError('allowance_below_already_used', 409);
-    const existing = await tx.query<{ id: number; code_ciphertext: string | null }>(
-      `select id, code_ciphertext from beta_invite_codes where owner_user_id = $1 and kind = 'referral' for update`, [userId]);
-    if (next === 0) {
-      if (existing[0]) await tx.query('update beta_invite_codes set disabled_at = now() where id = $1', [existing[0].id]);
-      return { allowance: next, used: Number(rows[0].used), code: null };
-    }
-    if (existing[0]?.code_ciphertext) {
-      await tx.query('update beta_invite_codes set max_redemptions = $2, disabled_at = null where id = $1', [existing[0].id, next]);
-      return { allowance: next, used: Number(rows[0].used), code: decryptCode(existing[0].code_ciphertext) };
-    }
-    const code = makeCode();
-    await tx.query(
-      `insert into beta_invite_codes (code_hash, code_ciphertext, kind, owner_user_id, max_redemptions)
-       values ($1, $2, 'referral', $3, $4)`, [hashCode(code), encryptCode(code), userId, next]);
-    return { allowance: next, used: Number(rows[0].used), code };
+    await ensureReferralAllowanceAndCodes(tx, userId, actor, false);
+    const codes = await tx.query<{ code_ciphertext: string }>(`select code_ciphertext from beta_invite_codes
+      where owner_user_id = $1 and kind = 'referral' and disabled_at is null and redeemed_count < max_redemptions order by id`, [userId]);
+    const values = codes.flatMap(({ code_ciphertext }) => code_ciphertext ? [decryptCode(code_ciphertext)] : []);
+    return { allowance: next, used: Number(rows[0].used), codes: values, code: values[0] ?? null };
   });
 }
 
@@ -225,13 +325,19 @@ export async function listBetaUsers(db: Db, limit = 200) {
 export async function listBetaInvites(db: Db) {
   const rows = await db.query<{
     id: number; kind: string; max_redemptions: number; redeemed_count: number; expires_at: string | null;
-    disabled_at: string | null; created_by: string | null; created_at: string;
-  }>(`select id, kind, max_redemptions, redeemed_count, expires_at, disabled_at, created_by, created_at
+    disabled_at: string | null; created_by: string | null; created_at: string; status: 'active' | 'disabled' | 'expired' | 'exhausted';
+  }>(`select id, kind, max_redemptions, redeemed_count, expires_at, disabled_at, created_by, created_at,
+      case when disabled_at is not null then 'disabled'
+        when expires_at is not null and expires_at <= now() then 'expired'
+        when redeemed_count >= max_redemptions then 'exhausted'
+        else 'active' end as status
       from beta_invite_codes where kind = 'admin' order by created_at desc limit 100`);
   return rows.map((row) => ({
     id: Number(row.id), kind: row.kind, maxRedemptions: Number(row.max_redemptions), redeemed: Number(row.redeemed_count),
     expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
-    disabled: !!row.disabled_at, createdBy: row.created_by, createdAt: new Date(row.created_at).toISOString(),
+    disabled: !!row.disabled_at,
+    status: row.status,
+    createdBy: row.created_by, createdAt: new Date(row.created_at).toISOString(),
   }));
 }
 
