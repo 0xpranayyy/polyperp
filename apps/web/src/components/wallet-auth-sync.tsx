@@ -91,7 +91,7 @@ export function WalletAuthSync() {
         email: `${address.toLowerCase()}@wallet.polyperp`,
         displayName: displayNameFor(address),
         walletAddress: address,
-        ...(proxyWalletAddress ? { proxyWalletAddress } : {}),
+        proxyWalletAddress: proxyWalletAddress ?? address,
         kycTier: 0 as const,
         region: 'unspecified',
         onboardingComplete: true,
