@@ -2,7 +2,7 @@
 
 ## 2026-10-25
 
-- Improved mobile session recovery: wallet providers are not rebuilt during pending signatures, session checks show a safe timeout state, and slow optional builder-status checks no longer block approval.
+- Deployed mobile session recovery to Production as `dpl_VQAPcT2hYw1jpTsy9rZdegyuHcAZ` from commit `7c53fbc`. Wallet providers are no longer rebuilt during pending signatures, timed-out session checks have a safe retry state, and optional builder-status lookups cannot block approval. Public route and access-gate smoke checks passed.
 
 Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
