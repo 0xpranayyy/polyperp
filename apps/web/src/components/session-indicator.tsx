@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { useTradingSession } from '@/hooks/use-trading-session';
+import { getSessionIndicatorStatus } from '@/lib/polymarket/session-indicator-state';
 
 /** 0x1234…cdef */
 function shortAddress(addr: string) {
@@ -38,6 +39,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
   const {
     connected, expired, nearExpiry, expiresAt, renewing, renew, proxy,
     walletReady, walletLoading, accountWallet, signer, walletType, restoreState, sessionOpenPending,
+    identityState, sessionSyncing,
   } = useTradingSession();
   const [mounted, setMounted] = useState(false);
 
@@ -45,9 +47,27 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
 
   if (!token || !mounted) return null;
 
-  const restoring = restoreState === 'restoring';
-  const needsAction = !restoring && (expired || nearExpiry || !connected);
-  const ok = connected && !nearExpiry;
+  const status = getSessionIndicatorStatus({
+    hasAppSession: !!token,
+    identity: identityState,
+    syncInProgress: sessionSyncing || sessionOpenPending,
+    restoreState,
+    sessionConnected: connected,
+    expired,
+    nearExpiry,
+  });
+  if (status === 'hidden') return null;
+  const needsAction = status === 'approval_required' || status === 'renewal_due' || status === 'unavailable';
+  const ok = status === 'ready';
+  const label = status === 'checking' ? 'Checking session…'
+    : status === 'ready' ? `Session · ${fmtExpiry(expiresAt!)}`
+      : status === 'approval_required' ? 'Approval needed'
+        : status === 'renewal_due' ? `Expiring · ${fmtExpiry(expiresAt!)}`
+          : status === 'unavailable' ? 'Session unavailable'
+            : 'Connect wallet';
+  const actionLabel = status === 'unavailable' ? 'Retry'
+    : status === 'renewal_due' ? 'Renew'
+      : 'Approve';
 
   // The Polymarket account this session trades as. Shown so a user can confirm
   // it matches the account they hold on polymarket.com before funding it.
@@ -71,7 +91,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
         >
           <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', ok ? 'bg-green' : 'bg-amber-400')} />
           <span className="hidden sm:inline">
-            {restoring ? 'Restoring session' : restoreState === 'timed_out' ? 'Session check slow' : expired ? 'Expired' : !connected ? restoreState === 'failed' ? 'Session unavailable' : 'Approval needed' : nearExpiry ? fmtExpiry(expiresAt!) : `Session · ${fmtExpiry(expiresAt!)}`}
+            {label}
           </span>
         </div>
         {needsAction && (
@@ -81,7 +101,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
             disabled={renewing || sessionOpenPending || walletLoading || !walletReady}
             className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
           >
-            {sessionOpenPending ? 'Waiting…' : renewing ? '…' : restoreState === 'failed' || restoreState === 'timed_out' ? 'Retry' : !connected || expired ? 'Approve' : 'Renew'}
+            {sessionOpenPending ? 'Checking…' : renewing ? '…' : actionLabel}
           </button>
         )}
       </div>
@@ -98,17 +118,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
         title={accountTitle}
       >
         <span className={clsx('w-1.5 h-1.5 rounded-full shrink-0', ok ? 'bg-green' : 'bg-amber-400')} />
-        {restoring
-          ? 'Restoring session…'
-          : restoreState === 'timed_out'
-            ? 'Session check is taking longer than usual'
-          : expired
-            ? 'Expired'
-            : !connected
-              ? restoreState === 'failed' ? 'Session unavailable' : 'Approval needed'
-          : nearExpiry
-            ? `Expiring · ${fmtExpiry(expiresAt!)}`
-            : `Session · ${fmtExpiry(expiresAt!)}`}
+        {status === 'checking' && restoreState === 'timed_out' ? 'Session check is taking longer than usual' : label}
       </div>
       {accountWallet && (
         <div
@@ -126,7 +136,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
           disabled={renewing || sessionOpenPending || walletLoading || !walletReady}
           className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
         >
-          {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : restoreState === 'failed' || restoreState === 'timed_out' ? 'Retry session check' : !connected || expired ? 'Approve session' : 'Renew'}
+          {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : status === 'unavailable' ? 'Retry session' : status === 'renewal_due' ? 'Renew session' : 'Approve session'}
         </button>
       )}
     </div>

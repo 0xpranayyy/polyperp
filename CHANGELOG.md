@@ -16,6 +16,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Changed
+- Fixed a false “Approval needed” state during page refresh: the navbar now waits for wallet access and saved-session checks, and shows retry state for verification failures. Regression tests and the optimized production build pass.
 
 - Set the PerpsX Perps builder fee to zero and disabled new PerpsX builder attribution. Polymarket's own fees and network costs remain unchanged.
 - Paused Rewards trading-volume points and trading-based referral credits during the private beta until fills can be independently matched to the wallet claiming them. The server fails closed, browser syncing is off by default, and existing Rewards records remain unchanged.

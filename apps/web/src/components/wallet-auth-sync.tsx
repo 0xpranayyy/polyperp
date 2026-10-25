@@ -14,6 +14,8 @@ import {
   getStoredCredentials,
   SessionApprovalRequiredError,
   SessionRestoreUnavailableError,
+  markSessionApprovalRequired,
+  markSessionRestoreFailed,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
@@ -177,6 +179,10 @@ export function WalletAuthSync() {
         const saved = getStoredCredentials(address);
         const canResumeSavedSession = !!saved && saved.expiresAt > Date.now();
         if (!meta.connected && !canResumeSavedSession) {
+          // Only surface approval after Privy, beta access, wallet readiness,
+          // and the saved-credential lookup have all completed. Before this
+          // point a missing in-memory session is merely an unresolved refresh.
+          markSessionApprovalRequired(address);
           // Do not ask mobile wallet browsers to sign from an asynchronous auth
           // effect. Establish the PerpsX identity here, then let the user start
           // the Polymarket approval from a visible button tap. Existing saved
@@ -220,6 +226,7 @@ export function WalletAuthSync() {
           return;
         }
         const errorType = err instanceof Error ? err.name : 'UnknownError';
+        markSessionRestoreFailed(address);
         console.warn('[perps-session] auth sync failed', { errorType, outcome: 'failed' });
         setBetaClientStatus('error');
         captureException(new Error('PerpsX authentication or session restoration failed'), { source: 'wallet-auth-sync', errorType });
