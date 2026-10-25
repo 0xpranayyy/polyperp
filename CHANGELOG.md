@@ -2,6 +2,8 @@
 
 ## 2026-10-25
 
+- Deployed the three-invite private beta update to Production as `dpl_J2zcXxcY3xVrS7iVQ53JJQjCaHRS`. Active beta users receive three separate single-use invite links in Profile; operators can issue tracked KOL batches. Access remains invite-only. Production build, route smoke checks, and anonymous API protections passed; signed-in operator/profile checks remain pending.
+
 - Deployed mobile session recovery to Production as `dpl_VQAPcT2hYw1jpTsy9rZdegyuHcAZ` from commit `7c53fbc`. Wallet providers are no longer rebuilt during pending signatures, timed-out session checks have a safe retry state, and optional builder-status lookups cannot block approval. Public route and access-gate smoke checks passed.
 
 Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
