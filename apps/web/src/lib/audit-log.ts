@@ -2,6 +2,8 @@
 
 export type AuditAction =
   | 'session.open'
+  | 'session.resume'
+  | 'session.approval_required'
   | 'session.renew'
   | 'session.auto_renew'
   | 'session.close'
