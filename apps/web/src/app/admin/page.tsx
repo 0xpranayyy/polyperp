@@ -9,6 +9,7 @@ import { downloadCsv } from '@/lib/csv';
 import { fmtFundingRate, fmtPrice, fmtUsd } from '@/lib/format-market';
 import { pushToast } from '@/lib/toast-store';
 import { Button, Card, Input, PageHeader, Skeleton, Tabs } from '@/components/ui';
+import { AdminErrorBoundary } from '@/components/admin/admin-error-boundary';
 import { ActivityOverview } from '@/components/admin/overview';
 import { UsersPanel } from '@/components/admin/users';
 import { DataPanel } from '@/components/admin/data';
@@ -194,6 +195,10 @@ function Controls({ data, onChanged }: { data: Summary; onChanged: () => void })
 
 /** Internal team dashboard. Not linked from the app; access is by wallet allow-list. */
 export default function AdminPage() {
+  return <AdminErrorBoundary><AdminPageContent /></AdminErrorBoundary>;
+}
+
+function AdminPageContent() {
   const [tab, setTab] = useState<TabId>('overview');
   const [data, setData] = useState<Summary | null>(null);
   const [health, setHealth] = useState<{ checks: HealthCheck[]; checkedAt: number } | null>(null);
@@ -295,7 +300,7 @@ export default function AdminPage() {
 
           {tab === 'overview' && (
             <>
-              <ActivityOverview onOpenUser={(a) => { setOpenUser(a); setTab('users'); }} />
+              <AdminErrorBoundary><ActivityOverview onOpenUser={(a) => { setOpenUser(a); setTab('users'); }} /></AdminErrorBoundary>
               <Section title="Quick links">
                 <div className="flex flex-wrap gap-2 p-4">
                   {QUICK_LINKS.map((l) => (
@@ -307,8 +312,8 @@ export default function AdminPage() {
               </Section>
             </>
           )}
-          {tab === 'attribution' && <BuilderAnalyticsPanel />}
-          {tab === 'beta' && <BetaAccessPanel />}
+          {tab === 'attribution' && <AdminErrorBoundary><BuilderAnalyticsPanel /></AdminErrorBoundary>}
+          {tab === 'beta' && <AdminErrorBoundary><BetaAccessPanel /></AdminErrorBoundary>}
 
           {tab === 'markets' && data.markets && (
             <>
@@ -363,15 +368,15 @@ export default function AdminPage() {
             </>
           )}
 
-          {tab === 'users' && <UsersPanel role={data.role} openAddress={openUser} onOpen={setOpenUser} />}
+          {tab === 'users' && <AdminErrorBoundary><UsersPanel role={data.role} openAddress={openUser} onOpen={setOpenUser} /></AdminErrorBoundary>}
 
-          {tab === 'data' && <DataPanel />}
+          {tab === 'data' && <AdminErrorBoundary><DataPanel /></AdminErrorBoundary>}
 
-          {tab === 'campaigns' && <CampaignsPanel role={data.role} />}
+          {tab === 'campaigns' && <AdminErrorBoundary><CampaignsPanel role={data.role} /></AdminErrorBoundary>}
 
-          {tab === 'kols' && <KolCampaignsPanel role={data.role} />}
+          {tab === 'kols' && <AdminErrorBoundary><KolCampaignsPanel role={data.role} /></AdminErrorBoundary>}
 
-          {tab === 'status' && <StatusPanel role={data.role} />}
+          {tab === 'status' && <AdminErrorBoundary><StatusPanel role={data.role} /></AdminErrorBoundary>}
 
           {tab === 'rewards' && (
             data.growth ? (

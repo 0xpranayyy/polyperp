@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-25 — Team dashboard render reliability
+- Fixed the Activity overview crash caused by an invalid date/time formatter option combination; malformed or missing timestamps now render a safe status.
+- Added dashboard and per-panel error boundaries so a client rendering exception is reported and contained instead of replacing the whole Team dashboard.
+- Verified with web typecheck, lint, optimized production build, and `git diff --check`.
+
 ## 2026-10-25
 
 - Deployed the three-invite private beta update to Production as `dpl_J2zcXxcY3xVrS7iVQ53JJQjCaHRS`. Active beta users receive three separate single-use invite links in Profile; operators can issue tracked KOL batches. Access remains invite-only. Production build, route smoke checks, and anonymous API protections passed; signed-in operator/profile checks remain pending.

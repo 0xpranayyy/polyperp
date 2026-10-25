@@ -29,6 +29,18 @@ const EVENT_TEXT: Record<string, string> = {
 };
 const num = (v: number) => v.toLocaleString();
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
+const PAGE_VIEW_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
+function formatPageViewHour(value: string | null | undefined): string {
+  if (!value) return 'No page loads yet';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unavailable';
+  return `${PAGE_VIEW_TIME_FORMAT.format(date)} UTC`;
+}
 
 export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string) => void }) {
   const [period, setPeriod] = useState<Period>('7d');
@@ -84,7 +96,7 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
       <Section title="Data freshness and coverage">
         <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x [&>div]:px-4 [&>div]:py-3">
           <div><dt className="text-xs text-text-muted">Latest reported activity</dt><dd className="mt-1 font-data text-sm tabular-nums">{data?.freshness.latestActivityAt ? timeAgo(data.freshness.latestActivityAt) : 'No events yet'}</dd></div>
-          <div><dt className="text-xs text-text-muted">Latest page-load bucket</dt><dd className="mt-1 font-data text-sm tabular-nums">{data?.freshness.latestPageViewHour ? `${new Date(data.freshness.latestPageViewHour).toLocaleString([], { timeZone: 'UTC', dateStyle: 'medium', hour: '2-digit' })} UTC` : 'No page loads yet'}</dd></div>
+          <div><dt className="text-xs text-text-muted">Latest page-load bucket</dt><dd className="mt-1 font-data text-sm tabular-nums">{formatPageViewHour(data?.freshness.latestPageViewHour)}</dd></div>
           <div><dt className="text-xs text-text-muted">Events received</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.reportedEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">in selected {period} period</dd></div>
           <div><dt className="text-xs text-text-muted">Address-linked events without signed-in match</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.unverifiedWalletEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">of {num(data?.freshness.walletEvents ?? 0)} address-linked events</dd></div>
         </dl>
