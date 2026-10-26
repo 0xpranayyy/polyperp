@@ -85,14 +85,13 @@ export default function PortfolioPage() {
       <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
         <PageHeader
           title="Portfolio"
-          description="Balances, open positions, equity and recent fills for your Polymarket account."
+          eyebrow="Account"
+          description="Balance, exposure and performance at a glance."
           actions={<>
             {betaStatus !== 'recovery_only' && <Button asChild variant="secondary" size="sm"><Link href="/wallet"><Wallet aria-hidden="true" size={14} />Deposit</Link></Button>}
             {betaStatus !== 'recovery_only' && <Button asChild size="sm"><Link href={DEFAULT_TRADE_HREF}>The Terminal<ArrowUpRight aria-hidden="true" size={14} /></Link></Button>}
           </>}
         />
-
-        <AccountActivityTabs active="positions" />
 
         <div className="mb-4">
           <PortfolioHero
@@ -133,6 +132,14 @@ export default function PortfolioPage() {
         {account.token && <RealizedPnl token={account.token} />}
 
         <PortfolioRisk positions={positions} markets={markets} />
+
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-medium text-text-dim">Account activity</p>
+            <h2 className="mt-0.5 text-base font-semibold">Positions &amp; history</h2>
+          </div>
+          <AccountActivityTabs active="positions" compact />
+        </div>
 
         <section aria-labelledby="positions-heading" className="mb-8">
           <div className="mb-3 flex items-center justify-between">

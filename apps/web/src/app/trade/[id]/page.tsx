@@ -1,7 +1,7 @@
 'use client';
 
 import { Spinner } from '@/components/ui';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -27,6 +27,9 @@ import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
 import { EMPTY_OPEN_ORDERS, refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
 import { chartLines } from '@/lib/trading-tools';
 import { fmtPrice } from '@/lib/format-market';
+import { useWatchlist } from '@/lib/watchlist';
+import { MarketIcon } from '@/components/market-icon';
+import { Star } from 'lucide-react';
 
 import type { Candle } from '@polyperp/shared';
 
@@ -81,6 +84,29 @@ export default function TradePage() {
   const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
+  const chartWorkspaceRef = useRef<HTMLDivElement>(null);
+  const [chartFullscreen, setChartFullscreen] = useState(false);
+  const watchlist = useWatchlist((s) => s.ids);
+  const watchlistHydrated = useWatchlist((s) => s.hydrated);
+  const hydrateWatchlist = useWatchlist((s) => s.hydrate);
+  const toggleWatchlist = useWatchlist((s) => s.toggle);
+
+  useEffect(() => { hydrateWatchlist(); }, [hydrateWatchlist]);
+  useEffect(() => {
+    const syncFullscreen = () => setChartFullscreen(document.fullscreenElement === chartWorkspaceRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const toggleChartFullscreen = useCallback(() => {
+    const workspace = chartWorkspaceRef.current;
+    if (!workspace) return;
+    if (document.fullscreenElement === workspace) {
+      void document.exitFullscreen();
+    } else {
+      void workspace.requestFullscreen().catch(() => { /* Fullscreen can be blocked by browser policy. */ });
+    }
+  }, []);
 
   const marketsLoaded = markets.length > 0;
   const market = selectedMarket ?? resolveMarketFromRoute(markets, marketId);
@@ -212,18 +238,79 @@ export default function TradePage() {
       <div className={clsx('grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(330px,380px)] mt-3 min-w-0', gap)}>
         {/* At desktop sizes the chart and book form one workspace. */}
         <div className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-[minmax(0,2fr)_minmax(250px,0.9fr)] xl:content-start xl:gap-3">
-          <Card
-            className="order-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[340px] xl:h-[min(44vh,440px)] min-h-[300px] shrink-0 xl:order-none"
-            padding={false}
+          <div
+            ref={chartWorkspaceRef}
+            className={clsx(
+              'order-1 min-w-0 overflow-hidden xl:order-none',
+              chartFullscreen
+                ? 'fixed inset-0 z-[100] grid grid-rows-1 bg-[#08090b] p-2 sm:p-3'
+                : 'h-[300px] min-h-[300px] shrink-0 sm:h-[340px] xl:h-[min(44vh,440px)]',
+            )}
           >
-            <PriceChart
-              candles={candles}
-              symbol={market.symbol}
-              interval={chartInterval}
-              onIntervalChange={handleIntervalChange}
-              lines={chartLineSet}
-            />
-          </Card>
+            <div className={clsx('flex min-h-0 min-w-0 gap-2', chartFullscreen && 'h-full')}>
+              <aside aria-label="Favorite markets" className={clsx(
+                'flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none',
+                chartFullscreen
+                  ? 'absolute left-2 right-2 top-2 z-10 h-12 flex-row rounded-xl border border-white/[0.08] bg-black/70 p-1.5 backdrop-blur sm:bottom-3 sm:left-3 sm:right-auto sm:top-3 sm:h-auto sm:w-[76px] sm:flex-col sm:rounded-2xl'
+                  : 'h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:w-[76px] xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden',
+                chartFullscreen && 'sm:static sm:mb-0 sm:mt-0',
+              )}>
+                <button
+                  type="button"
+                  onClick={() => toggleWatchlist(market.id)}
+                  aria-pressed={watchlist.includes(market.id)}
+                  aria-label={watchlist.includes(market.id) ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
+                  title={watchlist.includes(market.id) ? 'Remove from favorites' : 'Add to favorites'}
+                  className={clsx(
+                    'flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors focus-ring',
+                    watchlist.includes(market.id) ? 'border-amber-300/30 bg-amber-300/10 text-amber-200' : 'border-white/[0.08] text-text-muted hover:text-white',
+                    chartFullscreen && 'sm:h-auto sm:min-h-14 sm:flex-col sm:gap-1 sm:px-1',
+                  )}
+                >
+                  <MarketIcon market={market} className="h-6 w-6 rounded-md" />
+                  <Star aria-hidden="true" size={12} fill={watchlist.includes(market.id) ? 'currentColor' : 'none'} className="hidden sm:block" />
+                  <span className="sr-only">{market.symbol}</span>
+                </button>
+                {watchlistHydrated && watchlist.filter((id) => id !== market.id).map((id) => {
+                  const favorite = markets.find((item) => item.id === id);
+                  if (!favorite) return null;
+                  return (
+                    <Link
+                      key={favorite.id}
+                      href={`/trade/${favorite.id}`}
+                      aria-label={`Switch to ${favorite.symbol}`}
+                      title={`${favorite.symbol} · ${favorite.name}`}
+                      className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-transparent px-2 text-xs font-semibold text-text-muted transition-colors hover:border-white/[0.08] hover:bg-white/[0.06] hover:text-white focus-ring sm:min-w-0"
+                    >
+                      <MarketIcon market={favorite} className="h-6 w-6 rounded-md" />
+                      <span className="sm:hidden">{favorite.symbol}</span>
+                      <span className="hidden truncate sm:block">{favorite.symbol}</span>
+                    </Link>
+                  );
+                })}
+                {watchlistHydrated && watchlist.filter((id) => id !== market.id).length === 0 && (
+                  <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap sm:hidden">Star tickers to pin them here</span>
+                )}
+              </aside>
+              <Card
+                className={clsx(
+                  'min-h-0 min-w-0 flex-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]',
+                  chartFullscreen ? 'pt-12 sm:pt-0 sm:pl-[84px]' : 'h-full',
+                )}
+                padding={false}
+              >
+                <PriceChart
+                  candles={candles}
+                  symbol={market.symbol}
+                  interval={chartInterval}
+                  onIntervalChange={handleIntervalChange}
+                  onToggleFullscreen={toggleChartFullscreen}
+                  isFullscreen={chartFullscreen}
+                  lines={chartLineSet}
+                />
+              </Card>
+            </div>
+          </div>
 
           <Card
             className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[min(44vh,440px)] min-h-0 shrink-0 xl:order-none"
