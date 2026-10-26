@@ -1,9 +1,29 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Market } from '@polyperp/shared';
-import { buildPlaceOrderRequest } from './orders';
+import { buildPlaceOrderRequest, newClientOrderId } from './orders';
 
 const market = { id: '6', instrumentId: 6, symbol: 'BTC-USD', markPrice: 82_759, priceDecimals: 1, quantityDecimals: 5, minOrderSize: 0.0001 } as unknown as Market;
 const book = { asks: [{ price: '82760.0', quantity: '1' }], bids: [{ price: '82758.0', quantity: '1' }] } as never;
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('mobile-compatible client order ids', () => {
+  it('creates an exchange-format UUID when the browser lacks crypto.randomUUID', () => {
+    let nextByte = 1;
+    vi.stubGlobal('crypto', {
+      getRandomValues: (bytes: Uint8Array) => {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = nextByte++;
+        return bytes;
+      },
+    });
+
+    const id = newClientOrderId();
+    expect(id).toMatch(/^[0-9a-f]{32}$/);
+    expect(id[12]).toBe('4');
+    expect(id[16]).toMatch(/[89ab]/);
+    expect(id).not.toMatch(/^0+$/);
+  });
+});
 
 describe('market orders with a slippage limit', () => {
   it('sends an IOC limit at the worst acceptable price from the best ask', () => {
