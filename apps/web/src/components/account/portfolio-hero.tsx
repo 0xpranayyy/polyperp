@@ -25,66 +25,75 @@ function health(ratio: number) {
   return { label: 'Healthy', tone: 'text-green', bar: 'bg-green' };
 }
 
-/**
- * Portfolio summary: account value with today's open PnL, the equity chart,
- * and a footer row of position value / available / in-margin / margin ratio. Display only;
- * the page supplies every value.
- */
+/** Compact account summary paired with the account's reported equity history. */
 export function PortfolioHero(p: PortfolioHeroProps) {
   const hasPositions = p.openPositions > 0;
   const h = health(p.marginRatio);
+  const pnlTone = p.unrealizedPnl >= 0 ? 'text-green' : 'text-red';
+  const metrics = [
+    { label: 'Position value', value: <Money value={p.positionValue} className="text-base font-medium" /> },
+    { label: 'Available', value: <Money value={p.available} className="text-base font-medium" /> },
+    { label: 'Margin used', value: <Money value={p.marginUsed} className="text-base font-medium" /> },
+    {
+      label: 'Margin ratio',
+      value: (
+        <>
+          <span className="text-base font-medium tabular-nums">{hasPositions ? `${(p.marginRatio * 100).toFixed(1)}%` : '—'}</span>
+          {hasPositions && <span className={clsx('ml-2 text-[10px] font-medium', h.tone)}>{h.label}</span>}
+          <span role="meter" aria-label="Margin ratio" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.marginRatio * 100)} className="mt-1.5 block h-1 overflow-hidden rounded-full bg-white/[0.07]">
+            <span className={clsx('block h-full rounded-full transition-[width] duration-700', h.bar)} style={{ width: `${hasPositions ? Math.max(2, p.marginRatio * 100) : 0}%` }} />
+          </span>
+        </>
+      ),
+    },
+  ];
+
   return (
     <section aria-label="Account summary" className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
-      <div className="flex flex-col gap-4 px-5 pt-5 sm:flex-row sm:items-start sm:justify-between sm:px-7 sm:pt-7">
-        <div>
-          <p className="text-sm text-text-muted">Account value</p>
-          <Money value={p.balance} className="mt-1 block text-[2.6rem] font-semibold leading-none sm:text-[3.25rem]" />
-          <p className="mt-3 text-sm">
-            {hasPositions ? (
-              <>
-                <span className={clsx('font-medium', p.unrealizedPnl >= 0 ? 'text-green' : 'text-red')}>
-                  <Money value={p.unrealizedPnl} sign mutedCents={false} className="text-sm" />
-                </span>
-                <span className="text-text-dim"> unrealized across {p.openPositions} position{p.openPositions === 1 ? '' : 's'}</span>
-              </>
-            ) : (
-              <span className="text-text-dim">No open positions</span>
-            )}
-          </p>
+      <div className="grid min-w-0 lg:grid-cols-[minmax(270px,0.72fr)_minmax(0,1.6fr)]">
+        <div className="flex min-w-0 flex-col">
+          <div className="px-5 py-5 sm:px-6 sm:py-6">
+            <p className="text-xs font-medium text-text-muted">Account value</p>
+            <Money value={p.balance} className="mt-2 block text-[2.35rem] font-semibold leading-none tracking-tight sm:text-[2.75rem]" />
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] text-text-dim">Unrealized P&amp;L</p>
+                <p className={clsx('mt-0.5 font-data text-sm font-semibold tabular-nums', hasPositions ? pnlTone : 'text-text-muted')}>
+                  {hasPositions ? <Money value={p.unrealizedPnl} sign mutedCents={false} className="text-sm" /> : '—'}
+                </p>
+              </div>
+              <span className="rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 py-1 text-[11px] text-text-muted">
+                {p.openPositions} open {p.openPositions === 1 ? 'position' : 'positions'}
+              </span>
+            </div>
+          </div>
+
+          <dl className="mt-auto grid grid-cols-2 border-t border-border">
+            {metrics.map((metric, index) => (
+              <div key={metric.label} className={clsx(
+                'min-w-0 px-5 py-3.5 sm:px-6',
+                index % 2 === 1 && 'border-l border-border',
+                index > 1 && 'border-t border-border',
+              )}>
+                <dt className="text-[11px] text-text-dim">{metric.label}</dt>
+                <dd className="mt-1 font-data tabular-nums">{metric.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
-        <div className="self-start"><Tabs size="sm" label="Equity range" active={p.range} onChange={(id) => p.onRangeChange(id as EquityRange)}
-          tabs={EQUITY_RANGES.map((r) => ({ id: r.id, label: r.label }))} /></div>
+
+        <div className="flex min-h-[260px] min-w-0 flex-col border-t border-border lg:border-l lg:border-t-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div>
+              <p className="text-sm font-semibold">Equity</p>
+              <p className="mt-0.5 text-[11px] text-text-dim">Reported account value over time</p>
+            </div>
+            <Tabs size="sm" label="Equity range" active={p.range} onChange={(id) => p.onRangeChange(id as EquityRange)}
+              tabs={EQUITY_RANGES.map((r) => ({ id: r.id, label: r.label }))} />
+          </div>
+          <div className="h-[220px] min-h-0 flex-1 px-2 pb-2 sm:h-[260px] sm:px-3">{p.chart}</div>
+        </div>
       </div>
-
-      <div className="mt-4 h-[220px] sm:h-[260px]">{p.chart}</div>
-
-      <dl className="grid grid-cols-2 border-t border-border divide-x divide-border sm:grid-cols-4">
-        <div className="px-5 py-4 sm:px-7">
-          <dt className="text-xs text-text-muted">Open position value</dt>
-          <dd className="mt-1"><Money value={p.positionValue} className="text-lg font-medium" /></dd>
-        </div>
-        <div className="px-5 py-4 sm:px-7">
-          <dt className="text-xs text-text-muted">Available</dt>
-          <dd className="mt-1"><Money value={p.available} className="text-lg font-medium" /></dd>
-        </div>
-        <div className="border-t border-border px-5 py-4 sm:border-t-0 sm:px-7">
-          <dt className="text-xs text-text-muted">Margin used</dt>
-          <dd className="mt-1"><Money value={p.marginUsed} className="text-lg font-medium" /></dd>
-        </div>
-        <div className="border-t border-border px-5 py-4 sm:border-t-0 sm:px-7">
-          <dt className="flex items-center justify-between text-xs text-text-muted">
-            Margin ratio
-            {hasPositions && <span className={clsx('font-medium', h.tone)}>{h.label}</span>}
-          </dt>
-          <dd className="mt-1">
-            <span className="text-lg font-medium tabular-nums">{hasPositions ? `${(p.marginRatio * 100).toFixed(1)}%` : "—"}</span>
-            <span role="meter" aria-label="Margin ratio" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p.marginRatio * 100)}
-              className="mt-2 block h-1 overflow-hidden rounded-full bg-white/[0.07]">
-              <span className={clsx('block h-full rounded-full transition-[width] duration-700', h.bar)} style={{ width: `${hasPositions ? Math.max(2, p.marginRatio * 100) : 0}%` }} />
-            </span>
-          </dd>
-        </div>
-      </dl>
     </section>
   );
 }

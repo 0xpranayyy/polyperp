@@ -2,7 +2,7 @@
 
 import { Spinner } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Crosshair, Minus, TrendingUp, Trash2 } from 'lucide-react';
+import { Crosshair, Maximize2, Minimize2, Minus, TrendingUp, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import {
   LineStyle,
@@ -88,12 +88,16 @@ export function PriceChart({
   symbol,
   interval,
   onIntervalChange,
+  onToggleFullscreen,
+  isFullscreen = false,
   lines = [],
 }: {
   candles: Candle[];
   symbol: string;
   interval: ChartInterval;
   onIntervalChange: (interval: ChartInterval) => void;
+  onToggleFullscreen?: () => void;
+  isFullscreen?: boolean;
   compact?: boolean;
   /** Position entry, liquidation and resting-order price lines. */
   lines?: ChartLine[];
@@ -474,8 +478,19 @@ export function PriceChart({
             </button>
           ))}
         </div>
+        {onToggleFullscreen && (
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            aria-label={isFullscreen ? 'Exit chart fullscreen' : 'View chart fullscreen'}
+            title={isFullscreen ? 'Exit fullscreen (Esc)' : 'Fullscreen chart'}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-3 text-text-muted transition-colors hover:text-white focus-ring"
+          >
+            {isFullscreen ? <Minimize2 aria-hidden="true" size={15} /> : <Maximize2 aria-hidden="true" size={15} />}
+          </button>
+        )}
       </div>
-      <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1 text-micro [scrollbar-width:none]">
+      <div role="group" aria-label="Chart indicators and drawing tools" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1 text-micro [scrollbar-width:none]">
         {INDICATORS.map((ind) => {
           const on = indicators.includes(ind.id);
           return (
