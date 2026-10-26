@@ -18,6 +18,7 @@ const DataPanel = dynamic(() => import('@/components/admin/data').then((m) => m.
 const CampaignsPanel = dynamic(() => import('@/components/admin/campaigns').then((m) => m.CampaignsPanel));
 const KolCampaignsPanel = dynamic(() => import('@/components/admin/kol-campaigns').then((m) => m.KolCampaignsPanel));
 const StatusPanel = dynamic(() => import('@/components/admin/status').then((m) => m.StatusPanel));
+const AnnouncementsPanel = dynamic(() => import('@/components/admin/announcements').then((m) => m.AnnouncementsPanel));
 const BuilderAnalyticsPanel = dynamic(() => import('@/components/admin/builder-analytics').then((m) => m.BuilderAnalyticsPanel));
 const BetaAccessPanel = dynamic(() => import('@/components/admin/beta-access').then((m) => m.BetaAccessPanel));
 
@@ -51,7 +52,7 @@ interface SentryData {
 const TABS = [
   { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Email campaigns' }, { id: 'kols', label: 'KOLs' }, { id: 'markets', label: 'Markets' },
   { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
-  { id: 'attribution', label: 'Attribution' }, { id: 'beta', label: 'Beta access' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
+  { id: 'attribution', label: 'Attribution' }, { id: 'announcements', label: 'Announcements' }, { id: 'beta', label: 'Beta access' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -360,7 +361,7 @@ function AdminPageContent() {
           </div>
 
           <div className="-mx-4 overflow-x-auto px-4 scrollbar-none">
-            <Tabs label="Dashboard section" tabs={TABS.filter((t) => data.role === 'operator' || t.id !== 'users').map((t) => ({ id: t.id, label: t.label }))} active={tab === 'users' && data.role !== 'operator' ? 'overview' : tab} onChange={(id) => setTab(id as TabId)} />
+            <Tabs label="Dashboard section" tabs={TABS.filter((t) => data.role === 'operator' || (t.id !== 'users' && t.id !== 'announcements')).map((t) => ({ id: t.id, label: t.label }))} active={tab === 'users' && data.role !== 'operator' || tab === 'announcements' && data.role !== 'operator' ? 'overview' : tab} onChange={(id) => setTab(id as TabId)} />
           </div>
 
           {tab === 'overview' && (
@@ -441,6 +442,7 @@ function AdminPageContent() {
           {tab === 'kols' && <AdminErrorBoundary><KolCampaignsPanel role={data.role} /></AdminErrorBoundary>}
 
           {tab === 'status' && <AdminErrorBoundary><StatusPanel role={data.role} /></AdminErrorBoundary>}
+          {tab === 'announcements' && data.role === 'operator' && <AdminErrorBoundary><AnnouncementsPanel role={data.role} /></AdminErrorBoundary>}
 
           {tab === 'rewards' && (
             metricsError ? <Card><p className="text-sm text-text-muted">Could not load Rewards analytics. <button className="underline" onClick={() => void loadMetrics()}>Retry</button></p></Card> : metrics?.growth ? (

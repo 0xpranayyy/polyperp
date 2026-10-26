@@ -534,6 +534,47 @@ export const MIGRATIONS: Migration[] = [
       insert into activity_retention_state (singleton) values (true) on conflict (singleton) do nothing;
     `,
   },
+  {
+    version: 14,
+    name: 'sitewide announcements',
+    sql: `
+      create table if not exists site_announcements (
+        id bigserial primary key,
+        message text not null check (length(message) between 1 and 500),
+        tone text not null check (tone in ('info','promo','maintenance','warning')),
+        cta_label text check (cta_label is null or length(cta_label) between 1 and 40),
+        cta_url text check (cta_url is null or length(cta_url) between 1 and 2048),
+        starts_at timestamptz not null,
+        ends_at timestamptz,
+        state text not null check (state in ('draft','scheduled','published','disabled')),
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_by text not null,
+        updated_at timestamptz not null default now(),
+        check (ends_at is null or ends_at > starts_at),
+        check ((cta_label is null) = (cta_url is null))
+      );
+      create index if not exists site_announcements_window on site_announcements(starts_at, ends_at)
+        where state in ('scheduled','published');
+      create table if not exists site_announcement_audit (
+        id bigserial primary key,
+        announcement_id bigint not null references site_announcements(id) on delete restrict,
+        actor text not null,
+        action text not null check (action in ('created','edited','published','scheduled','unpublished')),
+        detail jsonb not null default '{}'::jsonb,
+        at timestamptz not null default now()
+      );
+      create index if not exists site_announcement_audit_announcement on site_announcement_audit(announcement_id, at desc);
+      create or replace function site_announcement_audit_guard() returns trigger language plpgsql as $$
+      begin raise exception 'site_announcement_audit is append-only' using errcode = 'P0001'; end $$;
+      drop trigger if exists site_announcement_audit_guard on site_announcement_audit;
+      create trigger site_announcement_audit_guard before update or delete on site_announcement_audit
+        for each row execute function site_announcement_audit_guard();
+      drop trigger if exists site_announcement_audit_guard_truncate on site_announcement_audit;
+      create trigger site_announcement_audit_guard_truncate before truncate on site_announcement_audit
+        for each statement execute function site_announcement_audit_guard();
+    `,
+  },
 ];
 
 export interface MigrationResult {
