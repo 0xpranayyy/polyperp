@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearSessionCredentials, clearStoredCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
+import type { ApiKeyCreds } from '@polymarket/bindings/clob';
+import { clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
 
 const SIGNER = '0xAAA0000000000000000000000000000000000001';
 const ACCOUNT_A = '0xBBB0000000000000000000000000000000000002';
@@ -24,6 +25,7 @@ const credentials = (proxy: string, expiresAt = Date.now() + 100_000) => ({
   secret: `secret-${proxy}`,
   expiresAt,
 }) as never;
+const clobCredentials = { key: 'clob-key', secret: 'clob-secret', passphrase: 'clob-passphrase' } as ApiKeyCreds;
 
 beforeEach(async () => {
   installStorage();
@@ -68,6 +70,20 @@ describe('encrypted Perps credential storage', () => {
     await clearSessionCredentials(SIGNER, ACCOUNT_A);
     expect(await loadSessionCredentials(SIGNER, ACCOUNT_A)).toBeNull();
     expect(await loadSessionCredentials(SIGNER, ACCOUNT_B)).toEqual(b);
+  });
+
+  it('encrypts and restores SDK CLOB credentials across refresh without mixing accounts', async () => {
+    await saveClobApiCredentials(SIGNER, ACCOUNT_A, clobCredentials);
+    expect(await loadClobApiCredentials(SIGNER.toLowerCase(), ACCOUNT_A.toLowerCase())).toEqual(clobCredentials);
+    expect(await loadClobApiCredentials(SIGNER, ACCOUNT_B)).toBeNull();
+
+    vi.resetModules();
+    const reloaded = await import('./credentials');
+    expect(await reloaded.loadClobApiCredentials(SIGNER, ACCOUNT_A)).toEqual(clobCredentials);
+    await reloaded.clearSessionCredentials(SIGNER, ACCOUNT_A);
+    expect(await reloaded.loadClobApiCredentials(SIGNER, ACCOUNT_A)).toEqual(clobCredentials);
+    await reloaded.clearAccountCredentials(SIGNER, ACCOUNT_A);
+    expect(await reloaded.loadClobApiCredentials(SIGNER, ACCOUNT_A)).toBeNull();
   });
 
   it('migrates legacy plaintext localStorage credentials to encrypted IndexedDB before returning them', async () => {

@@ -10,7 +10,8 @@ import {
 import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
-import { clearSessionCredentials, clearStoredCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
+import type { ApiKeyCreds } from '@polymarket/bindings/clob';
+import { clearAccountCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
@@ -253,7 +254,7 @@ export function requireSecureClient(): SecureClient {
   return secureClient;
 }
 
-function secureClientOptions(walletClient: WalletClient, accountWallet?: string) {
+function secureClientOptions(walletClient: WalletClient, accountWallet?: string, credentials?: ApiKeyCreds) {
   const address = walletClient.account?.address;
   if (!address) throw new Error('Wallet address unavailable');
 
@@ -279,11 +280,22 @@ function secureClientOptions(walletClient: WalletClient, accountWallet?: string)
   // makes, including the WS session handshake — it broke the trading session
   // entirely when tried earlier. Gasless needs its own client scoped to
   // deposit/withdraw only, never this one.
-  return accountWallet ? { wallet: accountWallet, signer } : { signer };
+  return {
+    ...(accountWallet ? { wallet: accountWallet } : {}),
+    signer,
+    ...(credentials ? { credentials } : {}),
+  };
 }
 
 async function getPreparedSecureClient(walletClient: WalletClient, accountWallet?: string): Promise<SecureClient> {
-  const key = accountWallet?.toLowerCase() ?? '';
+  const signerAddress = walletClient.account?.address;
+  if (!signerAddress) throw new Error('Wallet address unavailable');
+  // The SDK's SecureClient credentials are separate from Perps session
+  // credentials. Without reusing these CLOB API credentials, createSecureClient
+  // asks for a wallet Authorization typed-data signature on every page load.
+  const savedPerps = await loadCredentialsForSigner(signerAddress);
+  const resolvedAccount = accountWallet ?? loadResolvedAccount(signerAddress) ?? savedPerps?.accountWallet ?? undefined;
+  const key = resolvedAccount?.toLowerCase() ?? '';
   let clients = preparedSecureClients.get(walletClient);
   if (!clients) {
     clients = new Map();
@@ -291,8 +303,20 @@ async function getPreparedSecureClient(walletClient: WalletClient, accountWallet
   }
   let clientPromise = clients.get(key);
   if (!clientPromise) {
-    clientPromise = import('@polymarket/client').then(({ createSecureClient }) =>
-      createSecureClient(secureClientOptions(walletClient, accountWallet)));
+    clientPromise = (async () => {
+      // Make sure IndexedDB encryption and writes work before allowing the SDK
+      // to prompt for a new CLOB auth signature.
+      await prepareSecureCredentialStorage();
+      const credentials = resolvedAccount
+        ? await loadClobApiCredentials(signerAddress, resolvedAccount)
+        : null;
+      const { createSecureClient } = await import('@polymarket/client');
+      const client = await createSecureClient(secureClientOptions(walletClient, resolvedAccount, credentials ?? undefined));
+      // Keep the SDK's separate, sensitive API credentials encrypted and
+      // account-scoped so subsequent refreshes authenticate without a prompt.
+      await saveClobApiCredentials(signerAddress, String(client.account.wallet), client.credentials);
+      return client;
+    })();
     clients.set(key, clientPromise);
   }
   try {
@@ -504,7 +528,7 @@ async function openSessionOnce(
 
   const previousAccount = loadResolvedAccount(signerAddress);
   if (accountWallet && previousAccount && previousAccount.toLowerCase() !== accountWallet.toLowerCase()) {
-    await clearSessionCredentials(signerAddress, previousAccount);
+    await clearAccountCredentials(signerAddress, previousAccount);
   }
   /**
    * Open against the Polymarket Deposit Wallet, falling back to the signer's

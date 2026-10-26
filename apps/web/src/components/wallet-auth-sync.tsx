@@ -30,7 +30,7 @@ import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
-import { clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
+import { clearAccountCredentials, clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
@@ -112,7 +112,7 @@ export function WalletAuthSync() {
     if (!authenticated) {
       if (authSyncPausedFor) setAuthSyncPausedFor(null);
       const signerToClear = user?.walletAddress ?? lastAuthenticatedSigner.current;
-      if (signerToClear) void clearSessionCredentials(signerToClear).catch(() => {});
+      if (signerToClear) void clearAccountCredentials(signerToClear).catch(() => {});
       lastAuthenticatedSigner.current = null;
       if (token) {
         void closePolymarketSession();
@@ -255,7 +255,7 @@ export function WalletAuthSync() {
         }
         if (token && user?.walletAddress?.toLowerCase() !== signer) {
           await closePolymarketSession();
-          if (user?.walletAddress) await clearSessionCredentials(user.walletAddress).catch(() => {});
+          if (user?.walletAddress) await clearAccountCredentials(user.walletAddress).catch(() => {});
           logout();
         }
         const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
