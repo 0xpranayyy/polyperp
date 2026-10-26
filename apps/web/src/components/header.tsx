@@ -15,6 +15,7 @@ import { BrandMark } from '@/components/brand/logo';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { RewardsChip } from '@/components/rewards/rewards-chip';
+import { AddressAvatar } from './account-menu';
 
 const nav = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
@@ -41,6 +42,7 @@ export function Header() {
   const menuRef = useRef<HTMLDivElement>(null);
 
   const isAuthPage = pathname.startsWith('/auth') || pathname.startsWith('/onboarding');
+  const isAdminPage = pathname === '/admin' || pathname.startsWith('/admin/');
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -65,7 +67,6 @@ export function Header() {
 
   if (isAuthPage) return null;
 
-  const initials = user?.displayName?.slice(0, 2).toUpperCase() ?? '?';
   const unrealizedPnl = positions.reduce((s, p) => s + p.unrealizedPnl, 0);
 
   const handleLogout = () => {
@@ -86,7 +87,7 @@ export function Header() {
             <nav aria-label="Primary" className="hidden md:flex items-center gap-0.5">
               {nav.map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-all',
+                  'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-colors focus-ring',
                   pathname === href || (href !== '/' && pathname.startsWith(`/${href.split('/')[1]}`))
                     ? 'text-white bg-surface-2 ring-1 ring-brand/20'
                     : 'text-text-muted hover:text-white hover:bg-surface/80',
@@ -98,14 +99,14 @@ export function Header() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <SessionIndicator compact />
+            {!isAdminPage && <SessionIndicator compact />}
             <RewardsChip className="hidden sm:flex" />
 
             <button
               type="button"
               onClick={() => setCommandOpen(true)}
               aria-keyshortcuts="Meta+K Control+K"
-              className="flex items-center justify-center w-8 h-8 sm:w-auto sm:h-auto sm:gap-2 sm:px-3 sm:py-1.5 rounded-full border border-border/80 text-text-muted text-sm hover:border-border-hover hover:text-white transition-all"
+              className="flex items-center justify-center w-11 h-11 sm:w-auto sm:h-auto sm:gap-2 sm:px-3 sm:py-1.5 sm:rounded-full border border-border/80 text-text-muted text-sm hover:border-border-hover hover:text-white transition-colors focus-ring"
             >
               <Search aria-hidden="true" size={16} className="sm:hidden" />
               <Command aria-hidden="true" size={14} className="hidden sm:block" />
@@ -117,7 +118,7 @@ export function Header() {
               href="/settings"
               aria-label="Settings"
               className={clsx(
-                'flex items-center justify-center w-8 h-8 rounded-full border border-border/80 text-text-muted hover:border-border-hover hover:text-white transition-all',
+                'flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full border border-border/80 text-text-muted hover:border-border-hover hover:text-white transition-colors focus-ring',
                 pathname === '/settings' && 'text-white border-border-hover bg-surface-2',
               )}
             >
@@ -129,7 +130,7 @@ export function Header() {
                 href="/profile"
                 aria-label="Profile"
                 className={clsx(
-                  'hidden sm:flex items-center justify-center w-8 h-8 rounded-full border border-border/80 text-text-muted hover:border-border-hover hover:text-white transition-all',
+                  'hidden sm:flex items-center justify-center w-8 h-8 rounded-full border border-border/80 text-text-muted hover:border-border-hover hover:text-white transition-colors focus-ring',
                   pathname === '/profile' && 'text-white border-border-hover bg-surface-2',
                 )}
               >
@@ -163,9 +164,9 @@ export function Header() {
                   aria-expanded={menuOpen}
                   aria-haspopup="menu"
                   onClick={() => setMenuOpen(!menuOpen)}
-                  className="flex items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-surface-2 transition-colors"
+                  className="flex min-h-11 items-center gap-1 pl-1 pr-1 py-1 rounded-full hover:bg-surface-2 transition-colors focus-ring sm:min-h-9"
                 >
-                  <div className="w-7 h-7 rounded-full bg-surface-3 border border-border flex items-center justify-center text-micro font-bold">{initials}</div>
+                  <AddressAvatar address={user?.walletAddress} size={28} />
                   <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
                 </button>
                 {menuOpen && (

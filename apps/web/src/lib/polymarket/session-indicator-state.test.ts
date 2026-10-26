@@ -4,6 +4,8 @@ import { getSessionIndicatorStatus } from './session-indicator-state';
 const initial = {
   hasAppSession: true,
   identity: 'connected' as const,
+  walletLoading: false,
+  walletFailed: false,
   syncInProgress: false,
   restoreState: 'idle' as const,
   sessionConnected: false,
@@ -16,6 +18,7 @@ describe('session indicator state', () => {
     expect(getSessionIndicatorStatus({ ...initial, identity: 'loading' })).toBe('checking');
     expect(getSessionIndicatorStatus({ ...initial, restoreState: 'restoring' })).toBe('checking');
     expect(getSessionIndicatorStatus({ ...initial, syncInProgress: true })).toBe('checking');
+    expect(getSessionIndicatorStatus({ ...initial, restoreState: 'approval_required', syncInProgress: true })).toBe('checking');
     expect(getSessionIndicatorStatus(initial)).toBe('checking');
   });
 
@@ -32,6 +35,12 @@ describe('session indicator state', () => {
   it('keeps failed checks distinct from missing approval', () => {
     expect(getSessionIndicatorStatus({ ...initial, restoreState: 'failed' })).toBe('unavailable');
     expect(getSessionIndicatorStatus({ ...initial, restoreState: 'timed_out' })).toBe('unavailable');
+  });
+
+  it('surfaces a failed mobile signing client as retryable instead of checking forever', () => {
+    expect(getSessionIndicatorStatus({ ...initial, walletFailed: true })).toBe('unavailable');
+    expect(getSessionIndicatorStatus({ ...initial, walletLoading: true })).toBe('checking');
+    expect(getSessionIndicatorStatus({ ...initial, walletFailed: true, syncInProgress: true })).toBe('unavailable');
   });
 
   it('does not show a session approval prompt after wallet disconnect', () => {

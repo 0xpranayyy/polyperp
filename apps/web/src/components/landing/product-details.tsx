@@ -53,7 +53,7 @@ function SizingTable({ market }: { market: Market | undefined }) {
     <Frame caption={market && mark > 0
       ? <>Long {market.symbol} at the live mark of ${fmtPrice(mark, dp)}, {PREVIEW_MARGIN.toLocaleString()} pUSD margin. Liquidation uses the market&apos;s {(market.maintenanceMarginPct * 100).toFixed(2)}% maintenance margin.</>
       : 'Loading live market data…'}>
-      <table className="w-full text-left text-[13.5px]">
+      <table className="data-table w-full text-left text-[13.5px]">
         <thead>
           <tr className="text-[12px] text-white/55">
             <th scope="col" className="px-5 py-3 font-normal">Leverage</th>

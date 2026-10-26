@@ -7,11 +7,17 @@
  * Only event types, markets, sizes and the wallet address are sent.
  */
 export type ActivityEventType =
-  | 'wallet_connected' | 'order_placed' | 'order_failed' | 'order_filled'
-  | 'order_cancelled' | 'position_closed' | 'deposit' | 'withdrawal';
+  | 'wallet_connected' | 'session_opened' | 'session_renewed' | 'session_failed'
+  | 'invite_created' | 'invite_redeemed' | 'access_granted' | 'access_revoked'
+  | 'order_placed' | 'order_failed' | 'order_filled' | 'order_cancelled'
+  | 'position_opened' | 'position_updated' | 'position_closed'
+  | 'deposit_started' | 'deposit' | 'deposit_failed' | 'withdrawal_started' | 'withdrawal' | 'withdrawal_failed'
+  | 'reward_earned' | 'referral_joined' | 'integration_health';
 
 export interface ActivityEvent {
   type: ActivityEventType;
+  /** Stable across retries of this report; never a Polymarket trade identifier. */
+  eventId?: string;
   /** Stable id for this happening, so a repeated report is counted once. */
   ref?: string;
   market?: string;
@@ -58,7 +64,7 @@ export function trackActivity(address: string | null | undefined, event: Activit
   try {
     const key = address && /^0x[0-9a-fA-F]{40}$/.test(address) ? address.toLowerCase() : ANON;
     const list = queue.get(key) ?? [];
-    list.push({ ...event, notionalUsd: finite(event.notionalUsd), at: event.at ?? Date.now() });
+    list.push({ ...event, eventId: event.eventId ?? crypto.randomUUID(), notionalUsd: finite(event.notionalUsd), at: event.at ?? Date.now() });
     queue.set(key, list);
     if (!listening) {
       listening = true;
@@ -71,6 +77,7 @@ export function trackActivity(address: string | null | undefined, event: Activit
 
 const reportedFills = new Set<string>();
 const DAY_MS = 24 * 3_600_000;
+const positionSnapshots = new Map<string, Map<string, string>>();
 
 /** Fills seen by any path (live stream or a refresh), each reported once per page load. */
 export function trackFills<F extends { id: string; side: string; price: number; size: number; timestamp: string }>(address: string | null | undefined, fills: F[], symbolOf: (f: F) => string | undefined) {
@@ -81,6 +88,30 @@ export function trackFills<F extends { id: string; side: string; price: number; 
     if (reportedFills.has(ref) || !Number.isFinite(at) || now - at > DAY_MS) continue;
     reportedFills.add(ref);
     trackActivity(address, { type: 'order_filled', ref, market: symbolOf(f), side: f.side, notionalUsd: f.price * f.size, at });
+  }
+}
+
+/** Reports observed account snapshot changes; these are browser telemetry, not venue receipts. */
+export function trackPositionChanges(address: string | null | undefined, positions: {
+  id: string; symbol: string; side: string; size: number; positionValue?: number;
+}[]) {
+  const wallet = address?.toLowerCase();
+  if (!wallet || !/^0x[0-9a-f]{40}$/.test(wallet)) return;
+  const next = new Map(positions.map((p) => [p.id, `${p.size.toFixed(8)}:${(p.positionValue ?? 0).toFixed(2)}`]));
+  const previous = positionSnapshots.get(wallet);
+  positionSnapshots.set(wallet, next);
+  if (!previous) return; // Initial hydration is a baseline, not a user action.
+  const bucket = Math.floor(Date.now() / 10_000);
+  for (const p of positions) {
+    const signature = next.get(p.id)!;
+    const old = previous.get(p.id);
+    if (old === signature) continue;
+    const type = old == null ? 'position_opened' : 'position_updated';
+    trackActivity(wallet, { type, ref: `position:${type}:${p.id}:${signature}:${bucket}`, market: p.symbol, side: p.side, notionalUsd: p.positionValue });
+  }
+  for (const [id, signature] of previous) {
+    if (next.has(id)) continue;
+    trackActivity(wallet, { type: 'position_closed', ref: `position:position_closed:${id}:${signature}:${bucket}` });
   }
 }
 

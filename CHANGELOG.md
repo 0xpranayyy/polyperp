@@ -8,6 +8,12 @@
 ## 2026-10-26 — Admin analytics accuracy
 - Aligned Activity charts and totals to complete UTC windows, clarified reported-versus-verified metrics and retained-history limits, used the same event source for Rewards volume, and gated builder-receipt totals on active attribution plus fresh, caught-up indexing.
 
+## 2026-10-26 — Builder fee approval persistence
+- Fixed repeat Builder fee prompts after refresh: an existing approval cap now covers any lower current fee, as Polymarket specifies. Order estimates and fee settings show the applicable current rate. Deployed as `dpl_6tmn1GTt9fNVfHyziJYahoZTgfWN`; production build and health check passed.
+
+## 2026-10-26 — Mobile order submission hotfix
+- Deployed as `dpl_EKpKUyQnYjRX9qaoxWtAP2ouQ2xJ`. Client order IDs now use secure Web Crypto on wallet browsers without `crypto.randomUUID`, and rapid repeat taps cannot enter order submission twice. The isolated Vercel build and public/protected-route smoke checks passed; signed-in mobile wallet trading still needs live-device verification.
+
 ## 2026-10-25 — Team dashboard render reliability
 - Fixed the Activity overview crash caused by an invalid date/time formatter option combination; malformed or missing timestamps now render a safe status.
 - Added dashboard and per-panel error boundaries so a client rendering exception is reported and contained instead of replacing the whole Team dashboard.
@@ -19,6 +25,48 @@
 
 - Deployed mobile session recovery to Production as `dpl_VQAPcT2hYw1jpTsy9rZdegyuHcAZ` from commit `7c53fbc`. Wallet providers are no longer rebuilt during pending signatures, timed-out session checks have a safe retry state, and optional builder-status lookups cannot block approval. Public route and access-gate smoke checks passed.
 
+## 2026-10-26
+
+- Fixed returning Perps accounts being routed into wallet setup on refresh when the signer registration lookup disagreed with the saved account credential. Saved credentials are now validated first; Production deployment `dpl_Cc7jbz9skZHppqRhKmSApu3Je5Bu` passed build and health checks.
+
+- Deployed the repeated trading approval refresh fix to Production as `dpl_9Xb6yXekrviYzK1JaZcsAqJ6CdhY`. Trading credentials now persist in encrypted browser storage and are validated before session restoration; a session is not marked ready until its credential is safely saved. Production build and health check passed. Real signed-in wallet/mobile refresh verification remains pending.
+
+- Deployed directly to Production as `dpl_DBNffV94QBWUPrQmUUqNfmouD2p1`: removed the hero’s “Polymarket Perps” eyebrow and generic feature sentence, plus the “Browse markets without a wallet” footnote. Kept the headline, market categories, and clear entry/browse actions.
+- Deployed directly to Production as `dpl_DBNffV94QBWUPrQmUUqNfmouD2p1`: corrected the terminal layout so the chart and order book share the desktop workspace, activity sits directly below them, and the order ticket/advanced orders do not determine activity placement. Team dashboard order, fill, volume, and funding figures are labeled as PerpsX reports rather than venue- or ledger-confirmed. Share cards use a verified public Polymarket username when available, otherwise a shortened PerpsX signer address, with a hide-identity option.
+- Fixed a false “Approval needed” state during page refresh by keeping the navbar in “Checking session” until wallet access and saved trading credentials have been verified. Real authorization failures remain actionable. Merged as `328c922` and deployed to Production as `dpl_9qVwnCoSR9StCPLFztxQCBHwUV1N`.
+- Fixed explicit Polymarket session renewal so a valid existing credential is preserved until its replacement opens; a rejected approval or transient failure can now recover on the next refresh. Deployed as `dpl_CJzZcawCE1MCFCf3Vvdqnq9tMD6p`; build, focused regression checks, and public/protected-route smoke checks passed. Signed-in wallet refresh still needs confirmation in a wallet browser.
+- Restored Rewards “Invite traders” with the saved Rewards referral code, copy/share links, and backend-persisted sign-up and points totals. Kept Rewards attribution separate from private-beta access codes; Profile now reports beta invite load failures and offers retry. Local only; signed-in desktop/mobile browser verification and Production deployment remain pending.
+- Improved first-time and existing Polymarket account setup locally. Perps registration is now checked for every connected signer; registered users keep their remembered account or continue with the confirmed connected account, and an unavailable lookup cannot be bypassed. Deposit Wallet setup verifies the SDK-resolved signer/account identity, distinguishes Perps signup from wallet deployment, and displays safe Builder authorization errors instead of the generic failure message. Not deployed; signed-in mobile verification remains pending.
+
+## 2026-10-25
+
+- Replaced the outdated Rewards referral card with a link to Profile’s private-beta invite codes. Added direct Profile access from the avatar and a dedicated desktop/mobile navigation icon while keeping the account menu and existing referral history intact. Deployed as `dpl_2pbiu74CkFm2pn5eGJBTrjfiqRNz`; build and public-route smoke checks passed.
+
+- Deployed the three-invite private beta update to Production as `dpl_J2zcXxcY3xVrS7iVQ53JJQjCaHRS`. Active beta users receive three separate single-use invite links in Profile; operators can issue tracked KOL batches. Access remains invite-only. Production build, route smoke checks, and anonymous API protections passed; signed-in operator/profile checks remain pending.
+
+- Fixed the Team dashboard crash caused by invalid timestamp-formatting options. Latest page-load time now uses a valid UTC date/time formatter and safely handles missing or malformed timestamps. Local build and lint passed; this hotfix has not been deployed.
+
+## 2026-10-25
+
+- Deployed the isolated full-app UI polish to Production as `dpl_6ZbM8ifDfqFMAm4PcJeu4AXWXtJx`. Standardized shared controls, mobile tap targets, table presentation, and keyboard focus; official-domain smoke checks passed, with the unrelated local Playwright content/data failures recorded in project status.
+- Deployed audited Perps statistics and fee/rebate clarifications to Production as `dpl_Cqq6SfFURn7Q7Fh2wLKtS5C63YgU`. Portfolio shows Polymarket-reported open-position value and rolling 7-day volume without implying lifetime volume; Team dashboard fill activity is explicitly marked as browser-reported and unverified; Perps fees are distinguished from outcome-market taker rebates.
+- Deployed invite and session improvements to Vercel Production as `dpl_7Cer58gYqQ81j1BrgoNpqQPzZhB8`. Newly generated random invite codes are 12 characters; previously issued codes remain valid. Admitted users return to their requested page after sign-in, and Perps account lookup failures now stop safely for retry.
+- Deployed the repeated-session-approval fix to Production as `dpl_5VfLueWg1sr5gjDwuryFcmgLqqza`. Valid saved trading credentials are validated and resumed before any new signature; temporary verification failures offer retry. The release passed Vercel build and public route/API smoke checks; signed-in wallet replay still needs confirmation.
+- Clarified the required Polymarket trading-session signature. The isolated release preserved current production dashboard/account features and custom invite controls while excluding the unshipped KOL batch feature and its database migration.
+- Added Vercel ignore rules for local SQLite databases and WAL/SHM sidecar files after confirming the deployment dry-run excludes them.
+
+## 2026-10-24
+
+- Deployed optional custom private invite codes to Production as `dpl_GpaQo2tmyYFsJU1zovsTyFz6ujni`; verified the official-domain routes and expected anonymous admin API protection.
+- Follow-up Production hotfix `dpl_26tTo4FyJVzJPp7wEpgjQDSJNkEq` restored the admin date-format crash fix and its error boundary while retaining custom invite codes.
+- Reduced Team dashboard startup work: the initial summary no longer waits for Polymarket market data, database analytics, health probes, or Sentry. Markets and Rewards analytics load only when their tabs open; health and Sentry load only on System. Heavy dashboard panels are split into on-demand client chunks.
+- Deployed cached dashboard analytics refreshes, hidden-tab polling pauses, bounded retention queries, and deferred Portfolio chart loading (`dpl_6oSBvEXdoy2HUV4QXPUm3nYJdiW5`).
+- Deployed the Portfolio's live Polymarket fee-tier view and account activity navigation for Positions, Open orders, Funding and History. Promotional taker-rebate amounts and bonuses are not displayed without an authoritative account-specific source.
+- Improved the Team dashboard sign-in flow: connect the team wallet directly, then verify dashboard access with a message signature; opening the dashboard no longer starts a trading session.
+- Removed the stale site-wide operations notice from the live status banner; trading, wallet setup, and builder-fee controls were preserved.
+- Deployed an admin navigation fix that hides the trading-session expiry controls on `/admin`; the live page renders the team-wallet sign-in card without the stale notice or generic error screen.
+- Fixed the Production Team dashboard crash caused by invalid `Date.toLocaleString` options. Deployed the isolated release `dpl_CchpF3v9yyfn3H8YTZYJuYJcYjqs`; public routes and health return 200, while unauthenticated admin APIs return the expected 401.
+
 Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
@@ -26,6 +74,18 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ### Changed
 - Fixed a false “Approval needed” state during page refresh: the navbar now waits for wallet access and saved-session checks, and shows retry state for verification failures. Regression tests and the optimized production build pass.
 
+
+- Local/unreleased: beta invite redemption now accepts either a code or a copied PerpsX `/invite?code=…` link. The Team dashboard distinguishes available, exhausted, expired, and disabled invite codes; historical `PX-…` codes remain supported.
+- Polished shared controls and data tables across the app with consistent states, keyboard focus, responsive horizontal scrolling, and mobile tap targets; preserved the dark/lime visual system and product behavior.
+- Hardened trading-session restore with signer-scoped in-flight operations, bounded restore and cross-tab lock waits, stage-aware progress, and a recoverable UI timeout. Retry stays disabled while the original SDK operation is unresolved, preventing duplicate sessions.
+- Added activity provenance and identity context to PerpsX operational telemetry, plus server-recorded beta/Rewards events and browser-reported session, funding, order and observed position changes. Dashboard rows display their source; wallet-matched browser telemetry is explicitly not venue verification.
+- Added 12-month raw activity retention with anonymous daily aggregates, a protected daily retention job, and updated privacy/runbook disclosures. Team user lists and profile drill-down now require an operator role and are audited.
+- Receipt totals are unavailable unless Perps builder attribution is active and the dedicated collector is configured with a fresh, clean REST reconciliation. PerpsX fees remain at zero.
+- Team dashboard operators can optionally choose a custom private invite code using 12–32 letters or numbers (hyphens allowed); leaving it blank keeps secure random code generation. Custom codes remain limited-use, expiring, rate-limited and one-time displayed.
+- Split slow Team dashboard data into separately authenticated endpoints and load it only when its section is opened. Defer noninitial dashboard panels into separate bundles to reduce initial client work.
+- Suppressed the trading-session expiry indicator on `/admin`, where dashboard access uses its separate team-wallet signature flow.
+- Removed the stale global operations notice from the Production Edge Config; current operational pause flags were left intact.
+- Made `/admin` wallet sign-in actionable and separated it from Polymarket trading-session setup. The dashboard now explains connection and verification states and offers signer recovery.
 - Set the PerpsX Perps builder fee to zero and disabled new PerpsX builder attribution. Polymarket's own fees and network costs remain unchanged.
 - Paused Rewards trading-volume points and trading-based referral credits during the private beta until fills can be independently matched to the wallet claiming them. The server fails closed, browser syncing is off by default, and existing Rewards records remain unchanged.
 - Reuse an unexpired Polymarket trading session when users sign out and back in on the same browser. Renewal is no longer triggered by a background timer; users can renew from the session indicator, or approve a new session after expiry. Added an explicit per-browser revoke action in Settings → Privacy.
@@ -36,6 +96,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ### Added
 
+- Local/unreleased: beta admissions now receive three separate single-use invite codes. KOL campaigns can issue expiring one-use code batches, export codes once as CSV, disable unused codes, and track resulting admissions separately from tracking clicks and Rewards joins. Tracking links alone do not grant access.
 - Refined the private invite screen with a separated brand/status hierarchy, a compact market-category overview, and a side-by-side access card at tablet widths so the wallet and code flow is easier to find.
 - Deployed the invite-only beta gate to production with verified Privy identity, private invite-code controls in `/admin`, optional controlled referrals and recovery access for revoked users. Production remains invite-only; authenticated invite redemption and operator actions still require a wallet-signing smoke check.
 - Extended account data export and deletion to cover beta identity, access entitlement, invite redemption and referral allowance. Erasure removes the Privy link, access, allowance and referral code while preserving pseudonymous redemption receipts and immutable security audit history; both server sign-in cookies are cleared. Requires schema migration 11 before deployment.
@@ -152,4 +213,5 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Polymarket Perps trading interface: markets, order entry with TP/SL, positions, portfolio, wallet and history.
 - Wallet login with Privy and Perps session management.
 - Local CLOB API for development.
+- 2026-10-26: Fixed the mobile session indicator getting stuck at “Checking session…” after the wallet signer client timed out. The header now exposes a wallet retry action. Focused tests (19), web typecheck, and diff check passed; live wallet-browser recovery remains to be verified.
 - 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass; merged to `master` as `326a3bd`. Vercel deployment is blocked by an overdue team balance; the public URL remains disabled and migration v8 has not run there.

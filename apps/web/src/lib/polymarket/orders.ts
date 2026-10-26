@@ -44,9 +44,25 @@ function priceDirection(side: 'buy' | 'sell'): RoundingDirection {
 
 /** 32-char lowercase hex client order id (docs: optional tracking id). */
 export function newClientOrderId(): string {
-  const id = crypto.randomUUID().replace(/-/g, '');
+  // Older mobile wallet browsers may implement Web Crypto without the newer
+  // randomUUID helper. Keep the same UUIDv4 entropy/format via getRandomValues
+  // so an unsupported convenience API cannot prevent order submission.
+  const cryptoApi = globalThis.crypto;
+  if (!cryptoApi?.getRandomValues) {
+    throw new TradingError('Secure random number generation is unavailable', 'UNKNOWN');
+  }
+  const id = typeof cryptoApi.randomUUID === 'function'
+    ? cryptoApi.randomUUID().replace(/-/g, '')
+    : uuidV4FromRandomValues(cryptoApi);
   // Docs: `client order id cannot be all zeros`.
   return /^0+$/.test(id) ? newClientOrderId() : id;
+}
+
+function uuidV4FromRandomValues(cryptoApi: Crypto): string {
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /**

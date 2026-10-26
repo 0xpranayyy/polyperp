@@ -486,6 +486,54 @@ export const MIGRATIONS: Migration[] = [
         on conflict (user_id) do nothing;
     `,
   },
+  {
+    version: 13,
+    name: 'activity provenance, event identities and anonymous retention aggregates',
+    sql: `
+      alter table activity_events drop constraint if exists activity_events_type_check;
+      alter table activity_events add constraint activity_events_type_check check (type in (
+        'wallet_connected','session_opened','session_renewed','session_failed',
+        'invite_created','invite_redeemed','access_granted','access_revoked','rewards_joined',
+        'order_placed','order_failed','order_filled','order_cancelled',
+        'position_opened','position_updated','position_closed',
+        'deposit_started','deposit','deposit_failed','withdrawal_started','withdrawal','withdrawal_failed',
+        'reward_earned','referral_joined','integration_health'
+      ));
+      alter table activity_events add column if not exists source text not null default 'browser_reported'
+        check (source in ('browser_reported','app_server'));
+      alter table activity_events add column if not exists identity_kind text not null default 'anonymous'
+        check (identity_kind in ('anonymous','wallet_claimed','wallet_matched'));
+      alter table activity_events add column if not exists event_id text;
+      alter table activity_events add column if not exists received_at timestamptz not null default now();
+      update activity_events set identity_kind = case when address is null then 'anonymous' when verified then 'wallet_matched' else 'wallet_claimed' end;
+      update activity_events set event_id = 'legacy:' || id::text where event_id is null;
+      alter table activity_events alter column event_id set not null;
+      create unique index if not exists activity_events_event_id on activity_events(event_id);
+      create index if not exists activity_events_source_at on activity_events(source, at desc);
+      create index if not exists activity_events_retention on activity_events(at) where address is not null;
+
+      -- Only coarse, non-wallet-linked dimensions survive the 12-month raw-event window.
+      create table if not exists activity_aggregate_daily (
+        day date not null,
+        source text not null check (source in ('browser_reported','app_server','polymarket_receipt')),
+        type text not null,
+        dimension_key text not null,
+        market text,
+        side text,
+        event_count bigint not null check (event_count >= 0),
+        notional_usd numeric(38,2) not null check (notional_usd >= 0),
+        updated_at timestamptz not null default now(),
+        primary key (day, source, type, dimension_key)
+      );
+      create index if not exists activity_aggregate_daily_day on activity_aggregate_daily(day desc);
+      create table if not exists activity_retention_state (
+        singleton boolean primary key default true check (singleton),
+        last_run_at timestamptz,
+        last_deleted integer not null default 0 check (last_deleted >= 0)
+      );
+      insert into activity_retention_state (singleton) values (true) on conflict (singleton) do nothing;
+    `,
+  },
 ];
 
 export interface MigrationResult {

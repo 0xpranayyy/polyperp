@@ -57,7 +57,7 @@ export async function dbStats(db: Db): Promise<DbStats> {
     "select count(*) as total, count(*) filter (where joined_at > now() - interval '7 days') as recent from rewards_accounts");
   const [fills] = await db.query<{ traders: string | number; volume: string | number | null }>(
     `select count(distinct address) as traders, coalesce(sum(notional_usd), 0) as volume
-     from activity_events where type = 'order_filled'
+     from activity_events where source = 'browser_reported' and type = 'order_filled'
        and at > now() - interval '7 days' and at <= now()`);
   const [sync] = await db.query<{ wallets: string | number }>('select count(distinct address) as wallets from user_prefs');
   return {

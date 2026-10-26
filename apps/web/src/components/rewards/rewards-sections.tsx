@@ -3,10 +3,67 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { Check, Copy } from 'lucide-react';
+import { ArrowRight, Check, Copy, Share2, Ticket } from 'lucide-react';
 import { REWARDS_CONFIG, TIERS } from '@polyperp/shared';
 import { Card, EmptyState, Skeleton, Tabs } from '@/components/ui';
-import { rewardsApi, shortAddress, useRewardsStore, type LeaderboardRow, type RewardsProfile } from '@/lib/rewards-client';
+import { rewardsApi, rewardsReferralUrl, shortAddress, useRewardsStore, type LeaderboardRow, type RewardsProfile } from '@/lib/rewards-client';
+
+export function RewardsReferralCard({ profile }: { profile: RewardsProfile }) {
+  const [notice, setNotice] = useState('');
+  const referralUrl = () => rewardsReferralUrl(window.location.origin, profile.referralCode);
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(referralUrl());
+      setNotice('Rewards referral link copied. It does not grant private-beta access.');
+    } catch {
+      setNotice('Could not copy the link. Select the referral code below and share it manually.');
+    }
+  };
+
+  const shareLink = async () => {
+    const url = referralUrl();
+    if (typeof navigator.share !== 'function') {
+      await copyLink();
+      return;
+    }
+    try {
+      await navigator.share({ title: 'PerpsX Rewards', text: 'Join PerpsX Rewards with my referral link.', url });
+      setNotice('Rewards referral link shared. Beta access still requires a separate invite code.');
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) setNotice('Could not share the link. You can copy it instead.');
+    }
+  };
+
+  return (
+    <Card className="!p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.035] text-text-muted">
+          <Share2 aria-hidden="true" size={17} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">Invite traders</h2>
+          <p className="mt-1 text-xs leading-relaxed text-text-muted">Rewards referral link. It tracks Rewards enrollment and does not unlock the private beta.</p>
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-black/20 p-2.5">
+        <code className="min-w-0 flex-1 break-all px-1 font-mono text-sm text-white">{profile.referralCode}</code>
+        <button type="button" onClick={() => void copyLink()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-white hover:bg-white/[0.05] focus-ring">
+          <Copy aria-hidden="true" size={14} /> Copy link
+        </button>
+        <button type="button" onClick={() => void shareLink()} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-medium text-white hover:bg-white/[0.05] focus-ring">
+          <Share2 aria-hidden="true" size={14} /> Share
+        </button>
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4">
+        <div><dt className="text-xs text-text-muted">Rewards sign-ups</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count.toLocaleString()}</dd></div>
+        <div><dt className="text-xs text-text-muted">Referral points recorded</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</dd></div>
+      </dl>
+      <p className="mt-3 text-[11px] leading-relaxed text-text-dim">Trading-based referral credits are paused. Existing recorded points remain unchanged. To grant beta access, share a single-use code from Profile.</p>
+      {notice && <p className="mt-3 text-xs text-text-muted" role="status" aria-live="polite">{notice}</p>}
+    </Card>
+  );
+}
 
 export const TIER_COLORS: Record<string, string> = {
   bronze: '#d79a5b',
@@ -140,49 +197,22 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
   );
 }
 
-export function ReferralCard({ profile }: { profile: RewardsProfile }) {
-  const [copied, setCopied] = useState(false);
-  // Built after mount: reading window during render made the server and client HTML differ.
-  const [origin, setOrigin] = useState('');
-  useEffect(() => { setOrigin(window.location.origin); }, []);
-  const link = origin ? `${origin}/?ref=${profile.referralCode}` : '';
-  const copy = async () => {
-    if (!link) return;
-    try {
-      await navigator.clipboard.writeText(link);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch { /* clipboard blocked; the link is still selectable */ }
-  };
+export function BetaInvitesCard() {
   return (
-    <Card className="!p-5">
-      <h2 className="text-sm font-semibold mb-1">Invite traders</h2>
-      <p className="text-xs text-text-muted mb-4">
-        You can share your referral link during the private beta. Trading-based referral credits are paused until fill ownership can be verified.
-      </p>
-      <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-2 pl-3 pr-1 py-1">
-        <code className="flex-1 min-w-0 truncate text-xs text-text-muted select-all">{link || profile.referralCode}</code>
-        <button type="button" onClick={copy} aria-label="Copy referral link" disabled={!link}
-          className="flex items-center gap-1 rounded-[calc(var(--radius-control)-4px)] border border-white/[0.12] px-2.5 py-1.5 text-xs font-medium text-white hover:bg-white/[0.06] disabled:opacity-40 focus-ring">
-          {copied ? <Check aria-hidden="true" size={12} /> : <Copy aria-hidden="true" size={12} />}{copied ? 'Copied' : 'Copy'}
-        </button>
-      </div>
-      <p className="sr-only" aria-live="polite">{copied ? 'Referral link copied' : ''}</p>
-      <dl className="mt-5 grid grid-cols-3 gap-4">
-        <div>
-          <dt className="text-xs text-text-muted">Joined with your code</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-text-muted">Recorded points</dt>
-          <dd className="mt-1 text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-text-muted">Your code</dt>
-          <dd className="mt-1 font-mono text-lg tabular-nums">{profile.referralCode}</dd>
-        </div>
-      </dl>
-    </Card>
+    <Link href="/profile#beta-invites" className="surface-card surface-card--interactive group flex h-full items-center justify-between gap-4 rounded-[var(--radius-panel)] border border-border p-5 focus-ring">
+      <span className="flex min-w-0 items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-lime-300/20 bg-lime-300/[0.06] text-lime-200">
+          <Ticket aria-hidden="true" size={18} />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-white">Beta invites</span>
+          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage single-use access codes in Profile. These grant beta access; the Rewards referral link above does not.</span>
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-lime-200 transition-colors group-hover:text-white">
+        View codes <ArrowRight aria-hidden="true" size={14} />
+      </span>
+    </Link>
   );
 }
 
@@ -271,8 +301,8 @@ export function Leaderboard() {
       ) : rows.length === 0 ? (
         <EmptyState title="No ranked traders yet" description="Place a trade to claim the top spot this week." />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <div className="data-table-scroll">
+          <table className="data-table w-full text-sm">
             <caption className="sr-only">{scope === 'season' ? 'This week' : 'All-time'} rewards leaderboard</caption>
             <thead>
               <tr className="text-left text-micro uppercase tracking-wider text-text-dim">
@@ -376,7 +406,7 @@ export function HowPointsWork() {
           <li>Trading-volume point sync is paused during the private beta. Polymarket&apos;s public trade record does not identify the wallet that made a fill.</li>
         </ul>
         <div>
-          <table className="w-full text-sm">
+          <table className="data-table w-full text-sm">
             <caption className="sr-only">Tiers</caption>
             <thead>
               <tr className="text-left text-micro uppercase tracking-wider text-text-dim">

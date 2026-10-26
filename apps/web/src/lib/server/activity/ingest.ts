@@ -5,11 +5,19 @@ import type { Db } from '../rewards/db';
  * is validated here; anything unexpected drops the single event, never the
  * batch. Retried reports are no-ops through `ref`.
  */
-export const ACTIVITY_TYPES = ['wallet_connected', 'order_placed', 'order_failed', 'order_filled', 'order_cancelled', 'position_closed', 'deposit', 'withdrawal'] as const;
+export const ACTIVITY_TYPES = [
+  'wallet_connected', 'session_opened', 'session_renewed', 'session_failed',
+  'invite_created', 'invite_redeemed', 'access_granted', 'access_revoked', 'rewards_joined',
+  'order_placed', 'order_failed', 'order_filled', 'order_cancelled',
+  'position_opened', 'position_updated', 'position_closed',
+  'deposit_started', 'deposit', 'deposit_failed', 'withdrawal_started', 'withdrawal', 'withdrawal_failed',
+  'reward_earned', 'referral_joined', 'integration_health',
+] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
 
 export interface ActivityInput {
   type: ActivityType;
+  eventId?: string;
   ref?: string;
   market?: string;
   side?: string;
@@ -21,6 +29,7 @@ export interface ActivityInput {
 export const MAX_BATCH = 25;
 const MAX_AGE_MS = 24 * 3_600_000;
 const SIDES = new Set(['buy', 'sell', 'long', 'short']);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** One raw event from the browser, or null when it is not acceptable. */
 export function parseActivity(raw: unknown, now = Date.now()): ActivityInput | null {
@@ -28,6 +37,10 @@ export function parseActivity(raw: unknown, now = Date.now()): ActivityInput | n
   const r = raw as Record<string, unknown>;
   if (typeof r.type !== 'string' || !(ACTIVITY_TYPES as readonly string[]).includes(r.type)) return null;
   const out: ActivityInput = { type: r.type as ActivityType };
+  if (r.eventId != null) {
+    if (typeof r.eventId !== 'string' || !UUID.test(r.eventId)) return null;
+    out.eventId = r.eventId.toLowerCase();
+  }
   if (r.ref != null) {
     if (typeof r.ref !== 'string' || !/^[A-Za-z0-9:_.-]{1,120}$/.test(r.ref)) return null;
     out.ref = r.ref;
@@ -63,16 +76,28 @@ export function parseActivity(raw: unknown, now = Date.now()): ActivityInput | n
  * that wallet.
  */
 export async function recordActivity(db: Db, address: string | null, verified: boolean, events: ActivityInput[], now = Date.now()): Promise<number> {
+  return insertActivity(db, address, verified, events, now, 'browser_reported');
+}
+
+/** Trusted first-party lifecycle event; clients cannot choose this source. */
+export async function recordAppActivity(db: Db, event: ActivityInput, address: string | null = null, now = Date.now()): Promise<number> {
+  return insertActivity(db, address, address !== null, [event], now, 'app_server');
+}
+
+async function insertActivity(db: Db, address: string | null, verified: boolean, events: ActivityInput[], now: number, source: 'browser_reported' | 'app_server'): Promise<number> {
   const a = address?.toLowerCase() ?? null;
   if (a != null && !/^0x[0-9a-f]{40}$/.test(a)) throw new Error('bad address');
   let stored = 0;
   for (const e of events.slice(0, MAX_BATCH)) {
     const at = new Date(e.at ?? now);
     const rows = await db.query(
-      `insert into activity_events (at, day, type, address, verified, ref, market, side, notional_usd, reason)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) on conflict (ref) do nothing returning id`,
+      `insert into activity_events
+       (at, day, type, address, verified, ref, market, side, notional_usd, reason, source, identity_kind, event_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+       on conflict do nothing returning id`,
       [at, at.toISOString().slice(0, 10), e.type, a, verified && a != null, e.ref ? `${a ?? 'anon'}:${e.ref}` : null,
-        e.market ?? null, e.side ?? null, e.notionalUsd ?? null, e.reason ?? null]);
+        e.market ?? null, e.side ?? null, e.notionalUsd ?? null, e.reason ?? null, source,
+        a == null ? 'anonymous' : verified ? 'wallet_matched' : 'wallet_claimed', e.eventId ?? crypto.randomUUID()]);
     stored += rows.length;
   }
   return stored;

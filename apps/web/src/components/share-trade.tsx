@@ -7,10 +7,13 @@ import { fmtPrice } from '@/lib/format-market';
 import { CARD_H, CARD_W, cardModel, drawCard, type CardInput } from '@/lib/pnl-card';
 import { shortAddress, useRewardsStore } from '@/lib/rewards-client';
 import { pushToast } from '@/lib/toast-store';
+import { useStore } from '@/lib/store';
+import { usePolymarketProfile } from '@/lib/use-polymarket-profile-image';
 import { Button } from '@/components/ui';
 import { Dialog } from '@/components/ui/dialog';
 
 const HIDE_KEY = 'px_share_hide_amounts';
+const HIDE_IDENTITY_KEY = 'px_share_hide_identity';
 
 let markImage: Promise<HTMLImageElement | null> | null = null;
 /** The PerpsX app icon, loaded once; the card is drawn without it if it fails. */
@@ -34,19 +37,30 @@ function shareLink(market: Market, referralCode: string | null): string {
 export function ShareTradeButton({ market, card, compact = true }: { market: Market; card: CardInput; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [hide, setHide] = useState(false);
+  const [hideIdentity, setHideIdentity] = useState(false);
   const [copied, setCopied] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const referralCode = useRewardsStore((s) => s.profile?.referralCode ?? null);
-  const traderAddress = useRewardsStore((s) => s.address);
+  // Rewards may be signed in with a different cookie/session. Share identity
+  // must follow the current authenticated PerpsX signer and mapped account.
+  const traderAddress = useStore((s) => s.token);
+  const polymarketProfile = usePolymarketProfile(traderAddress);
   const dp = market.priceDecimals ?? 2;
 
-  useEffect(() => { try { setHide(localStorage.getItem(HIDE_KEY) === '1'); } catch { /* storage unavailable */ } }, []);
+  useEffect(() => {
+    try {
+      setHide(localStorage.getItem(HIDE_KEY) === '1');
+      setHideIdentity(localStorage.getItem(HIDE_IDENTITY_KEY) === '1');
+    } catch { /* storage unavailable */ }
+  }, []);
 
   const link = useMemo(() => (open ? shareLink(market, referralCode) : ''), [open, market, referralCode]);
   const model = useMemo(() => cardModel(market.displaySymbol ?? market.symbol, card, {
     hideAmounts: hide, fmtPrice: (n) => fmtPrice(n, dp),
-    site: new URL(link || window.location.origin).host, trader: traderAddress ? shortAddress(traderAddress) : null, referralCode,
-  }), [market, card, hide, dp, link, traderAddress, referralCode]);
+    site: new URL(link || window.location.origin).host,
+    trader: hideIdentity || !traderAddress ? null : polymarketProfile?.username ?? shortAddress(traderAddress),
+    referralCode,
+  }), [market, card, hide, hideIdentity, dp, link, traderAddress, polymarketProfile?.username, referralCode]);
 
   useEffect(() => {
     if (!open) return;
@@ -108,6 +122,11 @@ export function ShareTradeButton({ market, card, compact = true }: { market: Mar
           <input type="checkbox" className="h-4 w-4 accent-white" checked={hide}
             onChange={(e) => { setHide(e.target.checked); try { localStorage.setItem(HIDE_KEY, e.target.checked ? '1' : '0'); } catch { /* storage unavailable */ } }} />
           Hide dollar amounts
+        </label>
+        <label className="flex min-h-11 items-center gap-2 text-sm text-text-muted md:min-h-0">
+          <input type="checkbox" className="h-4 w-4 accent-white" checked={hideIdentity}
+            onChange={(e) => { setHideIdentity(e.target.checked); try { localStorage.setItem(HIDE_IDENTITY_KEY, e.target.checked ? '1' : '0'); } catch { /* storage unavailable */ } }} />
+          Hide trader identity
         </label>
         <p className="mt-1 truncate text-xs text-text-dim">{referralCode ? 'Includes your referral link: ' : 'Link: '}{link}</p>
         <div className="mt-4 flex flex-wrap gap-2">

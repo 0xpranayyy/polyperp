@@ -12,6 +12,7 @@ export interface Kpis {
   pageViews: number;
   walletsConnected: number;
   activeTraders: number;
+  /** First order observed for these wallets in the retained event history. */
   firstObservedTraders: number;
   ordersPlaced: number;
   ordersFailed: number;
@@ -30,14 +31,14 @@ export interface ActivityOverview {
   since: string;
   windowEnd: string;
   generatedAt: string;
-  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
+  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; browserReportedEvents: number; serverRecordedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
   current: Kpis;
   previous: Kpis;
   series: SeriesPoint[];
   funnel: { step: string; value: number }[];
   failures: { reason: string; count: number }[];
   markets: { market: string; volume: number; fills: number; traders: number }[];
-  recent: { at: string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null }[];
+  recent: { at: string; type: string; source: 'browser_reported' | 'app_server'; identityKind: string; address: string | null; verified: boolean; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null }[];
   retention: { week: string; size: number; weeks: (number | null)[] }[];
   verifiedShare: number | null;
 }
@@ -71,7 +72,7 @@ async function kpis(db: Db, from: Date, to: Date): Promise<Kpis> {
   };
 }
 
-/** Full UTC bucket starts, oldest first, aligned with the complete KPI window. */
+/** Full UTC buckets that reconcile exactly to the selected KPI window. */
 export function bucketStarts(period: Period, now: number): Date[] {
   const { bucket, buckets } = PERIODS[period];
   const end = new Date(now);
@@ -115,19 +116,21 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
       `select market, sum(notional_usd) as volume, count(*) as fills, count(distinct address) as traders
        from activity_events where type = 'order_filled' and at >= $1 and at < $2 and market is not null
        group by market order by 2 desc nulls last limit 10`, [from, to]),
-    db.query<{ at: Date | string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notional_usd: unknown; reason: string | null }>(
-      'select at, type, address, verified, market, side, notional_usd, reason from activity_events order by at desc, id desc limit 40'),
+    db.query<{ at: Date | string; type: string; source: 'browser_reported' | 'app_server'; identity_kind: string; address: string | null; verified: boolean; market: string | null; side: string | null; notional_usd: unknown; reason: string | null }>(
+      'select at, type, source, identity_kind, address, verified, market, side, notional_usd, reason from activity_events order by at desc, id desc limit 40'),
     retentionCohorts(db, now),
     db.query<{ share: unknown }>(
-      `select case when count(*) = 0 then null else (count(*) filter (where verified))::float / count(*) end as share
-       from activity_events where at >= $1 and address is not null`, [from]),
-    db.query<{ latest_activity: Date | string | null; latest_page_view: Date | string | null; reported: unknown; wallet_events: unknown; unverified_wallet_events: unknown }>(
+      `select case when count(*) = 0 then null else (count(*) filter (where identity_kind = 'wallet_matched'))::float / count(*) end as share
+       from activity_events where source = 'browser_reported' and at >= $1 and at < $2 and address is not null`, [from, to]),
+    db.query<{ latest_activity: Date | string | null; latest_page_view: Date | string | null; reported: unknown; browser_reported: unknown; app_server: unknown; wallet_events: unknown; unverified_wallet_events: unknown }>(
       `select
          (select max(at) from activity_events) as latest_activity,
          (select max(hour) from page_views) as latest_page_view,
          (select count(*) from activity_events where at >= $1 and at < $2) as reported,
-         (select count(*) from activity_events where at >= $1 and at < $2 and address is not null) as wallet_events,
-         (select count(*) from activity_events where at >= $1 and at < $2 and address is not null and not verified) as unverified_wallet_events`, [from, to]),
+         (select count(*) from activity_events where source = 'browser_reported' and at >= $1 and at < $2) as browser_reported,
+         (select count(*) from activity_events where source = 'app_server' and at >= $1 and at < $2) as app_server,
+         (select count(*) from activity_events where source = 'browser_reported' and at >= $1 and at < $2 and address is not null) as wallet_events,
+         (select count(*) from activity_events where source = 'browser_reported' and at >= $1 and at < $2 and address is not null and identity_kind <> 'wallet_matched') as unverified_wallet_events`, [from, to]),
   ]);
 
   const key = (t: Date | string) => new Date(t).getTime();
@@ -143,6 +146,8 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
       latestActivityAt: freshness[0]?.latest_activity ? new Date(freshness[0].latest_activity).toISOString() : null,
       latestPageViewHour: freshness[0]?.latest_page_view ? new Date(freshness[0].latest_page_view).toISOString() : null,
       reportedEvents: n(freshness[0]?.reported),
+      browserReportedEvents: n(freshness[0]?.browser_reported),
+      serverRecordedEvents: n(freshness[0]?.app_server),
       walletEvents: n(freshness[0]?.wallet_events),
       unverifiedWalletEvents: n(freshness[0]?.unverified_wallet_events),
     },
@@ -160,7 +165,7 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
     ],
     failures: failures.map((r) => ({ reason: r.reason ?? 'unknown', count: n(r.c) })),
     markets: markets.map((m) => ({ market: m.market, volume: n(m.volume), fills: n(m.fills), traders: n(m.traders) })),
-    recent: recent.map((r) => ({ at: new Date(r.at).toISOString(), type: r.type, address: r.address, verified: r.verified, market: r.market, side: r.side, notionalUsd: r.notional_usd == null ? null : n(r.notional_usd), reason: r.reason })),
+    recent: recent.map((r) => ({ at: new Date(r.at).toISOString(), type: r.type, source: r.source, identityKind: r.identity_kind, address: r.address, verified: r.verified, market: r.market, side: r.side, notionalUsd: r.notional_usd == null ? null : n(r.notional_usd), reason: r.reason })),
     retention,
     verifiedShare: verified[0]?.share == null ? null : n(verified[0].share),
   };
@@ -172,21 +177,27 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
  * not happened yet.
  */
 export async function retentionCohorts(db: Db, now = Date.now(), weeksBack = 8): Promise<ActivityOverview['retention']> {
-  const rows = await db.query<{ cohort: string; offset: unknown; users: unknown }>(
-    `with firsts as (
-       select address, date_trunc('week', min(at) at time zone 'UTC') as cohort
-       from activity_events where address is not null group by address
-     ), weeks as (
-       select distinct address, date_trunc('week', at at time zone 'UTC') as wk
-       from activity_events where address is not null
-     )
-     select to_char(f.cohort, 'YYYY-MM-DD') as cohort, ((extract(epoch from w.wk - f.cohort) / 604800)::int) as "offset", count(distinct w.address) as users
-     from firsts f join weeks w using (address)
-     where f.cohort >= date_trunc('week', ($1::timestamptz) at time zone 'UTC') - interval '${weeksBack - 1} weeks'
-     group by f.cohort, 2`, [new Date(now)]);
   const thisWeek = new Date(now);
   thisWeek.setUTCHours(0, 0, 0, 0);
   thisWeek.setUTCDate(thisWeek.getUTCDate() - ((thisWeek.getUTCDay() + 6) % 7));
+  const cohortFrom = new Date(thisWeek.getTime() - (weeksBack - 1) * 7 * 86_400_000);
+  const rows = await db.query<{ cohort: string; offset: unknown; users: unknown }>(
+    `with candidate_wallets as materialized (
+       select distinct address from activity_events
+       where address is not null and at >= $1 and at <= $2
+     ), firsts as (
+       select e.address, date_trunc('week', min(e.at) at time zone 'UTC') as cohort
+       from activity_events e join candidate_wallets c using (address)
+       group by e.address
+     ), weeks as (
+       select distinct address, date_trunc('week', at at time zone 'UTC') as wk
+       from activity_events
+       where address is not null and at >= $1 and at <= $2
+     )
+     select to_char(f.cohort, 'YYYY-MM-DD') as cohort, ((extract(epoch from w.wk - f.cohort) / 604800)::int) as "offset", count(distinct w.address) as users
+     from firsts f join weeks w using (address)
+     where f.cohort >= $1::date and f.cohort < ($2::date + interval '1 week')
+     group by f.cohort, 2`, [cohortFrom, new Date(now)]);
   const byCohort = new Map<string, Map<number, number>>();
   for (const r of rows) {
     const k = r.cohort;

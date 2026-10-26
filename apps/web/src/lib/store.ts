@@ -17,9 +17,14 @@ interface AppState {
   sessionSyncingSigner: string | null;
   sessionSyncStage: 'verifying_access' | 'preparing_wallet' | 'restoring_session' | 'finishing_sign_in' | null;
   setSessionSyncing: (syncing: boolean, signer?: string, stage?: AppState['sessionSyncStage']) => void;
+  /** Prevent automatic auth sync from silently undoing an explicit user logout. */
+  authSyncPausedFor: string | null;
+  setAuthSyncPausedFor: (identity: string | null) => void;
   /** A new signer needs a Polymarket wallet created before a session can open. */
   walletSetupRequired: boolean;
   setWalletSetupRequired: (v: boolean) => void;
+  walletSetupDismissedFor: string | null;
+  setWalletSetupDismissedFor: (signer: string | null) => void;
   wallet: Wallet | null;
   markets: Market[];
   positions: Position[];
@@ -70,6 +75,8 @@ export const useStore = create<AppState>()(
       sessionSyncing: false,
       sessionSyncingSigner: null,
       sessionSyncStage: null,
+      authSyncPausedFor: null,
+      setAuthSyncPausedFor: (identity) => set({ authSyncPausedFor: identity }),
       setSessionSyncing: (syncing, signer, stage) => set((state) => {
         const normalized = signer?.toLowerCase() ?? null;
         if (!syncing && normalized && state.sessionSyncingSigner !== normalized) return state;
@@ -81,6 +88,8 @@ export const useStore = create<AppState>()(
       }),
       walletSetupRequired: false,
       setWalletSetupRequired: (v) => set({ walletSetupRequired: v }),
+      walletSetupDismissedFor: null,
+      setWalletSetupDismissedFor: (signer) => set({ walletSetupDismissedFor: signer?.toLowerCase() ?? null }),
       wallet: null,
       markets: [],
       positions: [],
@@ -129,7 +138,19 @@ export const useStore = create<AppState>()(
         void import('@/lib/polymarket/session').then(({ closePolymarketSession }) => {
           void closePolymarketSession();
         });
-        set({ token: null, user: null, wallet: null, positions: [], recentFills: [] });
+        set({
+          token: null,
+          user: null,
+          wallet: null,
+          positions: [],
+          recentFills: [],
+          pendingOrders: [],
+          walletSetupRequired: false,
+          walletSetupDismissedFor: null,
+          sessionSyncing: false,
+          sessionSyncingSigner: null,
+          sessionSyncStage: null,
+        });
       },
 
       refreshUser: async () => {
@@ -184,6 +205,7 @@ export const useStore = create<AppState>()(
         try {
           const fills = await api.getFills(token);
           set({ recentFills: fills });
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('perpsx:fills'));
           // Catches fills that happened while no tab was open to see them live.
           const markets = get().markets;
           trackFills(token, fills, (f) => markets.find((m) => m.id === f.marketId)?.symbol ?? f.marketId);

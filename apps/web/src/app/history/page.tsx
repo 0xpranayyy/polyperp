@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { Download, Percent, Receipt, RefreshCw, Search } from 'lucide-react';
@@ -17,6 +18,7 @@ import { AccountPageGate } from '@/components/account-page-gate';
 import { Button, Card, EmptyState, PageHeader, Skeleton, Tabs } from '@/components/ui';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { TradeJournal } from '@/components/account/trade-journal';
+import { AccountActivityTabs } from '@/components/account/account-activity-tabs';
 
 const PAGE = 100;
 type SideFilter = 'all' | 'buy' | 'sell';
@@ -34,9 +36,13 @@ function groupByDay<T extends { timestamp: string }>(rows: T[]): { day: string; 
 
 export default function HistoryPage() {
   const account = useAccountData();
+  const searchParams = useSearchParams();
   // Debounced: live ticks must not re-render a long history list.
   const markets = useStableMarkets(5_000);
   const [tab, setTab] = useState<'fills' | 'funding' | 'journal'>('fills');
+  useEffect(() => {
+    setTab(searchParams.get('tab') === 'funding' ? 'funding' : 'fills');
+  }, [searchParams]);
   const [fills, setFills] = useState<Fill[]>([]);
   const [funding, setFunding] = useState<FundingPayment[]>([]);
   const [fundingRange, setFundingRange] = useState<FundingRange>('30d');
@@ -197,6 +203,8 @@ export default function HistoryPage() {
             )}
           </>}
         />
+
+        <AccountActivityTabs active={tab === 'funding' ? 'funding' : 'history'} />
 
         {/* Summary of whatever the filters currently show. */}
         <Card padding={false} className="mb-4">

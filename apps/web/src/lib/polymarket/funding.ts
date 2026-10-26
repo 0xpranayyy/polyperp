@@ -3,7 +3,47 @@ import { IndeterminateResultError } from '@/lib/retry';
 
 const MIN_DEPOSIT_PUSD = 10;
 
+/** Polymarket Perps collateral deposit spender on Polygon (SDK production config). */
+export const PERPS_DEPOSIT_ADDRESS = '0xdca4af75705dbb50f62437045aff9921947917d2' as const;
+
 export { MIN_DEPOSIT_PUSD };
+
+export type DirectFundingAttempt = {
+  wallet: string;
+  kind: 'deposit' | 'withdraw';
+  amountBase: string;
+  startedAt: number;
+  reference?: string;
+};
+
+const directAttemptKey = (wallet: string, kind: DirectFundingAttempt['kind']) =>
+  `perpsx:direct-funding:${wallet.toLowerCase()}:${kind}`;
+const directAttemptFallback = new Map<string, DirectFundingAttempt>();
+
+/** Browser-local guard for a signed direct Perps funding request with unknown status. */
+export function getDirectFundingAttempt(wallet: string, kind: DirectFundingAttempt['kind']): DirectFundingAttempt | null {
+  const key = directAttemptKey(wallet, kind);
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return directAttemptFallback.get(key) ?? null;
+    const value = JSON.parse(raw) as DirectFundingAttempt;
+    return value.wallet?.toLowerCase() === wallet.toLowerCase()
+      && value.kind === kind && Number.isFinite(value.startedAt) && /^\d+$/.test(value.amountBase)
+      ? value : directAttemptFallback.get(key) ?? null;
+  } catch { return directAttemptFallback.get(key) ?? null; }
+}
+
+export function saveDirectFundingAttempt(attempt: DirectFundingAttempt): void {
+  const key = directAttemptKey(attempt.wallet, attempt.kind);
+  directAttemptFallback.set(key, attempt);
+  try { localStorage.setItem(key, JSON.stringify(attempt)); } catch { /* retain the guard for this page lifetime */ }
+}
+
+export function clearDirectFundingAttempt(wallet: string, kind: DirectFundingAttempt['kind']): void {
+  const key = directAttemptKey(wallet, kind);
+  directAttemptFallback.delete(key);
+  try { localStorage.removeItem(key); } catch { /* storage may be unavailable */ }
+}
 
 /** User-facing deposit/withdraw errors aligned with Polymarket Perps funding docs. */
 export function normalizeFundingError(err: unknown, kind: 'deposit' | 'withdraw' = 'deposit'): Error {
@@ -85,4 +125,16 @@ export function validateWithdrawAmount(amount: number, available: number) {
       'VALIDATION',
     );
   }
+}
+
+/** Check before prompting and grant only the pUSD allowance needed for this deposit. */
+export async function ensureExactAllowance(
+  required: bigint,
+  readAllowance: () => Promise<bigint>,
+  approve: (amount: bigint) => Promise<void>,
+): Promise<boolean> {
+  if (required <= BigInt(0)) throw new Error('Approval amount must be positive');
+  if (await readAllowance() >= required) return false;
+  await approve(required);
+  return true;
 }

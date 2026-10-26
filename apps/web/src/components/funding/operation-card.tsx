@@ -70,7 +70,7 @@ export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: F
           <p className="text-sm font-medium">{title}</p>
           <p className="mt-0.5 text-xs text-text-dim">{new Date(op.createdAt).toLocaleString()}</p>
         </div>
-        {(finished || op.stage === 'failed') && !op.action && (
+        {(finished || op.stage === 'failed') && !op.action && !op.needsCheck && (
           <button type="button" aria-label="Dismiss" onClick={() => useFundingOps.getState().remove(op.id)}
             className="hit-44 rounded p-1 text-text-dim hover:text-white focus-ring"><X aria-hidden="true" size={14} /></button>
         )}
@@ -110,7 +110,7 @@ export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: F
         {op.needsCheck && (
           <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(async () => {
             const { found } = await reconcile(deps, op.id);
-            setNote(found ? 'Found it. Tracking resumed.' : 'No record of that step was found. Check your wallet before trying again.');
+            setNote(found ? 'Found it. Tracking resumed.' : 'No matching confirmation yet. Tracking remains locked to prevent a duplicate transfer. Do not send again; check later or contact support.');
           })}>Check status</Button>
         )}
 

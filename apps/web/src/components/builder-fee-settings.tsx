@@ -31,8 +31,8 @@ export function BuilderFeeSettingsSection() {
   };
 
   const status = !token ? 'Connect your wallet to see your approval.'
-    : approved === true ? `Approved. Filled orders pay ${rate} to PerpsX on top of Polymarket's fee.`
-    : approved === false && paid ? `You approved ${formatFeeRate(paid)} earlier, and new orders pay that rate. PerpsX now charges ${rate}: approve the new rate, or revoke.`
+    : approved === true ? `Approved up to ${formatFeeRate(paid ?? Number(settings.feeRate))}. Current filled orders pay ${rate} to PerpsX on top of Polymarket's fee.`
+    : approved === false && paid ? `You approved up to ${formatFeeRate(paid)} earlier, but the current PerpsX fee is ${rate}. Review and approve this higher fee, or revoke.`
     : approved === false ? (settings.required ? 'Not approved. New positions need this approval; closing never does.' : 'Not approved. Your orders do not pay the PerpsX fee.')
     : 'Checking your approval…';
 

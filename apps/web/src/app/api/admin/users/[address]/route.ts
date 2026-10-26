@@ -3,7 +3,8 @@ import { noStore, readJson } from '@/lib/server/rewards/http';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { RewardsError } from '@/lib/server/rewards/service';
 import { gateAdmin } from '@/lib/server/admin/auth';
-import { addNote, correctPoints, restrictWallet, unrestrictWallet, userProfile } from '@/lib/server/admin/users';
+import { addNote, correctPoints, restrictWallet, unrestrictWallet, userProfile, normalizeWallet } from '@/lib/server/admin/users';
+import { audit } from '@/lib/server/admin/controls';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -14,12 +15,15 @@ const fail = (e: unknown) => {
   throw e;
 };
 
-/** One wallet: activity, Rewards, email, notes and the team actions taken on it. */
+/** Operator-only wallet drill-down. Opening a profile is itself audited. */
 export async function GET(req: NextRequest, ctx: Ctx) {
-  const gate = await gateAdmin(req);
+  const gate = await gateAdmin(req, 'operator');
   if (!gate.ok) return gate.response;
   try {
-    return NextResponse.json(await userProfile(await rewardsDb(), (await ctx.params).address), { headers: noStore });
+    const db = await rewardsDb();
+    const address = normalizeWallet((await ctx.params).address);
+    await audit(db, gate.address, 'user_profile_view', { target: address });
+    return NextResponse.json(await userProfile(db, address), { headers: noStore });
   } catch (e) { return fail(e); }
 }
 

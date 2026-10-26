@@ -68,6 +68,8 @@ For any SEV1 or SEV2:
 
 **Production deploys are switched off in code until launch.** `apps/web/vercel.json` sets `git.deploymentEnabled` to `false` for `master` and `main`, so pushes and merges there do not deploy production. To release: remove that block in a reviewed pull request (or deploy deliberately with `vercel --prod`), with the owner's explicit go-ahead.
 
+Use `npm run deploy:production` for an intentional CLI release. Its preflight requires a clean named branch with an up-to-date pushed origin upstream, refreshes `origin/master`, requires the release to contain the latest `master` tip, and confirms that a READY Production deployment's recorded Git commit is included in that release. Otherwise it stops before uploading anything. Run `npm run preflight:production` to check without deploying. Do not use raw `vercel deploy --prod` for application releases because it bypasses these freshness and rollback guards. A deployment with no recorded Git commit or a release checkout that does not contain Production history must be reconciled through Git before the next deploy.
+
 1. Every change lands through a pull request with passing CI (lint, typecheck, tests, build, audit) and one approving review.
 2. Check the Vercel preview deployment of the pull request: landing, markets, `/trade/6`, wallet and settings, on desktop and a phone.
 3. Merge to `master`; Vercel deploys production.
@@ -100,6 +102,14 @@ For any SEV1 or SEV2:
 6. Before making a public or investor claim, validate one eligible attributed receipt using a separately approved test trader. A real trade moves funds; use a small amount and wallet only with explicit operator authorization. Confirm the receipt once in the UI and reconcile receipt fees with Polymarket's settled earnings summary. Do not turn on builder fees as part of this analytics setup.
 
 **Recovery.** If the worker is down, the dashboard marks the last REST sync stale. Restarting performs an overlapping backfill and a 90-day reconciliation; duplicate receipts are ignored by the primary key. For an authentication error, verify the builder account, proxy key and secret in the worker host, rotate credentials there if needed, then restart. Never paste credentials into chat or issue logs. If the 90-day reconciliation or summary comparison fails, treat the dashboard as incomplete and do not use it for revenue claims until reconciled.
+
+## Product activity retention and access
+
+- PerpsX browser telemetry is labeled `browser_reported`; a signed-in wallet match is identity context only, not proof of a Polymarket order or fill. Invite redemption/creation and operator access changes are recorded from server code as `app_server` events. Polymarket builder earnings remain a separate receipts ledger.
+- A daily Vercel Cron at 03:17 UTC runs `/api/cron/activity-retention` using `CRON_SECRET`. It rolls activity older than 12 months into `activity_aggregate_daily` grouped by UTC day, source, event type, market and side, without an address field, then deletes the raw event rows in the same transaction. Concurrent runs are serialized and repeatable.
+- Before releasing the additive schema migration, verify the Production database target and a restorable backup. After release, check the cron invocation and `activity_retention_state.last_run_at` / `last_deleted`; confirm expired identifiable rows are gone and aggregate rows contain no wallet identifiers. The endpoint returns 401 without the cron bearer secret.
+- `/admin` aggregates are available to dashboard viewers. The user list and individual wallet profiles are operator-only; opening either is written to the append-only admin audit log. Do not use browser-reported counts as exchange-wide totals or public traction claims without clear source and coverage qualification.
+- PerpsX keeps its builder fee at zero. Do not turn on a fee to generate receipts. Confirm with Polymarket whether it supports zero-fee builder attribution. Until an official answer and live verification exist, receipt-based totals remain unavailable when the attribution path or collector is inactive/stale.
 
 ## Backups
 

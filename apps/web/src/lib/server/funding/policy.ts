@@ -10,12 +10,13 @@
  *   POST /submit                                 — WALLET-CREATE or a signed WALLET batch
  */
 import { decodeFunctionData, erc20Abi, parseAbi, toFunctionSelector } from 'viem';
+import { PERPS_DEPOSIT_ADDRESS } from '@/lib/polymarket/funding';
 
 /** Deposit Wallet factory (docs: perps/fund-your-account, relayer submit `to`). */
 export const DEPOSIT_WALLET_FACTORY = '0x00000000000fb5c9adea0298d729a0cb3823cc07';
 /** pUSD collateral token and Perps deposit contract (docs: perps/fund-your-account). */
 export const PUSD = '0xc011a7e12a19f7b1f670d46f03b03f3342e82dfb';
-export const PERPS_DEPOSIT = '0xdca4af75705dbb50f62437045aff9921947917d2';
+export const PERPS_DEPOSIT = PERPS_DEPOSIT_ADDRESS;
 /** ERC-1155 position tokens: Conditional Tokens and the Position Manager. */
 export const CONDITIONAL_TOKENS = '0x4d97dcd97ec945f40cf65f87097ace5ea0476045';
 export const POSITION_MANAGER = '0x006f54f7f9a22e0000cc2ab60031000000ae9fef';

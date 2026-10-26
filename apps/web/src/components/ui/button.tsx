@@ -16,19 +16,21 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & ButtonOptions
 );
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-brand text-black hover:brightness-105',
-  secondary: 'bg-white/[0.04] text-white border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] hover:bg-white/[0.07] hover:border-white/[0.16]',
+  primary: 'bg-brand text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.28)] hover:brightness-105',
+  secondary: 'bg-white/[0.035] text-white border border-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.045)] hover:bg-white/[0.065] hover:border-white/[0.16]',
   ghost: 'bg-transparent text-text-muted hover:text-white hover:bg-white/[0.05]',
-  long: 'bg-gradient-to-b from-green/[0.16] to-green/[0.08] text-green border border-green/30 hover:from-green/[0.22] hover:to-green/[0.12] hover:border-green/45',
-  short: 'bg-gradient-to-b from-red/[0.16] to-red/[0.08] text-red border border-red/30 hover:from-red/[0.22] hover:to-red/[0.12] hover:border-red/45',
-  danger: 'bg-red text-black hover:brightness-110',
+  long: 'bg-green/[0.1] text-green border border-green/25 hover:bg-green/[0.15] hover:border-green/40',
+  short: 'bg-red/[0.1] text-red border border-red/25 hover:bg-red/[0.15] hover:border-red/40',
+  danger: 'bg-red text-black shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] hover:brightness-110',
   /** Solid side-coloured submit buttons for the order ticket. */
-  buy: 'bg-gradient-to-b from-[#1bf08a] to-green text-black font-semibold hover:brightness-105',
-  sell: 'bg-gradient-to-b from-[#ff6b6b] to-red text-white font-semibold hover:brightness-105',
+  buy: 'bg-green text-black font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.24)] hover:brightness-105',
+  sell: 'bg-red text-white font-semibold shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-105',
 };
 const sizes: Record<Size, string> = {
-  sm: 'h-8 px-3 text-xs',
-  md: 'h-10 px-4 text-sm',
+  // Compact controls keep their desktop density while remaining comfortable
+  // to tap on phones.
+  sm: 'h-11 px-3 text-xs md:h-8',
+  md: 'h-11 px-4 text-sm md:h-10',
   lg: 'h-12 px-6 text-[0.95rem]',
 };
 
@@ -39,7 +41,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     throw new Error('Button with iconOnly requires an aria-label.');
   }
   const classes = clsx(
-    'inline-flex items-center justify-center gap-2 font-medium rounded-[var(--radius-control)] transition-all duration-200 active:scale-[0.98]',
+    'inline-flex items-center justify-center gap-2 font-medium rounded-[var(--radius-control)] transition-[background-color,border-color,color,box-shadow,filter,transform] duration-150 active:scale-[0.985]',
     'disabled:opacity-40 disabled:cursor-not-allowed focus-ring',
     iconOnly && 'aspect-square !p-0',
     variants[variant], sizes[size], className,

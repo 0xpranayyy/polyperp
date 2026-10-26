@@ -60,6 +60,7 @@ export function PolymarketSessionSync() {
             const market = markets.find((m) => m.instrumentId === fill.instrumentId);
             trackFills(token, [sessionFillToFill(fill, market?.id ?? String(fill.instrumentId))], () => market?.symbol ?? String(fill.instrumentId));
           }
+          void refreshFills();
           void api.getSettings(token).then((settings) => {
             if (!settings.notifications.fillNotifications) return;
             for (const fill of event.payload) {
@@ -86,6 +87,7 @@ export function PolymarketSessionSync() {
           updateOrder(mapped);
           void refreshWallet();
           void refreshPositions();
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('perpsx:orders'));
           void refreshFills();
         }
       } catch (err) {

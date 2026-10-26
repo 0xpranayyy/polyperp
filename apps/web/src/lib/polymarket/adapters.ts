@@ -187,6 +187,8 @@ export function mapOrderStatus(raw: string, filled: number, total: number): Orde
     case 'expired':
     case 'position_closed':
     case 'position_flipped':
+    case 'sweep_cap_exceeded':
+    case 'resting_order_limit_exceeded':
       return partialOr('cancelled');
     case 'ioc_expired':
       return partialOr('cancelled');
@@ -200,7 +202,16 @@ export function mapOrderStatus(raw: string, filled: number, total: number): Orde
     case 'reduce_only_invalid':
     case 'reduce_only_expired':
     case 'reduce_only_invalid_at_trigger':
-      return 'rejected';
+    case 'below_min_notional':
+    case 'instrument_disabled':
+    case 'insufficient_margin_at_fill':
+    case 'mark_price_unavailable':
+      return partialOr('rejected');
+
+    // The status only says a prior action found a terminal order; it does not
+    // reveal whether that order filled, expired, or was cancelled.
+    case 'order_already_terminal':
+      return 'unknown';
 
     // Added 2026-09-27 for instrument delisting.
     case 'instrument_close_only':
@@ -234,6 +245,7 @@ export function perpsOrderToOrder(o: PerpsOrder, marketId: string): Order {
     postOnly: o.postOnly ?? false,
     reduceOnly: o.reduceOnly ?? false,
     status,
+    venueStatus: raw,
     clientOrderId: o.clientOrderId,
     sequence: 0,
     createdAt: new Date(Number(o.createdTimestamp)).toISOString(),
@@ -382,7 +394,9 @@ export function portfolioToWallet(portfolio: PerpsPortfolio): Wallet {
   const equity = num(portfolio.margin.totalAccountValue);
   const initialMargin = num(portfolio.margin.totalInitialMargin);
   const maintenanceMargin = num(portfolio.margin.totalMaintenanceMargin);
-  const positionValue = num(portfolio.margin.totalPositionValue);
+  const positionValue = portfolio.margin.totalPositionValue == null
+    ? undefined
+    : num(portfolio.margin.totalPositionValue);
   const withdrawable = num(portfolio.withdrawable);
 
   const orderMargin = p.availableOrderMargin != null

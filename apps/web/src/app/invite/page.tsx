@@ -2,10 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { ArrowRight, ArrowUpRight, CircleCheck, KeyRound, LoaderCircle, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CircleCheck, KeyRound, LoaderCircle, LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { Button, Card, Input } from '@/components/ui';
 import { BrandMark } from '@/components/brand/logo';
 import { setBetaClientStatus } from '@/lib/beta-client';
+import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
+import { inviteCodeFromInput } from '@/lib/invite-code-input';
+import { useAccountRecovery } from '@/hooks/use-account-recovery';
+import { useStore } from '@/lib/store';
 
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
 const MESSAGES: Record<string, string> = {
@@ -13,6 +17,7 @@ const MESSAGES: Record<string, string> = {
   invite_expired: 'That invite has expired. Ask the person who sent it for a current code.',
   invite_disabled: 'That invite has been disabled. Ask the PerpsX team for help.',
   invite_exhausted: 'That invite has reached its use limit. Ask for another code.',
+  rewards_referral_not_beta: 'That is a Rewards referral link. It tracks Rewards enrollment but does not grant private-beta access. Ask for a single-use beta invite link.',
   access_revoked: 'This PerpsX account has been revoked. You can still withdraw funds and reduce open positions.',
   beta_unavailable: 'Beta access could not be checked. Try again shortly.',
   rate_limited: 'Too many attempts. Wait a few minutes before trying again.',
@@ -20,6 +25,8 @@ const MESSAGES: Record<string, string> = {
 
 export default function InvitePage() {
   const { authenticated, ready, login } = usePrivy();
+  const { logoutOfPerpsX, disconnectWallet, switchWallet } = useAccountRecovery();
+  const appToken = useStore((store) => store.token);
   const [state, setState] = useState<State>('loading');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
@@ -93,14 +100,24 @@ export default function InvitePage() {
 
   useEffect(() => {
     if (state !== 'active') return;
-    window.location.assign('/trade/6');
+    window.location.assign(betaReturnPathFromLocation());
   }, [state]);
 
   const redeem = async () => {
-    if (!code.trim()) { setMessage('Enter the invite code you received.'); return; }
+    const rawInput = code.trim();
+    try {
+      const pastedUrl = new URL(rawInput, window.location.origin);
+      if (pastedUrl.searchParams.has('ref') && !pastedUrl.searchParams.has('code')) {
+        setMessage(MESSAGES.rewards_referral_not_beta);
+        return;
+      }
+    } catch { /* Treat non-URL input as a code below. */ }
+    const redeemableCode = inviteCodeFromInput(code);
+    if (!redeemableCode) { setMessage('Enter the invite code or paste the invite link you received.'); return; }
+    if (/^[A-HJ-NP-Z2-9]{7}$/i.test(redeemableCode)) { setMessage(MESSAGES.rewards_referral_not_beta); return; }
     setBusy(true); setMessage('');
     try {
-      const response = await fetch('/api/beta/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+      const response = await fetch('/api/beta/redeem', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: redeemableCode }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? 'beta_unavailable');
       setBetaClientStatus('active');
@@ -165,7 +182,7 @@ export default function InvitePage() {
                 {state === 'recovery' ? 'Account recovery' : state === 'active' ? 'Access confirmed' : 'Access by invitation'}
               </h2>
               <p className="mt-2 text-[13px] leading-5 text-text-muted sm:text-sm sm:leading-6">
-                {state === 'signed_out' ? 'Connect your wallet to check access or enter your invite code.' : 'Sign in, then enter the private invite code shared with you.'}
+                {state === 'signed_out' ? 'Connect your wallet to check access or enter your invite code.' : state === 'needs_invite' ? 'Your access is checked automatically after sign-in. Enter a private invite code only if this account has not been admitted yet.' : 'Your PerpsX access is being checked.'}
               </p>
             </div>
 
@@ -179,7 +196,7 @@ export default function InvitePage() {
               )}
               {state === 'needs_invite' && (
                 <div className="space-y-3">
-                  <Input label="Invite code" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Enter your private code" onKeyDown={(event) => { if (event.key === 'Enter') void redeem(); }} />
+                  <Input label="Invite code or link" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste your code or invite link" onKeyDown={(event) => { if (event.key === 'Enter') void redeem(); }} />
                   <Button className="w-full justify-center" loading={busy} onClick={() => void redeem()}>Redeem invite <ArrowRight size={15} aria-hidden="true" /></Button>
                 </div>
               )}
@@ -190,6 +207,18 @@ export default function InvitePage() {
 
             <div className="border-t border-white/[0.08] pt-4">
               <p className="text-xs leading-5 text-text-dim">Don’t have a code? Ask the person who invited you. Access is currently limited to invited users.</p>
+              {(authenticated || appToken) && (
+                <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
+                  <p className="text-xs font-medium text-white">Wallet &amp; account recovery</p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-dim">If access checking or sign-in is stuck, switch accounts or sign out here. This does not revoke a Polymarket trading key.</p>
+                  <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-3">
+                    <button type="button" onClick={() => void switchWallet()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><UserRound aria-hidden="true" size={14} />Switch wallet</button>
+                    <button type="button" onClick={() => void logoutOfPerpsX()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><LogOut aria-hidden="true" size={14} />Log out</button>
+                    <button type="button" onClick={() => void disconnectWallet()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><LogOut aria-hidden="true" size={14} />Disconnect wallet</button>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-text-dim">Revoke trading authorization separately in Settings → Privacy.</p>
+                </div>
+              )}
             </div>
           </div>
         </Card>

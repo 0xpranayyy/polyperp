@@ -324,11 +324,11 @@ export function drawCard(ctx: CanvasRenderingContext2D, m: CardModel, font: stri
     ctx.textAlign = 'left';
     ctx.font = `600 20px ${font}`;
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText(m.trader, P + 46, H - 42);
+    ctx.fillText(m.trader, P + 46, H - 42, 240);
   }
   ctx.textAlign = 'right';
   ctx.font = `400 17px ${font}`;
   ctx.fillStyle = COLORS.dim;
-  ctx.fillText(`${m.time} · Polymarket Perps · Perpetuals carry a high risk of loss`, W - P, H - 42);
+  ctx.fillText(`${m.time} · Polymarket Perps · Perpetuals carry a high risk of loss`, W - P, H - 42, 580);
   ctx.textAlign = 'left';
 }

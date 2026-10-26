@@ -122,6 +122,8 @@ export interface Order {
   postOnly: boolean;
   reduceOnly: boolean;
   status: OrderStatus;
+  /** Original status string from Polymarket, retained for audit and future states. */
+  venueStatus?: string;
   signature?: string;
   sequence: number;
   /** Polymarket client order id for idempotency / optimistic UI */
@@ -208,7 +210,8 @@ export interface User {
   bio?: string;
   avatarUrl?: string;
   walletAddress: string;
-  proxyWalletAddress: string;
+  /** Delegated Polymarket session key, absent until a trading session is approved. */
+  proxyWalletAddress?: string;
   kycTier: KycTier;
   region: string;
   onboardingComplete: boolean;
@@ -224,7 +227,8 @@ export interface UserProfile {
   bio?: string;
   avatarUrl?: string;
   walletAddress: string;
-  proxyWalletAddress: string;
+  /** Delegated Polymarket session key, absent until a trading session is approved. */
+  proxyWalletAddress?: string;
   kycTier: KycTier;
   region: string;
   onboardingComplete: boolean;

@@ -73,7 +73,7 @@ export function TradingSessionsSettings() {
         pushToast('Polymarket did not confirm revocation. Your current session remains available.', 'error');
         return;
       }
-      setStoredCredentials(null);
+      await setStoredCredentials(null);
       await closePolymarketSession();
       await privyLogout();
       logoutApp();
@@ -89,7 +89,7 @@ export function TradingSessionsSettings() {
   return (
     <div className="space-y-3">
       <p className="text-xs leading-relaxed text-text-muted">
-        This browser’s trading key stays on this device and remains valid for up to 7 days. Signing out of PerpsX keeps the key so you can sign back in without approving another session. Use “Revoke this browser” before leaving a shared device; revocation ends this key at Polymarket. Your positions and funds are not affected.
+        This browser’s trading key is encrypted in this device’s browser storage and remains valid for up to 7 days. Signing out of PerpsX keeps the encrypted key here so you can sign back in without approving another session. It does not sync to another device or site address. Use “Revoke this browser” before leaving a shared device; revocation ends this key at Polymarket. Your positions and funds are not affected.
       </p>
       {error && <p className="text-xs text-red">Could not load your sessions from Polymarket.</p>}
       {keys && (

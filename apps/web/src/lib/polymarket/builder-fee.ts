@@ -31,14 +31,19 @@ export function approvedRate(approvals: readonly BuilderApprovalLike[], builder:
   return Number.isFinite(rate) && rate > 0 ? rate : 0;
 }
 
-/**
- * Whether the trader approved exactly the current rate. Exact, not "at least":
- * the venue charges the lower of its cap and the APPROVED rate, so a trader
- * who approved a higher rate before PerpsX lowered it would keep paying the
- * old rate while the app showed the new one. They are asked to approve again.
- */
+/** Whether the saved positive maximum fee grant covers the current Builder fee. */
 export function approvalCovers(approvals: readonly BuilderApprovalLike[], builder: string, feeRate: string): boolean {
-  return Number(feeRate) > 0 && approvedRate(approvals, builder) === Number(feeRate);
+  const intended = Number(feeRate);
+  const maximum = approvedRate(approvals, builder);
+  return Number.isFinite(intended) && intended > 0 && maximum >= intended;
+}
+
+/** Current fee on a new fill: the lower of the Builder rate and user's consent cap. */
+export function effectiveBuilderFeeRate(settings: PerpsBuilderFeeSettings | null, approved: boolean | null, maximum: number | null): number {
+  if (!settings || approved !== true || maximum == null) return 0;
+  const configured = Number(settings.feeRate);
+  if (!Number.isFinite(configured) || configured <= 0 || !Number.isFinite(maximum) || maximum <= 0) return 0;
+  return Math.min(configured, maximum);
 }
 
 /** "0.0002" → "0.02%". */
@@ -63,9 +68,9 @@ interface BuilderFeeStore {
   settings: PerpsBuilderFeeSettings | null;
   /** This session is trading as the builder account; self-attribution is not supported. */
   selfBuilderAccount: boolean;
-  /** Approved exactly the current rate. null = not checked yet (or the check failed). */
+  /** Current configured fee is covered by the saved consent cap. null = not checked or failed. */
   approved: boolean | null;
-  /** The rate the trader actually approved (what new orders pay); 0 = none. null = unknown. */
+  /** Maximum fee rate the trader approved; 0 = none or revoked. null = unknown. */
   approvedRate: number | null;
   promptOpen: boolean;
   /** "Not now": the prompt does not come back on its own (see DISMISS_KEY_PREFIX). */

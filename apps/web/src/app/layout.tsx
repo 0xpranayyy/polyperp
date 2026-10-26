@@ -77,9 +77,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className="dark">
       <body>
         {/*
-          Both navs are position:fixed and render before <main>, so without this
-          a keyboard user tabs through the entire navigation on every page before
-          reaching content.
+          The app navigation occupies its own sticky header region; the mobile
+          navigation stays fixed to the bottom. Keep a skip link before both.
         */}
         <a href="#main" className="skip-link">Skip to main content</a>
         <Web3Providers>

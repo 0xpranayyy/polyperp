@@ -5,7 +5,6 @@ import clsx from 'clsx';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { useTradingSession } from '@/hooks/use-trading-session';
-import { getSessionIndicatorStatus } from '@/lib/polymarket/session-indicator-state';
 
 /** 0x1234…cdef */
 function shortAddress(addr: string) {
@@ -37,9 +36,9 @@ function fmtExpiry(ms: number) {
 export function SessionIndicator({ compact = false }: { compact?: boolean }) {
   const { token } = useStore(useShallow((s) => ({ token: s.token })));
   const {
-    connected, expired, nearExpiry, expiresAt, renewing, renew, proxy,
-    walletReady, walletLoading, accountWallet, signer, walletType, restoreState, sessionOpenPending,
-    identityState, sessionSyncing,
+    expiresAt, renewing, renew, proxy,
+    walletReady, walletLoading, walletFailed, retryWallet, accountWallet, signer, walletType, restoreState, sessionOpenPending,
+    sessionStatus: status,
   } = useTradingSession();
   const [mounted, setMounted] = useState(false);
 
@@ -47,15 +46,6 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
 
   if (!token || !mounted) return null;
 
-  const status = getSessionIndicatorStatus({
-    hasAppSession: !!token,
-    identity: identityState,
-    syncInProgress: sessionSyncing || sessionOpenPending,
-    restoreState,
-    sessionConnected: connected,
-    expired,
-    nearExpiry,
-  });
   if (status === 'hidden') return null;
   const needsAction = status === 'approval_required' || status === 'renewal_due' || status === 'unavailable';
   const ok = status === 'ready';
@@ -65,7 +55,7 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
         : status === 'renewal_due' ? `Expiring · ${fmtExpiry(expiresAt!)}`
           : status === 'unavailable' ? 'Session unavailable'
             : 'Connect wallet';
-  const actionLabel = status === 'unavailable' ? 'Retry'
+  const actionLabel = status === 'unavailable' ? (walletFailed ? 'Retry wallet' : 'Retry')
     : status === 'renewal_due' ? 'Renew'
       : 'Approve';
 
@@ -97,8 +87,8 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
         {needsAction && (
           <button
             type="button"
-            onClick={() => void renew()}
-            disabled={renewing || sessionOpenPending || walletLoading || !walletReady}
+            onClick={() => walletFailed ? retryWallet() : void renew()}
+            disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
             className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
           >
             {sessionOpenPending ? 'Checking…' : renewing ? '…' : actionLabel}
@@ -132,11 +122,11 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
       {needsAction && (
         <button
           type="button"
-          onClick={() => void renew()}
-          disabled={renewing || sessionOpenPending || walletLoading || !walletReady}
+          onClick={() => walletFailed ? retryWallet() : void renew()}
+          disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
           className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
         >
-          {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : status === 'unavailable' ? 'Retry session' : status === 'renewal_due' ? 'Renew session' : 'Approve session'}
+          {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : walletFailed ? 'Retry wallet' : status === 'unavailable' ? 'Retry session' : status === 'renewal_due' ? 'Renew session' : 'Approve session'}
         </button>
       )}
     </div>

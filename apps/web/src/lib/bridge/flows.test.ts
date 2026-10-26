@@ -13,6 +13,7 @@ import {
   quoteDeposit,
   reconcile,
   refreshPerpsWithdrawal,
+  refreshPerpsDeposit,
   reviewWithdraw,
   sendConnectedDeposit,
   startQrDeposit,
@@ -159,7 +160,7 @@ describe('deposit from another wallet or exchange (QR)', () => {
 
   it('follows the bridge from detection to the wallet, then to Perps exactly once', async () => {
     const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
-    h.state.status = [tx({ status: 'DEPOSIT_DETECTED' })];
+    h.state.status = [tx({ status: 'DEPOSIT_DETECTED', createdTimeMs: h.state.t })];
     expect((await pollBridge(h.deps, op.id) as DepositOp).stage).toBe('bridging');
     h.state.status = [tx({ status: 'COMPLETED', txHash: '0xdest', createdTimeMs: h.state.t + 1000 })];
     h.state.walletPusd = pusd(24.9);
@@ -283,7 +284,7 @@ describe('withdraw to an external chain', () => {
     const order = h.calls.filter((c) => /^(perps-withdraw|quote|withdraw-addresses|transfer)/.test(c)).map((c) => c.split(':')[0]);
     expect(order).toEqual(['quote', 'perps-withdraw', 'quote', 'withdraw-addresses', 'transfer']);
 
-    h.state.status = [tx({ fromChainId: '137', fromTokenAddress: PUSD_ADDRESS, fromAmountBaseUnit: String(pusd(25)), toChainId: USDC_SOL.chainId, status: 'COMPLETED', txHash: '5sol', createdTimeMs: h.state.t })];
+    h.state.status = [tx({ fromChainId: '137', fromTokenAddress: PUSD_ADDRESS, fromAmountBaseUnit: String(pusd(25)), toChainId: USDC_SOL.chainId, toTokenAddress: USDC_SOL.address, status: 'COMPLETED', txHash: '5sol', createdTimeMs: h.state.t })];
     const delivered = await pollBridge(h.deps, op.id) as WithdrawOp;
     expect(delivered.stage).toBe('delivered');
     expect(delivered.bridgeTxHash).toBe('5sol');
@@ -377,7 +378,7 @@ describe('refresh recovery', () => {
     expect((after as DepositOp).perpsTxHash).toBe('0xfound');
   });
 
-  it('a Perps withdrawal that never happened is resolved as failed, not retried silently', async () => {
+  it('an absent withdrawal record remains uncertain and cannot be retried', async () => {
     h.state.withdrawResult = 'confirmed';
     const r = await reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 });
     h.state.withdrawResult = 'reject';
@@ -386,10 +387,71 @@ describe('refresh recovery', () => {
     h.ops.set(id, { ...h.ops.get(id)!, stage: 'perps-withdrawing', needsCheck: true, error: { stage: 'perps-withdraw', message: '', where: '' } } as WithdrawOp);
     const { found, op } = await reconcile(h.deps, id);
     expect(found).toBe(false);
-    expect((op as WithdrawOp).stage).toBe('failed');
+    expect((op as WithdrawOp).stage).toBe('perps-withdrawing');
+    expect(op.needsCheck).toBe(true);
+    expect(h.deps.ops.begin(id, 'perps-withdraw')).toBe(false);
   });
 });
 
 // Keep the fixture typed: every withdrawal destination used above is a real listed asset.
 const _check: BridgeAsset[] = [USDC_BASE, USDC_SOL, USDT_TRON];
 void _check;
+
+
+describe('funding recovery regressions', () => {
+  it('keeps an empty bridge result locked; a later matching result resumes tracking', async () => {
+    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(25), send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
+    const id = [...h.ops.keys()][0];
+    expect((await reconcile(h.deps, id)).found).toBe(false);
+    expect(h.ops.get(id)?.needsCheck).toBe(true);
+    expect(h.deps.ops.begin(id, 'source-transfer')).toBe(false);
+    h.state.status = [tx({ createdTimeMs: h.state.t })];
+    expect((await reconcile(h.deps, id)).found).toBe(true);
+    expect(h.ops.get(id)?.needsCheck).toBe(false);
+  });
+
+  it('persists deposit amount before submission and preserves its interrupted step', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.deps.ops.update(op.id, { stage: 'in-wallet' });
+    h.deps.perps.deposit = async () => {
+      const saved = h.ops.get(op.id)!;
+      expect((saved as DepositOp).perpsAmount).toBe('25');
+      const [loaded] = deserialize(JSON.stringify([saved]));
+      expect(loaded.error?.stage).toBe('perps-deposit');
+      throw new Error('timeout');
+    };
+    await expect(moveDepositToPerps(h.deps, op.id, 25)).rejects.toThrow('timeout');
+    expect((await reconcile(h.deps, op.id)).op.needsCheck).toBe(true);
+  });
+
+  it('checks Perps credit by the existing hash without another deposit', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.deps.ops.update(op.id, { stage: 'in-wallet' });
+    h.state.depositResult = 'pending';
+    await moveDepositToPerps(h.deps, op.id, 25);
+    h.deps.perps.depositStatus = async (hash) => { expect(hash).toBe('0xdeposit'); return 'unknown'; };
+    expect((await refreshPerpsDeposit(h.deps, op.id))?.stage).toBe('perps-pending');
+    h.deps.perps.depositStatus = async () => 'confirmed';
+    expect((await refreshPerpsDeposit(h.deps, op.id))?.stage).toBe('credited');
+    await refreshPerpsDeposit(h.deps, op.id);
+    expect(h.calls.filter((c) => c.startsWith('perps-deposit'))).toHaveLength(1);
+  });
+
+  it('rejects wrong-token and wrong-destination receipts', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = [tx({ fromTokenAddress: PUSD_ADDRESS }), tx({ toChainId: '1' })];
+    expect((await pollBridge(h.deps, op.id))?.stage).toBe('awaiting-funds');
+  });
+
+  it('does not guess between two matching transfers', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = [tx({ createdTimeMs: h.state.t }), tx({ createdTimeMs: h.state.t + 1 })];
+    expect((await pollBridge(h.deps, op.id))?.stage).toBe('awaiting-funds');
+  });
+
+  it('blocks unsupported withdrawal wallets before moving money', async () => {
+    h.deps.wallet.withdrawalPreflight = async () => ({ mode: 'unsupported', walletType: 'safe', reason: 'Relayer unavailable' });
+    await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 })).rejects.toMatchObject({ code: 'unsupported' });
+    expect(h.calls.some((c) => c.startsWith('perps-withdraw'))).toBe(false);
+  });
+});

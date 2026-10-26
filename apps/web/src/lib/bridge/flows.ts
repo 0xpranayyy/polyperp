@@ -17,12 +17,14 @@ import {
   type BridgeAsset,
 } from './assets';
 import type { BridgeQuote, BridgeTransaction, QuoteRequest } from './client';
+import { validateDepositAmount } from '@/lib/polymarket/funding';
 import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   depositStageFromBridge,
   matchBridgeTx,
   newOpId,
   quoteWorsened,
+  QUOTE_MAX_AGE_MS,
   txIdentity,
   type DepositOp,
   type FundingOp,
@@ -104,12 +106,16 @@ export async function startQrDeposit(deps: FundingDeps, args: { polymarketWallet
   const addresses = await deps.bridge.createDepositAddresses(args.polymarketWallet);
   const bridgeAddress = addresses[args.family];
   if (!bridgeAddress) throw new FlowError(`The bridge returned no ${args.family.toUpperCase()} address for ${args.asset.chainName}.`, 'unsupported');
-  const before = await deps.wallet.readPusd(args.polymarketWallet).catch(() => null);
+  const [before, baseline] = await Promise.all([
+    deps.wallet.readPusd(args.polymarketWallet).catch(() => null),
+    deps.bridge.getStatus(bridgeAddress).catch(() => null),
+  ]);
+  if (!baseline) throw new FlowError('Could not check the existing bridge activity for this address. Retry before sending funds.', 'failed');
   const t = deps.now();
   const op: DepositOp = {
     id: newOpId(), kind: 'deposit', method: 'qr', family: args.family, source: assetRef(args.asset),
     polymarketWallet: args.polymarketWallet, createdAt: t, updatedAt: t, action: null, needsCheck: false,
-    bridgeAddress, bridgeStatus: null, bridgeTxHash: null, matchedTx: null, error: null,
+    bridgeAddress, bridgeStatus: null, bridgeTxHash: null, matchedTx: null, baselineTxs: baseline.transactions.map(txIdentity), error: null,
     sourceAmountBase: null, sourceTxHash: null, walletPusdBefore: before == null ? null : before.toString(),
     stage: 'awaiting-funds', perpsAmount: null, perpsTxHash: null,
   };
@@ -143,12 +149,16 @@ export async function sendConnectedDeposit(
   assertBetaClientAction('new-risk');
   const addresses = await deps.bridge.createDepositAddresses(args.polymarketWallet);
   if (!addresses.evm) throw new FlowError('The bridge returned no EVM deposit address.', 'unsupported');
-  const before = await deps.wallet.readPusd(args.polymarketWallet).catch(() => null);
+  const [before, baseline] = await Promise.all([
+    deps.wallet.readPusd(args.polymarketWallet).catch(() => null),
+    deps.bridge.getStatus(addresses.evm).catch(() => null),
+  ]);
+  if (!baseline) throw new FlowError('Could not check the existing bridge activity for this address. Retry before sending funds.', 'failed');
   const t = deps.now();
   const op: DepositOp = {
     id: newOpId(), kind: 'deposit', method: 'connected-wallet', family: 'evm', source: assetRef(args.asset),
     polymarketWallet: args.polymarketWallet, createdAt: t, updatedAt: t, action: null, needsCheck: false,
-    bridgeAddress: addresses.evm, bridgeStatus: null, bridgeTxHash: null, matchedTx: null, error: null,
+    bridgeAddress: addresses.evm, bridgeStatus: null, bridgeTxHash: null, matchedTx: null, baselineTxs: baseline.transactions.map(txIdentity), error: null,
     sourceAmountBase: args.amountBase.toString(), sourceTxHash: null, walletPusdBefore: before == null ? null : before.toString(),
     stage: 'awaiting-funds', perpsAmount: null, perpsTxHash: null,
   };
@@ -190,6 +200,16 @@ export async function pollBridge(deps: FundingDeps, id: string): Promise<Funding
   return deps.ops.update(op.id, patch);
 }
 
+/** Chain settlement is not Perps credit: follow the saved transaction hash. */
+export async function refreshPerpsDeposit(deps: FundingDeps, id: string): Promise<FundingOp | null> {
+  const op = deps.ops.get(id);
+  if (!op || op.kind !== 'deposit' || op.stage !== 'perps-pending' || !op.perpsTxHash) return op ?? null;
+  const status = await deps.perps.depositStatus(op.perpsTxHash);
+  if (status === 'confirmed') return deps.ops.update(id, { stage: 'credited', error: null });
+  if (status === 'removed') return deps.ops.update(id, { needsCheck: true, error: { stage: 'perps-deposit', message: 'The deposit was removed by a chain reorganization. Do not deposit again until its outcome is verified.', where: 'Confirmation pending.' } });
+  return op;
+}
+
 /** Polymarket-wallet pUSD that arrived since the operation started (base units), or null if unknown. */
 export async function arrivedPusd(deps: FundingDeps, op: DepositOp | WithdrawOp): Promise<bigint | null> {
   if (op.walletPusdBefore == null) return null;
@@ -207,7 +227,9 @@ export async function moveDepositToPerps(deps: FundingDeps, id: string, amount: 
   if (!op || op.kind !== 'deposit') throw new FlowError('Deposit not found', 'invalid');
   if (op.stage !== 'in-wallet') throw new FlowError(op.stage === 'perps-pending' || op.stage === 'credited' ? 'This deposit was already sent to Perps.' : 'The bridge has not delivered this deposit yet.', 'busy');
   if (op.needsCheck) throw new FlowError('Check this operation before continuing.', 'needs-check');
+  validateDepositAmount(amount);
   if (!deps.ops.begin(id, 'perps-deposit')) throw new FlowError('Already moving this deposit to Perps.', 'busy');
+  deps.ops.update(id, { perpsAmount: String(amount) });
   try {
     const res = await deps.perps.deposit(amount);
     deps.ops.end(id, { stage: res.settled ? 'credited' : 'perps-pending', perpsAmount: String(amount), perpsTxHash: res.transactionHash });
@@ -258,6 +280,7 @@ export async function reviewWithdraw(deps: FundingDeps, args: { polymarketWallet
     const available = (Number(transferPreflight.availablePol) / 1e18).toFixed(6);
     throw new FlowError(`This transfer is estimated to need about ${needed} POL for Polygon gas; the wallet has ${available} POL. Add POL or use a supported Polymarket Deposit Wallet.`, 'insufficient');
   }
+  if (transferPreflight.mode === 'unsupported') throw new FlowError(transferPreflight.reason, 'unsupported');
   const quote = await deps.bridge.getQuote({
     fromAmountBaseUnit: amountBase.toString(), fromChainId: POLYGON_CHAIN_ID, fromTokenAddress: PUSD_ADDRESS,
     recipientAddress: recipient, toChainId: args.destination.chainId, toTokenAddress: args.destination.address,
@@ -266,7 +289,24 @@ export async function reviewWithdraw(deps: FundingDeps, args: { polymarketWallet
 }
 
 /** Stage 1 of an external withdrawal: Perps → Polymarket wallet. Then continues to stage 2. */
+const startingWithdrawals = new Set<string>();
+
 export async function executeWithdraw(deps: FundingDeps, review: WithdrawReview): Promise<WithdrawOp> {
+  const key = review.polymarketWallet.toLowerCase();
+  if (startingWithdrawals.has(key) || deps.ops.all().some((op) => op.polymarketWallet.toLowerCase() === key && (op.action || op.needsCheck || (op.kind === 'withdraw' && op.stage === 'perps-withdrawing')))) {
+    throw new FlowError('Check the existing funding operation before starting another withdrawal.', 'busy');
+  }
+  if (deps.now() - review.quote.at > QUOTE_MAX_AGE_MS || review.quote.at > deps.now()) throw new FlowError('This quote expired. Review the withdrawal again.', 'quote-changed');
+  if (review.transferPreflight.mode === 'unsupported') throw new FlowError(review.transferPreflight.reason, 'unsupported');
+  const currentPreflight = await deps.wallet.withdrawalPreflight(review.amountBase);
+  if (currentPreflight.mode === 'unsupported') throw new FlowError(currentPreflight.reason, 'unsupported');
+  if (currentPreflight.mode === 'direct' && !currentPreflight.sufficient) throw new FlowError('The wallet no longer has enough POL for the estimated Polygon transfer fee. Add POL before withdrawing.', 'insufficient');
+  startingWithdrawals.add(key);
+  try { return await executeReviewedWithdraw(deps, review); }
+  finally { startingWithdrawals.delete(key); }
+}
+
+async function executeReviewedWithdraw(deps: FundingDeps, review: WithdrawReview): Promise<WithdrawOp> {
   const before = await deps.wallet.readPusd(review.polymarketWallet).catch(() => null);
   const t = deps.now();
   const op: WithdrawOp = {
@@ -321,6 +361,11 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
   if (op.stage !== 'in-wallet') throw new FlowError(op.stage === 'bridging' || op.stage === 'delivered' ? 'This withdrawal was already sent to the bridge.' : 'Perps has not confirmed this withdrawal yet.', 'busy');
   if (op.needsCheck) throw new FlowError('Check this operation before continuing.', 'needs-check');
 
+  if (!deps.ops.begin(id, 'bridge-transfer')) throw new FlowError('Already preparing this withdrawal.', 'busy');
+  try {
+  const transferPreflight = await deps.wallet.withdrawalPreflight(toBaseUnits(op.amount, PUSD_DECIMALS));
+  if (transferPreflight.mode === 'unsupported') throw new FlowError(transferPreflight.reason, 'unsupported');
+  if (transferPreflight.mode === 'direct' && !transferPreflight.sufficient) throw new FlowError('Your pUSD is in the Polymarket wallet, but it needs POL for the Polygon transfer fee. Add POL, then continue.', 'insufficient');
   const requested = toBaseUnits(op.amount, PUSD_DECIMALS);
   // Confirm the pUSD reached the Polymarket wallet before touching the bridge.
   const deadline = deps.now() + (opts.arrivalTimeoutMs ?? 60_000);
@@ -347,7 +392,7 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
     recipientAddress: op.recipient, toChainId: op.destination.chainId, toTokenAddress: op.destination.address,
   });
   const reference = opts.acceptQuote ?? op.reviewedQuote;
-  if (reference && !opts.acceptQuote && quoteWorsened(reference, fresh)) {
+  if (reference && quoteWorsened(reference, fresh)) {
     deps.ops.update(id, { reviewedQuote: fresh, error: { stage: 'quote', message: 'The estimated amount received dropped since you reviewed it. Review the new quote to continue.', where: 'In your Polymarket wallet as pUSD.' } });
     throw new FlowError('The quote changed. Review the new estimate to continue.', 'quote-changed');
   }
@@ -360,7 +405,6 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
   if (!addresses.evm) throw new FlowError('The bridge returned no EVM withdrawal address.', 'unsupported');
   deps.ops.update(id, { bridgeAddress: addresses.evm, reviewedQuote: fresh, transferAmountBase: amountBase.toString(), error: null });
 
-  if (!deps.ops.begin(id, 'bridge-transfer')) throw new FlowError('Already sending this withdrawal to the bridge.', 'busy');
   try {
     const hash = await deps.wallet.transferPusd(addresses.evm, amountBase, addressResult.sponsorshipGrant);
     deps.ops.end(id, { transferTxHash: hash, stage: 'bridging' });
@@ -373,14 +417,16 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
     throw e;
   }
   return deps.ops.get(id) as WithdrawOp;
+  } finally {
+    if (deps.ops.get(id)?.action) deps.ops.end(id);
+  }
 }
 
 // ---------------- Reconciliation after a refresh ----------------
 
 /**
  * Resolve an operation that was mid-signature when the page went away. Looks
- * for evidence that the step happened; only when there is none is the step
- * offered again.
+ * for positive evidence. Missing/indexing-delayed records never authorize a resend.
  */
 export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: FundingOp; found: boolean }> {
   const op = deps.ops.get(id);
@@ -392,12 +438,12 @@ export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: Fu
     const amountBase = toBaseUnits(op.perpsAmount ?? '0', PUSD_DECIMALS);
     const hash = amountBase > BigInt(0) ? await deps.perps.findRecentDeposit(amountBase, since) : null;
     if (hash) return { op: deps.ops.update(id, { needsCheck: false, error: null, stage: 'perps-pending', perpsTxHash: hash })!, found: true };
-    return { op: deps.ops.update(id, { needsCheck: false })!, found: false };
+    return { op, found: false };
   }
   if (op.kind === 'withdraw' && step === 'perps-withdraw') {
     const wid = await deps.perps.findRecentWithdrawal(toBaseUnits(op.amount, PUSD_DECIMALS), since);
     if (wid) return { op: deps.ops.update(id, { needsCheck: false, error: null, perpsWithdrawalId: wid })!, found: true };
-    return { op: deps.ops.update(id, { needsCheck: false, stage: 'failed', error: { stage: 'perps-withdraw', message: 'No matching Perps withdrawal was found, so nothing left your Perps account.', where: 'In your Perps account.' } })!, found: false };
+    return { op, found: false };
   }
   // Source transfer or pUSD transfer to the bridge: the bridge's own records are the evidence.
   if (op.bridgeAddress) {
@@ -408,5 +454,5 @@ export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: Fu
       return { op: deps.ops.update(id, { needsCheck: false, error: null, matchedTx: txIdentity(tx), bridgeStatus: tx.status, bridgeTxHash: tx.txHash, stage } as Partial<FundingOp>)!, found: true };
     }
   }
-  return { op: deps.ops.update(id, { needsCheck: false })!, found: false };
+  return { op, found: false };
 }

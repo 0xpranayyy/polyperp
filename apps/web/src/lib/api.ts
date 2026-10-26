@@ -4,7 +4,7 @@ import type { Market, Order, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, C
 import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
-import { getPublicClient, requireSession, getActiveSession, requireSecureClient, ensureTradingApprovals, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
+import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
 import { builderFeeBlocksOrder, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
@@ -24,8 +24,12 @@ import {
 import { USE_LOCAL_API, API_URL } from '@/lib/config';
 import { resolveMarketFromRoute } from '@/lib/polymarket/adapters';
 import { loadSettings, saveSettings } from '@/lib/settings-store';
-import { runSignedOnce, withRetry } from '@/lib/retry';
+import { IndeterminateResultError, runSignedOnce, withRetry } from '@/lib/retry';
 import { PUSD_ADDRESS } from '@/lib/bridge/assets';
+import { PERPS_DEPOSIT_ADDRESS } from '@/lib/polymarket/funding';
+import { publicClientFor } from '@/lib/bridge/evm';
+import { erc20Abi } from 'viem';
+import { polygon } from 'viem/chains';
 import { closeQuantity } from '@/lib/trading-tools';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
@@ -37,10 +41,14 @@ import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } f
 import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   FundingOutcomeError,
+  clearDirectFundingAttempt,
+  getDirectFundingAttempt,
   normalizeFundingError,
   pusdToBaseUnits,
+  saveDirectFundingAttempt,
   validateDepositAmount,
   validateWithdrawAmount,
+  ensureExactAllowance,
 } from '@/lib/polymarket/funding';
 
 let marketsCache: Market[] = [];
@@ -198,6 +206,24 @@ async function findWithdrawal(session: ReturnType<typeof requireSession>, id: st
   return null;
 }
 
+async function findRecentDeposit(session: ReturnType<typeof requireSession>, amountBase: bigint, since: number): Promise<string | null> {
+  for await (const page of session.listDeposits({ start: since })) {
+    const hits = page.items.filter((d) => String(d.amount) === amountBase.toString() && Number(d.createdTimestamp) >= since);
+    if (hits.length === 1) return String(hits[0].hash);
+    break;
+  }
+  return null;
+}
+
+async function findRecentWithdrawal(session: ReturnType<typeof requireSession>, amountBase: bigint, since: number): Promise<string | null> {
+  for await (const page of session.listWithdrawals({ start: since })) {
+    const hits = page.items.filter((w) => String(w.amount) === amountBase.toString() && Number(w.createdTimestamp) >= since);
+    if (hits.length === 1) return String(hits[0].withdrawalId);
+    break;
+  }
+  return null;
+}
+
 /** Newest fills loaded for the fills views and portfolio stats. */
 const FILLS_PAGE_CAP = 100;
 /** 50 pages × 100 payments: about 50 days of hourly funding on ~3 positions. */
@@ -294,6 +320,9 @@ export const api = {
       makerShare7d,
     };
   },
+
+  /** Live Polymarket Perps fee schedule. Rates and thresholds are venue-owned. */
+  getPerpsFeeSchedule: async () => getPublicClient().fetchPerpsFees(),
 
   getEquityHistory: async (_token: string, interval: PerpsPnlInterval, days: number): Promise<{ timestamp: number; equity: number }[]> => {
     const session = requireSession();
@@ -432,7 +461,22 @@ export const api = {
     });
   },
 
-  getOrders: async (_token: string) => api.getOpenOrders(_token),
+  getOrders: async (_token: string) => api.getOrderHistory(_token, Date.now() - 30 * 86_400_000, Date.now()),
+
+  /** Terminal orders in an explicit time window, sourced from the authenticated Perps account. */
+  getOrderHistory: async (_token: string, start: number, end: number, marketId?: string) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const market = marketId ? marketById(marketId) : undefined;
+    const orders = await session.fetchOrders({ start, end, ...(market ? { instrumentId: market.instrumentId } : {}) });
+    return orders
+      .map((order) => {
+        const instrument = marketsCache.find((candidate) => candidate.instrumentId === order.instrumentId);
+        return perpsOrderToOrder(order, instrument?.id ?? String(order.instrumentId));
+      })
+      .filter((order) => !['open', 'partial', 'pending'].includes(order.status))
+      .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  },
 
   getFills: async (_token: string) => {
     const session = requireSession();
@@ -446,6 +490,21 @@ export const api = {
       if (fills.length >= FILLS_PAGE_CAP) break;
     }
     return fills.slice(0, FILLS_PAGE_CAP);
+  },
+
+  /** One authoritative, cursor-paginated page of Perps fills for the active account. */
+  getFillPage: async (_token: string, cursor?: string) => {
+    const session = requireSession();
+    if (marketsCache.length === 0) await loadMarkets();
+    const page = await session.listFills(cursor ? { cursor: cursor as never } : {}).firstPage();
+    return {
+      fills: page.items.map((fill) => {
+        const market = marketsCache.find((candidate) => candidate.instrumentId === fill.instrumentId);
+        return perpsFillToFill(fill, market?.id ?? String(fill.instrumentId));
+      }),
+      nextCursor: page.nextCursor,
+      limitReached: Boolean(page.limitReached),
+    };
   },
 
   /**
@@ -927,56 +986,125 @@ export const api = {
     try {
       validateDepositAmount(amount);
 
-      await withRetry(
-        async () => {
-          onProgress?.('Setting up pUSD approvals…');
-          if (funding) await funding.setupTradingApprovals();
-          else await ensureTradingApprovals();
-        },
-        { retries: 2, onRetry: (n) => onProgress?.(`Retrying approvals (${n})…`) },
-      );
+      const depositAmount = pusdToBaseUnits(amount);
+      const fundingWallet = client.account.wallet;
+      const priorAttempt = getDirectFundingAttempt(fundingWallet, 'deposit');
+      if (priorAttempt) {
+        let priorHash = priorAttempt.reference;
+        if (!priorHash) {
+          priorHash = await findRecentDeposit(session, BigInt(priorAttempt.amountBase), priorAttempt.startedAt) ?? undefined;
+          if (priorHash) saveDirectFundingAttempt({ ...priorAttempt, reference: priorHash });
+        }
+        if (priorHash) {
+          const priorRecord = await findDeposit(session, priorHash);
+          const priorStatus = priorRecord?.status == null ? 'unknown' : String(priorRecord.status).toLowerCase();
+          if (priorStatus === 'confirmed') {
+            clearDirectFundingAttempt(fundingWallet, 'deposit');
+            throw new FundingOutcomeError('Your previous deposit is confirmed. Check your Perps balance and Activity before starting another deposit.', false);
+          }
+        }
+        throw new IndeterminateResultError('Previous deposit status', new Error('The previous signed deposit is still unresolved. Check Activity or contact support before submitting another deposit.'));
+      }
+      const tokenAddress = PUSD_ADDRESS;
+      const spenderAddress = PERPS_DEPOSIT_ADDRESS;
+      const approved = await ensureExactAllowance(depositAmount, () => publicClientFor(polygon).readContract({
+        address: tokenAddress,
+        abi: erc20Abi,
+        functionName: 'allowance',
+        args: [client.account.wallet, spenderAddress],
+      }), async (exactAmount) => {
+        onProgress?.(`Approve ${amount} pUSD for this Perps deposit…`);
+        // A one-time, exact allowance for this deposit. Do not request the SDK's
+        // broader trading setup (17 approvals, including MAX_UINT allowances).
+        await runSignedOnce('Deposit approval', async () => {
+          const approval = await client.approveErc20({
+            amount: exactAmount,
+            tokenAddress,
+            spenderAddress,
+            metadata: 'Approve pUSD for this Perps deposit',
+          });
+          await approval.wait();
+        });
+      });
+      if (approved) onProgress?.('Deposit approval confirmed');
 
       onProgress?.('Confirm the deposit in your wallet…');
+      trackActivity(_token, { type: 'deposit_started', ref: `deposit-start:${Date.now()}`, notionalUsd: amount });
       // Signed: a retry would sign a second deposit that can also be applied.
-      const handle = await runSignedOnce('Deposit', () => client.depositToPerps({
-        amount: pusdToBaseUnits(amount),
-        metadata: 'PerpsX deposit',
-      }));
-      onProgress?.('Waiting for on-chain confirmation…');
-      const { transactionHash } = await handle.wait();
-
-      // wait() only confirms the chain transaction; Perps credits the account
-      // afterwards (docs: perps/fund-your-account). Match this deposit by its
-      // hash instead of inferring it from a balance change, which PnL also moves.
-      const deadline = Date.now() + 180_000;
-      while (Date.now() < deadline) {
-        const record = await findDeposit(session, transactionHash);
-        if (record) {
-          const status = String(record.status).toLowerCase();
-          if (status === 'confirmed') {
-            onProgress?.('Deposit credited');
-            logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
-            trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
-            return { wallet: await api.getBalance(_token), settled: true as boolean, transactionHash: String(transactionHash) };
-          }
-          if (status === 'removed') {
-            throw new FundingOutcomeError(
-              'A chain reorganization removed the deposit transaction. Check your wallet balance and Activity before depositing again.',
-              false,
-            );
-          }
-          onProgress?.(`Confirming deposit · ${record.confirmations}/${record.requiredConfirmations} confirmations`);
-        } else {
-          onProgress?.('Waiting for Perps to register the deposit…');
-        }
-        await new Promise((r) => setTimeout(r, 4000));
+      const attempt = { wallet: fundingWallet, kind: 'deposit' as const, amountBase: depositAmount.toString(), startedAt: Date.now() };
+      saveDirectFundingAttempt(attempt);
+      let handle: Awaited<ReturnType<typeof client.depositToPerps>>;
+      try {
+        handle = await runSignedOnce('Deposit', () => client.depositToPerps({
+          amount: depositAmount,
+          metadata: 'PerpsX deposit',
+        }));
+      } catch (err) {
+        if (!(err instanceof IndeterminateResultError)) clearDirectFundingAttempt(fundingWallet, 'deposit');
+        throw err;
       }
-      logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
-      trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
-      onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
-      return { wallet: await api.getBalance(_token), settled: false as boolean, transactionHash: String(transactionHash) };
+      onProgress?.('Waiting for on-chain confirmation…');
+      let transactionHash: string;
+      try {
+        ({ transactionHash } = await handle.wait());
+      } catch (err) {
+        // Once the signed deposit has been accepted by the SDK, a wait/RPC
+        // failure cannot prove that it failed. Never invite a second deposit.
+        throw new IndeterminateResultError('Deposit confirmation', err);
+      }
+      saveDirectFundingAttempt({ ...attempt, reference: String(transactionHash) });
+      try {
+        // wait() only confirms the chain transaction; Perps credits the account
+        // afterwards (docs: perps/fund-your-account). Match this deposit by its
+        // hash instead of inferring it from a balance change, which PnL also moves.
+        const deadline = Date.now() + 180_000;
+        while (Date.now() < deadline) {
+          let record: Awaited<ReturnType<typeof findDeposit>>;
+          try {
+            record = await findDeposit(session, transactionHash);
+          } catch (err) {
+            throw new IndeterminateResultError('Deposit status', err);
+          }
+          if (record) {
+            const status = String(record.status).toLowerCase();
+            if (status === 'confirmed') {
+              clearDirectFundingAttempt(fundingWallet, 'deposit');
+              onProgress?.('Deposit credited');
+              logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
+              trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
+              const wallet = await api.getBalance(_token).catch(() => null);
+              return { wallet, settled: true as boolean, transactionHash: String(transactionHash) };
+            }
+            if (status === 'removed') {
+              throw new FundingOutcomeError(
+                'A chain reorganization removed the deposit transaction. Check your wallet balance and Activity before depositing again.',
+                false,
+              );
+            }
+            onProgress?.(`Confirming deposit · ${record.confirmations}/${record.requiredConfirmations} confirmations`);
+          } else {
+            onProgress?.('Waiting for Perps to register the deposit…');
+          }
+          await new Promise((r) => setTimeout(r, 4000));
+        }
+        logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
+        trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
+        onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
+        const wallet = await api.getBalance(_token).catch(() => null);
+        return { wallet, settled: false as boolean, transactionHash: String(transactionHash) };
+      } catch (err) {
+        // Keep the persisted operation guard until confirmed or definitely
+        // rejected; a status or account-data outage is not a failed deposit.
+        if (err instanceof IndeterminateResultError) throw err;
+        if (err instanceof FundingOutcomeError && !err.retryable) throw err;
+        if (err instanceof FundingOutcomeError && err.retryable) clearDirectFundingAttempt(fundingWallet, 'deposit');
+        throw err;
+      }
     } catch (err) {
       const normalized = normalizeFundingError(err);
+      if (!(normalized instanceof IndeterminateResultError) && !(normalized instanceof FundingOutcomeError && !normalized.retryable)) {
+        trackActivity(_token, { type: 'deposit_failed', reason: reasonOf(normalized) });
+      }
       logAudit('deposit', normalized.message, { wallet: _token, ok: false });
       throw normalized;
     }
@@ -994,26 +1122,69 @@ export const api = {
       // `withdrawable` already reflects the 10% reserve on open-position notional.
       validateWithdrawAmount(amount, before.withdrawable ?? before.availableBalance);
       const baseUnits = pusdToBaseUnits(amount, 'down');
+      const fundingWallet = client.account.wallet;
+      const priorAttempt = getDirectFundingAttempt(fundingWallet, 'withdraw');
+      if (priorAttempt) {
+        let priorId = priorAttempt.reference;
+        if (!priorId) {
+          priorId = await findRecentWithdrawal(session, BigInt(priorAttempt.amountBase), priorAttempt.startedAt) ?? undefined;
+          if (priorId) saveDirectFundingAttempt({ ...priorAttempt, reference: priorId });
+        }
+        if (priorId) {
+          const priorRecord = await findWithdrawal(session, priorId, priorAttempt.startedAt);
+          const priorStatus = priorRecord?.status == null ? 'unknown' : String(priorRecord.status).toLowerCase();
+          if (priorStatus === 'confirmed' || priorStatus === 'failed') {
+            clearDirectFundingAttempt(fundingWallet, 'withdraw');
+            throw new FundingOutcomeError(
+              priorStatus === 'confirmed'
+                ? 'Your previous withdrawal is confirmed. Check your wallet and Activity before starting another withdrawal.'
+                : 'Your previous withdrawal failed and was credited back. Review Activity before trying again.',
+              false,
+            );
+          }
+        }
+        throw new IndeterminateResultError('Previous withdrawal status', new Error('The previous signed withdrawal is still unresolved. Check Activity or contact support before submitting another withdrawal.'));
+      }
 
       onProgress?.('Confirm the withdrawal in your wallet…');
+      trackActivity(_token, { type: 'withdrawal_started', ref: `withdrawal-start:${Date.now()}`, notionalUsd: amount });
       const since = Date.now();
       // Signed: never retried — see runSignedOnce.
-      const withdrawalId = await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits }));
+      const attempt = { wallet: fundingWallet, kind: 'withdraw' as const, amountBase: baseUnits.toString(), startedAt: since };
+      saveDirectFundingAttempt(attempt);
+      let withdrawalId: string;
+      try {
+        withdrawalId = String(await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits })));
+        saveDirectFundingAttempt({ ...attempt, reference: String(withdrawalId) });
+      } catch (err) {
+        if (!(err instanceof IndeterminateResultError)) clearDirectFundingAttempt(fundingWallet, 'withdraw');
+        throw err;
+      }
 
       // Track this withdrawal by the id the SDK returns. Statuses per
       // docs: perps/account-management#withdrawals.
       const deadline = Date.now() + 180_000;
       while (Date.now() < deadline) {
-        const record = await findWithdrawal(session, String(withdrawalId), since);
+        let record: Awaited<ReturnType<typeof findWithdrawal>>;
+        try {
+          record = await findWithdrawal(session, String(withdrawalId), since);
+        } catch (err) {
+          // The withdrawal ID is already known; a status API outage is not a
+          // failed withdrawal and must not make the user submit another one.
+          throw new IndeterminateResultError(`Withdrawal #${withdrawalId} status`, err);
+        }
         if (record) {
           const status = String(record.status).toLowerCase();
           if (status === 'confirmed') {
+            clearDirectFundingAttempt(fundingWallet, 'withdraw');
             onProgress?.('Withdrawal sent to your wallet');
             logAudit('withdraw', `-${amount} pUSD sent`, { wallet: _token, ok: true });
             trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
-            return { wallet: await api.getBalance(_token), settled: true as boolean, withdrawalId: String(withdrawalId) };
+            const wallet = await api.getBalance(_token).catch(() => null);
+            return { wallet, settled: true as boolean, withdrawalId: String(withdrawalId) };
           }
           if (status === 'failed') {
+            clearDirectFundingAttempt(fundingWallet, 'withdraw');
             throw new FundingOutcomeError(
               'The withdrawal could not be executed on-chain and was reverted. The amount was credited back to your Perps account.',
               true,
@@ -1036,9 +1207,13 @@ export const api = {
       logAudit('withdraw', `-${amount} pUSD requested (#${withdrawalId}) — still pending`, { wallet: _token, ok: true });
       trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
       onProgress?.(`Withdrawal #${withdrawalId} is still pending; track it in Activity.`);
-      return { wallet: await api.getBalance(_token), settled: false as boolean, withdrawalId: String(withdrawalId) };
+      const wallet = await api.getBalance(_token).catch(() => null);
+      return { wallet, settled: false as boolean, withdrawalId: String(withdrawalId) };
     } catch (err) {
       const normalized = normalizeFundingError(err, 'withdraw');
+      if (!(normalized instanceof IndeterminateResultError) && !(normalized instanceof FundingOutcomeError && !normalized.retryable)) {
+        trackActivity(_token, { type: 'withdrawal_failed', reason: reasonOf(normalized) });
+      }
       logAudit('withdraw', normalized.message, { wallet: _token, ok: false });
       throw normalized;
     }
@@ -1099,24 +1274,44 @@ export const fundingApi = {
     return s === 'confirmed' || s === 'failed' || s === 'removed' ? s : 'pending';
   },
 
+  async checkDirectFundingStatus(_token: string, kind: 'deposit' | 'withdraw'): Promise<'confirmed' | 'pending' | 'failed' | 'removed' | 'unknown'> {
+    const session = requireSession();
+    const wallet = requireSecureClient().account.wallet;
+    const attempt = getDirectFundingAttempt(wallet, kind);
+    if (!attempt) return 'unknown';
+    let reference = attempt.reference;
+    if (!reference) {
+      reference = (kind === 'deposit'
+        ? await findRecentDeposit(session, BigInt(attempt.amountBase), attempt.startedAt)
+        : await findRecentWithdrawal(session, BigInt(attempt.amountBase), attempt.startedAt)) ?? undefined;
+      if (!reference) return 'unknown';
+      saveDirectFundingAttempt({ ...attempt, reference });
+    }
+    const record = kind === 'deposit'
+      ? await findDeposit(session, reference)
+      : await findWithdrawal(session, reference, attempt.startedAt);
+    if (!record) return 'unknown';
+    const status = String(record.status).toLowerCase();
+    if (status === 'confirmed') {
+      clearDirectFundingAttempt(wallet, kind);
+      return 'confirmed';
+    }
+    if (kind === 'withdraw' && status === 'failed') {
+      clearDirectFundingAttempt(wallet, kind);
+      return 'failed';
+    }
+    if (status === 'removed') return 'removed';
+    return 'pending';
+  },
+
   /** A Perps deposit of exactly this amount since `since`, for recovery after a refresh. */
   async findRecentDeposit(amountBase: bigint, since: number): Promise<string | null> {
-    for await (const page of requireSession().listDeposits({ start: since })) {
-      const hit = page.items.find((d) => String(d.amount) === amountBase.toString() && Number(d.createdTimestamp) >= since);
-      if (hit) return String(hit.hash);
-      break;
-    }
-    return null;
+    return findRecentDeposit(requireSession(), amountBase, since);
   },
 
   /** A Perps withdrawal of exactly this amount since `since`, for recovery after a refresh. */
   async findRecentWithdrawal(amountBase: bigint, since: number): Promise<string | null> {
-    for await (const page of requireSession().listWithdrawals({ start: since })) {
-      const hit = page.items.find((w) => String(w.amount) === amountBase.toString() && Number(w.createdTimestamp) >= since);
-      if (hit) return String(hit.withdrawalId);
-      break;
-    }
-    return null;
+    return findRecentWithdrawal(requireSession(), amountBase, since);
   },
 };
 

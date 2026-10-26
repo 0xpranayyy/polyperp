@@ -16,7 +16,7 @@ import {
 } from '@/lib/bridge/client';
 import { publicClientFor, readWalletPusd, type ConnectedEvmWallet } from '@/lib/bridge/evm';
 import { polygon } from 'viem/chains';
-import { pollBridge, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
+import { pollBridge, refreshPerpsDeposit, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
 import { isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
 import { getSessionMeta, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
@@ -116,20 +116,26 @@ export function useFundingOperations(polymarketWallet: string | null, deps: Fund
   useEffect(() => {
     if (!activeKey) return;
     let cancelled = false;
+    let polling = false;
     const tick = async () => {
-      for (const op of useFundingOps.getState().ops) {
+      if (polling || cancelled) return;
+      polling = true;
+      try {
+      for (const op of opsForWallet(useFundingOps.getState().ops, polymarketWallet)) {
         if (cancelled || op.action || op.needsCheck) continue;
         try {
           if (op.kind === 'withdraw' && op.stage === 'perps-withdrawing') await refreshPerpsWithdrawal(deps, op.id);
+          else if (op.kind === 'deposit' && op.stage === 'perps-pending') await refreshPerpsDeposit(deps, op.id);
           else await pollBridge(deps, op.id);
         } catch { /* transient: next tick */ }
       }
+      } finally { polling = false; }
     };
     void tick();
     // Docs: poll /status every 10–30 seconds.
     const t = setInterval(() => void tick(), 15_000);
     return () => { cancelled = true; clearInterval(t); };
-  }, [activeKey, deps]);
+  }, [activeKey, deps, polymarketWallet]);
 
   return ops;
 }
@@ -159,6 +165,8 @@ export function useWalletPusd(polymarketWallet: string | null, refreshKey: unkno
   const [value, setValue] = useState<bigint | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setValue(null);
+    setFailed(false);
     if (!polymarketWallet) return;
     let cancelled = false;
     readWalletPusd(polymarketWallet)
@@ -194,6 +202,7 @@ export function useConnectedEvmWallet(): ConnectedEvmWallet | null {
 export function usePolBalance(address: string | null, refreshKey: unknown) {
   const [value, setValue] = useState<bigint | null>(null);
   useEffect(() => {
+    setValue(null);
     if (!address) return;
     let cancelled = false;
     publicClientFor(polygon).getBalance({ address: address as `0x${string}` })

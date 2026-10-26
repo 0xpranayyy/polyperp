@@ -51,7 +51,7 @@ describe('joinRewards', () => {
     const first = await joinRewards(db, { address: A, now: NOW });
     const again = await joinRewards(db, { address: A.toUpperCase().replace('0X', '0x'), now: NOW });
     expect(first.created).toBe(true);
-    expect(again).toEqual({ created: false, referralCode: first.referralCode });
+    expect(again).toEqual({ created: false, referralCode: first.referralCode, referralResult: 'already_joined' });
   });
 
   it('handles two simultaneous joins for the same wallet idempotently', async () => {
@@ -67,7 +67,7 @@ describe('joinRewards', () => {
 
   it('binds a valid referral, never a self-referral, and unlocks the referrer badge', async () => {
     const { referralCode } = await joinRewards(db, { address: A, now: NOW });
-    await joinRewards(db, { address: B, referralCode, now: NOW });
+    expect(await joinRewards(db, { address: B, referralCode, now: NOW })).toMatchObject({ created: true, referralResult: 'applied' });
     const badge = async () => (await getProfile(db, A, NOW))!.achievements.find((a) => a.id === 'first-referral')!;
     expect((await getProfile(db, A, NOW))!.referrals.count).toBe(1);
     // A join alone costs only a signature, so it earns nothing until the referee trades.
@@ -80,8 +80,17 @@ describe('joinRewards', () => {
     // Rejoining with your own code is ignored.
     await leaveRewards(db, A);
     const { referralCode: codeC } = await joinRewards(db, { address: C, now: NOW });
-    await joinRewards(db, { address: A, referralCode: codeC, now: NOW });
+    expect(await joinRewards(db, { address: A, referralCode: codeC, now: NOW })).toMatchObject({ created: true, referralResult: 'applied' });
     expect((await getProfile(db, C, NOW))!.referrals.count).toBe(1);
+  });
+
+  it('does not attribute malformed, unknown, or self referral codes and reports the result', async () => {
+    const { referralCode } = await joinRewards(db, { address: A, now: NOW });
+    expect(await joinRewards(db, { address: B, referralCode: 'NOT-A-VALID-CODE', now: NOW })).toMatchObject({ referralResult: 'invalid' });
+    expect(await joinRewards(db, { address: C, referralCode: 'ABCDEFG', now: NOW })).toMatchObject({ referralResult: 'invalid' });
+    expect(await joinRewards(db, { address: A, referralCode, now: NOW })).toMatchObject({ created: false, referralResult: 'already_joined' });
+
+    expect((await getProfile(db, A, NOW))!.referrals.count).toBe(0);
   });
 });
 
