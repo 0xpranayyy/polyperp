@@ -78,6 +78,7 @@ export function TradePanel({
     ? (side === 'buy' ? s.orderBook.asks[0]?.price : s.orderBook.bids[0]?.price)
     : undefined));
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const submitInFlight = useRef(false);
   const [useTpSl, setUseTpSl] = useState(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
   const [stopLossPrice, setStopLossPrice] = useState('');
@@ -165,6 +166,10 @@ export function TradePanel({
   };
 
   const submitOrder = async () => {
+    // React state updates are async. A fast second tap (common on mobile) can
+    // arrive before `loading` renders and otherwise send the same order twice.
+    if (submitInFlight.current) return;
+    submitInFlight.current = true;
     setLoading(true);
     setError('');
     setLastFill(null);
@@ -195,6 +200,7 @@ export function TradePanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Order failed');
     } finally {
+      submitInFlight.current = false;
       setLoading(false);
     }
   };
