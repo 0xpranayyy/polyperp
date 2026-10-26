@@ -220,4 +220,5 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Wallet login with Privy and Perps session management.
 - Local CLOB API for development.
 - 2026-10-26: Fixed the mobile session indicator getting stuck at “Checking session…” after the wallet signer client timed out. The header now exposes a wallet retry action. Focused tests (19), web typecheck, and diff check passed; live wallet-browser recovery remains to be verified.
+- 2026-10-26: Fixed the trading approval prompt appearing before saved-session restoration completes. Refresh now waits for Privy wallet readiness and resumes valid encrypted Perps credentials without a new signature; near-expiry and venue-rejected credentials are cleared safely. Added focused refresh, expiry, 401, and account-switch regression tests.
 - 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass; merged to `master` as `326a3bd`. Vercel deployment is blocked by an overdue team balance; the public URL remains disabled and migration v8 has not run there.
