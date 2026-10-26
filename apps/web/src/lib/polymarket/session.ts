@@ -21,11 +21,13 @@ import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionI
 export type { TradingSessionKey };
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_RESUME_SKEW_MS = 60 * 1000;
 /** Renew when less than this remains before expiry */
 export const SESSION_RENEW_BUFFER_MS = 60 * 60 * 1000;
 
 let publicClient: ReturnType<typeof createPublicClient> | null = null;
 let secureClient: SecureClient | null = null;
+const preparedSecureClients = new WeakMap<WalletClient, Map<string, Promise<SecureClient>>>();
 let activeSession: PerpsSession | null = null;
 export type SessionRestoreState = 'idle' | 'restoring' | 'approval_required' | 'failed' | 'timed_out';
 export type SessionRestoreStage = 'initializing' | 'account_lookup' | 'credential_check' | 'waiting_for_another_tab' | 'polymarket' | 'ready' | 'failed';
@@ -280,6 +282,36 @@ function secureClientOptions(walletClient: WalletClient, accountWallet?: string)
   return accountWallet ? { wallet: accountWallet, signer } : { signer };
 }
 
+async function getPreparedSecureClient(walletClient: WalletClient, accountWallet?: string): Promise<SecureClient> {
+  const key = accountWallet?.toLowerCase() ?? '';
+  let clients = preparedSecureClients.get(walletClient);
+  if (!clients) {
+    clients = new Map();
+    preparedSecureClients.set(walletClient, clients);
+  }
+  let clientPromise = clients.get(key);
+  if (!clientPromise) {
+    clientPromise = import('@polymarket/client').then(({ createSecureClient }) =>
+      createSecureClient(secureClientOptions(walletClient, accountWallet)));
+    clients.set(key, clientPromise);
+  }
+  try {
+    return await clientPromise;
+  } catch (error) {
+    clients.delete(key);
+    throw error;
+  }
+}
+
+/** Prepare the read/signing client before the UI can offer a new session approval. */
+export function preparePolymarketSessionClient(walletClient: WalletClient, accountWallet?: string): Promise<SecureClient> {
+  return getPreparedSecureClient(walletClient, accountWallet);
+}
+
+function debugSessionRestore(event: 'no-creds' | 'expired' | 'resume-ok' | 'resume-failed' | 'waiting-for-privy') {
+  console.debug(`[perps-session] ${event}`);
+}
+
 const PERPS_API = 'https://api.perpetuals.polymarket.com';
 
 /**
@@ -469,8 +501,11 @@ async function openSessionOnce(
   const signerAddress = walletClient.account?.address;
   if (!signerAddress) throw new Error('Wallet address unavailable');
   setSessionRestoreStage('initializing', signerAddress);
-  const { createSecureClient } = await import('@polymarket/client');
 
+  const previousAccount = loadResolvedAccount(signerAddress);
+  if (accountWallet && previousAccount && previousAccount.toLowerCase() !== accountWallet.toLowerCase()) {
+    await clearSessionCredentials(signerAddress, previousAccount);
+  }
   /**
    * Open against the Polymarket Deposit Wallet, falling back to the signer's
    * own EOA when that wallet does not exist yet.
@@ -491,7 +526,7 @@ async function openSessionOnce(
    * Polymarket account still gets that account, because theirs is deployed.
    */
   const openWith = async (wallet: string | undefined, allowResume: boolean) => {
-    const client = await createSecureClient(secureClientOptions(walletClient, wallet));
+    const client = await getPreparedSecureClient(walletClient, wallet);
     const resolved = client.account.wallet;
     if (wallet && resolved.toLowerCase() !== wallet.toLowerCase()) {
       throw new Error('Polymarket resolved a different account than the one selected. Reconnect the intended wallet and retry.');
@@ -503,7 +538,9 @@ async function openSessionOnce(
       credentialExpired: existing ? existing.expiresAt <= Date.now() : null,
     });
     if (existing) {
-      if (existing.expiresAt <= Date.now()) {
+      if (existing.expiresAt <= Date.now() + SESSION_RESUME_SKEW_MS) {
+        await clearSessionCredentials(signerAddress, String(resolved));
+        debugSessionRestore('expired');
         logSessionDiagnostic('credential_validation', { result: 'expired_locally', expiresAt: new Date(existing.expiresAt).toISOString() });
         throw new SessionApprovalRequiredError('expired');
       }
@@ -514,7 +551,10 @@ async function openSessionOnce(
         expiresAt: new Date(existing.expiresAt).toISOString(),
       });
       if (validation === 'unavailable') throw new SessionRestoreUnavailableError();
-      if (validation === 'invalid') throw new SessionApprovalRequiredError('revoked');
+      if (validation === 'invalid') {
+        await clearSessionCredentials(signerAddress, String(resolved));
+        throw new SessionApprovalRequiredError('revoked');
+      }
     }
     const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
     // Tagged with the PerpsX builder only when the fee is switched on (see
@@ -523,7 +563,14 @@ async function openSessionOnce(
     const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) =>
       openTaggedSession((r) => client.openPerpsSession(r), request, resolved);
     if (reusable) {
-      const session = await open({ credentials: reusable });
+      let session: PerpsSession;
+      try {
+        session = await open({ credentials: reusable });
+      } catch {
+        debugSessionRestore('resume-failed');
+        throw new SessionApprovalRequiredError('revoked');
+      }
+      debugSessionRestore('resume-ok');
       lastSessionOpenMode = session.credentials.proxy.toLowerCase() === reusable.proxy.toLowerCase() ? 'resumed' : 'created';
       if (lastSessionOpenMode === 'created') logSessionDiagnostic('sdk_resume_returned_different_session', {
         signer: maskWallet(signerAddress), maker: maskWallet(String(resolved)),
@@ -535,6 +582,7 @@ async function openSessionOnce(
       sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
       return { client, session, resolved };
     }
+    if (allowResume) debugSessionRestore('no-creds');
     await prepareSecureCredentialStorage();
     const create = () => {
       logSessionDiagnostic('new_session_requested', { signer: maskWallet(signerAddress), maker: maskWallet(String(resolved)), reason: 'no_matching_saved_credential' });

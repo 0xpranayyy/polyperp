@@ -489,7 +489,7 @@ export function TradePanel({
               {sessionOpenPending ? 'Session check still running…' : renewing ? 'Checking…' : 'Retry session check'}
             </Button>
           </div>
-        ) : authenticated && !token && !currentSessionSyncing && walletReady ? (
+        ) : authenticated && !token && restoreState === 'approval_required' && !currentSessionSyncing && walletReady ? (
           <div className="space-y-2">
             <p className="text-xs text-text-muted text-center">Tap to approve a 7-day Polymarket trading session. This signature does not move funds.</p>
             <Button variant="secondary" size="lg" className="w-full" disabled={renewing || sessionOpenPending} onClick={() => void renew()}>

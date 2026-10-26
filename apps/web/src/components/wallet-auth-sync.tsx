@@ -11,11 +11,12 @@ import {
   closePolymarketSession,
   getSessionMeta,
   getLastSessionOpenMode,
-  getStoredCredentials,
   SessionApprovalRequiredError,
   SessionRestoreUnavailableError,
   markSessionApprovalRequired,
   markSessionRestoreFailed,
+  preparePolymarketSessionClient,
+  SESSION_RESUME_SKEW_MS,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
@@ -29,12 +30,30 @@ import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
-import { loadResolvedAccount } from '@/lib/polymarket/credentials';
-import { getAuthRecoveryState, isAuthSyncAttemptCurrent } from '@/lib/auth-recovery-state';
+import { clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
+import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
 function isAdminRoute(pathname: string | null): boolean {
   return pathname === '/admin' || pathname?.startsWith('/admin/') === true;
+}
+
+function logAuthSyncGateExit(input: {
+  reason: AuthSyncGateReason;
+  pathname: string | null;
+  walletReady: boolean;
+  walletClientAvailable: boolean;
+  setupRequired: boolean;
+  existingSessionConnected: boolean;
+}) {
+  logSessionDiagnostic('auth_sync_early_exit', {
+    reason: input.reason,
+    routeCategory: getAuthSyncRouteCategory(input.pathname),
+    walletReady: input.walletReady,
+    walletClientAvailable: input.walletClientAvailable,
+    setupRequired: input.setupRequired,
+    existingSessionConnected: input.existingSessionConnected,
+  });
 }
 
 function reportSessionFailure(error: unknown, address: string, isCurrent: () => boolean) {
@@ -53,7 +72,7 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 }
 
 export function WalletAuthSync() {
-  const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
+  const { address, walletClient, walletReady, walletsReady, privyReady, authenticated } = usePolymarketWalletClient();
   const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
     token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
     logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
@@ -61,9 +80,12 @@ export function WalletAuthSync() {
     authSyncPausedFor: s.authSyncPausedFor, setAuthSyncPausedFor: s.setAuthSyncPausedFor,
   })));
   const signing = useRef<string | null>(null);
+  const readinessDebugLogged = useRef(false);
+  const lastAuthenticatedSigner = useRef<string | null>(null);
   const [identityRevision, setIdentityRevision] = useState(0);
   const currentSigner = useRef<string | null>(null);
   currentSigner.current = authenticated ? address?.toLowerCase() ?? null : null;
+  if (authenticated && address) lastAuthenticatedSigner.current = address.toLowerCase();
   const currentIdentity = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -75,10 +97,23 @@ export function WalletAuthSync() {
   useEffect(() => {
     // Wait for the persisted app identity before deciding that this is a new
     // wallet session. Otherwise a hard refresh can race Zustand hydration.
-    if (!privyReady || !privyAuthReady || !hasHydrated) return;
+    if (!privyReady || !privyAuthReady || !hasHydrated || (authenticated && (!walletsReady || !walletReady))) {
+      if (authenticated && address) {
+        setSessionSyncing(true, address.toLowerCase(), 'restoring_session');
+        if (!readinessDebugLogged.current) {
+          console.debug('[perps-session] waiting-for-privy');
+          readinessDebugLogged.current = true;
+        }
+      }
+      return;
+    }
+    readinessDebugLogged.current = false;
 
     if (!authenticated) {
       if (authSyncPausedFor) setAuthSyncPausedFor(null);
+      const signerToClear = user?.walletAddress ?? lastAuthenticatedSigner.current;
+      if (signerToClear) void clearSessionCredentials(signerToClear).catch(() => {});
+      lastAuthenticatedSigner.current = null;
       if (token) {
         void closePolymarketSession();
         logout();
@@ -184,7 +219,17 @@ export function WalletAuthSync() {
           // Operators may need to administer invites before they have a beta
           // entitlement. Keep /admin available; its own APIs enforce the team
           // wallet allowlist and require the separate PerpsX team sign-in.
-          if (isAdminRoute(pathnameRef.current)) return;
+          if (isAdminRoute(pathnameRef.current)) {
+            const routeCategory = getAuthSyncRouteCategory(pathnameRef.current);
+            const reason = getAuthSyncGateReason({
+              routeCategory, betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly,
+              walletClientReady: walletReady && !!walletClient, setupRequired: walletSetupRequired,
+              existingSessionConnected: getSessionMeta(address).connected,
+            });
+            if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: getSessionMeta(address).connected });
+            return;
+          }
+          logAuthSyncGateExit({ reason: 'beta_access_required', pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: getSessionMeta(address).connected });
           await closePolymarketSession();
           logout();
           if (pathnameRef.current !== '/invite') router.replace(`/invite${window.location.search || ''}`);
@@ -193,12 +238,24 @@ export function WalletAuthSync() {
 
         // The team dashboard has its own allow-list and one-message SIWE login.
         // Do not open a separate Polymarket trading session just to administer it.
-        if (isAdminRoute(pathnameRef.current)) return;
+        if (isAdminRoute(pathnameRef.current)) {
+          const routeCategory = getAuthSyncRouteCategory(pathnameRef.current);
+          const existingSessionConnected = getSessionMeta(address).connected;
+          const reason = getAuthSyncGateReason({ routeCategory, betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly, walletClientReady: walletReady && !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected });
+          if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected });
+          return;
+        }
 
         setSessionSyncing(true, signer, 'preparing_wallet');
-        if (!walletReady || !walletClient) return;
+        if (!walletReady || !walletClient) {
+          const existingSessionConnected = getSessionMeta(address).connected;
+          const reason = getAuthSyncGateReason({ routeCategory: getAuthSyncRouteCategory(pathnameRef.current), betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly, walletClientReady: false, setupRequired: walletSetupRequired, existingSessionConnected });
+          if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected });
+          return;
+        }
         if (token && user?.walletAddress?.toLowerCase() !== signer) {
           await closePolymarketSession();
+          if (user?.walletAddress) await clearSessionCredentials(user.walletAddress).catch(() => {});
           logout();
         }
         const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
@@ -207,12 +264,26 @@ export function WalletAuthSync() {
         // explicit renewal; login itself must not unexpectedly open a signer.
         if (sameWallet && meta.connected && !meta.expired) {
           if (pathnameRef.current === '/invite' && !beta.inviteRequired) router.replace(betaReturnPathFromLocation());
+          const reason = getAuthSyncGateReason({ routeCategory: getAuthSyncRouteCategory(pathnameRef.current), betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly, walletClientReady: true, setupRequired: walletSetupRequired, existingSessionConnected: true });
+          if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: true });
           return;
         }
         // Waiting for the user to set up their Polymarket wallet (WalletSetupPrompt).
-        if (walletSetupRequired) return;
-        const saved = await getStoredCredentials(address);
-        const canResumeSavedSession = !!saved && saved.expiresAt > Date.now();
+        if (walletSetupRequired) {
+          const reason = getAuthSyncGateReason({ routeCategory: getAuthSyncRouteCategory(pathnameRef.current), betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly, walletClientReady: true, setupRequired: true, existingSessionConnected: meta.connected });
+          if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: true, existingSessionConnected: meta.connected });
+          return;
+        }
+        setSessionSyncing(true, signer, 'restoring_session');
+        await preparePolymarketSessionClient(walletClient, loadResolvedAccount(address) ?? undefined);
+        const savedRecord = await loadCredentialsForSigner(address);
+        const saved = savedRecord?.credentials ?? null;
+        if (!saved) console.debug('[perps-session] no-creds');
+        const canResumeSavedSession = !!saved && saved.expiresAt > Date.now() + SESSION_RESUME_SKEW_MS;
+        if (saved && !canResumeSavedSession) {
+          console.debug('[perps-session] expired');
+          await clearSessionCredentials(address, savedRecord?.accountWallet ?? loadResolvedAccount(address) ?? address);
+        }
         void sessionIdFingerprint(saved?.proxy).then((fingerprint) => logSessionDiagnostic('refresh_credential_snapshot', {
           signer: maskWallet(address), maker: maskWallet(loadResolvedAccount(address)),
           credentialFound: !!saved, sessionFingerprint: fingerprint,
@@ -221,6 +292,7 @@ export function WalletAuthSync() {
           mappedMaker: maskWallet(loadResolvedAccount(address)),
         }));
         if (!meta.connected && !canResumeSavedSession) {
+          logAuthSyncGateExit({ reason: 'saved_session_not_available', pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: meta.connected });
           // Only surface approval after Privy, beta access, wallet readiness,
           // and the saved-credential lookup have all completed. Before this
           // point a missing in-memory session is merely an unresolved refresh.
@@ -291,6 +363,7 @@ export function WalletAuthSync() {
     address,
     walletClient,
     walletReady,
+    walletsReady,
     token,
     user,
     hasHydrated,

@@ -12,7 +12,7 @@ const WALLET_CLIENT_TIMEOUT_MS = 8_000;
 /** Privy-only wallet client for Polymarket session signing. */
 export function usePolymarketWalletClient() {
   const { authenticated, ready: privyReady, user } = usePrivy();
-  const { wallets } = useWallets();
+  const { wallets, ready: walletsReady } = useWallets();
   const address = user?.wallet?.address as `0x${string}` | undefined;
   const isConnected = authenticated && !!address;
 
@@ -49,10 +49,10 @@ export function usePolymarketWalletClient() {
     let cancelled = false;
     setFailed(false);
 
-    if (!authenticated || !address) {
+    if (!authenticated || !address || !walletsReady) {
       setWalletClient(null);
       setWalletClientAddress(null);
-      setBuilding(false);
+      setBuilding(authenticated && !!address && !walletsReady);
       return;
     }
 
@@ -115,10 +115,10 @@ export function usePolymarketWalletClient() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [authenticated, address, retryNonce]);
+  }, [authenticated, address, walletsReady, retryNonce]);
 
-  const walletReady = !!walletClient && walletClientAddress === address?.toLowerCase();
-  const walletLoading = building;
+  const walletReady = walletsReady && !!walletClient && walletClientAddress === address?.toLowerCase();
+  const walletLoading = building || (authenticated && !!address && !walletsReady);
 
   return {
     address,
@@ -131,5 +131,6 @@ export function usePolymarketWalletClient() {
     walletFailed: failed,
     retryWallet,
     privyReady,
+    walletsReady,
   };
 }
