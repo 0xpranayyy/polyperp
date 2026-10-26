@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, SearchX, TrendingUp } from 'lucide-react';
+import { Search, SearchX } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { EmptyState } from '@/components/ui';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
+import { MarketIcon } from '@/components/market-icon';
 
 export function CommandPalette() {
   const router = useRouter();
@@ -82,7 +83,7 @@ export function CommandPalette() {
                 className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-surface-2 transition-colors text-left"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <TrendingUp aria-hidden="true" size={14} className="text-text-muted shrink-0" />
+                  <MarketIcon market={m} size="sm" />
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate">{m.symbol}</p>
                     <p className="text-xs text-text-muted truncate">{m.name}</p>

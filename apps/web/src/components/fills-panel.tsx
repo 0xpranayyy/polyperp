@@ -10,6 +10,7 @@ import { fmtPrice } from '@/lib/format-market';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { ConnectPrompt } from './connect-prompt';
+import { MarketIcon } from '@/components/market-icon';
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -18,6 +19,7 @@ function formatTime(value: string) {
 
 export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string; priceDecimals?: number }) {
   const token = useStore((s) => s.token);
+  const markets = useStore((s) => s.markets);
   const [fills, setFills] = useState<Fill[]>([]);
   const [cursor, setCursor] = useState<string | undefined>();
   const [hasMore, setHasMore] = useState(false);
@@ -115,21 +117,29 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
         </div>
       ) : (
         <div className="max-h-[360px] overflow-auto">
-          <div className="grid min-w-[620px] grid-cols-6 gap-2 border-b border-border px-3 py-2 text-xs text-text-dim">
-            <span>Side</span><span className="text-right">Price</span><span className="text-right">Size</span><span className="text-right">Order</span><span className="text-right">Fee</span><span className="text-right">Time</span>
+          <div className="grid min-w-[740px] grid-cols-[0.8fr_1.4fr_0.8fr_0.7fr_1fr_0.7fr_1fr] gap-2 border-b border-border px-3 py-2 text-xs text-text-dim">
+            <span>Side</span><span>Market</span><span className="text-right">Price</span><span className="text-right">Size</span><span className="text-right">Order</span><span className="text-right">Fee</span><span className="text-right">Time</span>
           </div>
-          {fills.map((fill) => (
-            <div key={fill.id} className="grid min-w-[620px] grid-cols-6 gap-2 border-b border-border/70 px-3 py-2 text-xs hover:bg-surface-2/40">
+          {fills.map((fill) => {
+            const market = markets.find((item) => item.id === fill.marketId);
+            return <div key={fill.id} className="grid min-w-[740px] grid-cols-[0.8fr_1.4fr_0.8fr_0.7fr_1fr_0.7fr_1fr] items-center gap-2 border-b border-border/70 px-3 py-2 text-xs hover:bg-surface-2/40">
               <span className={clsx('font-medium', fill.side === 'buy' ? 'text-green' : 'text-red')}>
                 {fill.side === 'buy' ? 'Buy' : 'Sell'}<span className="text-text-dim" title={fill.isMaker ? 'Maker' : 'Taker'}>{fill.isMaker ? ' · M' : ' · T'}</span>
               </span>
+              <div className="flex min-w-0 items-center gap-2">
+                <MarketIcon market={market} symbol={market ? undefined : `Instrument ${fill.marketId}`} size="sm" />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium text-white">{market?.symbol ?? `Instrument ${fill.marketId}`}</span>
+                  {market?.name && <span className="block truncate text-text-dim">{market.name}</span>}
+                </span>
+              </div>
               <span className="text-right tabular-nums">{fmtPrice(fill.price, priceDecimals)}</span>
               <span className="text-right tabular-nums text-text-muted">{fill.size.toFixed(4)}</span>
               <span className="truncate text-right tabular-nums text-text-dim" title={fill.orderId}>{fill.orderId || '—'}</span>
               <span className="text-right tabular-nums text-text-dim">${(fill.totalFee ?? fill.fee).toFixed(4)}</span>
               <span className="text-right tabular-nums text-text-dim">{formatTime(fill.timestamp)}</span>
-            </div>
-          ))}
+            </div>;
+          })}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">

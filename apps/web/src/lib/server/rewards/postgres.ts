@@ -42,3 +42,9 @@ export async function rewardsDb(): Promise<Db> {
   await schemaReady;
   return db;
 }
+
+/** Query-only database handle for public read endpoints; never runs schema migrations. */
+export async function rewardsReadDb(): Promise<Pick<Db, 'query'>> {
+  const db = await getRewardsDb();
+  return { query: db.query };
+}

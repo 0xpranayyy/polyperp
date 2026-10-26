@@ -81,6 +81,10 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## [Unreleased]
 
+### Added
+- Added a wallet-scoped first-run guide after beta admission. Progress resumes across refreshes; risk and terms acknowledgements remain required, and the guide does not place trades or move funds.
+- Added a reusable Polymarket market icon tile with explicit source mappings and an initials fallback across market discovery, selection, ticker, positions, open orders, fills, and order history.
+
 ### Changed
 - Fixed a false “Approval needed” state during page refresh: the navbar now waits for wallet access and saved-session checks, and shows retry state for verification failures. Regression tests and the optimized production build pass.
 

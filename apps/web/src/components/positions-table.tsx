@@ -16,6 +16,7 @@ import { fmtPrice, fmtUsd } from '@/lib/format-market';
 import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
 import { closeQuantity, CloseSizeError } from '@/lib/trading-tools';
 import { useBetaClientStatus } from '@/lib/beta-client';
+import { MarketIcon } from '@/components/market-icon';
 
 const CLOSE_PERCENTAGES = [0.25, 0.5, 0.75, 1] as const;
 
@@ -25,6 +26,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
   const decimalsFor = usePriceDecimals();
   const precision = useMarketPrecision();
   const { token, refreshWallet, refreshPositions, available } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, available: s.wallet?.availableBalance ?? 0 })));
+  const markets = useStore((s) => s.markets);
   const [tpslFor, setTpslFor] = useState<string | null>(null);
   // One inline tool open at a time: TP/SL, close, or margin.
   const [panel, setPanel] = useState<{ id: string; kind: 'close' | 'margin' } | null>(null);
@@ -185,14 +187,19 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
         <span className="text-right">PnL</span>
         <span className="text-right">Action</span>
       </div>
-      {positions.map((p) => (
-        <div key={p.id} className="border-b border-border last:border-0">
+      {positions.map((p) => {
+        const market = markets.find((item) => item.id === p.marketId);
+        return <div key={p.id} className="border-b border-border last:border-0">
           {/* Mobile card */}
           <div className="md:hidden px-4 py-3 space-y-3">
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="text-sm font-medium">{p.symbol}</p>
-                <p className="text-xs text-text-muted">{p.leverage}x · {p.marginMode}</p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MarketIcon market={market} symbol={p.symbol} size="sm" />
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{p.symbol}</p>
+                  <p className="truncate text-xs text-text-muted">{market?.name ?? `${p.leverage}x · ${p.marginMode}`}</p>
+                  {market && <p className="text-[10px] text-text-dim">{p.leverage}x · {p.marginMode}</p>}
+                </div>
               </div>
               <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
             </div>
@@ -244,9 +251,13 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
 
           {/* Desktop row */}
           <div className="hidden md:grid grid-cols-9 gap-0 px-4 py-3.5 items-center hover:bg-surface-2/50">
-            <div className="col-span-2">
-              <p className="text-sm font-medium">{p.symbol}</p>
-              <p className="text-xs text-text-muted">{p.leverage}x · {p.marginMode}</p>
+            <div className="col-span-2 flex min-w-0 items-center gap-2.5">
+              <MarketIcon market={market} symbol={p.symbol} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{p.symbol}</p>
+                <p className="truncate text-xs text-text-muted">{market?.name ?? `${p.leverage}x · ${p.marginMode}`}</p>
+                {market && <p className="text-[10px] text-text-dim">{p.leverage}x · {p.marginMode}</p>}
+              </div>
             </div>
             <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
             <span className="text-right text-sm tabular-nums">{p.size.toFixed(precision(p.marketId).qty)}</span>
@@ -430,8 +441,8 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
               </div>
             </div>
           )}
-        </div>
-      ))}
+        </div>;
+      })}
       <Dialog
         open={confirmCloseAll}
         onClose={() => !busy && setConfirmCloseAll(false)}

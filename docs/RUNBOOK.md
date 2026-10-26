@@ -66,14 +66,16 @@ For any SEV1 or SEV2:
 
 ## Releases
 
-**Production deploys are switched off in code until launch.** `apps/web/vercel.json` sets `git.deploymentEnabled` to `false` for `master` and `main`, so pushes and merges there do not deploy production. To release: remove that block in a reviewed pull request (or deploy deliberately with `vercel --prod`), with the owner's explicit go-ahead.
+**Production Git deployments are disabled.** `apps/web/vercel.json` disables automatic deployments from `master` and `main`, so a push or merge does not publish a release. After a reviewed merge, use `npm run preflight:production` and `npm run deploy:production` from a clean, pushed release branch based on current `origin/master`, with explicit owner authorization. Do not deploy a dirty checkout or use raw `vercel deploy --prod`.
+
+**Workspace alignment.** `localhost` serves the checkout and working-tree contents used by its development server; it is not a synonym for Production. Before comparing or releasing, inspect `git status --short --branch`, `git rev-parse HEAD`, and `git rev-parse origin/master`. If the checkout is behind Production, preserve its dirty and untracked work in a named stash or patch, create a branch from current `origin/master`, and integrate selected changes there. Never copy an entire stale checkout over a newer Production tree or deploy an unreviewed dirty worktree.
 
 Use `npm run deploy:production` for an intentional CLI release. Its preflight requires a clean named branch with an up-to-date pushed origin upstream, refreshes `origin/master`, requires the release to contain the latest `master` tip, and confirms that a READY Production deployment's recorded Git commit is included in that release. Otherwise it stops before uploading anything. Run `npm run preflight:production` to check without deploying. Do not use raw `vercel deploy --prod` for application releases because it bypasses these freshness and rollback guards. A deployment with no recorded Git commit or a release checkout that does not contain Production history must be reconciled through Git before the next deploy.
 
 1. Every change lands through a pull request with passing CI (lint, typecheck, tests, build, audit) and one approving review.
 2. Check the Vercel preview deployment of the pull request: landing, markets, `/trade/6`, wallet and settings, on desktop and a phone.
-3. Merge to `master`; Vercel deploys production.
-4. Smoke production: pages load, live prices stream, `/api/ops/status` responds, `npm run smoke:mainnet` passes.
+3. Merge to `master`; because Git deployments are disabled, merge alone does not deploy. Run the guarded Production deploy only after owner authorization and preflight success.
+4. Verify the READY deployment revision and aliases; smoke production: pages load, live prices stream, `/api/ops/status` responds, and `npm run smoke:mainnet` passes.
 5. Watch Sentry for 30 minutes after release.
 
 **Rollback.** Vercel → Deployments → previous production deployment → **Promote to Production**. This is instant; follow up with a revert commit so `master` matches production.

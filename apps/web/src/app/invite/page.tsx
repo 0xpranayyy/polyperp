@@ -8,6 +8,7 @@ import { BrandMark } from '@/components/brand/logo';
 import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { inviteCodeFromInput } from '@/lib/invite-code-input';
+import { hasCompletedFirstRun } from '@/lib/first-run-onboarding';
 import { useAccountRecovery } from '@/hooks/use-account-recovery';
 import { useStore } from '@/lib/store';
 
@@ -99,9 +100,18 @@ export default function InvitePage() {
   }, []);
 
   useEffect(() => {
-    if (state !== 'active') return;
-    window.location.assign(betaReturnPathFromLocation());
-  }, [state]);
+    if (state !== 'active' || !appToken) return;
+    const destination = betaReturnPathFromLocation();
+    let completed = false;
+    try { completed = hasCompletedFirstRun(appToken, window.localStorage); } catch { /* Continue into onboarding if browser storage is unavailable. */ }
+    if (completed) {
+      window.location.assign(destination);
+      return;
+    }
+    const onboardingUrl = new URL('/onboarding', window.location.origin);
+    onboardingUrl.searchParams.set('next', destination);
+    window.location.assign(`${onboardingUrl.pathname}${onboardingUrl.search}`);
+  }, [state, appToken]);
 
   const redeem = async () => {
     const rawInput = code.trim();
