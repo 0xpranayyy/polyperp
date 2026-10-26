@@ -53,7 +53,8 @@ export async function POST(req: NextRequest) {
   }
 
   // The SDK's documented server-side signing pattern (buildHmacSignature).
-  const creds = getBuilderCredentials()!;
+  const creds = getBuilderCredentials();
+  if (!creds) return NextResponse.json({ error: 'builder_not_configured' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   const timestamp = Math.floor(Date.now() / 1000);
   const body = typeof input.body === 'string' ? input.body : input.body == null ? undefined : JSON.stringify(input.body);
   const headers = {

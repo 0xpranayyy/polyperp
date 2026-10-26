@@ -1,6 +1,7 @@
 import 'server-only';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { Db } from '../rewards/db';
+import { recordAppActivity } from '../activity/ingest';
 
 export type BetaMode = 'INVITE_ONLY' | 'PUBLIC';
 export class BetaError extends Error {
@@ -132,6 +133,7 @@ async function ensureReferralAllowanceAndCodes(db: Db, userId: string, actor: st
     await db.query(`insert into beta_invite_codes (code_hash, code_ciphertext, kind, owner_user_id, max_redemptions)
         values ($1, $2, 'referral', $3, 1)`, [hashCode(code), encryptCode(code), userId]);
   }
+  if (remaining > 0) await recordAppActivity(db, { type: 'invite_created', ref: `referral-invites-issued:${userId}:${Date.now()}`, reason: 'user_allowance' });
 }
 
 export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
@@ -177,6 +179,8 @@ export async function redeemBetaCode(db: Db, userId: string, rawCode: string) {
        on conflict (user_id) do nothing`, [userId, code.kind === 'admin' ? 'invite' : 'referral']);
     await tx.query('insert into beta_redemptions (user_id, invite_id, referred_by_user_id) values ($1, $2, $3)', [userId, code.id, referrer]);
     await ensureReferralAllowanceAndCodes(tx, userId, null, true);
+    await recordAppActivity(tx, { type: 'invite_redeemed', ref: `beta-redemption:${userId}`, reason: code.kind }, null);
+    await recordAppActivity(tx, { type: 'access_granted', ref: `beta-access-granted:${userId}`, reason: code.kind }, null);
     return { status: 'admitted' as const };
   });
 }
@@ -205,6 +209,7 @@ export async function createAdminInvite(db: Db, actor: string, input: { maxRedem
   await db.query(
     `insert into beta_invite_codes (code_hash, kind, max_redemptions, expires_at, created_by)
      values ($1, 'admin', $2, $3, $4)`, [hashCode(code), max, expiresAt?.toISOString() ?? null, actor]);
+  await recordAppActivity(db, { type: 'invite_created', ref: `admin-invite:${actor}:${Date.now()}` });
   return { code, maxRedemptions: max, expiresAt: expiresAt?.toISOString() ?? null };
 }
 
@@ -241,6 +246,7 @@ export async function createKolInviteBatch(db: Db, actor: string, input: {
         values ($1,'admin',1,$2,$3,$4)`, [hashCode(code), expiresAt?.toISOString() ?? null, actor, batch.id]);
     codes.push(code);
   }
+  await recordAppActivity(db, { type: 'invite_created', ref: `kol-invite-batch:${batch.id}` });
   return { batchId: Number(batch.id), campaignId, linkId: input.linkId, count, expiresAt: expiresAt?.toISOString() ?? null, codes };
 }
 
@@ -276,6 +282,7 @@ export async function grantUserAccess(db: Db, actor: string, userId: string): Pr
      on conflict (user_id) do update set status = 'active', source = 'operator', granted_at = now(), granted_by = excluded.granted_by, revoked_at = null, revoked_by = null, revoked_reason = null`,
     [userId, actor]);
   await ensureReferralAllowanceAndCodes(db, userId, actor, true);
+  await recordAppActivity(db, { type: 'access_granted', ref: `operator-access-granted:${userId}:${Date.now()}` });
 }
 
 export async function revokeUserAccess(db: Db, actor: string, userId: string, reason: string): Promise<void> {
@@ -285,6 +292,7 @@ export async function revokeUserAccess(db: Db, actor: string, userId: string, re
   if (!result.length) throw new BetaError('active_entitlement_not_found', 404);
   await db.query(`update beta_invite_codes set disabled_at = coalesce(disabled_at, now())
     where owner_user_id = $1 and kind = 'referral' and redeemed_count < max_redemptions`, [userId]);
+  await recordAppActivity(db, { type: 'access_revoked', ref: `operator-access-revoked:${userId}:${Date.now()}` });
 }
 
 export async function setReferralAllowance(db: Db, actor: string, userId: string, allowance: number) {

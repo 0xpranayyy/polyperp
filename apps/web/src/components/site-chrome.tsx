@@ -43,7 +43,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
       tabIndex={-1}
       className={clsx(
         'min-h-screen outline-none',
-        mode === 'hidden' ? 'pt-0 pb-0' : 'pt-[calc(5rem+20px+env(safe-area-inset-top))]',
+        mode === 'hidden' || mode === 'app' ? 'pt-0' : 'pt-[calc(5rem+20px+env(safe-area-inset-top))]',
         mode === 'app' ? 'pb-16 md:pb-0' : 'pb-0',
       )}
     >

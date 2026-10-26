@@ -76,6 +76,22 @@ html, body {
 
 input[type="range"] { accent-color: white; }
 
+/* Native select controls share the same dark surface and keyboard focus cue. */
+select:not([multiple]) {
+  appearance: none;
+  color-scheme: dark;
+  border-radius: var(--radius-control);
+  padding-right: 2.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a8a8a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+}
+select:not([multiple]):focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
+
 /* Privy modal tweaks */
 [data-privy-modal] {
   --privy-color-accent: #ffffff;
@@ -340,8 +356,8 @@ input[type="range"] { accent-color: white; }
   border-radius: 22px;
   background: linear-gradient(
     180deg,
-    rgba(8, 8, 8, 0.82) 0%,
-    rgba(4, 4, 4, 0.78) 100%
+    rgba(8, 8, 8, 0.98) 0%,
+    rgba(4, 4, 4, 0.96) 100%
   );
   backdrop-filter: blur(30px);
   -webkit-backdrop-filter: blur(30px);
@@ -820,6 +836,40 @@ input[type="range"] { accent-color: white; }
 /* Numbers line up in every table and stat by default. */
 table, .font-data { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; }
 
+/* Shared treatment for data tables; keeps dense financial/admin views calm. */
+.data-table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+.data-table-scroll::-webkit-scrollbar { height: 5px; }
+.data-table-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: var(--radius-pill); }
+.data-table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.data-table thead { background: rgba(255, 255, 255, 0.018); }
+.data-table thead th {
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-weight: 500;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+.data-table thead th { border-bottom: 1px solid rgba(255, 255, 255, 0.075); }
+.data-table tbody tr { border: 0; transition: background-color 140ms ease; }
+.data-table tbody tr:not(:last-child) > * { border-bottom: 1px solid rgba(255, 255, 255, 0.055); }
+.data-table tbody th,
+.data-table tbody td { vertical-align: middle; }
+@media (hover: hover) {
+  .data-table tbody tr:hover { background-color: rgba(255, 255, 255, 0.025); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .data-table tbody tr { transition: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .surface-card--interactive, .surface-card--interactive:hover { transition: none; transform: none; }
   .toast-enter, .toast-timer { animation: none !important; }
@@ -910,6 +960,7 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
   input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea {
     font-size: 16px;
   }
+  select:not([multiple]) { min-height: 44px; }
 }
 
 /* An invisible 44px hit area around a visually small control (icon buttons, switches). */

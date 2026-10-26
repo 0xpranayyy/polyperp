@@ -13,6 +13,8 @@
     "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web && npm run test -w @polyperp/backup",
     "rewards:migrate": "tsx scripts/rewards-migrate.ts",
     "builder-earnings:worker": "tsx scripts/perps-builder-earnings-worker.ts",
+    "deploy:production": "node scripts/deploy-production.mjs",
+    "preflight:production": "node scripts/deploy-production.mjs --check-only",
     "rewards:verify": "tsx scripts/rewards-verify.ts",
     "rewards:restore": "tsx scripts/rewards-restore.ts",
     "smoke:mainnet": "node scripts/smoke-mainnet.mjs",

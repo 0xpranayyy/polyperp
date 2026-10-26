@@ -28,6 +28,9 @@ import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
+import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
+import { loadResolvedAccount } from '@/lib/polymarket/credentials';
+import { getAuthRecoveryState, isAuthSyncAttemptCurrent } from '@/lib/auth-recovery-state';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
 function isAdminRoute(pathname: string | null): boolean {
@@ -51,7 +54,12 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 
 export function WalletAuthSync() {
   const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
-  const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired } = useStore(useShallow((s) => ({ token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet, logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired })));
+  const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
+    token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
+    logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
+    walletSetupDismissedFor: s.walletSetupDismissedFor, setWalletSetupDismissedFor: s.setWalletSetupDismissedFor,
+    authSyncPausedFor: s.authSyncPausedFor, setAuthSyncPausedFor: s.setAuthSyncPausedFor,
+  })));
   const signing = useRef<string | null>(null);
   const [identityRevision, setIdentityRevision] = useState(0);
   const currentSigner = useRef<string | null>(null);
@@ -70,6 +78,7 @@ export function WalletAuthSync() {
     if (!privyReady || !privyAuthReady || !hasHydrated) return;
 
     if (!authenticated) {
+      if (authSyncPausedFor) setAuthSyncPausedFor(null);
       if (token) {
         void closePolymarketSession();
         logout();
@@ -83,11 +92,34 @@ export function WalletAuthSync() {
 
     const signer = address.toLowerCase();
     const identity = privyUser?.id ?? null;
+    const recoveryState = getAuthRecoveryState({
+      identity,
+      pausedIdentity: authSyncPausedFor,
+      signer,
+      dismissedSigner: walletSetupDismissedFor,
+      setupRequired: walletSetupRequired,
+    });
+    if (recoveryState === 'logout-paused') {
+      setSessionSyncing(false, signer);
+      return;
+    }
+    if (walletSetupDismissedFor && walletSetupDismissedFor !== signer) {
+      setWalletSetupDismissedFor(null);
+    } else if (recoveryState === 'setup-dismissed') {
+      setSessionSyncing(false, signer);
+      return;
+    }
     if (signing.current === signer) return;
 
     (async () => {
       signing.current = signer;
-      const isCurrentSigner = () => currentSigner.current === signer && currentIdentity.current === identity;
+      const isCurrentSigner = () => isAuthSyncAttemptCurrent({
+        currentSigner: currentSigner.current,
+        currentIdentity: currentIdentity.current,
+        expectedSigner: signer,
+        expectedIdentity: identity,
+        pausedIdentity: useStore.getState().authSyncPausedFor,
+      });
       const walletUser = (proxyWalletAddress?: string) => ({
         id: address,
         email: `${address.toLowerCase()}@wallet.polyperp`,
@@ -142,6 +174,9 @@ export function WalletAuthSync() {
         if (!isCurrentSigner()) return;
         const beta = await betaRes.json().catch(() => ({}));
         if (!betaRes.ok) throw new Error(beta.error ?? 'beta_unavailable');
+        logSessionDiagnostic('beta_access_verified', {
+          signer: maskWallet(address), entitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly,
+        });
         if (beta.entitled) setBetaClientStatus('active');
         else if (beta.recoveryOnly) setBetaClientStatus('recovery_only');
         else {
@@ -176,13 +211,20 @@ export function WalletAuthSync() {
         }
         // Waiting for the user to set up their Polymarket wallet (WalletSetupPrompt).
         if (walletSetupRequired) return;
-        const saved = getStoredCredentials(address);
+        const saved = await getStoredCredentials(address);
         const canResumeSavedSession = !!saved && saved.expiresAt > Date.now();
+        void sessionIdFingerprint(saved?.proxy).then((fingerprint) => logSessionDiagnostic('refresh_credential_snapshot', {
+          signer: maskWallet(address), maker: maskWallet(loadResolvedAccount(address)),
+          credentialFound: !!saved, sessionFingerprint: fingerprint,
+          expiresAt: saved ? new Date(saved.expiresAt).toISOString() : null,
+          expired: saved ? saved.expiresAt <= Date.now() : null,
+          mappedMaker: maskWallet(loadResolvedAccount(address)),
+        }));
         if (!meta.connected && !canResumeSavedSession) {
           // Only surface approval after Privy, beta access, wallet readiness,
           // and the saved-credential lookup have all completed. Before this
           // point a missing in-memory session is merely an unresolved refresh.
-          markSessionApprovalRequired(address);
+          markSessionApprovalRequired(address, saved ? 'saved_credential_expired' : 'no_matching_saved_credential');
           // Do not ask mobile wallet browsers to sign from an asynchronous auth
           // effect. Establish the PerpsX identity here, then let the user start
           // the Polymarket approval from a visible button tap. Existing saved
@@ -256,6 +298,10 @@ export function WalletAuthSync() {
     logout,
     setSessionSyncing,
     walletSetupRequired,
+    walletSetupDismissedFor,
+    setWalletSetupDismissedFor,
+    authSyncPausedFor,
+    setAuthSyncPausedFor,
     router,
     privyReady,
     privyAuthReady,

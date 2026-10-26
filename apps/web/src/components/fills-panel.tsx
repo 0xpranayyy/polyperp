@@ -1,39 +1,142 @@
 'use client';
 
-import { Receipt } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Receipt, RefreshCw } from 'lucide-react';
 import clsx from 'clsx';
 import { EmptyState } from '@/components/ui';
+import { Button } from '@/components/ui/button';
 import type { Fill } from '@polyperp/shared';
 import { fmtPrice } from '@/lib/format-market';
+import { useStore } from '@/lib/store';
+import { api } from '@/lib/api';
+import { ConnectPrompt } from './connect-prompt';
 
-export function FillsPanel({ fills, priceDecimals = 2 }: { fills: Fill[]; priceDecimals?: number }) {
-  if (fills.length === 0) {
-    return <EmptyState icon={Receipt} title="No fills yet" description="Completed orders will appear here." />;
-  }
+function formatTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString();
+}
+
+export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string; priceDecimals?: number }) {
+  const token = useStore((s) => s.token);
+  const [fills, setFills] = useState<Fill[]>([]);
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [hasMore, setHasMore] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
+  const [status, setStatus] = useState<'loading' | 'success' | 'error'>('loading');
+  const [error, setError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestVersion = useRef(0);
+
+  const loadFirstPage = useCallback(async () => {
+    if (!token) return;
+    const version = ++requestVersion.current;
+    setStatus('loading');
+    setError(null);
+    try {
+      const page = await api.getFillPage(token);
+      if (version !== requestVersion.current) return;
+      setFills((current) => {
+        const byId = new Map(current.map((fill) => [fill.id, fill]));
+        for (const fill of page.fills.filter((item) => !marketId || item.marketId === marketId)) byId.set(fill.id, fill);
+        return [...byId.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      });
+      setCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
+      setLimitReached(page.limitReached);
+      setStatus('success');
+    } catch {
+      if (version !== requestVersion.current) return;
+      setStatus('error');
+      setError('Trade history could not be loaded from Polymarket.');
+    }
+  }, [token, marketId]);
+
+  useEffect(() => {
+    void loadFirstPage();
+    return () => { requestVersion.current += 1; };
+  }, [loadFirstPage]);
+
+  useEffect(() => {
+    const onFills = () => { void loadFirstPage(); };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void loadFirstPage();
+    };
+    window.addEventListener('perpsx:fills', onFills);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('perpsx:fills', onFills);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [loadFirstPage]);
+
+  const loadMore = async () => {
+    if (!token || !cursor || loadingMore) return;
+    const version = requestVersion.current;
+    setLoadingMore(true);
+    setError(null);
+    try {
+      const page = await api.getFillPage(token, cursor);
+      if (version !== requestVersion.current) return;
+      const matching = page.fills.filter((fill) => !marketId || fill.marketId === marketId);
+      setFills((current) => {
+        const byId = new Map(current.map((fill) => [fill.id, fill]));
+        for (const fill of matching) byId.set(fill.id, fill);
+        return [...byId.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      });
+      setCursor(page.nextCursor);
+      setHasMore(Boolean(page.nextCursor));
+      setLimitReached(page.limitReached);
+    } catch {
+      if (version === requestVersion.current) setError('More trade history could not be loaded. You can retry.');
+    } finally {
+      if (version === requestVersion.current) setLoadingMore(false);
+    }
+  };
+
+  if (!token) return <div className="px-4 py-10 text-center"><ConnectPrompt /></div>;
+  if (status === 'loading' && fills.length === 0) return <div className="px-4 py-8 text-center text-sm text-text-muted" role="status">Loading trade history from Polymarket…</div>;
+  if (status === 'error' && fills.length === 0) return (
+    <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+      <p className="text-sm text-red-300" role="alert">{error}</p>
+      <Button variant="secondary" size="sm" onClick={() => void loadFirstPage()}><RefreshCw size={14} className="mr-2" />Retry</Button>
+    </div>
+  );
 
   return (
-    <div className="flex flex-col h-full text-xs font-data">
-      <div className="grid grid-cols-5 px-3 py-2 text-text-dim border-b border-border">
-        <span>Side</span>
-        <span className="text-right">Price</span>
-        <span className="text-right">Size</span>
-        <span className="text-right">Fee</span>
-        <span className="text-right">Time</span>
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-2">
+        <span className="text-xs text-text-dim">{fills.length} executions loaded{status === 'loading' && <span role="status"> · Refreshing</span>}</span>
+        <Button variant="ghost" size="sm" onClick={() => void loadFirstPage()} aria-label="Refresh trade history"><RefreshCw size={14} /></Button>
       </div>
-      <div className="flex-1 overflow-y-auto">
-        {fills.map((f) => (
-          <div key={f.id} className="grid grid-cols-5 px-3 py-1.5 hover:bg-surface-2/50">
-            <span className={clsx('font-medium', f.side === 'buy' ? 'text-green' : 'text-red')}>
-              {f.side === 'buy' ? 'Buy' : 'Sell'}<span className="text-text-dim" title={f.isMaker ? 'Maker' : 'Taker'}>{f.isMaker ? ' · M' : ' · T'}</span>
-            </span>
-            <span className="text-right tabular-nums">{fmtPrice(f.price, priceDecimals)}</span>
-            <span className="text-right tabular-nums text-text-muted">{f.size.toFixed(4)}</span>
-            <span className="text-right tabular-nums text-text-dim">${f.fee.toFixed(4)}</span>
-            <span className="text-right tabular-nums text-text-dim">
-              {new Date(f.timestamp).toLocaleTimeString()}
-            </span>
+      {error && <p className="px-4 py-2 text-xs text-amber-300" role="alert">{error}</p>}
+      {fills.length === 0 ? (
+        <div>
+          <EmptyState icon={Receipt} title={hasMore ? 'No fills on this page' : 'No fills found'} description={hasMore ? 'Earlier executions may be on the next Polymarket history page.' : limitReached ? 'Polymarket limited the available history for this account.' : 'Confirmed executions will appear here.'} />
+        </div>
+      ) : (
+        <div className="max-h-[360px] overflow-auto">
+          <div className="grid min-w-[620px] grid-cols-6 gap-2 border-b border-border px-3 py-2 text-xs text-text-dim">
+            <span>Side</span><span className="text-right">Price</span><span className="text-right">Size</span><span className="text-right">Order</span><span className="text-right">Fee</span><span className="text-right">Time</span>
           </div>
-        ))}
+          {fills.map((fill) => (
+            <div key={fill.id} className="grid min-w-[620px] grid-cols-6 gap-2 border-b border-border/70 px-3 py-2 text-xs hover:bg-surface-2/40">
+              <span className={clsx('font-medium', fill.side === 'buy' ? 'text-green' : 'text-red')}>
+                {fill.side === 'buy' ? 'Buy' : 'Sell'}<span className="text-text-dim" title={fill.isMaker ? 'Maker' : 'Taker'}>{fill.isMaker ? ' · M' : ' · T'}</span>
+              </span>
+              <span className="text-right tabular-nums">{fmtPrice(fill.price, priceDecimals)}</span>
+              <span className="text-right tabular-nums text-text-muted">{fill.size.toFixed(4)}</span>
+              <span className="truncate text-right tabular-nums text-text-dim" title={fill.orderId}>{fill.orderId || '—'}</span>
+              <span className="text-right tabular-nums text-text-dim">${(fill.totalFee ?? fill.fee).toFixed(4)}</span>
+              <span className="text-right tabular-nums text-text-dim">{formatTime(fill.timestamp)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2">
+        <span className="text-xs text-text-dim">Execution history is account-scoped and paginated by Polymarket.</span>
+        <Button variant="ghost" size="sm" onClick={() => void loadMore()} disabled={!hasMore || loadingMore}>
+          {loadingMore ? 'Loading…' : hasMore ? 'Load older fills' : limitReached ? 'History limit reached' : 'All available fills loaded'}
+        </Button>
       </div>
     </div>
   );

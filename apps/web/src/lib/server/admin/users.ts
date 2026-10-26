@@ -175,7 +175,7 @@ export async function listUsers(db: Db, opts: { q?: string; filter?: UserFilter;
 
 export interface UserProfile {
   summary: UserRow | null;
-  events: { at: string; type: string; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null; verified: boolean }[];
+  events: { at: string; type: string; source: 'browser_reported' | 'app_server'; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null; verified: boolean }[];
   rewards: { referralCode: string; referredBy: string | null; joinedAt: string; points: number; streak: number; ledger: { at: string; kind: string; points: number; label: string | null }[] } | null;
   email: { masked: string; verified: boolean; prefs: unknown } | null;
   syncedKeys: string[];
@@ -193,7 +193,7 @@ export async function userProfile(db: Db, rawAddress: unknown): Promise<UserProf
   const iso = (v: unknown) => new Date(v as string).toISOString();
   const [summary, events, account, ledger, email, sync, notes, auditRows] = await Promise.all([
     db.query<Record<string, unknown>>(`${USERS_SQL} select * from u where address = $1`, [address]),
-    db.query<Record<string, unknown>>('select at, type, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at desc, id desc limit 200', [address]),
+    db.query<Record<string, unknown>>('select event_id, at, received_at, type, source, identity_kind, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at desc, id desc limit 200', [address]),
     db.query<Record<string, unknown>>('select referral_code, referred_by, joined_at, lifetime_points, current_streak from rewards_accounts where address = $1', [address]),
     db.query<Record<string, unknown>>('select created_at, kind, points, label from rewards_ledger where address = $1 order by created_at desc, id desc limit 50', [address]),
     db.query<Record<string, unknown>>('select email, verified_at, prefs from email_subscriptions where address = $1', [address]),
@@ -205,7 +205,7 @@ export async function userProfile(db: Db, rawAddress: unknown): Promise<UserProf
   const e = email[0];
   return {
     summary: summary[0] ? toRow(summary[0]) : null,
-    events: events.map((r) => ({ at: iso(r.at), type: String(r.type), market: (r.market as string) ?? null, side: (r.side as string) ?? null, notionalUsd: r.notional_usd == null ? null : Number(r.notional_usd), reason: (r.reason as string) ?? null, verified: !!r.verified })),
+    events: events.map((r) => ({ at: iso(r.at), type: String(r.type), source: r.source === 'app_server' ? 'app_server' : 'browser_reported', market: (r.market as string) ?? null, side: (r.side as string) ?? null, notionalUsd: r.notional_usd == null ? null : Number(r.notional_usd), reason: (r.reason as string) ?? null, verified: !!r.verified })),
     rewards: a ? {
       referralCode: String(a.referral_code), referredBy: (a.referred_by as string) ?? null, joinedAt: iso(a.joined_at),
       points: Number(a.lifetime_points), streak: Number(a.current_streak),

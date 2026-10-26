@@ -1,0 +1,179 @@
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PerpsCredentials, PerpsSession, SecureClient } from '@polymarket/client';
+import type { WalletClient } from 'viem';
+
+const mocks = vi.hoisted(() => ({
+  createSecureClient: vi.fn(),
+  openPerpsSession: vi.fn(),
+  setBuilderState: vi.fn(),
+  signTypedData: vi.fn(),
+}));
+
+vi.mock('@polymarket/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@polymarket/client')>(),
+  createSecureClient: mocks.createSecureClient,
+}));
+
+vi.mock('@polymarket/client/viem', () => ({ signerFrom: vi.fn(() => ({ signTypedData: mocks.signTypedData })) }));
+
+vi.mock('@/lib/polymarket/builder-fee', () => ({
+  openTaggedSession: (open: (request: object) => Promise<PerpsSession>, request: object) => open(request),
+  refreshBuilderApproval: vi.fn(),
+  useBuilderFee: { setState: mocks.setBuilderState },
+}));
+
+import { closePolymarketSession, openPolymarketSession, renewPolymarketSession } from './session';
+import { clearStoredCredentials, loadSessionCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
+import { SessionRestoreUnavailableError } from './session';
+
+const SIGNER = '0x1111111111111111111111111111111111111111';
+const ACCOUNT = '0x1111111111111111111111111111111111111111';
+const PROXY = '0x2222222222222222222222222222222222222222';
+const credentials = {
+  proxy: PROXY,
+  privateKey: `0x${'1'.repeat(64)}`,
+  secret: 'test-secret',
+  expiresAt: Date.now() + 6 * 24 * 60 * 60 * 1000,
+} as unknown as PerpsCredentials;
+
+function installStorage() {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => { values.set(key, value); },
+    removeItem: (key: string) => { values.delete(key); },
+  };
+  vi.stubGlobal('localStorage', storage);
+  vi.stubGlobal('window', { indexedDB: globalThis.indexedDB, localStorage: storage, dispatchEvent: vi.fn() });
+  if (typeof CustomEvent === 'undefined') vi.stubGlobal('CustomEvent', class { constructor(public type: string, public init?: unknown) {} });
+}
+
+function makeSession(creds: PerpsCredentials): PerpsSession {
+  return {
+    credentials: creds,
+    connect: vi.fn().mockResolvedValue(undefined),
+    close: vi.fn().mockResolvedValue(undefined),
+    [Symbol.asyncIterator]: async function* () {},
+  } as unknown as PerpsSession;
+}
+
+function responseFor(url: string): Response {
+  if (url.includes('/v1/info/registered')) return new Response(JSON.stringify({ registered: true }));
+  if (url.includes('/v1/account/credentials')) {
+    return new Response(JSON.stringify({ address: SIGNER, keys: [{ proxy: PROXY, expiry: credentials.expiresAt, label: 'polyperp-web' }] }));
+  }
+  return new Response('{}', { status: 404 });
+}
+
+const walletClient = {
+  account: { address: SIGNER },
+} as unknown as WalletClient;
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  installStorage();
+  await clearStoredCredentials();
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => responseFor(String(input))));
+  mocks.createSecureClient.mockResolvedValue({
+    account: { signer: SIGNER, wallet: ACCOUNT, walletType: 'EOA' },
+    openPerpsSession: mocks.openPerpsSession,
+  } as unknown as SecureClient);
+});
+
+afterEach(async () => {
+  await closePolymarketSession();
+  vi.unstubAllGlobals();
+});
+
+describe('saved Perps session resume and renewal', () => {
+  it('stores a newly authorized session before reporting it ready', async () => {
+    const newlyCreated = { ...credentials, proxy: '0x3333333333333333333333333333333333333333' } as unknown as PerpsCredentials;
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      if (request.credentials) throw new Error('Expected the first authorization to create a key');
+      return makeSession(newlyCreated);
+    });
+
+    const session = await openPolymarketSession(walletClient);
+    expect(session.credentials.proxy).toBe(newlyCreated.proxy);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(newlyCreated);
+    expect((window.localStorage as Storage).getItem('polyperp:perps-credentials')).toBeNull();
+  });
+
+  it('resumes the same valid credential through ten refresh-like session restores', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      if (!request.credentials) throw new Error('Unexpected new-session request');
+      return makeSession(request.credentials);
+    });
+
+    for (let refresh = 0; refresh < 10; refresh += 1) {
+      const session = await openPolymarketSession(walletClient);
+      expect(session.credentials.proxy).toBe(PROXY);
+      await closePolymarketSession();
+    }
+
+    expect(mocks.openPerpsSession).toHaveBeenCalledTimes(10);
+    expect(mocks.openPerpsSession.mock.calls.every(([request]) => Boolean((request as { credentials?: unknown }).credentials))).toBe(true);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('resumes a saved account credential when the signer-only registration lookup is negative', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/v1/info/registered')) return new Response(JSON.stringify({ registered: false }));
+      return responseFor(url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      if (!request.credentials) throw new Error('Unexpected new-session request');
+      return makeSession(request.credentials);
+    });
+
+    await expect(openPolymarketSession(walletClient)).resolves.toMatchObject({ credentials: { proxy: PROXY } });
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/v1/info/registered'))).toBe(false);
+    expect(mocks.openPerpsSession).toHaveBeenCalledWith({ credentials });
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('does not open a new signing flow when encrypted browser storage is unavailable', async () => {
+    vi.stubGlobal('window', { localStorage: { getItem: () => null, removeItem: vi.fn() }, dispatchEvent: vi.fn() });
+    await expect(openPolymarketSession(walletClient)).rejects.toThrow(/secure trading-session storage is unavailable/i);
+    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('keeps the saved key and does not request another session during a credential API outage', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/info/registered')) return new Response(JSON.stringify({ registered: true }));
+      return new Response('{}', { status: 503 });
+    }));
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRestoreUnavailableError);
+    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+  });
+
+  it('keeps the last valid credential when an explicit renewal is rejected, then resumes it', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.openPerpsSession.mockRejectedValueOnce(new Error('User rejected the request'));
+
+    await expect(renewPolymarketSession(walletClient, ACCOUNT)).rejects.toThrow('User rejected');
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      if (!request.credentials) throw new Error('Expected the saved session to be reused');
+      return makeSession(request.credentials);
+    });
+    await expect(openPolymarketSession(walletClient)).resolves.toMatchObject({ credentials: { proxy: PROXY } });
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+  });
+});

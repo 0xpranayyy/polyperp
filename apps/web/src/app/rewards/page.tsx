@@ -6,7 +6,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
-  AchievementsGrid, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, ReferralCard, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
+  AchievementsGrid, BetaInvitesCard, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton, RewardsReferralCard,
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -39,7 +39,11 @@ function JoinPanel() {
       }
       if (!joined) {
         const res = await rewardsApi.join({ referralCode: pendingReferral() });
-        if (res.created) pushToast('Welcome to PerpsX Rewards.', 'success');
+        if (res.created) {
+          if (res.referralResult === 'invalid') pushToast('You joined Rewards, but that referral code was not recognized. No referral attribution was applied.', 'info');
+          else if (res.referralResult === 'self') pushToast('You joined Rewards. Your own referral link was not applied.', 'info');
+          else pushToast('Welcome to PerpsX Rewards.', 'success');
+        }
       }
       // A successfully authenticated existing account cannot accept this code;
       // clear it too, so it cannot leak to another wallet on this browser.
@@ -92,7 +96,7 @@ export default function RewardsPage() {
   const refresh = useRewardsStore((s) => s.refresh);
   const connected = user?.wallet?.address?.toLowerCase() ?? null;
 
-  useEffect(() => { void refresh(); }, [refresh, authenticated]);
+  useEffect(() => { void refresh({ force: true }); }, [refresh, authenticated]);
 
   if (!rewardsEnabled() || status === 'disabled') {
     return (
@@ -115,7 +119,10 @@ export default function RewardsPage() {
           <RewardsStatsStrip profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
-            {!recoveryOnly && <ReferralCard profile={profile} />}
+            <div className="grid gap-4">
+              {!recoveryOnly && <RewardsReferralCard profile={profile} />}
+              {!recoveryOnly && <BetaInvitesCard />}
+            </div>
           </div>
           <AchievementsGrid profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">

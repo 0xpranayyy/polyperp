@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Check, ChevronRight, Copy, ExternalLink, Settings } from 'lucide-react';
+import { Check, ChevronRight, Copy, ExternalLink, Settings, Share2 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { getAccountRole } from '@/lib/accounts';
@@ -12,7 +12,7 @@ import { pushToast } from '@/lib/toast-store';
 import { useRewardsStore } from '@/lib/rewards-client';
 import { ConnectPrompt } from '@/components/connect-prompt';
 import { AddressAvatar } from '@/components/account-menu';
-import { TierBadge, TIER_COLORS, fmtPts } from '@/components/rewards/rewards-sections';
+import { RewardsReferralCard, TierBadge, TIER_COLORS, fmtPts } from '@/components/rewards/rewards-sections';
 import { Button, Card, Input, PageHeader, Skeleton, Spinner, Stat } from '@/components/ui';
 
 const NAME_MAX = 32;
@@ -29,7 +29,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
           setCopied(true);
           window.setTimeout(() => setCopied(false), 1500);
         } catch {
-          pushToast('Could not copy. Select the address manually.', 'error');
+          pushToast(`Could not copy ${label}. Select it manually.`, 'error');
         }
       }}
       aria-label={copied ? `${label} copied` : `Copy ${label}`}
@@ -40,18 +40,72 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   );
 }
 
+function ShareInviteButton({ value, label }: { value: string; label: string }) {
+  const [shared, setShared] = useState(false);
+  const [error, setError] = useState(false);
+  return (
+    <button
+      type="button"
+      onClick={async () => {
+        setError(false);
+        try {
+          if (typeof navigator.share === 'function') {
+            await navigator.share({ title: 'PerpsX private beta invite', text: 'Use this single-use link to request PerpsX beta access.', url: value });
+          } else {
+            await navigator.clipboard.writeText(value);
+            pushToast(`${label} link copied`, 'success');
+          }
+          setShared(true);
+          window.setTimeout(() => setShared(false), 1800);
+        } catch (reason) {
+          if (reason instanceof DOMException && reason.name === 'AbortError') return;
+          setError(true);
+          pushToast('Could not share this invite. Use Copy link instead.', 'error');
+        }
+      }}
+      aria-label={error ? `Could not share ${label}` : shared ? `${label} shared` : `Share ${label}`}
+      title={error ? 'Share failed' : shared ? 'Shared' : 'Share invite'}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[calc(var(--radius-control)-4px)] text-text-muted transition-colors hover:bg-white/[0.06] hover:text-white focus-ring"
+    >
+      {shared ? <Check aria-hidden="true" size={14} className="text-green" /> : <Share2 aria-hidden="true" size={14} className={error ? 'text-red' : undefined} />}
+    </button>
+  );
+}
+
 export default function ProfilePage() {
   // Selectors, not the whole store: the store changes on every price tick.
   const token = useStore((s) => s.token);
   const user = useStore((s) => s.user);
   const refreshUser = useStore((s) => s.refreshUser);
   const rewards = useRewardsStore((s) => (s.status === 'joined' ? s.profile : null));
+  const refreshRewards = useRewardsStore((s) => s.refresh);
   const [stats, setStats] = useState<Awaited<ReturnType<typeof api.getPortfolioStats>> | null>(null);
   const [statsState, setStatsState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [displayName, setDisplayName] = useState('');
   const [saving, setSaving] = useState(false);
   const [tradingAccount, setTradingAccount] = useState<string | null>(null);
   const [betaReferral, setBetaReferral] = useState<{ allowance: number; used: number; remaining: number; codes: { id: number; status: string; code: string | null; expiresAt: string | null }[]; code?: string | null } | null>(null);
+  const [betaInviteState, setBetaInviteState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const loadBetaInvites = useCallback(async (signal?: AbortSignal) => {
+    setBetaInviteState('loading');
+    try {
+      let response: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        response = await fetch('/api/beta/me', { credentials: 'same-origin', cache: 'no-store', signal });
+        if (response.status !== 401 || attempt === 2) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+      }
+      if (!response?.ok) throw new Error('beta_profile_unavailable');
+      const data = await response.json();
+      if (!data?.authenticated || !data?.referral) throw new Error('beta_profile_unavailable');
+      setBetaReferral(data.referral);
+      setBetaInviteState('ready');
+    } catch {
+      if (signal?.aborted) return;
+      setBetaInviteState('error');
+    }
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -63,13 +117,14 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!token) return;
-    let live = true;
-    void fetch('/api/beta/me', { credentials: 'same-origin', cache: 'no-store' })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (live && data?.referral) setBetaReferral(data.referral); })
-      .catch(() => undefined);
-    return () => { live = false; };
-  }, [token]);
+    const controller = new AbortController();
+    void loadBetaInvites(controller.signal);
+    return () => controller.abort();
+  }, [token, loadBetaInvites]);
+
+  useEffect(() => {
+    if (token) void refreshRewards({ force: true });
+  }, [token, refreshRewards]);
 
   useEffect(() => {
     if (!user) return;
@@ -192,17 +247,33 @@ export default function ProfilePage() {
         </Link>
       )}
 
-      {betaReferral && betaReferral.allowance > 0 && (
+      <div id="beta-invites" className="scroll-mt-32">
+      {betaInviteState === 'loading' && (
+        <div role="status"><Card className="mb-4 flex items-center gap-3"><Spinner size="sm" /><span className="text-sm text-text-muted">Loading your beta invites…</span></Card></div>
+      )}
+      {betaInviteState === 'error' && (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div><h3 className="text-sm font-semibold">Beta invites unavailable</h3><p className="mt-1 text-xs text-text-muted">Your invite status could not be loaded. No codes were changed.</p></div>
+          <Button variant="secondary" size="sm" onClick={() => void loadBetaInvites()}>Retry</Button>
+        </Card>
+      )}
+      {betaInviteState === 'ready' && betaReferral && betaReferral.allowance > 0 && (
         <Card className="mb-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">{betaReferral.remaining} of {betaReferral.allowance} invitations remaining. Invites grant app access only; there are no points or payouts.</p></div>
           </div>
           {(betaReferral.codes ?? []).map((invite, index) => {
-            const link = invite.code ? `${typeof window !== 'undefined' ? window.location.origin : ''}/invite?code=${invite.code}` : null;
-            return <div key={invite.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"><div className="min-w-0"><p className="text-[11px] text-text-dim">Invite {index + 1} · {invite.status}{invite.expiresAt ? ` · expires ${new Date(invite.expiresAt).toLocaleDateString()}` : ''}</p>{link && <p className="truncate break-all font-mono text-xs text-text-muted">{link}</p>}</div>{link && <CopyButton value={link} label={`beta invite ${index + 1}`} />}</div>;
+            const link = invite.code ? `${window.location.origin}/invite?code=${encodeURIComponent(invite.code)}` : null;
+            return <div key={invite.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"><div className="min-w-0"><p className="text-[11px] capitalize text-text-dim">Invite {index + 1} · {invite.status}{invite.expiresAt ? ` · expires ${new Date(invite.expiresAt).toLocaleDateString()}` : ''}</p>{link ? <p className="truncate break-all font-mono text-xs text-text-muted">{link}</p> : <p className="text-xs text-text-muted">This single-use code is {invite.status}.</p>}</div>{link && <div className="flex shrink-0 items-center"><CopyButton value={link} label={`beta invite ${index + 1}`} /><ShareInviteButton value={link} label={`beta invite ${index + 1}`} /></div>}</div>;
           })}
         </Card>
       )}
+      {betaInviteState === 'ready' && betaReferral && betaReferral.allowance === 0 && (
+        <Card className="mb-4"><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">No beta invites are currently available for this account. Rewards referral links do not grant beta access.</p></Card>
+      )}
+      </div>
+
+      {rewardsMine && <div className="mb-4"><RewardsReferralCard profile={rewardsMine} /></div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">
         {/* Display name */}

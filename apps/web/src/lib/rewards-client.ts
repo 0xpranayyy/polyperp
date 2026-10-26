@@ -56,6 +56,8 @@ export interface IngestResult {
   tier: { tier: string; label: string; multiplier: number };
 }
 
+export type RewardsReferralResult = 'applied' | 'invalid' | 'self' | 'none' | 'already_joined';
+
 export class RewardsApiError extends Error {
   constructor(public code: string, public status: number) {
     super(code);
@@ -94,12 +96,16 @@ function storageSet(key: string, value: string | null): void {
 /** Remember a `?ref=CODE` from any landing URL until the visitor joins. */
 export function captureReferral(search: string): void {
   const code = new URLSearchParams(search).get('ref')?.trim().toUpperCase();
-  if (code && /^[A-HJ-NP-Z2-9]{7}$/.test(code)) storageSet(REF_KEY, code);
+  if (code && /^[A-HJ-NP-Z2-9]{7}$/.test(code) && !storageGet(REF_KEY)) storageSet(REF_KEY, code);
 }
 
 export const pendingReferral = () => storageGet(REF_KEY);
 /** A referral applies once, to the first wallet that joins from this browser. */
 export const clearReferral = () => storageSet(REF_KEY, null);
+/** Rewards referral links only record Rewards attribution; they never grant beta access. */
+export function rewardsReferralUrl(origin: string, code: string): string {
+  return `${origin.replace(/\/+$/, '')}/?ref=${encodeURIComponent(code)}`;
+}
 
 /** Same shortening the server applies to public leaderboard addresses. */
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -139,7 +145,7 @@ export const rewardsApi = {
   leaderboard: (scope: 'season' | 'all') =>
     call<{ scope: string; season: string; rows: LeaderboardRow[] }>(`leaderboard?scope=${scope}`),
   join: (body: { referralCode?: string | null; tradingAccount?: string | null }) =>
-    call<{ created: boolean; referralCode: string }>('join', { method: 'POST', body: JSON.stringify(body) }),
+    call<{ created: boolean; referralCode: string; referralResult: RewardsReferralResult }>('join', { method: 'POST', body: JSON.stringify(body) }),
   postFills: (fills: ReturnType<typeof fillToClaim>[]) =>
     call<IngestResult>('fills', { method: 'POST', body: JSON.stringify({ fills }) }),
   leave: () => call<{ ok: true }>('me', { method: 'DELETE' }),

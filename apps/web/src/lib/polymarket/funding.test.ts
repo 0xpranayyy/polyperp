@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { FundingOutcomeError, normalizeFundingError, pusdToBaseUnits, validateWithdrawAmount } from './funding';
+import { describe, expect, it, vi } from 'vitest';
+import { clearDirectFundingAttempt, ensureExactAllowance, FundingOutcomeError, getDirectFundingAttempt, normalizeFundingError, pusdToBaseUnits, saveDirectFundingAttempt, validateWithdrawAmount } from './funding';
 import { depositStatusToSettlement, withdrawalStatusToSettlement } from './adapters';
 
 describe('pusdToBaseUnits', () => {
@@ -83,5 +83,48 @@ describe('funding error copy', () => {
       expect(err.message).toMatch(/Not enough POL for gas/);
       expect(err.message).not.toMatch(/pUSD/);
     }
+  });
+});
+
+
+describe('exact Perps deposit approval', () => {
+  it('skips approval when the current allowance already covers this deposit', async () => {
+    const approve = vi.fn(async () => undefined);
+    await expect(ensureExactAllowance(BigInt(10_000_000), async () => BigInt(20_000_000), approve)).resolves.toBe(false);
+    expect(approve).not.toHaveBeenCalled();
+  });
+
+  it('requests only the amount needed for this deposit', async () => {
+    const approve = vi.fn(async (_amount: bigint) => undefined);
+    await expect(ensureExactAllowance(BigInt(10_000_000), async () => BigInt(3_000_000), approve)).resolves.toBe(true);
+    expect(approve).toHaveBeenCalledWith(BigInt(10_000_000));
+  });
+});
+
+describe('direct funding ambiguity guard', () => {
+  it('persists an unresolved attempt per wallet and action, then clears only that action', () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+      removeItem: (key: string) => storage.delete(key),
+    });
+    const attempt = { wallet: '0xAbC', kind: 'deposit' as const, amountBase: '10000000', startedAt: 1234 };
+    saveDirectFundingAttempt(attempt);
+    expect(getDirectFundingAttempt('0xabc', 'deposit')).toEqual(attempt);
+    expect(getDirectFundingAttempt('0xabc', 'withdraw')).toBeNull();
+    clearDirectFundingAttempt('0xabc', 'deposit');
+    expect(getDirectFundingAttempt('0xabc', 'deposit')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps an in-memory guard when browser storage is unavailable', () => {
+    const attempt = { wallet: '0xDef', kind: 'withdraw' as const, amountBase: '25000000', startedAt: 5678 };
+    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('storage disabled'); }, setItem: () => { throw new Error('storage disabled'); }, removeItem: () => { throw new Error('storage disabled'); } });
+    saveDirectFundingAttempt(attempt);
+    expect(getDirectFundingAttempt('0xdef', 'withdraw')).toEqual(attempt);
+    clearDirectFundingAttempt('0xdef', 'withdraw');
+    expect(getDirectFundingAttempt('0xdef', 'withdraw')).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

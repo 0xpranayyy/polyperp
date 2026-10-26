@@ -34,3 +34,6 @@ docs/fundraising
 
 # Marketing assets (not part of the app)
 docs/social
+apps/api/data/
+**/*.db-wal
+**/*.db-shm

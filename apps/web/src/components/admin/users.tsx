@@ -19,7 +19,7 @@ interface UserRow {
 }
 interface Profile {
   summary: UserRow | null;
-  events: { at: string; type: string; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null; verified: boolean }[];
+  events: { at: string; type: string; source: 'browser_reported' | 'app_server'; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null; verified: boolean }[];
   rewards: { referralCode: string; referredBy: string | null; joinedAt: string; points: number; streak: number; ledger: { at: string; kind: string; points: number; label: string | null }[] } | null;
   email: { masked: string; verified: boolean } | null;
   syncedKeys: string[];
@@ -30,7 +30,7 @@ interface Profile {
 const PAGE = 50;
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'active7d', label: 'Active 7d' }, { id: 'new7d', label: 'New 7d' },
-  { id: 'traders', label: 'Traders' }, { id: 'restricted', label: 'Restricted' },
+  { id: 'traders', label: 'Reported traders' }, { id: 'restricted', label: 'Restricted' },
 ];
 
 export function UsersPanel({ role, openAddress, onOpen }: { role: 'operator' | 'viewer'; openAddress: string | null; onOpen: (a: string | null) => void }) {
@@ -69,19 +69,19 @@ export function UsersPanel({ role, openAddress, onOpen }: { role: 'operator' | '
 
       <Section title={data ? `Wallets (${data.total.toLocaleString()})` : 'Wallets'} actions={data?.rows.length ? (
         <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-wallets-${new Date().toISOString().slice(0, 10)}.csv`,
-          ['address', 'first_seen', 'last_seen', 'orders', 'failed', 'fills', 'volume_usd', 'deposits_usd', 'withdrawals_usd', 'points', 'email', 'restricted', 'restricted_reason'],
+          ['address', 'first_seen', 'last_seen', 'reported_orders', 'reported_failures', 'reported_fills', 'reported_volume_usd_retained', 'reported_deposits_usd_retained', 'reported_withdrawals_usd_retained', 'points', 'email', 'restricted', 'restricted_reason'],
           data.rows.map((r) => [r.address, r.firstSeen ?? '', r.lastSeen ?? '', String(r.orders), String(r.failed), String(r.fills), r.volume.toFixed(2), r.deposits.toFixed(2), r.withdrawals.toFixed(2), r.points?.toFixed(2) ?? '', r.email ?? '', r.restricted ? 'yes' : 'no', r.restricted?.reason ?? '']))}>
           <Download aria-hidden="true" size={13} />CSV (this page)
         </Button>
       ) : undefined}>
         {!data ? <div className="p-4"><Skeleton className="h-48 w-full" /></div> : !data.available ? <p className="px-4 py-6 text-sm text-text-muted">The user list needs the database.</p>
           : data.rows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No wallets match.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[880px] text-xs">
+          <div className="data-table-scroll">
+            <table className="data-table w-full min-w-[1080px] text-xs">
               <thead className="text-text-muted">
                 <tr className="border-b border-border">
-                  {['Wallet', 'Last active', 'First seen', 'Orders', 'Fills', 'Volume', 'Deposits', 'Points', 'Email', 'Status'].map((h, i) => (
-                    <th key={h} scope="col" className={clsx('px-3 py-2 font-medium', i >= 3 && i <= 7 ? 'text-right' : 'text-left')}>{h}</th>
+                  {['Wallet', 'Last active', 'First seen', 'Reported orders', 'Reported fills', 'Reported volume', 'Reported deposits', 'Reported withdrawals', 'Points', 'Email', 'Status'].map((h, i) => (
+                    <th key={h} scope="col" className={clsx('px-3 py-2 font-medium', i >= 3 && i <= 8 ? 'text-right' : 'text-left')}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -99,6 +99,7 @@ export function UsersPanel({ role, openAddress, onOpen }: { role: 'operator' | '
                     <td className="px-3 py-2 text-right">{r.fills}</td>
                     <td className="px-3 py-2 text-right">{fmtUsd(r.volume)}</td>
                     <td className="px-3 py-2 text-right">{fmtUsd(r.deposits)}</td>
+                    <td className="px-3 py-2 text-right">{fmtUsd(r.withdrawals)}</td>
                     <td className="px-3 py-2 text-right">{r.points == null ? '—' : r.points.toLocaleString()}</td>
                     <td className="px-3 py-2 font-sans text-text-muted">{r.email ?? '—'}</td>
                     <td className="px-3 py-2 font-sans">{r.restricted
@@ -119,6 +120,7 @@ export function UsersPanel({ role, openAddress, onOpen }: { role: 'operator' | '
             </div>
           </div>
         )}
+        {data?.available && <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Orders, fills, volume and funding amounts are PerpsX activity reports over retained event history, not venue-confirmed totals. Rewards points are read from the ledger.</p>}
       </Section>
 
       {openAddress && <UserProfileDialog address={openAddress} role={role} onClose={() => onOpen(null)} onChanged={() => void load()} />}
@@ -127,8 +129,13 @@ export function UsersPanel({ role, openAddress, onOpen }: { role: 'operator' | '
 }
 
 const EVENT_TEXT: Record<string, string> = {
-  wallet_connected: 'Connected', order_placed: 'Order placed', order_failed: 'Order failed', order_filled: 'Fill',
-  order_cancelled: 'Order cancelled', position_closed: 'Position closed', deposit: 'Deposit', withdrawal: 'Withdrawal',
+  wallet_connected: 'Connected', session_opened: 'Session opened or resumed', session_renewed: 'Session renewed', session_failed: 'Session failed',
+  invite_created: 'Invite created', invite_redeemed: 'Invite redeemed', access_granted: 'Access granted', access_revoked: 'Access revoked', rewards_joined: 'Joined Rewards',
+  order_placed: 'Order submitted', order_failed: 'Order failed', order_filled: 'Fill observed', order_cancelled: 'Order cancelled',
+  position_opened: 'Position opened', position_updated: 'Position changed', position_closed: 'Position closed',
+  deposit_started: 'Deposit started', deposit: 'Deposit reported complete', deposit_failed: 'Deposit failed',
+  withdrawal_started: 'Withdrawal started', withdrawal: 'Withdrawal reported complete', withdrawal_failed: 'Withdrawal failed',
+  reward_earned: 'Rewards event reported', referral_joined: 'Referral joined', integration_health: 'Integration status reported',
 };
 const ACTION_TEXT: Record<string, string> = {
   wallet_restrict: 'Restricted', wallet_unrestrict: 'Restriction lifted', wallet_note: 'Note added', points_adjust: 'Points corrected',
@@ -176,11 +183,12 @@ function UserProfileDialog({ address, role, onClose, onChanged }: { address: str
           <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-4">
             {[
               ['First seen', timeAgo(s?.firstSeen ?? null)], ['Last active', timeAgo(s?.lastSeen ?? null)],
-              ['Orders', `${s?.orders ?? 0}${s?.failed ? ` (+${s.failed} failed)` : ''}`], ['Fills', String(s?.fills ?? 0)],
-              ['Volume', fmtUsd(s?.volume ?? 0)], ['Deposits', fmtUsd(s?.deposits ?? 0)], ['Withdrawals', fmtUsd(s?.withdrawals ?? 0)],
+              ['Reported orders', `${s?.orders ?? 0}${s?.failed ? ` (+${s.failed} failed)` : ''}`], ['Reported fills', String(s?.fills ?? 0)],
+              ['Reported volume', fmtUsd(s?.volume ?? 0)], ['Reported deposits', fmtUsd(s?.deposits ?? 0)], ['Reported withdrawals', fmtUsd(s?.withdrawals ?? 0)],
               ['Rewards', p.rewards ? `${p.rewards.points.toLocaleString()} pts` : 'Not joined'],
             ].map(([k, v]) => <div key={k} className="bg-[var(--color-surface)] px-3 py-2"><dt className="text-[11px] text-text-muted">{k}</dt><dd className="font-data tabular-nums">{v}</dd></div>)}
           </dl>
+          <p className="text-[11px] text-text-dim">Trading and funding figures summarize retained PerpsX activity reports; they are not Polymarket execution records or a reconciled funding ledger. Rewards points come from the stored ledger.</p>
           <p className="text-xs text-text-dim">
             Email: {p.email ? `${p.email.masked} (${p.email.verified ? 'confirmed' : 'not confirmed'})` : 'none'} · Synced: {p.syncedKeys.length ? p.syncedKeys.join(', ') : 'nothing'}
             {p.rewards && <> · Referral code {p.rewards.referralCode}{p.rewards.referredBy ? `, referred by ${shortAddr(p.rewards.referredBy)}` : ''}</>}
@@ -225,8 +233,8 @@ function UserProfileDialog({ address, role, onClose, onChanged }: { address: str
               <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded-lg border border-border text-xs">
                 {p.events.length === 0 ? <li className="px-3 py-3 text-text-muted">No activity recorded.</li> : p.events.map((e, i) => (
                   <li key={i} className="flex justify-between gap-2 px-3 py-1.5">
-                    <span className="min-w-0 truncate"><span className={clsx(e.type === 'order_failed' && 'text-red')}>{EVENT_TEXT[e.type] ?? e.type}</span>{e.market && <span className="text-text-muted"> · {e.market}</span>}{e.reason && <span className="text-text-dim"> · {e.reason}</span>}</span>
-                    <span className="shrink-0 font-data text-text-dim">{e.notionalUsd != null ? `${fmtUsd(e.notionalUsd)} · ` : ''}{timeAgo(e.at)}</span>
+                    <span className="min-w-0 truncate"><span className={clsx(e.type === 'order_failed' && 'text-red')}>{EVENT_TEXT[e.type] ?? e.type}</span><span className="text-text-dim"> · {e.source === 'app_server' ? 'PerpsX server event' : 'Browser report'}</span>{e.market && <span className="text-text-muted"> · {e.market}</span>}{e.reason && <span className="text-text-dim"> · {e.reason}</span>}</span>
+                    <span className="shrink-0 font-data text-text-dim">{e.notionalUsd != null ? `reported ${fmtUsd(e.notionalUsd)} · ` : ''}{timeAgo(e.at)}</span>
                   </li>
                 ))}
               </ul>

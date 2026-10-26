@@ -24,6 +24,7 @@ import {
 } from '@polyperp/shared';
 import { eraseRewardsAccount } from './erasure';
 import type { Db } from './db';
+import { recordAppActivity } from '../activity/ingest';
 import { fillKey, type ClaimedFill, type TradeVerifier } from './verify';
 
 export class RewardsError extends Error {
@@ -232,19 +233,26 @@ export interface JoinInput {
 }
 
 /** Idempotent: joining twice returns the existing account and ignores a new referral code. */
-export async function joinRewards(db: Db, input: JoinInput): Promise<{ created: boolean; referralCode: string }> {
+export type ReferralJoinResult = 'applied' | 'invalid' | 'self' | 'none' | 'already_joined';
+
+export async function joinRewards(db: Db, input: JoinInput): Promise<{ created: boolean; referralCode: string; referralResult: ReferralJoinResult }> {
   const address = normalizeAddress(input.address);
   return db.tx(async (tx) => {
     const existing = await getAccount(tx, address);
-    if (existing) return { created: false, referralCode: existing.referral_code };
+    if (existing) return { created: false, referralCode: existing.referral_code, referralResult: 'already_joined' };
 
     let referrer: string | null = null;
+    let referralResult: ReferralJoinResult = input.referralCode?.trim() ? 'invalid' : 'none';
     if (isReferralCode(input.referralCode)) {
       const [row] = await tx.query<{ address: string }>(
         'select address from rewards_accounts where referral_code = $1',
         [input.referralCode],
       );
-      if (row && row.address !== address) referrer = row.address;
+      if (row?.address === address) referralResult = 'self';
+      else if (row) {
+        referrer = row.address;
+        referralResult = 'applied';
+      }
     }
 
     const tradingAccount = input.tradingAccount && /^0x[0-9a-fA-F]{40}$/.test(input.tradingAccount)
@@ -258,17 +266,19 @@ export async function joinRewards(db: Db, input: JoinInput): Promise<{ created: 
         [address, tradingAccount, candidate, referrer, new Date(input.now)],
       );
       if (inserted.length) {
+        await recordAppActivity(tx, { type: 'rewards_joined', ref: `rewards-joined:${address}`, reason: referrer ? 'referred' : 'direct' }, address, input.now);
+        if (referrer) await recordAppActivity(tx, { type: 'referral_joined', ref: `rewards-referral:${address}`, reason: 'rewards_signup' }, referrer, input.now);
         if (referrer) {
           const derived = await refreshDerived(tx, referrer, input.now, []);
           await refreshTotals(tx, referrer, derived.seasons);
         }
-        return { created: true, referralCode: candidate };
+        return { created: true, referralCode: candidate, referralResult };
       }
 
       // A simultaneous join for this address may have won while this request
       // was generating its code. Return that committed account idempotently.
       const raced = await getAccount(tx, address);
-      if (raced) return { created: false, referralCode: raced.referral_code };
+      if (raced) return { created: false, referralCode: raced.referral_code, referralResult: 'already_joined' };
     }
     throw new RewardsError('referral_code_exhausted', 500);
   });
@@ -460,6 +470,7 @@ export async function ingestFills(
     if (fresh.referred_by && referrerSeasons.length) await refreshTotals(tx, fresh.referred_by, referrerSeasons);
 
     const after = (await getAccount(tx, address))!;
+    if (accepted > 0) await recordAppActivity(tx, { type: 'reward_earned', ref: `reward-earned:${address}:${now}`, reason: 'verified_fill_award' }, address, now);
     return {
       accepted,
       rejected,

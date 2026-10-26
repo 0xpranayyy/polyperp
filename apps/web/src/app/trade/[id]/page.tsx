@@ -17,13 +17,14 @@ import { TradePanel } from '@/components/trade-panel';
 import { AdvancedOrders } from '@/components/advanced-orders';
 import { OpenOrdersPanel } from '@/components/open-orders';
 import { FillsPanel } from '@/components/fills-panel';
+import { OrderHistoryPanel } from '@/components/order-history-panel';
 import { MobileTradeBar } from '@/components/mobile-trade-bar';
 import { PositionsTable } from '@/components/positions-table';
 import { Card, PanelTabs } from '@/components/ui';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
 import { saveSettings, loadSettings } from '@/lib/settings-store';
 import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
-import { refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
+import { EMPTY_OPEN_ORDERS, refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
 import { chartLines } from '@/lib/trading-tools';
 import { fmtPrice } from '@/lib/format-market';
 
@@ -45,7 +46,6 @@ export default function TradePage() {
     orderBook,
     bookUpdatedAt,
     recentTrades,
-    recentFills,
     positions,
     depthFeedLive,
     selectMarket,
@@ -55,7 +55,7 @@ export default function TradePage() {
     token,
     setOrderPrefill,
   } = useStore();
-  const openOrders = useOpenOrdersStore((s) => s.orders);
+  const openOrders = useOpenOrdersStore((s) => s.accountKey === (token?.toLowerCase() ?? null) ? s.orders : EMPTY_OPEN_ORDERS);
 
   // One poll for open orders, shared by the chart lines and the Orders panel.
   useEffect(() => {
@@ -65,13 +65,21 @@ export default function TradePage() {
       if (document.visibilityState === 'visible') void refreshOpenOrders(token);
     }, 20_000);
     const onOrders = () => { void refreshOpenOrders(token, true); };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void refreshOpenOrders(token, true);
+    };
     window.addEventListener('perpsx:orders', onOrders);
-    return () => { clearInterval(t); window.removeEventListener('perpsx:orders', onOrders); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('perpsx:orders', onOrders);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [token]);
   const { compact, chartInterval: savedInterval } = useDisplaySettings();
   const [candles, setCandles] = useState<Candle[]>([]);
   const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
-  const [bottomPanel, setBottomPanel] = useState<'orders' | 'positions' | 'fills'>('positions');
+  const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
 
   const marketsLoaded = markets.length > 0;
@@ -79,7 +87,6 @@ export default function TradePage() {
 
   useTradeHotkeys(!!market);
   const marketPositions = positions.filter((p) => p.marketId === (market?.id ?? marketId));
-  const marketFills = recentFills.filter((f) => f.marketId === marketId);
 
   useEffect(() => {
     setChartInterval(savedInterval);
@@ -202,65 +209,73 @@ export default function TradePage() {
         bar that jumps to the ticket. No hide/show tabs (prevents chart blink).
         Desktop: 12-col grid with sticky trade panel.
       */}
-      <div className={clsx('flex flex-col xl:grid xl:grid-cols-12 mt-3', gap)}>
-        {/* Trade — after the chart on mobile, sticky right on desktop */}
-        <div id="order-ticket" className="order-2 xl:order-3 xl:col-span-3 xl:sticky xl:top-[calc(3.5rem+0.5rem)] xl:self-start scroll-mt-20">
+      <div className={clsx('grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(330px,380px)] mt-3 min-w-0', gap)}>
+        {/* At desktop sizes the chart and book form one workspace. */}
+        <div className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-[minmax(0,2fr)_minmax(250px,0.9fr)] xl:content-start xl:gap-3">
+          <Card
+            className="order-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[340px] xl:h-[min(44vh,440px)] min-h-[300px] shrink-0 xl:order-none"
+            padding={false}
+          >
+            <PriceChart
+              candles={candles}
+              symbol={market.symbol}
+              interval={chartInterval}
+              onIntervalChange={handleIntervalChange}
+              lines={chartLineSet}
+            />
+          </Card>
+
+          <Card
+            className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[min(44vh,440px)] min-h-0 shrink-0 xl:order-none"
+            padding={false}
+          >
+            <PanelTabs
+              fill
+              tabs={[
+                { id: 'overview', label: 'Overview' },
+                { id: 'book', label: 'Book' },
+                { id: 'flow', label: 'Flow' },
+              ]}
+              active={sidePanel}
+              onChange={(id) => setSidePanel(id as typeof sidePanel)}
+            />
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              {sidePanel === 'overview' && <MarketOverviewPanel market={market} candles={candles} />}
+              {sidePanel === 'book' && <OrderBookPanel book={orderBook} onPriceClick={handleBookPrice} updatedAt={bookUpdatedAt} live={depthFeedLive} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} tickSize={market.tickSize} />}
+              {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} />}
+            </div>
+          </Card>
+
+          <Card className={clsx('order-4 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
+            <PanelTabs
+              fill
+              tabs={[
+                { id: 'positions', label: `Positions (${marketPositions.length})` },
+                { id: 'orders', label: 'Open Orders' },
+                { id: 'history', label: 'Order History' },
+                { id: 'fills', label: 'Trade History' },
+              ]}
+              active={bottomPanel}
+              onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
+            />
+            <div className="max-h-[300px] min-h-[150px] min-w-0 overflow-auto xl:max-h-[min(34vh,300px)]">
+              {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} embedded />}
+              {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
+              {bottomPanel === 'history' && <OrderHistoryPanel key={marketId} marketId={marketId} />}
+              {bottomPanel === 'fills' && <FillsPanel key={marketId} marketId={marketId} priceDecimals={market.priceDecimals} />}
+            </div>
+          </Card>
+
+        </div>
+
+        {/* Trade — follows the chart on mobile; occupies a dedicated right
+            column on desktop and never determines the activity panel position. */}
+        <div id="order-ticket" className="order-2 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-4 xl:self-start scroll-mt-20 min-w-0">
           <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
           <div className="mt-3"><AdvancedOrders market={market} /></div>
         </div>
 
-        {/* Chart — fixed height on mobile so layout stays stable */}
-        <Card
-          className="order-1 xl:order-1 xl:col-span-6 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[340px] xl:h-[440px] shrink-0"
-          padding={false}
-        >
-          <PriceChart
-            candles={candles}
-            symbol={market.symbol}
-            interval={chartInterval}
-            onIntervalChange={handleIntervalChange}
-            lines={chartLineSet}
-          />
-        </Card>
-
-        {/* Book / flow — fixed height on mobile */}
-        <Card
-          className="order-3 xl:order-2 xl:col-span-3 flex flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[440px] min-h-0 shrink-0"
-          padding={false}
-        >
-          <PanelTabs
-            fill
-            tabs={[
-              { id: 'overview', label: 'Overview' },
-              { id: 'book', label: 'Book' },
-              { id: 'flow', label: 'Flow' },
-            ]}
-            active={sidePanel}
-            onChange={(id) => setSidePanel(id as typeof sidePanel)}
-          />
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {sidePanel === 'overview' && <MarketOverviewPanel market={market} candles={candles} />}
-            {sidePanel === 'book' && <OrderBookPanel book={orderBook} onPriceClick={handleBookPrice} updatedAt={bookUpdatedAt} live={depthFeedLive} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} tickSize={market.tickSize} />}
-            {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} />}
-          </div>
-        </Card>
       </div>
-
-      {/* Bottom panel */}
-      <Card className={clsx('mt-3 terminal-panel !rounded-[var(--radius-panel)]', compact && 'text-xs')} padding={false}>
-        <PanelTabs
-          tabs={[
-            { id: 'positions', label: `Positions (${marketPositions.length})` },
-            { id: 'orders', label: 'Orders' },
-            { id: 'fills', label: `Fills (${marketFills.length})` },
-          ]}
-          active={bottomPanel}
-          onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
-        />
-        {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} embedded />}
-        {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
-        {bottomPanel === 'fills' && <FillsPanel fills={marketFills} priceDecimals={market.priceDecimals} />}
-      </Card>
 
       <MobileTradeBar ticketId="order-ticket" />
     </div>

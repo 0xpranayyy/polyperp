@@ -40,9 +40,10 @@ describe('admin summary', () => {
 
     it('counts accounts, recent traders, volume and sync users', async () => {
       await db.query("insert into rewards_accounts (address, referral_code) values ('0xa', 'A1'), ('0xb', 'B1')");
-      await recordActivity(db, `0x${'a'.repeat(40)}`, true, [
-        { type: 'order_filled', ref: 'summary-t1', notionalUsd: 100 },
-        { type: 'order_filled', ref: 'summary-t2', notionalUsd: 200 },
+      const trader = `0x${'a'.repeat(40)}`;
+      await recordActivity(db, trader, true, [
+        { type: 'order_filled', ref: 't1:buy', notionalUsd: 100 },
+        { type: 'order_filled', ref: 't2:sell', notionalUsd: 200 },
       ]);
       await db.query("insert into user_prefs (address, key, value, updated_at) values ('0xc','alerts','[]',1)");
       expect(await dbStats(db)).toEqual({ rewardsAccounts: 2, newAccounts7d: 2, activeTraders7d: 1, reportedVolume7d: 300, syncWallets: 1 });

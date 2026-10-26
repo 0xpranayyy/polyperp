@@ -36,7 +36,7 @@ export function NotificationBell() {
     <div ref={ref} className="relative">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="dialog"
         aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-        className="hit-44 relative flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.08] text-text-muted transition-colors hover:border-white/[0.14] hover:text-white focus-ring">
+        className="relative flex h-11 w-11 items-center justify-center rounded-full border border-white/[0.08] text-text-muted transition-colors hover:border-white/[0.14] hover:text-white focus-ring lg:h-8 lg:w-8">
         <Bell aria-hidden="true" size={14} />
         {unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red px-1 font-data text-[10px] font-semibold tabular-nums text-white">

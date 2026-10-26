@@ -14,6 +14,8 @@ export type SessionIdentityState = 'loading' | 'connected' | 'disconnected';
 export function getSessionIndicatorStatus(input: {
   hasAppSession: boolean;
   identity: SessionIdentityState;
+  walletLoading: boolean;
+  walletFailed: boolean;
   syncInProgress: boolean;
   restoreState: SessionRestoreState;
   sessionConnected: boolean;
@@ -22,8 +24,11 @@ export function getSessionIndicatorStatus(input: {
 }): SessionIndicatorStatus {
   if (!input.hasAppSession) return 'hidden';
   if (input.sessionConnected && !input.expired && !input.nearExpiry) return 'ready';
-  if (input.syncInProgress || input.identity === 'loading' || input.restoreState === 'restoring') return 'checking';
   if (input.identity === 'disconnected') return 'disconnected';
+  // A failed signer client is actionable even if an auth-sync path left its
+  // last restore state at idle. Do not strand mobile users in a spinner.
+  if (input.walletFailed) return 'unavailable';
+  if (input.syncInProgress || input.walletLoading || input.identity === 'loading' || input.restoreState === 'restoring') return 'checking';
   if (input.restoreState === 'failed' || input.restoreState === 'timed_out') return 'unavailable';
   if (input.restoreState === 'approval_required' || input.expired) return 'approval_required';
   if (input.nearExpiry) return 'renewal_due';

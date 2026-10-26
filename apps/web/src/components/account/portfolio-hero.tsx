@@ -3,12 +3,13 @@
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
 import { Money, Tabs } from '@/components/ui';
-import { EQUITY_RANGES, type EquityRange } from '@/components/equity-chart';
+import { EQUITY_RANGES, type EquityRange } from '@/components/equity-chart-options';
 
 export interface PortfolioHeroProps {
   balance: number | null;
   available: number | null;
   marginUsed: number | null;
+  positionValue: number | null;
   unrealizedPnl: number;
   openPositions: number;
   /** Maintenance margin ÷ account value, 0..1. */
@@ -26,7 +27,7 @@ function health(ratio: number) {
 
 /**
  * Portfolio summary: account value with today's open PnL, the equity chart,
- * and a footer row of available / in-margin / margin ratio. Display only;
+ * and a footer row of position value / available / in-margin / margin ratio. Display only;
  * the page supplies every value.
  */
 export function PortfolioHero(p: PortfolioHeroProps) {
@@ -57,7 +58,11 @@ export function PortfolioHero(p: PortfolioHeroProps) {
 
       <div className="mt-4 h-[220px] sm:h-[260px]">{p.chart}</div>
 
-      <dl className="grid grid-cols-1 border-t border-border sm:grid-cols-3 sm:divide-x divide-border">
+      <dl className="grid grid-cols-2 border-t border-border divide-x divide-border sm:grid-cols-4">
+        <div className="px-5 py-4 sm:px-7">
+          <dt className="text-xs text-text-muted">Open position value</dt>
+          <dd className="mt-1"><Money value={p.positionValue} className="text-lg font-medium" /></dd>
+        </div>
         <div className="px-5 py-4 sm:px-7">
           <dt className="text-xs text-text-muted">Available</dt>
           <dd className="mt-1"><Money value={p.available} className="text-lg font-medium" /></dd>

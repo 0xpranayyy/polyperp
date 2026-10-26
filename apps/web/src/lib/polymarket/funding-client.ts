@@ -1,6 +1,6 @@
 'use client';
 
-import { remoteBuilderSigning, type SecureClient } from '@polymarket/client';
+import type { ApiKeyAuthorization, SecureClient } from '@polymarket/client';
 import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import { createSiweMessage } from 'viem/siwe';
@@ -9,7 +9,7 @@ import { createSiweMessage } from 'viem/siwe';
  * Funding-only Polymarket client (Deposit Wallet creation, approvals, deposits,
  * transfers), separate from the trading client.
  *
- * It carries `remoteBuilderSigning`: every relayer request is signed by
+ * It carries a Builder authorization provider: every relayer request is signed by
  * /api/funding/sign, which holds the Builder secret and only signs requests
  * for the signed-in user's own wallet. This is what lets PerpsX create a
  * Polymarket Deposit Wallet for a new user and fund it gaslessly, the way
@@ -26,8 +26,8 @@ let activeWithdrawalGrant: string | null = null;
 export function setFundingWithdrawalGrant(grant: string | null) { activeWithdrawalGrant = grant; }
 
 /** Whether the server can create and fund Deposit Wallets (Builder credentials configured). */
-export async function walletSetupAvailable(): Promise<boolean> {
-  if (statusCache != null) return statusCache;
+export async function walletSetupAvailable(refresh = false): Promise<boolean> {
+  if (statusCache != null && !refresh) return statusCache;
   try {
     const res = await fetch('/api/funding/status', { cache: 'no-store' });
     statusCache = res.ok && !!(await res.json()).walletSetupEnabled;
@@ -38,6 +38,55 @@ export async function walletSetupAvailable(): Promise<boolean> {
 }
 
 export class FundingSignInError extends Error {}
+
+export class FundingBuilderAuthorizationError extends Error {
+  constructor(readonly code: string) {
+    super(code);
+    this.name = 'FundingBuilderAuthorizationError';
+  }
+}
+
+type BuilderRequest = { method: string; path: string; body?: unknown };
+type BuilderHeaders = {
+  POLY_BUILDER_API_KEY?: unknown;
+  POLY_BUILDER_TIMESTAMP?: unknown;
+  POLY_BUILDER_PASSPHRASE?: unknown;
+  POLY_BUILDER_SIGNATURE?: unknown;
+};
+
+/** Keep the SDK's server signer contract while preserving safe server error codes for the UI. */
+export function fundingBuilderAuthorization(): ApiKeyAuthorization {
+  return {
+    get isBuilderKey() { return true; },
+    get supportGasless() { return true; },
+    async authorize(request: BuilderRequest): Promise<BuilderHeaders> {
+      let response: Response;
+      try {
+        response = await fetch('/api/funding/sign', {
+          method: 'POST', credentials: 'same-origin', mode: 'cors',
+          headers: {
+            'content-type': 'application/json',
+            ...(activeWithdrawalGrant ? { 'x-perpsx-withdrawal-grant': activeWithdrawalGrant } : {}),
+          },
+          body: JSON.stringify(request),
+        });
+      } catch {
+        throw new FundingBuilderAuthorizationError('signer_unreachable');
+      }
+      const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+      if (!response.ok) {
+        const code = typeof payload.error === 'string' ? payload.error : 'signer_rejected';
+        throw new FundingBuilderAuthorizationError(code);
+      }
+      const headers = payload as BuilderHeaders;
+      if (![headers.POLY_BUILDER_API_KEY, headers.POLY_BUILDER_TIMESTAMP, headers.POLY_BUILDER_PASSPHRASE, headers.POLY_BUILDER_SIGNATURE]
+        .every((value) => typeof value === 'string' && value.length > 0)) {
+        throw new FundingBuilderAuthorizationError('signer_response_invalid');
+      }
+      return headers;
+    },
+  } as ApiKeyAuthorization;
+}
 
 /**
  * Make sure there is a funding session for this signer, asking for one SIWE
@@ -93,14 +142,7 @@ export function getFundingClient(walletClient: WalletClient, wallet?: string): P
       const { createSecureClient } = await import('@polymarket/client');
       return createSecureClient({
         signer: signerFrom(walletClient),
-        apiKey: remoteBuilderSigning({
-          url: '/api/funding/sign', credentials: 'same-origin',
-          headers: () => {
-            const headers: Record<string, string> = {};
-            if (activeWithdrawalGrant) headers['x-perpsx-withdrawal-grant'] = activeWithdrawalGrant;
-            return headers;
-          },
-        }),
+        apiKey: fundingBuilderAuthorization(),
         ...(wallet ? { wallet } : {}),
       });
     })();

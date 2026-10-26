@@ -6,7 +6,7 @@ vi.mock('@/lib/polymarket/builder-auth', () => ({
   fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee }),
 }));
 
-const { approvalCovers, approvedRate, builderFeeBlocksOrder, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
+const { approvalCovers, approvedRate, builderFeeBlocksOrder, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
 const { parsePerpsFee } = await vi.importActual<typeof import('./builder-auth')>('./builder-auth');
 
 const B = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
@@ -25,12 +25,22 @@ describe('builder fee approval', () => {
     expect(approvalCovers([{ builder: '0x' + '1'.repeat(40), maxFeeRate: '0.01', approvalVersion: 9 }], B, '0.0002')).toBe(false);
   });
 
-  it('needs the exact current rate: an older, higher approval would keep charging the old rate', () => {
-    expect(approvalCovers([{ builder: B, maxFeeRate: '0.0005', approvalVersion: 1 }], B, '0.0002')).toBe(false);
+  it('treats the saved approval as a maximum and permits a lower configured fee', () => {
+    const higherApproval = [{ builder: B, maxFeeRate: '0.0005', approvalVersion: 1 }];
+    expect(approvalCovers(higherApproval, B, '0.0002')).toBe(true);
+    expect(approvalCovers(higherApproval, B, '0.0005')).toBe(true);
+    expect(approvalCovers(higherApproval, B, '0.0006')).toBe(false);
     expect(approvedRate([{ builder: B, maxFeeRate: '0.0005', approvalVersion: 1 }], B)).toBe(0.0005);
     expect(approvedRate([{ builder: B, maxFeeRate: '0.0005', approvalVersion: 1 }, { builder: B, maxFeeRate: '0', approvalVersion: 2 }], B)).toBe(0);
     expect(approvedRate([], B)).toBe(0);
     expect(approvalCovers([{ builder: B, maxFeeRate: '0.0002' }], B, '0')).toBe(false);
+  });
+
+  it('estimates only the lower of the current fee and the approved maximum', () => {
+    expect(effectiveBuilderFeeRate(fee, true, 0.0005)).toBe(0.0002);
+    expect(effectiveBuilderFeeRate({ ...fee, feeRate: '0.0006' }, true, 0.0005)).toBe(0.0005);
+    expect(effectiveBuilderFeeRate(fee, false, 0.0005)).toBe(0);
+    expect(effectiveBuilderFeeRate(fee, null, null)).toBe(0);
   });
 
   it('formats rates as percentages', () => {
@@ -118,7 +128,7 @@ describe('openTaggedSession', () => {
     expect(useBuilderFee.getState()).toMatchObject({ approved: true, approvedRate: 0.0002, promptOpen: false });
     const older = { fetchBuilderApprovals: async () => [{ builder: B, maxFeeRate: '0.0005', approvalVersion: 1 }] } as unknown as PerpsSession;
     await refreshBuilderApproval(older);
-    expect(useBuilderFee.getState()).toMatchObject({ approved: false, approvedRate: 0.0005 });
+    expect(useBuilderFee.getState()).toMatchObject({ approved: true, approvedRate: 0.0005, promptOpen: false });
     const missing = { fetchBuilderApprovals: async () => [] } as unknown as PerpsSession;
     await refreshBuilderApproval(missing);
     expect(useBuilderFee.getState()).toMatchObject({ approved: false, promptOpen: true });

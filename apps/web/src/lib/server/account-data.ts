@@ -34,6 +34,7 @@ export interface AccountExport {
     referralAllowance: number;
     referralsUsed: number;
     referralCode: string | null;
+    referralCodes: { id: number; status: string; code: string | null; expiresAt: string | null }[];
     admission: Record<string, unknown> | null;
     referredUsers: number;
   } | null;
@@ -57,7 +58,7 @@ export async function exportAccountData(db: Db, address: string, betaUserId: str
   ]);
   const [activity, campaignRows] = await Promise.all([
     db.query<Record<string, unknown>>(
-      'select at, type, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at', [a]),
+      'select event_id, at, received_at, type, source, identity_kind, market, side, notional_usd, reason, verified from activity_events where address = $1 order by at', [a]),
     db.query<Record<string, unknown>>(
       'select creator_id, campaign_id, link_id, first_click_at, attributed_at, created_at from kol_attributions where address = $1', [a]),
   ]);
@@ -94,6 +95,7 @@ export async function exportAccountData(db: Db, address: string, betaUserId: str
       referralAllowance: Number(betaRow.allowance ?? 0),
       referralsUsed: Number(betaRow.used ?? 0),
       referralCode: betaAccess?.referral.code ?? null,
+      referralCodes: betaAccess?.referral.codes ?? [],
       admission: admissionRows[0] ? clean(admissionRows[0]) : null,
       referredUsers: Number(referrals[0]?.n ?? 0),
     } : null,

@@ -41,9 +41,6 @@ export function LandingHero({
       <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-16 lg:pt-20">
         <div className="grid items-center gap-10 xl:grid-cols-[minmax(19rem,0.82fr)_minmax(0,1.65fr)] xl:gap-10 2xl:gap-14">
           <div className="hero-stagger-item mx-auto max-w-[720px] text-center xl:mx-0 xl:max-w-none xl:text-left">
-            <p className="mb-5 inline-flex items-center rounded-full border border-white/[0.1] bg-white/[0.025] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-white/65">
-              Polymarket Perps
-            </p>
             <h1 id="hero-title" className="text-balance text-[2.8rem] font-semibold leading-[0.96] tracking-[-0.06em] sm:text-[4rem] xl:text-[3.65rem] 2xl:text-[4.25rem]">
               <span className="block">Perps beyond</span>
               <span className="block text-brand">crypto.</span>
@@ -55,10 +52,6 @@ export function LandingHero({
                 </li>
               ))}
             </ul>
-            <p className="mx-auto mt-5 max-w-[580px] text-pretty text-[15px] leading-relaxed text-white/65 sm:text-[17px] xl:mx-0">
-              Compare live prices, funding and order-book depth. Check margin and estimated liquidation before placing an order.
-            </p>
-
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row xl:justify-start">
               <Link href="/invite"
                 className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-brand px-7 text-[15px] font-semibold text-black transition-[filter] hover:brightness-105 focus-ring sm:w-auto">
@@ -69,8 +62,6 @@ export function LandingHero({
                 Browse markets
               </Link>
             </div>
-            <p className="mt-4 text-[12px] text-white/50">Browse markets without a wallet.</p>
-
             <dl className="mt-7 grid grid-cols-3 gap-2 text-left">
               {figures.map((f) => (
                 <div key={f.label} className="min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-2.5 sm:px-3 sm:py-3">

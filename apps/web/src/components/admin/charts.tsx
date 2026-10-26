@@ -166,8 +166,8 @@ export function RetentionGrid({ rows }: { rows: { week: string; size: number; we
   const data = useMemo(() => rows.filter((r) => r.size > 0), [rows]);
   if (!data.length) return <p className="px-4 py-6 text-center text-sm text-text-muted">No cohorts yet. Retention appears once wallets have been active for a week.</p>;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[520px] text-xs">
+    <div className="data-table-scroll">
+      <table className="data-table w-full min-w-[520px] text-xs">
         <thead className="text-text-muted">
           <tr className="border-b border-border">
             <th scope="col" className="px-4 py-2 text-left font-medium">First week</th>

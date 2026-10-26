@@ -22,7 +22,7 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
-import { formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { effectiveBuilderFeeRate, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 
 type AmountMode = 'usd' | 'size';
 
@@ -50,7 +50,7 @@ export function TradePanel({
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing, sessionSyncingSigner, sessionSyncStage } = useStore(useShallow((s) => ({ token: s.token, wallet: s.wallet, orderPrefill: s.orderPrefill, setOrderPrefill: s.setOrderPrefill, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, sessionSyncing: s.sessionSyncing, sessionSyncingSigner: s.sessionSyncingSigner, sessionSyncStage: s.sessionSyncStage })));
   const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
-  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed, retryWallet, restoreState, sessionOpenPending } = useTradingSession();
+  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed, retryWallet, restoreState, sessionOpenPending, sessionStatus } = useTradingSession();
   // Only for the rewards account that matches the connected wallet; the store is not tick-driven.
   const rewardsProfile = useRewardsStore((s) =>
     s.status === 'joined' && s.profile && address && s.profile.address === address.toLowerCase() ? s.profile : null);
@@ -111,7 +111,8 @@ export function TradePanel({
   })();
   const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
-  const builderFee = useBuilderFee(useShallow((s) => ({ settings: s.settings, paidRate: s.approvedRate })));
+  const builderFee = useBuilderFee(useShallow((s) => ({ settings: s.settings, approved: s.approved, maximum: s.approvedRate })));
+  const paidRate = effectiveBuilderFeeRate(builderFee.settings, builderFee.approved, builderFee.maximum);
   const margin = calcInitialMargin(notional, leverage);
   const positionSide = side === 'buy' ? 'long' : 'short';
   const liqPrice = sizeNum > 0
@@ -452,8 +453,8 @@ export function TradePanel({
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Liquidation price" value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'} warn />
-          {builderFee.settings && !!builderFee.paidRate && notional > 0 && (
-            <Row label={`PerpsX fee (${formatFeeRate(builderFee.paidRate)})`} value={`≈ $${(notional * builderFee.paidRate).toLocaleString(undefined, { maximumFractionDigits: 4 })}`} />
+          {builderFee.settings && !!paidRate && notional > 0 && (
+            <Row label={`PerpsX fee (${formatFeeRate(paidRate)})`} value={`≈ $${(notional * paidRate).toLocaleString(undefined, { maximumFractionDigits: 4 })}`} />
           )}
           {rewardsProfile && notional > 0 && (
             <div className="flex justify-between gap-3">
@@ -517,10 +518,14 @@ export function TradePanel({
         ) : !canTrade ? (
           <div className="space-y-2">
             <p className="text-xs text-amber-400 text-center">
-              {restoreState === 'restoring' ? 'Restoring session…' : restoreState === 'failed' ? 'Session check unavailable' : expired ? 'Session expired' : walletLoading ? 'Wallet…' : 'Trading approval needed'}
+              {sessionStatus === 'checking' ? 'Checking trading session…'
+                : sessionStatus === 'unavailable' ? 'Session check unavailable'
+                  : expired ? 'Session expired'
+                    : sessionStatus === 'disconnected' ? 'Connect your wallet to trade'
+                      : 'Trading approval needed'}
             </p>
-            <Button variant="secondary" size="lg" className="w-full" disabled={renewing || walletLoading || restoreState === 'restoring' || !walletReady} onClick={() => void renew()}>
-              {renewing ? 'Checking…' : walletLoading ? 'Waiting…' : restoreState === 'failed' ? 'Retry session check' : 'Approve session'}
+            <Button variant="secondary" size="lg" className="w-full" disabled={renewing || walletLoading || sessionStatus === 'checking' || !walletReady} onClick={() => void renew()}>
+              {renewing ? 'Checking…' : walletLoading ? 'Waiting…' : sessionStatus === 'checking' ? 'Checking session…' : sessionStatus === 'unavailable' ? 'Retry session check' : sessionStatus === 'disconnected' ? 'Connect wallet' : 'Approve session'}
             </Button>
           </div>
         ) : (

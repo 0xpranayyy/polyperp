@@ -54,6 +54,12 @@ describe('beta invitations and entitlements', () => {
     expect(await redeemBetaCode(db, account, legacyCode)).toEqual({ status: 'admitted' });
   });
 
+  it('does not accept a Rewards referral code as beta access', async () => {
+    const account = await user('rewards-code-is-not-access');
+    await expect(redeemBetaCode(db, account, 'ABCDEFG')).rejects.toMatchObject({ code: 'invite_invalid', status: 400 });
+    expect(await betaAccess(db, account)).toMatchObject({ entitled: false, inviteRequired: true });
+  });
+
   it('reports invalid, expired, and disabled invitations without granting access', async () => {
     const account = await user('guest');
     await expect(redeemBetaCode(db, account, 'PX-NOT-A-CODE')).rejects.toMatchObject({ code: 'invite_invalid' });

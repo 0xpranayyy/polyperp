@@ -11,7 +11,7 @@
  * against the bridge / Perps records instead of being retried blindly.
  */
 import { create } from 'zustand';
-import type { AddressFamily } from './assets';
+import { PUSD_ADDRESS, POLYGON_CHAIN_ID, type AddressFamily } from './assets';
 import type { BridgeQuote, BridgeStatus, BridgeTransaction } from './client';
 
 export interface AssetRef { chainId: string; chainName: string; address: string; symbol: string; decimals: number }
@@ -52,6 +52,8 @@ interface OpBase {
   bridgeTxHash: string | null;
   /** Identity of the bridge transaction this operation claimed, so two operations never claim the same one. */
   matchedTx: string | null;
+  /** Transactions already visible when a reusable QR address was opened. */
+  baselineTxs?: string[];
   error: { stage: string; message: string; where: string } | null;
 }
 
@@ -104,7 +106,7 @@ export function deserialize(raw: string | null): FundingOp[] {
     if (!Array.isArray(list)) return [];
     return list.filter((o) => o && typeof o.id === 'string' && (o.kind === 'deposit' || o.kind === 'withdraw'))
       // Anything that was mid-signature when the page went away needs a check.
-      .map((o: FundingOp) => (o.action ? { ...o, action: null, needsCheck: true } : o));
+      .map((o: FundingOp) => (o.action ? { ...o, action: null, needsCheck: true, error: { stage: o.action.name, message: 'Submission was interrupted. Check its status before continuing.', where: 'Confirmation pending.' } } : o));
   } catch {
     return [];
   }
@@ -126,7 +128,11 @@ interface OpsState {
 }
 
 let storage: OpsStorage = browserStorage;
-const persist = (ops: FundingOp[]) => storage.set(JSON.stringify(ops.slice(0, MAX_OPS)));
+// Never evict unresolved operations: they carry the evidence needed to avoid resends.
+const persist = (ops: FundingOp[]) => {
+  let completed = 0;
+  storage.set(JSON.stringify(ops.filter((op) => !isFinished(op) || completed++ < MAX_OPS)));
+};
 
 export const useFundingOps = create<OpsState>((set, get) => ({
   ops: [],
@@ -203,18 +209,24 @@ export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedBy
   }
   const fromChain = op.kind === 'deposit' ? op.source.chainId : '137';
   const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
+  const token = op.kind === 'deposit' ? op.source.address : PUSD_ADDRESS;
   const candidates = txs.filter((t) =>
     t.fromChainId === fromChain
+    && t.fromTokenAddress.toLowerCase() === token.toLowerCase()
+    && t.toChainId === (op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId)
+    && t.toTokenAddress.toLowerCase() === (op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address).toLowerCase()
+    && !op.baselineTxs?.includes(txIdentity(t))
     && !claimedByOthers.has(txIdentity(t))
-    && (t.createdTimeMs == null || t.createdTimeMs >= op.createdAt - MATCH_WINDOW_MS)
+    && (t.createdTimeMs != null ? t.createdTimeMs >= op.createdAt - MATCH_WINDOW_MS : !!t.txHash)
     && (!amount || t.fromAmountBaseUnit === amount));
-  // /status is newest first; the oldest unclaimed candidate after the op started is this op's.
-  return candidates.length ? candidates[candidates.length - 1] : null;
+  // Several matching transfers are ambiguous; never assign someone else's receipt.
+  return candidates.length === 1 ? candidates[0] : null;
 }
 
 /** Deposit stage implied by the bridge status (never moves a deposit backwards). */
 export function depositStageFromBridge(current: DepositStage, status: BridgeStatus): DepositStage {
   if (current === 'perps-pending' || current === 'credited') return current;
+  if (status === 'UNKNOWN') return current;
   if (status === 'COMPLETED') return 'in-wallet';
   if (status === 'FAILED') return 'failed';
   return 'bridging';

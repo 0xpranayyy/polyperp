@@ -1,23 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import clsx from 'clsx';
 import { AlertTriangle, Check, Download, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { useCloudSync } from '@/lib/cloud-sync';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { usePrivy } from '@privy-io/react-auth';
 import { downloadCsv } from '@/lib/csv';
 import { fmtFundingRate, fmtPrice, fmtUsd } from '@/lib/format-market';
 import { pushToast } from '@/lib/toast-store';
 import { Button, Card, Input, PageHeader, Skeleton, Tabs } from '@/components/ui';
 import { AdminErrorBoundary } from '@/components/admin/admin-error-boundary';
-import { ActivityOverview } from '@/components/admin/overview';
-import { UsersPanel } from '@/components/admin/users';
-import { DataPanel } from '@/components/admin/data';
-import { CampaignsPanel } from '@/components/admin/campaigns';
-import { KolCampaignsPanel } from '@/components/admin/kol-campaigns';
-import { StatusPanel } from '@/components/admin/status';
-import { BuilderAnalyticsPanel } from '@/components/admin/builder-analytics';
-import { BetaAccessPanel } from '@/components/admin/beta-access';
+const ActivityOverview = dynamic(() => import('@/components/admin/overview').then((m) => m.ActivityOverview));
+const UsersPanel = dynamic(() => import('@/components/admin/users').then((m) => m.UsersPanel));
+const DataPanel = dynamic(() => import('@/components/admin/data').then((m) => m.DataPanel));
+const CampaignsPanel = dynamic(() => import('@/components/admin/campaigns').then((m) => m.CampaignsPanel));
+const KolCampaignsPanel = dynamic(() => import('@/components/admin/kol-campaigns').then((m) => m.KolCampaignsPanel));
+const StatusPanel = dynamic(() => import('@/components/admin/status').then((m) => m.StatusPanel));
+const BuilderAnalyticsPanel = dynamic(() => import('@/components/admin/builder-analytics').then((m) => m.BuilderAnalyticsPanel));
+const BetaAccessPanel = dynamic(() => import('@/components/admin/beta-access').then((m) => m.BetaAccessPanel));
 
 type DayPoint = { day: string; value: number };
 interface MarketRow {
@@ -33,11 +35,11 @@ interface Summary {
   config: { key: string; label: string; ok: boolean }[];
   geo: { blocked: string[] };
   deployment: { environment: string; commit: string | null; branch: string | null; region: string | null; version: string | null };
-  markets: { rows: MarketRow[]; classes: { assetClass: string; markets: number; volume24h: number; openInterestUsd: number }[]; totals: { count: number; volume24h: number; openInterest: number; flagged: number } } | null;
-  db: { rewardsAccounts: number; newAccounts7d: number; activeTraders7d: number; reportedVolume7d: number; syncWallets: number } | null;
-  growth: { signups: DayPoint[]; reportedVolume: DayPoint[]; events: Record<string, DayPoint[]>; topTraders: { address: string; volume: number; fills: number }[]; topReferrers: { address: string; referred: number }[] } | null;
   generatedAt: number;
 }
+interface MarketSummary { rows: MarketRow[]; classes: { assetClass: string; markets: number; volume24h: number; openInterestUsd: number }[]; totals: { count: number; volume24h: number; openInterest: number; flagged: number }; generatedAt: number }
+interface GrowthSummary { signups: DayPoint[]; reportedVolume: DayPoint[]; events: Record<string, DayPoint[]>; topTraders: { address: string; volume: number; fills: number }[]; topReferrers: { address: string; referred: number }[] }
+interface MetricsSummary { db: { rewardsAccounts: number; newAccounts7d: number; activeTraders7d: number; reportedVolume7d: number; syncWallets: number } | null; growth: GrowthSummary | null }
 interface HealthCheck { key: string; label: string; status: 'ok' | 'degraded' | 'down' | 'not configured'; latencyMs: number | null; detail: string | null }
 interface AuditEntry { at: string; address: string; action: string; detail: Record<string, unknown> }
 interface SentryData {
@@ -201,28 +203,39 @@ export default function AdminPage() {
 function AdminPageContent() {
   const [tab, setTab] = useState<TabId>('overview');
   const [data, setData] = useState<Summary | null>(null);
+  const [markets, setMarkets] = useState<MarketSummary | null>(null);
+  const [marketsError, setMarketsError] = useState(false);
+  const [metrics, setMetrics] = useState<MetricsSummary | null>(null);
+  const [metricsError, setMetricsError] = useState(false);
   const [health, setHealth] = useState<{ checks: HealthCheck[]; checkedAt: number } | null>(null);
   const [audit, setAudit] = useState<{ entries: AuditEntry[]; available: boolean } | null>(null);
   const [sentry, setSentry] = useState<SentryData | null>(null);
   const [state, setState] = useState<'loading' | 'ok' | 'sign-in' | 'forbidden' | 'off' | 'error'>('loading');
   const [marketFilter, setMarketFilter] = useState<'all' | 'flagged'>('flagged');
-  const { walletClient, address } = usePolymarketWalletClient();
+  const { walletClient, address, authenticated, walletLoading, walletFailed, retryWallet } = usePolymarketWalletClient();
+  const { login } = usePrivy();
   const [busy, setBusy] = useState(false);
   const [openUser, setOpenUser] = useState<string | null>(null);
   const [auditQuery, setAuditQuery] = useState('');
+  const summaryRequestInFlight = useRef(false);
 
   const load = useCallback(async () => {
-    const res = await fetch('/api/admin/summary', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
-    if (!res) { setState('error'); return; }
-    if (res.status === 401) { setState('sign-in'); return; }
-    if (res.status === 403) { setState('forbidden'); return; }
-    if (res.status === 404) { setState('off'); return; }
-    if (!res.ok) { setState('error'); return; }
-    setData(await res.json());
-    setState('ok');
+    if (summaryRequestInFlight.current) return;
+    summaryRequestInFlight.current = true;
+    try {
+      const res = await fetch('/api/admin/summary', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+      if (!res) { setState('error'); return; }
+      if (res.status === 401) { setState('sign-in'); return; }
+      if (res.status === 403) { setState('forbidden'); return; }
+      if (res.status === 404) { setState('off'); return; }
+      if (!res.ok) { setState('error'); return; }
+      setData(await res.json());
+      setState('ok');
+    } finally {
+      summaryRequestInFlight.current = false;
+    }
   }, []);
   const loadHealth = useCallback(async () => {
-    setHealth(null);
     const res = await fetch('/api/admin/health', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
     if (res?.ok) setHealth(await res.json());
   }, []);
@@ -234,13 +247,38 @@ function AdminPageContent() {
     const res = await fetch('/api/admin/audit', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
     if (res?.ok) setAudit(await res.json());
   }, []);
+  const loadMarkets = useCallback(async () => {
+    setMarketsError(false);
+    const res = await fetch('/api/admin/markets', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+    if (!res?.ok) { setMarketsError(true); return; }
+    setMarkets(await res.json());
+  }, []);
+  const loadMetrics = useCallback(async () => {
+    setMetricsError(false);
+    const res = await fetch('/api/admin/metrics', { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
+    if (!res?.ok) { setMetricsError(true); return; }
+    setMetrics(await res.json());
+  }, []);
 
   useEffect(() => { void load(); }, [load]);
-  // Refresh the summary every minute while the page is open.
-  useEffect(() => { if (state !== 'ok') return; const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [state, load]);
-  useEffect(() => { if (state === 'ok' && (tab === 'system' || tab === 'overview') && !health) void loadHealth(); }, [state, tab, health, loadHealth]);
+  // Pause background polling while hidden; refresh once when the operator returns.
+  useEffect(() => {
+    if (state !== 'ok') return;
+    const refreshIfVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    const timer = setInterval(refreshIfVisible, 60_000);
+    document.addEventListener('visibilitychange', refreshIfVisible);
+    window.addEventListener('focus', refreshIfVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshIfVisible);
+      window.removeEventListener('focus', refreshIfVisible);
+    };
+  }, [state, load]);
+  useEffect(() => { if (state === 'ok' && tab === 'system' && !health) void loadHealth(); }, [state, tab, health, loadHealth]);
   useEffect(() => { if (state === 'ok' && tab === 'audit') void loadAudit(); }, [state, tab, loadAudit]);
-  useEffect(() => { if (state === 'ok' && !sentry) void loadSentry(); }, [state, sentry, loadSentry]);
+  useEffect(() => { if (state === 'ok' && tab === 'system' && !sentry) void loadSentry(); }, [state, tab, sentry, loadSentry]);
+  useEffect(() => { if (state === 'ok' && tab === 'markets' && !markets && !marketsError) void loadMarkets(); }, [state, tab, markets, marketsError, loadMarkets]);
+  useEffect(() => { if (state === 'ok' && tab === 'rewards' && !metrics && !metricsError) void loadMetrics(); }, [state, tab, metrics, metricsError, loadMetrics]);
 
   const signIn = async () => {
     if (!walletClient || !address) return;
@@ -250,7 +288,15 @@ function AdminPageContent() {
     finally { setBusy(false); }
   };
 
-  const marketRows = useMemo(() => (data?.markets?.rows ?? []).filter((r) => marketFilter === 'all' || r.flags.length > 0), [data, marketFilter]);
+  const connectTeamWallet = async () => {
+    try { await login(); }
+    catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      if (!/cancel|reject|denied/i.test(message)) pushToast('Wallet connection could not start. Please try again.', 'error');
+    }
+  };
+
+  const marketRows = useMemo(() => (markets?.rows ?? []).filter((r) => marketFilter === 'all' || r.flags.length > 0), [markets, marketFilter]);
   const down = health?.checks.filter((c) => c.status === 'down').length ?? 0;
   const degraded = health?.checks.filter((c) => c.status === 'degraded').length ?? 0;
   const missingConfig = data?.config.filter((c) => !c.ok).length ?? 0;
@@ -258,16 +304,35 @@ function AdminPageContent() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 pb-16 pt-5 sm:pt-8">
       <PageHeader title="Team dashboard" description="Operations, markets, users and system health. Internal only."
-        actions={state === 'ok' ? <Button variant="ghost" size="sm" onClick={() => { void load(); void loadHealth(); }}><RefreshCw aria-hidden="true" size={14} />Refresh</Button> : undefined} />
+        actions={state === 'ok' ? <Button variant="ghost" size="sm" onClick={() => { void load(); if (tab === 'system') { void loadHealth(); setSentry(null); } if (tab === 'markets') void loadMarkets(); if (tab === 'rewards') void loadMetrics(); }}><RefreshCw aria-hidden="true" size={14} />Refresh</Button> : undefined} />
 
       {state === 'loading' && <Skeleton className="h-48 w-full" />}
       {state === 'off' && <Card><p className="text-sm text-text-muted">The dashboard is off. Set ADMIN_ADDRESSES (viewers) or OPERATOR_ADDRESSES (operators) on the server to enable it.</p></Card>}
       {state === 'forbidden' && <Card><p className="text-sm text-text-muted">This wallet is not on the team list.</p></Card>}
       {state === 'error' && <Card><p className="text-sm text-text-muted">Could not load the dashboard. <button className="underline" onClick={() => void load()}>Retry</button></p></Card>}
       {state === 'sign-in' && (
-        <Card className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-text-muted">Sign in with a team wallet (one signature, no transaction).</p>
-          <Button size="sm" loading={busy} disabled={!walletClient} onClick={() => void signIn()}>{walletClient ? 'Sign in' : 'Connect a wallet first'}</Button>
+        <Card className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Team wallet access</p>
+            <p className="mt-1 max-w-2xl text-sm text-text-muted">
+              {authenticated
+                ? walletFailed
+                  ? 'Your wallet connected, but its signer did not become available. Retry the wallet connection, then sign in to the dashboard.'
+                  : walletClient
+                    ? 'Wallet connected. Sign a message to verify your team access. No transaction or trading session is required.'
+                    : 'Wallet connected. Preparing its signer…'
+                : 'Connect the wallet on the team allowlist, then sign one message to verify access. This does not open a trading session or send a transaction.'}
+            </p>
+          </div>
+          {!authenticated ? (
+            <Button size="sm" onClick={() => void connectTeamWallet()}>Connect team wallet</Button>
+          ) : walletFailed ? (
+            <Button size="sm" variant="secondary" onClick={retryWallet}>Retry wallet</Button>
+          ) : (
+            <Button size="sm" loading={busy || walletLoading} disabled={!walletClient || walletLoading} onClick={() => void signIn()}>
+              {walletClient ? 'Sign in to dashboard' : 'Preparing wallet…'}
+            </Button>
+          )}
         </Card>
       )}
 
@@ -281,7 +346,7 @@ function AdminPageContent() {
               { show: down > 0, text: `${down} service${down > 1 ? 's' : ''} down`, tone: 'bad' },
               { show: degraded > 0, text: `${degraded} slow`, tone: 'warn' },
               { show: !!sentry?.spike, text: `Error spike: ${sentry?.errorsLastHour} in the last hour`, tone: 'bad' },
-              { show: (data.markets?.totals.flagged ?? 0) > 0, text: `${data.markets?.totals.flagged} markets flagged`, tone: 'warn' },
+              { show: (markets?.totals.flagged ?? 0) > 0, text: `${markets?.totals.flagged} markets flagged`, tone: 'warn' },
               { show: missingConfig > 0, text: `${missingConfig} config items missing`, tone: 'warn' },
             ].filter((s) => s.show).map((s) => (
               <span key={s.text} className={clsx('rounded-full border px-2.5 py-1', s.tone === 'bad' ? 'border-red/40 text-red' : 'border-amber-300/40 text-amber-300')}>{s.text}</span>
@@ -295,12 +360,12 @@ function AdminPageContent() {
           </div>
 
           <div className="-mx-4 overflow-x-auto px-4 scrollbar-none">
-            <Tabs label="Dashboard section" tabs={TABS.map((t) => ({ id: t.id, label: t.label }))} active={tab} onChange={(id) => setTab(id as TabId)} />
+            <Tabs label="Dashboard section" tabs={TABS.filter((t) => data.role === 'operator' || t.id !== 'users').map((t) => ({ id: t.id, label: t.label }))} active={tab === 'users' && data.role !== 'operator' ? 'overview' : tab} onChange={(id) => setTab(id as TabId)} />
           </div>
 
           {tab === 'overview' && (
             <>
-              <AdminErrorBoundary><ActivityOverview onOpenUser={(a) => { setOpenUser(a); setTab('users'); }} /></AdminErrorBoundary>
+              <AdminErrorBoundary><ActivityOverview adminAddress={data.address} isOperator={data.role === 'operator'} onOpenUser={(a) => { if (data.role !== 'operator') return; setOpenUser(a); setTab('users'); }} /></AdminErrorBoundary>
               <Section title="Quick links">
                 <div className="flex flex-wrap gap-2 p-4">
                   {QUICK_LINKS.map((l) => (
@@ -312,38 +377,37 @@ function AdminPageContent() {
               </Section>
             </>
           )}
-          {tab === 'attribution' && <AdminErrorBoundary><BuilderAnalyticsPanel /></AdminErrorBoundary>}
+          {tab === 'attribution' && <AdminErrorBoundary><BuilderAnalyticsPanel adminAddress={data.address} /></AdminErrorBoundary>}
           {tab === 'beta' && <AdminErrorBoundary><BetaAccessPanel /></AdminErrorBoundary>}
 
-          {tab === 'markets' && data.markets && (
+          {tab === 'markets' && (
             <>
               <Section title="Polymarket Perps (all traders)">
-                {data.markets ? (
-                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
-                    <Tile label="Markets" value={String(data.markets.totals.count)} sub={`${data.markets.totals.flagged} flagged`} tone={data.markets.totals.flagged ? 'warn' : undefined} />
-                    <Tile label="24h volume" value={fmtUsd(data.markets.totals.volume24h)} />
-                    <Tile label="Open interest" value={fmtUsd(data.markets.totals.openInterest)} />
-                    <Tile label="Services" value={health ? `${health.checks.filter((c) => c.status === 'ok').length}/${health.checks.filter((c) => c.status !== 'not configured').length} healthy` : '…'} tone={down ? 'bad' : degraded ? 'warn' : 'good'} />
+                {markets ? (
+                  <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 sm:divide-x">
+                    <Tile label="Markets" value={String(markets.totals.count)} sub={`${markets.totals.flagged} flagged`} tone={markets.totals.flagged ? 'warn' : undefined} />
+                    <Tile label="24h volume" value={fmtUsd(markets.totals.volume24h)} />
+                    <Tile label="Open interest" value={fmtUsd(markets.totals.openInterest)} />
                   </dl>
-                ) : <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer.</p>}
+                ) : marketsError ? <p className="px-4 py-4 text-sm text-text-muted">Polymarket&apos;s public API did not answer. <button className="underline" onClick={() => void loadMarkets()}>Retry</button></p> : <div className="p-4"><Skeleton className="h-16 w-full" /></div>}
               </Section>
               <Section title="By asset class">
                 <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x">
-                  {data.markets.classes.map((c) => <Tile key={c.assetClass} label={`${c.assetClass} · ${c.markets} markets`} value={fmtUsd(c.volume24h)} sub={`OI ${fmtUsd(c.openInterestUsd)}`} />)}
+                  {markets?.classes.map((c) => <Tile key={c.assetClass} label={`${c.assetClass} · ${c.markets} markets`} value={fmtUsd(c.volume24h)} sub={`OI ${fmtUsd(c.openInterestUsd)}`} />)}
                 </dl>
               </Section>
-              <Section title={`Markets (${marketRows.length})`} actions={
+              <Section title={`Markets (${markets ? marketRows.length : '…'})`} actions={
                 <div className="flex items-center gap-2">
                   <Tabs size="sm" label="Market filter" tabs={[{ id: 'flagged', label: 'Flagged' }, { id: 'all', label: 'All' }]} active={marketFilter} onChange={(id) => setMarketFilter(id as 'all' | 'flagged')} />
                   <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-markets-${new Date().toISOString().slice(0, 10)}.csv`,
                     ['symbol', 'asset_class', 'mark', 'change_24h_pct', 'volume_24h_usd', 'open_interest_usd', 'funding_rate', 'basis_bps', 'max_leverage', 'flags'],
-                    data.markets!.rows.map((r) => [r.symbol, r.assetClass, String(r.mark), r.change24h?.toFixed(2) ?? '', r.volume24h.toFixed(0), r.openInterestUsd.toFixed(0), String(r.fundingRate), r.basisBps?.toFixed(1) ?? '', String(r.maxLeverage), r.flags.join(' ')]))}>
+                    (markets?.rows ?? []).map((r) => [r.symbol, r.assetClass, String(r.mark), r.change24h?.toFixed(2) ?? '', r.volume24h.toFixed(0), r.openInterestUsd.toFixed(0), String(r.fundingRate), r.basisBps?.toFixed(1) ?? '', String(r.maxLeverage), r.flags.join(' ')]))}>
                     <Download aria-hidden="true" size={13} />CSV
                   </Button>
                 </div>}>
-                {marketRows.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No markets flagged.</p> : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[760px] text-sm">
+                {!markets ? <div className="p-4"><Skeleton className="h-40 w-full" /></div> : marketRows.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No markets flagged.</p> : (
+                  <div className="data-table-scroll">
+                    <table className="data-table w-full min-w-[760px] text-sm">
                       <thead className="text-left text-xs text-text-muted">
                         <tr className="border-b border-border">{['Market', 'Mark', '24h', 'Volume', 'Open interest', 'Funding', 'Basis', 'Flags'].map((h) => <th key={h} className="px-4 py-2 font-medium">{h}</th>)}</tr>
                       </thead>
@@ -368,7 +432,7 @@ function AdminPageContent() {
             </>
           )}
 
-          {tab === 'users' && <AdminErrorBoundary><UsersPanel role={data.role} openAddress={openUser} onOpen={setOpenUser} /></AdminErrorBoundary>}
+          {tab === 'users' && data.role === 'operator' && <AdminErrorBoundary><UsersPanel role={data.role} openAddress={openUser} onOpen={setOpenUser} /></AdminErrorBoundary>}
 
           {tab === 'data' && <AdminErrorBoundary><DataPanel /></AdminErrorBoundary>}
 
@@ -379,16 +443,17 @@ function AdminPageContent() {
           {tab === 'status' && <AdminErrorBoundary><StatusPanel role={data.role} /></AdminErrorBoundary>}
 
           {tab === 'rewards' && (
-            data.growth ? (
+            metricsError ? <Card><p className="text-sm text-text-muted">Could not load Rewards analytics. <button className="underline" onClick={() => void loadMetrics()}>Retry</button></p></Card> : metrics?.growth ? (
               <>
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Section title={`Rewards signups, 30 days (${sum(data.growth.signups)})`}><DayBars points={data.growth.signups} format={(v) => String(v)} /></Section>
-                  <Section title={`Browser-reported fill volume, 30 UTC days (${fmtUsd(sum(data.growth.reportedVolume))})`}><DayBars points={data.growth.reportedVolume} format={fmtUsd} /></Section>
+                  <Section title={`Rewards signups, 30 days (${sum(metrics.growth.signups)})`}><DayBars points={metrics.growth.signups} format={(v) => String(v)} /></Section>
+                  <Section title={`Browser-reported fill volume, 30 UTC days (${fmtUsd(sum(metrics.growth.reportedVolume))})`}><DayBars points={metrics.growth.reportedVolume} format={fmtUsd} /></Section>
                 </div>
+                <p className="text-xs text-text-dim">Fill totals and wallet rankings come from PerpsX browser activity reports. They can be missed or altered and are not Polymarket-confirmed fills, complete trading volume, or a basis for payouts.</p>
                 <Section title="Server events, 30 days">
-                  {Object.keys(data.growth.events).length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No events recorded yet. Wallet creations, gasless transactions and sign-ins are counted here (counts only, no addresses).</p> : (
+                  {Object.keys(metrics.growth.events).length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No events recorded yet. Wallet creations, gasless transactions and sign-ins are counted here (counts only, no addresses).</p> : (
                     <div className="grid gap-x-4 md:grid-cols-2">
-                      {Object.entries(data.growth.events).map(([type, pts]) => (
+                      {Object.entries(metrics.growth.events).map(([type, pts]) => (
                         <div key={type}><p className="px-4 pt-3 text-xs text-text-muted">{EVENT_LABELS[type] ?? type} · <span className="font-data tabular-nums text-white">{sum(pts)}</span></p><DayBars points={pts} format={(v) => String(v)} /></div>
                       ))}
                     </div>
@@ -397,21 +462,21 @@ function AdminPageContent() {
                 <div className="grid gap-4 md:grid-cols-2">
                   <Section title="Top reported fill wallets, 7 days">
                     <ul className="divide-y divide-border text-sm">
-                      {data.growth.topTraders.length === 0 ? <li className="px-4 py-4 text-text-muted">No reported fills yet.</li> : data.growth.topTraders.map((t, i) => (
+                      {metrics.growth.topTraders.length === 0 ? <li className="px-4 py-4 text-text-muted">No reported fills yet.</li> : metrics.growth.topTraders.map((t, i) => (
                         <li key={t.address} className="flex justify-between px-4 py-2"><span><span className="mr-2 text-text-dim">{i + 1}</span><span className="font-data">{t.address}</span></span><span className="font-data tabular-nums">{fmtUsd(t.volume)} <span className="text-text-dim">· {t.fills} fills</span></span></li>
                       ))}
                     </ul>
                   </Section>
-                  <Section title="Top referrers">
+                  <Section title="Top referrers, all time">
                     <ul className="divide-y divide-border text-sm">
-                      {data.growth.topReferrers.length === 0 ? <li className="px-4 py-4 text-text-muted">No referrals yet.</li> : data.growth.topReferrers.map((r, i) => (
+                      {metrics.growth.topReferrers.length === 0 ? <li className="px-4 py-4 text-text-muted">No referrals yet.</li> : metrics.growth.topReferrers.map((r, i) => (
                         <li key={r.address} className="flex justify-between px-4 py-2"><span><span className="mr-2 text-text-dim">{i + 1}</span><span className="font-data">{r.address}</span></span><span className="font-data tabular-nums">{r.referred}</span></li>
                       ))}
                     </ul>
                   </Section>
                 </div>
               </>
-            ) : <Card><p className="text-sm text-text-muted">Rewards metrics need the database (DATABASE_URL).</p></Card>
+            ) : metrics ? <Card><p className="text-sm text-text-muted">Rewards metrics need the database (DATABASE_URL).</p></Card> : <Card><Skeleton className="h-48 w-full" /></Card>
           )}
 
           {tab === 'system' && (

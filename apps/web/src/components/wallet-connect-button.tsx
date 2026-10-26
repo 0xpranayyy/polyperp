@@ -31,7 +31,7 @@ export function WalletConnectButton({
   const sessionSyncingSigner = useStore((s) => s.sessionSyncingSigner);
   const sessionSyncStage = useStore((s) => s.sessionSyncStage);
   const { address, walletFailed, retryWallet } = usePolymarketWalletClient();
-  const { restoreState, renew, renewing, sessionOpenPending } = useTradingSession();
+  const { restoreState, renew, renewing, sessionOpenPending, walletReady, walletLoading } = useTradingSession();
   const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
   const [privyTimedOut, setPrivyTimedOut] = useState(false);
 
@@ -109,6 +109,15 @@ export function WalletConnectButton({
     );
   }
 
+  if (authenticated && !token && walletLoading) {
+    return (
+      <button type="button" disabled aria-busy="true"
+        className={clsx('inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted cursor-wait', primaryClass, className)}>
+        <Spinner size="sm" tone="current" />Preparing wallet…
+      </button>
+    );
+  }
+
   if (authenticated && !token && (restoreState === 'timed_out' || restoreState === 'failed')) {
     return (
       <button
@@ -154,7 +163,7 @@ export function WalletConnectButton({
       <button
         type="button"
         onClick={() => void renew()}
-        disabled={renewing || sessionOpenPending || !address}
+        disabled={renewing || sessionOpenPending || !address || !walletReady}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300 disabled:opacity-50',
           primaryClass,

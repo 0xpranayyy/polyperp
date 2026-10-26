@@ -9,7 +9,7 @@ let db: Db;
 beforeAll(async () => { db = await createTestDb(); }, 60_000);
 beforeEach(async () => {
   await resetTestDb(db);
-  await db.query('insert into perps_builder_ingestion_state (singleton, configured, last_rest_sync_at, as_of_sequence) values (true, true, $1, 0)', [new Date(NOW).toISOString()]);
+  await db.query(`insert into perps_builder_ingestion_state (singleton, configured, last_rest_sync_at, as_of_sequence) values (true, true, $1, 0)`, [new Date(NOW).toISOString()]);
 });
 
 describe('builder receipt analytics', () => {
@@ -49,27 +49,44 @@ describe('builder receipt analytics', () => {
     expect(all.earningsSummary?.reconciliation).toEqual([{ asset: 'pUSD', receiptFills: 3, summaryFills: 3, receiptFees: 0.0298, summaryFees: 0.0298, difference: 0 }]);
   });
 
-  it('keeps receipt metrics unavailable when attribution is inactive', async () => {
-    const result = await builderAnalytics(db, '7d', NOW, false);
-    expect(result.receiptMetricsAvailable).toBe(false);
-    expect(result.metrics).toBeNull();
-    expect(result.receiptUnavailableReason).toMatch(/not active/);
+  it('does not present zero-fee unconfirmed routing as receipt totals', async () => {
+    const unavailable = await builderAnalytics(db, '7d', NOW, false);
+    expect(unavailable.receiptMetricsAvailable).toBe(false);
+    expect(unavailable.metrics).toBeNull();
+    expect(unavailable.receiptUnavailableReason).toMatch(/not active/);
   });
 
-  it('marks receipts unavailable while REST sync is stale or sequence is behind', async () => {
+  it('marks receipt totals unavailable when collector freshness is older than ten minutes', async () => {
     await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1 where singleton = true', [new Date(NOW - 11 * 60_000).toISOString()]);
-    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
-    await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1, as_of_sequence = 40, latest_receipt_sequence = 41 where singleton = true', [new Date(NOW).toISOString()]);
-    const result = await builderAnalytics(db, '7d', NOW, true);
-    expect(result.receiptMetricsAvailable).toBe(false);
-    expect(result.metrics).toBeNull();
-    expect(result.ingestion.sequenceCaughtUp).toBe(false);
+    const stale = await builderAnalytics(db, '7d', NOW, true);
+    expect(stale.receiptMetricsAvailable).toBe(false);
+    expect(stale.metrics).toBeNull();
+    expect(stale.receiptUnavailableReason).toMatch(/stale/);
   });
 
-  it('does not treat an uninitialized or future REST sync as fresh', async () => {
+  it('does not present receipt totals while REST indexing trails the latest stream sequence', async () => {
+    await db.query(
+      'update perps_builder_ingestion_state set as_of_sequence = 40, latest_receipt_sequence = 41 where singleton = true',
+    );
+    const behind = await builderAnalytics(db, '7d', NOW, true);
+    expect(behind.receiptMetricsAvailable).toBe(false);
+    expect(behind.metrics).toBeNull();
+    expect(behind.ingestion.sequenceCaughtUp).toBe(false);
+    expect(behind.receiptUnavailableReason).toMatch(/not caught up/);
+  });
+
+  it('rejects a future-dated REST sync as invalid freshness', async () => {
+    await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1 where singleton = true', [new Date(NOW + 60_000).toISOString()]);
+    const future = await builderAnalytics(db, '7d', NOW, true);
+    expect(future.receiptMetricsAvailable).toBe(false);
+    expect(future.metrics).toBeNull();
+  });
+
+  it('does not treat an uninitialized REST sequence as complete coverage', async () => {
     await db.query('update perps_builder_ingestion_state set as_of_sequence = null where singleton = true');
-    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
-    await db.query('update perps_builder_ingestion_state set as_of_sequence = 0, last_rest_sync_at = $1 where singleton = true', [new Date(NOW + 60_000).toISOString()]);
-    expect((await builderAnalytics(db, '7d', NOW, true)).receiptMetricsAvailable).toBe(false);
+    const uninitialized = await builderAnalytics(db, '7d', NOW, true);
+    expect(uninitialized.receiptMetricsAvailable).toBe(false);
+    expect(uninitialized.metrics).toBeNull();
+    expect(uninitialized.ingestion.sequenceCaughtUp).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { api } from '@/lib/api';
+import { api, fundingApi } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { downloadCsv } from '@/lib/csv';
 import { getFeatureFlags } from '@/lib/feature-flags';
@@ -13,7 +13,7 @@ import { Card, Input, Badge, PageHeader, EmptyState, Skeleton } from '@/componen
 import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Clock, Download, Wallet } from 'lucide-react';
 import { signedUsd, timeAgo, usd } from '@/lib/format-account';
 import { WalletBalance } from '@/components/account/wallet-balance';
-import { FundingOutcomeError, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
+import { FundingOutcomeError, getDirectFundingAttempt, MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import { IndeterminateResultError } from '@/lib/retry';
 import type { LedgerEntry } from '@polyperp/shared';
 import { CardOnramp } from '@/components/funding/card-onramp';
@@ -59,7 +59,7 @@ function UpgradeToPolymarketWallet() {
     if (!walletClient) return;
     setBusy(true);
     try {
-      const wallet = await setupPolymarketWallet(walletClient, setMsg);
+      const { wallet } = await setupPolymarketWallet(walletClient, setMsg);
       setMsg('Switching your session…');
       await renewPolymarketSession(walletClient, wallet);
       pushToast('Switched to your Polymarket wallet. Move pUSD from your old wallet to fund it.', 'success');
@@ -122,6 +122,7 @@ export default function WalletPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [lastError, setLastError] = useState<string | null>(null);
   const [retryAction, setRetryAction] = useState<'deposit' | 'withdraw' | null>(null);
+  const [uncertainAction, setUncertainAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
@@ -145,6 +146,16 @@ export default function WalletPage() {
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
 
   const fundingReady = !!token && canTrade;
+
+  useEffect(() => {
+    if (!polymarketWallet) return;
+    const unresolved = (['deposit', 'withdraw'] as const).find((kind) => getDirectFundingAttempt(polymarketWallet, kind));
+    if (unresolved) {
+      setUncertainAction(unresolved);
+      setLastError(`A previous ${unresolved} has an unresolved status. Check it before submitting another transfer.`);
+      setRetryAction(null);
+    }
+  }, [polymarketWallet]);
 
 
   const loadLedger = useCallback(async () => {
@@ -194,6 +205,7 @@ export default function WalletPage() {
     setBusyAction('deposit');
     setLastError(null);
     setRetryAction(null);
+    setUncertainAction(null);
     setStatus('Approving…');
     try {
       const result = await api.deposit(account.token, amount, setStatus);
@@ -209,6 +221,7 @@ export default function WalletPage() {
       const msg = e instanceof Error ? e.message : 'Deposit failed';
       setLastError(msg);
       setRetryAction(retryAllowed(e) ? 'deposit' : null);
+      setUncertainAction(e instanceof IndeterminateResultError ? 'deposit' : null);
       setStatus(null);
       pushToast(msg, 'error');
     }
@@ -230,6 +243,7 @@ export default function WalletPage() {
     setBusyAction('withdraw');
     setLastError(null);
     setRetryAction(null);
+    setUncertainAction(null);
     setStatus('Withdrawing…');
     try {
       const result = await api.withdraw(account.token, amount, setStatus);
@@ -245,6 +259,7 @@ export default function WalletPage() {
       const msg = e instanceof Error ? e.message : 'Withdraw failed';
       setLastError(msg);
       setRetryAction(retryAllowed(e) ? 'withdraw' : null);
+      setUncertainAction(e instanceof IndeterminateResultError ? 'withdraw' : null);
       setStatus(null);
       pushToast(msg, 'error');
     }
@@ -363,7 +378,7 @@ export default function WalletPage() {
                   <div className="flex justify-between"><dt className="text-text-muted">pUSD in that wallet</dt><dd className="tabular-nums">{walletPusd.value != null ? `${Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)).toLocaleString(undefined, { maximumFractionDigits: 2 })} pUSD` : walletPusd.failed ? 'Unavailable' : '…'}</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
-                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady} onClick={() => void handleDeposit()}>
+                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit'} onClick={() => void handleDeposit()}>
                   {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit {depositAmt ? `${depositAmt} pUSD` : ''}</>}
                 </Button>
                 </>)}
@@ -398,7 +413,7 @@ export default function WalletPage() {
                   <div className="flex justify-between"><dt className="text-text-muted">Destination</dt><dd>Your Polymarket wallet</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
-                <Button variant="secondary" className="mt-5 w-full" size="lg" disabled={loading || !fundingReady} onClick={() => void handleWithdraw()}>
+                <Button variant="secondary" className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'withdraw'} onClick={() => void handleWithdraw()}>
                   {busyAction === 'withdraw' ? (status ?? 'Withdrawing…') : <><ArrowUpRight aria-hidden="true" size={16} />Withdraw {withdrawAmt ? `${withdrawAmt} pUSD` : ''}</>}
                 </Button>
                 </>)}
@@ -424,7 +439,36 @@ export default function WalletPage() {
         {lastError && (
           <div role="alert" className="mb-4 flex flex-col gap-3 rounded-[var(--radius-control)] border border-red/30 bg-red/[0.06] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="flex items-start gap-2 text-sm text-red"><AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0" />{lastError}</p>
-            {retryAction && (
+            {uncertainAction && (
+              <Button size="sm" variant="secondary" loading={loading} disabled={!fundingReady}
+                onClick={async () => {
+                  if (!account.token) return;
+                  setLoading(true);
+                  try {
+                    const result = await fundingApi.checkDirectFundingStatus(account.token, uncertainAction);
+                    if (result === 'confirmed') {
+                      setLastError('The previous request is confirmed. Your Activity and balance have been refreshed.');
+                      setUncertainAction(null);
+                      await refresh();
+                      await loadLedger();
+                    } else if (result === 'failed') {
+                      setLastError('The previous withdrawal failed and was credited back. Review Activity before submitting another withdrawal.');
+                      setUncertainAction(null);
+                      await refresh();
+                      await loadLedger();
+                    } else {
+                      setLastError(result === 'removed'
+                        ? 'The transaction was removed or reorganized. Its outcome is still unresolved; do not submit another transfer.'
+                        : result === 'pending'
+                          ? 'The previous request is still pending. No new transfer was submitted.'
+                          : 'No matching record is visible yet. No new transfer was submitted; check again later or contact support.');
+                    }
+                  } catch (e) {
+                    setLastError(e instanceof Error ? `Could not check status: ${e.message}` : 'Could not check status. No new transfer was submitted.');
+                  } finally { setLoading(false); }
+                }}>Check status</Button>
+            )}
+            {!uncertainAction && retryAction && (
               <Button size="sm" variant="secondary" disabled={loading || !fundingReady}
                 onClick={() => void (retryAction === 'deposit' ? handleDeposit() : handleWithdraw())}>
                 Retry {retryAction}

@@ -34,10 +34,8 @@ describe('account data', () => {
     expect(exp.email?.email).toBe('a@example.com');
     expect(exp.syncedPreferences.alerts.value).toEqual([{ id: 'x' }]);
     expect(exp.beta).toMatchObject({ privySubject: 'did:privy:test-export-user', status: 'active', source: 'invite', referralAllowance: 2, referralsUsed: 1, referredUsers: 1 });
-    // The first of the two single-use codes has already been redeemed, so export
-    // should expose the remaining usable code rather than the consumed one.
-    expect(exp.beta?.referralCode).toMatch(/^[A-Z0-9]{12}$/);
-    expect(exp.beta?.referralCode).not.toBe(allowance.code);
+    expect(exp.beta?.referralCodes).toHaveLength(3);
+    expect(exp.beta?.referralCodes.map((invite) => invite.status)).toContain('redeemed');
     expect(exp.beta?.admission).toMatchObject({ invite_kind: 'admin', used_referral: false });
     expect(JSON.stringify(exp)).not.toContain('verify_token_hash');
 

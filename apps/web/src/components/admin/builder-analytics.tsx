@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import clsx from 'clsx';
 import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Card, Skeleton, Tabs } from '@/components/ui';
@@ -25,25 +26,24 @@ const assetAmounts = (items: { asset: string; amount: number }[]) => items.lengt
   ? items.map((item) => `${item.amount.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${item.asset}`).join(' · ')
   : '—';
 
-export function BuilderAnalyticsPanel() {
+export function BuilderAnalyticsPanel({ adminAddress }: { adminAddress: string }) {
   const [period, setPeriod] = useState<Period>('7d');
-  const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState(false);
-  const load = useCallback(async (p: Period) => {
-    const response = await fetch(`/api/admin/builder-analytics?period=${p}`, { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
-    if (!response?.ok) { setError(true); return; }
-    setError(false);
-    setData(await response.json() as Data);
-  }, []);
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['admin', adminAddress, 'builder-analytics', period],
+    queryFn: async () => {
+      const response = await fetch(`/api/admin/builder-analytics?period=${period}`, { cache: 'no-store', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('Builder analytics unavailable');
+      return await response.json() as Data;
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
 
-  useEffect(() => {
-    setData(null);
-    void load(period);
-    const timer = setInterval(() => void load(period), 30_000);
-    return () => clearInterval(timer);
-  }, [period, load]);
-
-  if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load builder receipt analytics. <button className="underline" onClick={() => void load(period)}>Retry</button></p></Card>;
+  if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load builder receipt analytics. <button className="underline" onClick={() => void refetch()}>Retry</button></p></Card>;
   if (data && !data.available) return <Card><p className="text-sm text-text-muted">Builder receipt analytics need the database.</p></Card>;
 
   const m = data?.receiptMetricsAvailable ? data.metrics : null;
@@ -62,20 +62,27 @@ export function BuilderAnalyticsPanel() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs size="sm" label="Attribution period" tabs={[{ id: '24h', label: '24 hours' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }, { id: 'all', label: 'All time' }]} active={period} onChange={(id) => setPeriod(id as Period)} />
-        <span className="text-[11px] text-text-dim"><RefreshCw aria-hidden="true" size={11} className="mr-1 inline" />{freshness} · auto refresh 30 s</span>
+        <span className="flex items-center gap-2 text-[11px] text-text-dim">
+          <span><RefreshCw aria-hidden="true" size={11} className={clsx('mr-1 inline', isFetching && 'animate-spin')} />{freshness} · {isFetching ? 'updating' : 'auto refresh 30 s'}</span>
+          <button type="button" onClick={() => void refetch()} className="underline underline-offset-2 hover:text-white" aria-label="Refresh builder analytics">Refresh</button>
+        </span>
       </div>
 
       <Section title="Polymarket Perps builder receipts">
-        {!data ? <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : !m ? <p className="px-4 py-4 text-sm text-text-muted">{data.receiptUnavailableReason ?? 'Receipt metrics are currently unavailable.'}</p> : (
+        {!data?.receiptMetricsAvailable && <p role="status" className="border-b border-amber-300/20 bg-amber-300/[0.04] px-4 py-3 text-xs text-amber-200">{data?.receiptUnavailableReason ?? 'Receipt totals are unavailable until attribution and the receipt collector are confirmed active.'} PerpsX fees remain at zero; this panel will show attributed receipts only after a supported attribution path is confirmed and active.</p>}
+        {!m && !data ? <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : m ? (
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+7)]:border-b-0">
             {tiles.map((tile) => <div key={tile.label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{tile.label}</dt><dd className="mt-1 truncate font-data text-lg font-semibold tabular-nums">{tile.value}</dd><dd className="truncate text-[11px] text-text-dim">{tile.hint}</dd></div>)}
           </dl>
-        )}
+        ) : <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border">
+          {['Attributed notional', 'Fill receipts', 'Attributed traders', 'Builder fees', 'Buy-side notional', 'Sell-side notional'].map((label) => <div key={label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{label}</dt><dd className="mt-1 font-data text-lg font-semibold tabular-nums">—</dd><dd className="text-[11px] text-text-dim">Unavailable until attribution is confirmed active</dd></div>)}
+        </dl>}
+        {error && data && <p role="status" className="border-t border-amber-300/20 px-4 py-2 text-[11px] text-amber-200">Refresh failed. Showing the last successful update.</p>}
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">These are Polymarket receipts for orders attributed to the PerpsX builder. They do not represent all PerpsX orders or total venue volume. Buy and sell totals describe receipt sides and should not be added together as unique matched-market volume.</p>
       </Section>
 
       <Section title="Collector health">
-        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <div><p className="text-xs text-text-muted">Live receipt stream</p><p className="mt-1 flex items-center gap-1.5 text-sm">{i?.wsConnected ? <CheckCircle2 size={14} className="text-green" /> : <AlertTriangle size={14} className="text-amber-300" />}{i?.wsConnected ? 'Connected' : 'Not connected'}</p></div>
           <div><p className="text-xs text-text-muted">Last REST reconciliation</p><p className="mt-1 text-sm tabular-nums">{i?.lastRestSyncAt ? timeAgo(i.lastRestSyncAt) : 'Not yet synced'}</p></div>
           <div><p className="text-xs text-text-muted">Last stream receipt</p><p className="mt-1 text-sm tabular-nums">{i?.lastWsMessageAt ? timeAgo(i.lastWsMessageAt) : 'No stream receipt yet'}</p></div>
@@ -97,8 +104,8 @@ export function BuilderAnalyticsPanel() {
               <span>{number(data.earningsSummary.activeApprovalCount)} active approvals</span>
             </div>
             {data.earningsSummary.reconciliation.length === 0 ? <p className="px-4 py-4 text-sm text-text-muted">No attributed receipts in this summary window.</p> : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-xs">
+              <div className="data-table-scroll">
+                <table className="data-table w-full min-w-[560px] text-xs">
                   <thead className="text-text-muted"><tr className="border-b border-border"><th scope="col" className="px-4 py-2 text-left font-medium">Fee asset</th><th scope="col" className="px-4 py-2 text-right font-medium">Receipt fills</th><th scope="col" className="px-4 py-2 text-right font-medium">Summary fills</th><th scope="col" className="px-4 py-2 text-right font-medium">Receipt fees</th><th scope="col" className="px-4 py-2 text-right font-medium">Summary fees</th><th scope="col" className="px-4 py-2 text-right font-medium">Check</th></tr></thead>
                   <tbody className="font-data tabular-nums">
                     {data.earningsSummary.reconciliation.map((row) => {

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '@/lib/store';
 import { useTradingSession } from '@/hooks/use-trading-session';
 import { onSessionMetaChange } from '@/lib/polymarket/session';
+import { trackPositionChanges } from '@/lib/activity-client';
 
 /** Load wallet, positions, and fills once the Polymarket session is ready. */
 export function useAccountData(pollMs = 0) {
@@ -21,6 +22,10 @@ export function useAccountData(pollMs = 0) {
   const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed, retryWallet, restoreState, restoreStage, sessionOpenPending } = useTradingSession();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (token) trackPositionChanges(token, positions);
+  }, [token, positions]);
 
   const refresh = useCallback(async () => {
     if (!token) {

@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import clsx from 'clsx';
 import { CheckCircle2 } from 'lucide-react';
 import { fmtUsd } from '@/lib/format-market';
@@ -12,20 +13,25 @@ type Period = '24h' | '7d' | '30d';
 interface Kpis { pageViews: number; walletsConnected: number; activeTraders: number; firstObservedTraders: number; ordersPlaced: number; ordersFailed: number; fills: number; volume: number; deposits: number; depositUsd: number; withdrawals: number; withdrawalUsd: number }
 interface Overview {
   available: boolean; period: Period; generatedAt: string; windowEnd: string;
-  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
+  freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; browserReportedEvents: number; serverRecordedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
   current: Kpis; previous: Kpis;
   series: { t: string; pageViews: number; activeWallets: number; volume: number; orders: number }[];
   funnel: { step: string; value: number }[];
   failures: { reason: string; count: number }[];
   markets: { market: string; volume: number; fills: number; traders: number }[];
-  recent: { at: string; type: string; address: string | null; verified: boolean; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null }[];
+  recent: { at: string; type: string; source: 'browser_reported' | 'app_server'; identityKind: string; address: string | null; verified: boolean; market: string | null; side: string | null; notionalUsd: number | null; reason: string | null }[];
   retention: { week: string; size: number; weeks: (number | null)[] }[];
   verifiedShare: number | null;
 }
 
 const EVENT_TEXT: Record<string, string> = {
-  wallet_connected: 'Connected a wallet', order_placed: 'Placed an order', order_failed: 'Order failed', order_filled: 'Fill',
-  order_cancelled: 'Cancelled an order', position_closed: 'Closed a position', deposit: 'Deposited', withdrawal: 'Withdrew',
+  wallet_connected: 'Connected a wallet', session_opened: 'Trading session opened or resumed', session_renewed: 'Trading session renewed', session_failed: 'Trading session failed',
+  invite_created: 'Created invite codes', invite_redeemed: 'Redeemed an invite', access_granted: 'Beta access granted', access_revoked: 'Beta access revoked', rewards_joined: 'Joined Rewards',
+  order_placed: 'Order submitted', order_failed: 'Order failed', order_filled: 'Fill observed', order_cancelled: 'Cancelled an order',
+  position_opened: 'Position appeared in snapshot', position_updated: 'Position snapshot changed', position_closed: 'Position absent from snapshot',
+  deposit_started: 'Deposit started', deposit: 'Deposit reported complete', deposit_failed: 'Deposit failed',
+  withdrawal_started: 'Withdrawal started', withdrawal: 'Withdrawal reported complete', withdrawal_failed: 'Withdrawal failed',
+  reward_earned: 'Rewards event reported', referral_joined: 'Referral joined', integration_health: 'Integration status reported',
 };
 const num = (v: number) => v.toLocaleString();
 const pct = (a: number, b: number) => (b ? `${((a / b) * 100).toFixed(1)}%` : '—');
@@ -34,7 +40,6 @@ const PAGE_VIEW_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
-
 function formatPageViewHour(value: string | null | undefined): string {
   if (!value) return 'No page loads yet';
   const date = new Date(value);
@@ -42,20 +47,24 @@ function formatPageViewHour(value: string | null | undefined): string {
   return `${PAGE_VIEW_TIME_FORMAT.format(date)} UTC`;
 }
 
-export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string) => void }) {
+export function ActivityOverview({ adminAddress, isOperator, onOpenUser }: { adminAddress: string; isOperator: boolean; onOpenUser: (address: string) => void }) {
   const [period, setPeriod] = useState<Period>('7d');
-  const [data, setData] = useState<Overview | null>(null);
-  const [error, setError] = useState(false);
+  const { data, error, isFetching, refetch } = useQuery({
+    queryKey: ['admin', adminAddress, 'activity', period],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/activity?period=${period}`, { cache: 'no-store', credentials: 'same-origin' });
+      if (!res.ok) throw new Error('Activity unavailable');
+      return await res.json() as Overview;
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
 
-  const load = useCallback(async (p: Period) => {
-    const res = await fetch(`/api/admin/activity?period=${p}`, { cache: 'no-store', credentials: 'same-origin' }).catch(() => null);
-    if (!res?.ok) { setError(true); return; }
-    setError(false);
-    setData(await res.json());
-  }, []);
-  useEffect(() => { setData(null); void load(period); const t = setInterval(() => void load(period), 30_000); return () => clearInterval(t); }, [period, load]);
-
-  if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load activity. <button className="underline" onClick={() => void load(period)}>Retry</button></p></Card>;
+  if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load activity. <button className="underline" onClick={() => void refetch()}>Retry</button></p></Card>;
   if (data && !data.available) return <Card><p className="text-sm text-text-muted">Activity needs the database (DATABASE_URL).</p></Card>;
 
   const c = data?.current;
@@ -68,7 +77,7 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs size="sm" label="Period" tabs={[{ id: '24h', label: '24h' }, { id: '7d', label: '7 days' }, { id: '30d', label: '30 days' }]} active={period} onChange={(id) => setPeriod(id as Period)} />
-        <span className="text-[11px] text-text-dim">{periodLabel}, compared with the preceding window · refreshed {data?.generatedAt ? timeAgo(data.generatedAt) : '—'} · auto refresh 30 s</span>
+        <span className="text-[11px] text-text-dim">{periodLabel}, compared with the preceding window · refreshed {data?.generatedAt ? timeAgo(data.generatedAt) : '—'} · {isFetching ? 'updating' : 'auto refresh 30 s'}</span>
       </div>
 
       <Section title="PerpsX activity">
@@ -76,20 +85,21 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+7)]:border-b-0">
             <Kpi label="Page views" value={num(c.pageViews)} current={c.pageViews} previous={p.pageViews} hint="Anonymous page loads; no cookies" />
             <Kpi label="Wallets connected" value={num(c.walletsConnected)} current={c.walletsConnected} previous={p.walletsConnected} />
-            <Kpi label="Reported active traders" value={num(c.activeTraders)} current={c.activeTraders} previous={p.activeTraders} hint="Wallets with a reported order or fill" />
-            <Kpi label="First observed traders" value={num(c.firstObservedTraders)} current={c.firstObservedTraders} previous={p.firstObservedTraders} hint="First order in stored event history; not a lifetime count" />
-            <Kpi label="Reported fill volume" value={fmtUsd(c.volume)} current={c.volume} previous={p.volume} hint="Reported notional; not verified against Polymarket" />
+            <Kpi label="Reported active traders" value={num(c.activeTraders)} current={c.activeTraders} previous={p.activeTraders} hint="Wallets with a browser-reported order or fill" />
+            <Kpi label="First observed traders" value={num(c.firstObservedTraders)} current={c.firstObservedTraders} previous={p.firstObservedTraders} hint="First order in retained event history; not a lifetime count" />
+            <Kpi label="Reported fill volume" value={fmtUsd(c.volume)} current={c.volume} previous={p.volume} hint="Browser-reported notional; not verified against Polymarket" />
             <Kpi label="Reported fills" value={num(c.fills)} current={c.fills} previous={p.fills} />
             <Kpi label="Reported orders" value={num(c.ordersPlaced)} current={c.ordersPlaced} previous={p.ordersPlaced} />
             <Kpi label="Reported order failures" value={num(c.ordersFailed)} current={c.ordersFailed} previous={p.ordersFailed} goodWhen="down" />
             <Kpi label="Reported failure rate" value={pct(c.ordersFailed, placedTotal(c))} current={placedTotal(c) ? c.ordersFailed / placedTotal(c) : 0} previous={placedTotal(p) ? p.ordersFailed / placedTotal(p) : 0} goodWhen="down" />
-            <Kpi label="Reported deposits" value={fmtUsd(c.depositUsd)} current={c.depositUsd} previous={p.depositUsd} hint={`${c.deposits} app reports; not ledger-confirmed`} />
-            <Kpi label="Reported withdrawals" value={fmtUsd(c.withdrawalUsd)} current={c.withdrawalUsd} previous={p.withdrawalUsd} goodWhen="down" hint={`${c.withdrawals} app reports; not ledger-confirmed`} />
+            <Kpi label="Reported deposits" value={fmtUsd(c.depositUsd)} current={c.depositUsd} previous={p.depositUsd} hint={`${c.deposits} browser reports; not ledger-confirmed`} />
+            <Kpi label="Reported withdrawals" value={fmtUsd(c.withdrawalUsd)} current={c.withdrawalUsd} previous={p.withdrawalUsd} goodWhen="down" hint={`${c.withdrawals} browser reports; not ledger-confirmed`} />
           </dl>
         )}
+        {error && data && <p role="status" className="border-t border-amber-300/20 px-4 py-2 text-[11px] text-amber-200">Refresh failed. Showing the last successful update.</p>}
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">
-          PerpsX app reports these events; fills and notional are not reconciled to Polymarket records. Deposits and withdrawals are not settlement-confirmed. Page loads are anonymous counts, not unique visitors.
-          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked reports came from a browser session signed in as that wallet; this confirms the reporting identity, not the reported trade.</>}
+          Orders, fills, volume, deposits and withdrawals here are PerpsX browser reports, not venue or ledger confirmations. A wallet match confirms which signed-in account sent a report; it does not verify execution or settlement. Only Polymarket builder receipts in Attribution confirm attributed fills. Venue-wide open positions and position value remain unavailable. Page loads are anonymous counts, not unique visitors.
+          {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked browser reports came from a session signed in as that wallet; this is identity matching, not venue verification.</>}
         </p>
       </Section>
 
@@ -97,8 +107,8 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
         <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 sm:divide-x [&>div]:px-4 [&>div]:py-3">
           <div><dt className="text-xs text-text-muted">Latest reported activity</dt><dd className="mt-1 font-data text-sm tabular-nums">{data?.freshness.latestActivityAt ? timeAgo(data.freshness.latestActivityAt) : 'No events yet'}</dd></div>
           <div><dt className="text-xs text-text-muted">Latest page-load bucket</dt><dd className="mt-1 font-data text-sm tabular-nums">{formatPageViewHour(data?.freshness.latestPageViewHour)}</dd></div>
-          <div><dt className="text-xs text-text-muted">Events received</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.reportedEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">in selected {period} period</dd></div>
-          <div><dt className="text-xs text-text-muted">Address-linked events without signed-in match</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.unverifiedWalletEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">of {num(data?.freshness.walletEvents ?? 0)} address-linked events</dd></div>
+          <div><dt className="text-xs text-text-muted">Events received</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.reportedEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">{num(data?.freshness.browserReportedEvents ?? 0)} browser reports · {num(data?.freshness.serverRecordedEvents ?? 0)} server events</dd></div>
+          <div><dt className="text-xs text-text-muted">Wallet reports without signed-in match</dt><dd className="mt-1 font-data text-sm tabular-nums">{num(data?.freshness.unverifiedWalletEvents ?? 0)}</dd><dd className="text-[11px] text-text-dim">of {num(data?.freshness.walletEvents ?? 0)} browser-reported events</dd></div>
         </dl>
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Telemetry is sent by the browser and can be missed or altered. Use Polymarket account records to confirm executed orders, fills, fees, and positions.</p>
       </Section>
@@ -120,10 +130,10 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-        <Section title="Wallet activity by first recorded week">{data ? <><RetentionGrid rows={data.retention} /><p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">A cohort starts with a wallet’s first event in stored activity history; a return is any recorded event. This is not a lifetime retention measure.</p></> : <div className="p-4"><Skeleton className="h-32 w-full" /></div>}</Section>
+        <Section title="Wallet activity by first recorded week">{data ? <><RetentionGrid rows={data.retention} /><p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">A cohort starts with a wallet’s first event in retained activity history; a return is any reported event. Wallet-linked events older than 12 months are removed, so this is not a lifetime retention measure.</p></> : <div className="p-4"><Skeleton className="h-32 w-full" /></div>}</Section>
         <Section title="Top markets by reported activity">
           {!data ? <div className="p-4"><Skeleton className="h-32 w-full" /></div> : data.markets.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No fills in this period.</p> : (
-            <table className="w-full text-xs">
+            <table className="data-table w-full text-xs">
               <thead className="text-text-muted"><tr className="border-b border-border">{['Market', 'Reported volume', 'Reported fills', 'Wallets'].map((h, i) => <th key={h} scope="col" className={clsx('px-4 py-2 font-medium', i ? 'text-right' : 'text-left')}>{h}</th>)}</tr></thead>
               <tbody className="font-data tabular-nums">
                 {data.markets.map((m) => (
@@ -148,13 +158,13 @@ export function ActivityOverview({ onOpenUser }: { onOpenUser: (address: string)
                 <time dateTime={e.at} className="font-data text-text-dim">{timeAgo(e.at)}</time>
                 <span className="min-w-0 truncate">
                   <span className={clsx(e.type === 'order_failed' && 'text-red')}>{EVENT_TEXT[e.type] ?? e.type}</span>
+                  <span className="text-text-dim"> · {e.source === 'app_server' ? 'PerpsX server event' : 'Browser report'}</span>
                   {e.market && <span className="text-text-muted"> · {e.market}{e.side ? ` ${e.side}` : ''}</span>}
                   {e.reason && <span className="text-text-dim"> · {e.reason.replace(/_/g, ' ')}</span>}
-                  {e.address && (
-                    <button type="button" onClick={() => onOpenUser(e.address!)} className="ml-2 font-data text-text-dim underline-offset-2 hover:text-white hover:underline focus-ring">
-                      {shortAddr(e.address)}{e.verified && <CheckCircle2 aria-label="signed in" size={11} className="ml-0.5 inline text-green" />}
-                    </button>
-                  )}
+                  {e.address && <span className="ml-2 font-data text-text-dim" title={isOperator ? 'Operator-only user detail; access is audited' : 'Wallet identifier masked by default'}>
+                    {isOperator ? <button type="button" onClick={() => onOpenUser(e.address!)} className="underline-offset-2 hover:text-white hover:underline focus-ring">{shortAddr(e.address)}</button> : shortAddr(e.address)}
+                    {e.verified && <CheckCircle2 aria-label="signed-in wallet match; not venue verified" size={11} className="ml-0.5 inline text-green" />}
+                  </span>}
                 </span>
                 <span className="font-data tabular-nums text-text-muted">{e.notionalUsd != null ? fmtUsd(e.notionalUsd) : ''}</span>
               </li>

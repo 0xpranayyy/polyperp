@@ -39,6 +39,12 @@ export async function clearPerpsxBrowserData(): Promise<{ revoked: boolean }> {
 
   window.dispatchEvent(new CustomEvent('perpsx:privacy-consent', { detail: { accepted: false } }));
   try { LOCAL_KEYS.forEach((key) => localStorage.removeItem(key)); } catch { /* storage may be unavailable */ }
+  // Delegated Perps credentials and their non-extractable encryption key live
+  // in IndexedDB, separate from ordinary preferences in localStorage.
+  try {
+    const { clearStoredCredentials } = await import('@/lib/polymarket/credentials');
+    await clearStoredCredentials();
+  } catch { /* local data is still cleared; report `revoked` separately */ }
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);

@@ -10,7 +10,6 @@ import {
   onSessionMetaChange,
   openPolymarketSession,
   renewPolymarketSession,
-  setStoredCredentials,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { pushToast } from '@/lib/toast-store';
@@ -20,6 +19,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
+import { getSessionIndicatorStatus, type SessionIndicatorStatus } from '@/lib/polymarket/session-indicator-state';
 
 export type TradingSessionState = {
   connected: boolean;
@@ -40,6 +40,7 @@ export type TradingSessionState = {
   walletFailed: boolean;
   identityState: 'loading' | 'connected' | 'disconnected';
   sessionSyncing: boolean;
+  sessionStatus: SessionIndicatorStatus;
   retryWallet: () => void;
   restoreState: ReturnType<typeof getSessionRestoreState>;
   restoreStage: ReturnType<typeof getSessionRestoreStage>;
@@ -49,9 +50,10 @@ export type TradingSessionState = {
 
 export function useTradingSession(): TradingSessionState {
   const { walletClient, walletReady, walletLoading, walletFailed, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
-  const { sessionSyncing, sessionSyncingSigner } = useStore(useShallow((s) => ({
+  const { sessionSyncing, sessionSyncingSigner, token } = useStore(useShallow((s) => ({
     sessionSyncing: s.sessionSyncing,
     sessionSyncingSigner: s.sessionSyncingSigner,
+    token: s.token,
   })));
   const [meta, setMeta] = useState(() => getSessionMeta(address));
   const [restoreState, setRestoreState] = useState(() => getSessionRestoreState(address));
@@ -60,10 +62,22 @@ export function useTradingSession(): TradingSessionState {
   const currentAddress = useRef(address?.toLowerCase() ?? null);
   currentAddress.current = address?.toLowerCase() ?? null;
   const normalizedAddress = address?.toLowerCase() ?? null;
-  const syncingCurrentWallet = sessionSyncing && sessionSyncingSigner === normalizedAddress;
-  const identityState: TradingSessionState['identityState'] = !privyReady || (authenticated && (!address || !walletReady))
+  const syncingCurrentWallet = sessionSyncing
+    && (!sessionSyncingSigner || sessionSyncingSigner === normalizedAddress);
+  const identityState: TradingSessionState['identityState'] = !privyReady || (authenticated && !address)
     ? 'loading'
     : authenticated && !!address ? 'connected' : 'disconnected';
+  const sessionStatus = getSessionIndicatorStatus({
+    hasAppSession: !!token,
+    identity: identityState,
+    walletLoading,
+    walletFailed,
+    syncInProgress: syncingCurrentWallet || isSessionOpenPending(address),
+    restoreState,
+    sessionConnected: meta.connected,
+    expired: meta.expired,
+    nearExpiry: meta.nearExpiry,
+  });
 
   useEffect(() => {
     const tick = () => {
@@ -101,7 +115,6 @@ export function useTradingSession(): TradingSessionState {
         : renewPolymarketSession(walletClient);
       const finish = async (session: Awaited<typeof operation>) => {
         if (!walletAddress || currentAddress.current !== walletAddress.toLowerCase()) return;
-        setStoredCredentials(session.credentials, walletAddress);
         const store = useStore.getState();
         if (store.user?.walletAddress?.toLowerCase() !== walletAddress.toLowerCase()) {
           upsertAccount(walletAddress);
@@ -143,6 +156,7 @@ export function useTradingSession(): TradingSessionState {
       return true;
     } catch (err) {
       if (err instanceof WalletSetupRequiredError) {
+        useStore.getState().setWalletSetupDismissedFor(null);
         useStore.getState().setWalletSetupRequired(true);
         return false;
       }
@@ -163,6 +177,7 @@ export function useTradingSession(): TradingSessionState {
     walletFailed,
     identityState,
     sessionSyncing: syncingCurrentWallet,
+    sessionStatus,
     retryWallet,
     restoreState,
     restoreStage,

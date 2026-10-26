@@ -23,6 +23,12 @@ describe('PnL card', () => {
     expect(cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, { ...opts, hideAmounts: true })).toMatchObject(who);
   });
 
+  it('keeps verified handles or masked addresses on the exported card model and supports hiding identity', () => {
+    expect(cardModel('BTC-USD', open, { ...opts, trader: '@market-maker' }).trader).toBe('@market-maker');
+    expect(cardModel('BTC-USD', open, { ...opts, trader: '0x7A3f…91C2' }).trader).toBe('0x7A3f…91C2');
+    expect(cardModel('BTC-USD', open, { ...opts, trader: null }).trader).toBeNull();
+  });
+
   it('falls back to dollar PnL when the venue reports no ROE', () => {
     expect(cardModel('BTC-USD', { ...open, roePct: null, pnl: -12.5 }, opts)).toMatchObject({ headlineLabel: 'Unrealized PnL', headline: '−$12.50', headlineTone: 'down', subline: null });
   });

@@ -1,6 +1,6 @@
 'use client';
 
-import { ListOrdered } from 'lucide-react';
+import { ListOrdered, RefreshCw } from 'lucide-react';
 import { EmptyState } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
@@ -8,17 +8,22 @@ import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
-import { refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
+import { EMPTY_OPEN_ORDERS, refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
 import { useAutoCancelState } from './auto-cancel-guard';
 import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
 import { fmtPrice } from '@/lib/format-market';
-import { usePriceDecimals } from '@/hooks/use-price-decimals';
+import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
 
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const decimalsFor = usePriceDecimals();
+  const precisionFor = useMarketPrecision();
   const { token, refreshWallet, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, pendingOrders: s.pendingOrders })));
-  const allOrders = useOpenOrdersStore((s) => s.orders);
+  const accountKey = token?.toLowerCase() ?? null;
+  const allOrders = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.orders : EMPTY_OPEN_ORDERS);
+  const status = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.status : token ? 'loading' : 'idle');
+  const error = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.error : null);
+  const loadedAt = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.at : 0);
   const autoCancelArmed = useAutoCancelState((s) => s.armed);
   const orders = marketId ? allOrders.filter((o) => o.marketId === marketId) : allOrders;
   const [cancellingAll, setCancellingAll] = useState(false);
@@ -84,19 +89,46 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
     );
   }
 
-  if (displayOrders.length === 0) {
+  if (status === 'loading' && displayOrders.length === 0) {
+    return <div className="px-4 py-8 text-center text-sm text-text-muted" role="status">Loading open orders from Polymarket…</div>;
+  }
+
+  if (status === 'error' && displayOrders.length === 0) {
     return (
-<EmptyState icon={ListOrdered} title="No open orders yet" description="Resting orders will appear here until they fill or are cancelled." />
+      <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+        <p className="text-sm text-red-300" role="alert">{error ?? 'Could not confirm your open orders.'}</p>
+        <Button variant="secondary" size="sm" onClick={() => void load()}><RefreshCw size={14} className="mr-2" />Retry</Button>
+        <p className="max-w-lg text-xs text-text-dim">If you recently submitted an order, check its status on Polymarket before submitting it again.</p>
+      </div>
+    );
+  }
+
+  if (status === 'success' && displayOrders.length === 0) {
+    return (
+      <div>
+        <div className="flex items-center justify-between border-b border-border px-4 py-2">
+          <span className="text-xs text-text-dim">Synced with Polymarket{loadedAt ? ` · ${new Date(loadedAt).toLocaleTimeString()}` : ''}</span>
+          <Button variant="ghost" size="sm" onClick={() => void load()}><RefreshCw size={14} className="mr-2" />Refresh</Button>
+        </div>
+        <EmptyState icon={ListOrdered} title="No open orders" description="Resting orders appear here until they fill or are cancelled. Completed orders are in Order History." />
+      </div>
     );
   }
 
   return (
     <div>
       <div className="flex items-center justify-between px-4 py-2 border-b border-border">
-        <span className="text-xs text-text-dim">{displayOrders.length} open{autoCancelArmed && <span className="ml-2 text-green/80" title="Open orders are cancelled about a minute after PerpsX disconnects">· Auto-cancel on</span>}</span>
-        <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
-          {cancellingAll ? 'Cancelling…' : 'Cancel all'}
-        </Button>
+        <div className="flex min-w-0 items-center gap-3 text-xs text-text-dim">
+          <span>{displayOrders.length} open{autoCancelArmed && <span className="ml-2 text-green/80" title="Open orders are cancelled about a minute after PerpsX disconnects">· Auto-cancel on</span>}</span>
+          {status === 'loading' && <span role="status">Refreshing…</span>}
+          {status === 'error' && <span className="truncate text-amber-300" title={error ?? undefined}>Refresh failed; showing last confirmed snapshot</span>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => void load()} aria-label="Refresh open orders"><RefreshCw size={14} /></Button>
+          <Button variant="ghost" size="sm" disabled={cancellingAll || orders.length === 0} onClick={() => void handleCancelAll()}>
+            {cancellingAll ? 'Cancelling…' : 'Cancel all'}
+          </Button>
+        </div>
       </div>
       <div className="divide-y divide-border">
         {displayOrders.map((o) => (
@@ -120,15 +152,26 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                   {o.status === 'pending' && (
                     <span className="text-xs text-amber-400">Pending</span>
                   )}
+                  {o.status === 'partial' && (
+                    <span className="text-xs text-amber-300">Partially filled</span>
+                  )}
+                  {o.status === 'open' && (
+                    <span className="text-xs text-text-dim">Open</span>
+                  )}
                   {o.status === 'unknown' && (
-                    <span className="text-xs text-amber-400" title="Polymarket returned a status PerpsX does not recognize. Check the exchange before acting.">Status update needed</span>
+                    <span className="text-xs text-amber-400" title={`Polymarket returned status ${o.venueStatus ?? 'unknown'}. Check the exchange before acting.`}>
+                      Status update needed{o.venueStatus ? ` · ${o.venueStatus.replaceAll('_', ' ')}` : ''}
+                    </span>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs tabular-nums">
                   {o.tpsl
                     ? <span>Triggers at ${fmtPrice(o.tpsl.triggerPrice, decimalsFor(o.marketId))}</span>
                     : <span>${fmtPrice(o.price, decimalsFor(o.marketId))}</span>}
-                  <span className="text-text-muted">{o.filledSize}/{o.size}</span>
+                  <span className="text-text-muted">
+                    {o.filledSize.toFixed(precisionFor(o.marketId).qty)}/{o.size.toFixed(precisionFor(o.marketId).qty)} filled
+                    {' · '}{Math.max(0, o.size - o.filledSize).toFixed(precisionFor(o.marketId).qty)} remaining
+                  </span>
                 </div>
               </div>
               {o.status !== 'pending' && (

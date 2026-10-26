@@ -3,6 +3,7 @@ import { createTestDb, resetTestDb } from '@/test/pglite-db';
 import type { Db } from '../rewards/db';
 import { parseActivity, recordActivity } from './ingest';
 import { activityOverview, bucketStarts, retentionCohorts } from './metrics';
+import { pruneActivity } from './retention';
 
 const NOW = Date.UTC(2026, 9, 12, 12, 30);
 const H = 3_600_000;
@@ -10,6 +11,7 @@ const D = 24 * H;
 const A = '0x' + 'a'.repeat(40);
 const B = '0x' + 'b'.repeat(40);
 const C = '0x' + 'c'.repeat(40);
+const WALLET_D = '0x' + 'd'.repeat(40);
 
 let db: Db;
 beforeAll(async () => { db = await createTestDb(); }, 60_000);
@@ -33,6 +35,12 @@ describe('parseActivity', () => {
     expect(parseActivity({ type: 'order_failed', at: NOW + H, reason: 'Rate Limit!' }, NOW)).toEqual({ type: 'order_failed', at: NOW, reason: 'rate_limit_' });
     expect(parseActivity({ type: 'order_failed', at: NOW - 2 * D }, NOW)?.at).toBe(NOW);
   });
+
+  it('accepts stable UUID event IDs and rejects malformed IDs', () => {
+    const id = '123e4567-e89b-42d3-a456-426614174000';
+    expect(parseActivity({ type: 'session_opened', eventId: id }, NOW)).toMatchObject({ type: 'session_opened', eventId: id });
+    expect(parseActivity({ type: 'session_opened', eventId: 'not-a-uuid' }, NOW)).toBeNull();
+  });
 });
 
 describe('recordActivity', () => {
@@ -51,6 +59,16 @@ describe('recordActivity', () => {
     const [r] = await db.query<{ verified: boolean }>('select verified from activity_events');
     expect(r.verified).toBe(false);
     await expect(recordActivity(db, 'nope', true, [{ type: 'order_failed' }], NOW)).rejects.toThrow();
+  });
+
+  it('stores browser provenance separately from a wallet identity match and deduplicates event IDs', async () => {
+    const e = { type: 'invite_redeemed' as const, eventId: '123e4567-e89b-42d3-a456-426614174000', at: NOW };
+    expect(await recordActivity(db, A, true, [e], NOW)).toBe(1);
+    expect(await recordActivity(db, A, true, [e], NOW)).toBe(0);
+    const [row] = await db.query<{ source: string; identity_kind: string; event_id: string; received_at: Date }>(
+      'select source, identity_kind, event_id, received_at from activity_events');
+    expect(row).toMatchObject({ source: 'browser_reported', identity_kind: 'wallet_matched', event_id: e.eventId });
+    expect(row.received_at).toBeInstanceOf(Date);
   });
 });
 
@@ -119,10 +137,34 @@ describe('retentionCohorts', () => {
     await recordActivity(db, B, true, [{ type: 'order_placed', ref: 'b0', at: mon }], mon);
     await recordActivity(db, A, true, [{ type: 'order_placed', ref: 'a1', at: mon + W }], mon + W);
     await recordActivity(db, A, true, [{ type: 'order_placed', ref: 'a2', at: mon + 2 * W }], mon + 2 * W);
+    // A recently active wallet whose first event predates the cohort window must
+    // not be misclassified as a new wallet just because retention is bounded.
+    await recordActivity(db, WALLET_D, true, [{ type: 'order_placed', ref: 'd0', at: NOW - 12 * W }], NOW - 12 * W);
+    await recordActivity(db, WALLET_D, true, [{ type: 'order_placed', ref: 'd1', at: NOW - H }], NOW - H);
     const rows = await retentionCohorts(db, NOW);
     const cohort = rows.find((r) => r.week === '2026-09-21')!;
     expect(cohort.size).toBe(2);
     // Weeks 1-3 have happened (NOW is in the week of 2026-10-12); week 4 has not.
     expect(cohort.weeks).toEqual([0.5, 0.5, 0, null]);
+    expect(rows.some((r) => r.week === '2026-10-12')).toBe(false);
+  });
+});
+
+describe('activity retention', () => {
+  it('rolls up expired activity anonymously and removes raw wallet-linked rows', async () => {
+    const old = Date.UTC(2025, 0, 2, 10);
+    await recordActivity(db, A, true, [
+      { type: 'order_filled', ref: 'old-fill-a', market: 'BTC-USD', side: 'buy', notionalUsd: 12.34, at: old },
+      { type: 'order_filled', ref: 'old-fill-b', market: 'BTC-USD', side: 'buy', notionalUsd: 0.01, at: old + H },
+      { type: 'order_placed', ref: 'recent-order', at: NOW },
+    ], NOW);
+    const result = await pruneActivity(db);
+    expect(result.deleted).toBe(2);
+    const raw = await db.query<{ type: string; address: string | null }>('select type, address from activity_events');
+    expect(raw).toEqual([{ type: 'order_placed', address: A }]);
+    const [aggregate] = await db.query<{ event_count: number; notional_usd: string; market: string; day: string }>(
+      `select event_count, notional_usd::text, market, day::text from activity_aggregate_daily`);
+    expect(aggregate).toMatchObject({ event_count: 2, notional_usd: '12.35', market: 'BTC-USD', day: '2025-01-02' });
+    expect(await db.query("select 1 from information_schema.columns where table_name = 'activity_aggregate_daily' and column_name = 'address'")).toHaveLength(0);
   });
 });

@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import clsx from 'clsx';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { api } from '@/lib/api';
 import { useAccountData } from '@/hooks/use-account-data';
 import { AccountPageGate } from '@/components/account-page-gate';
 import { PositionsTable } from '@/components/positions-table';
-import { EquityChart, rangeToQuery, type EquityRange } from '@/components/equity-chart';
+import { rangeToQuery, type EquityRange } from '@/components/equity-chart-options';
 import { RealizedPnl } from '@/components/account/realized-pnl';
 import { PortfolioRisk } from '@/components/account/portfolio-risk';
 import { PortfolioHero } from '@/components/account/portfolio-hero';
+import { PolymarketFeeTiers } from '@/components/account/polymarket-fee-tiers';
+import { AccountActivityTabs } from '@/components/account/account-activity-tabs';
 import { Card, PageHeader } from '@/components/ui';
 import { Button } from '@/components/ui';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
@@ -26,6 +29,10 @@ const INTERVAL_MAP: Record<ReturnType<typeof rangeToQuery>['interval'], PerpsPnl
   '4h': PerpsPnlInterval.FourHours,
   '1d': PerpsPnlInterval.OneDay,
 };
+
+const EquityChart = dynamic(() => import('@/components/equity-chart').then((module) => module.EquityChart), {
+  loading: () => <div className="h-full w-full animate-pulse rounded-lg bg-white/[0.02]" aria-label="Loading equity chart" />,
+});
 
 export default function PortfolioPage() {
   const betaStatus = useBetaClientStatus();
@@ -85,11 +92,14 @@ export default function PortfolioPage() {
           </>}
         />
 
+        <AccountActivityTabs active="positions" />
+
         <div className="mb-4">
           <PortfolioHero
             balance={wallet?.balancePusd ?? null}
             available={wallet?.availableBalance ?? null}
             marginUsed={wallet?.marginUsed ?? null}
+            positionValue={wallet?.positionValue ?? null}
             unrealizedPnl={totalPnl}
             openPositions={positions.length}
             marginRatio={marginRatio}
@@ -98,6 +108,8 @@ export default function PortfolioPage() {
             chart={<EquityChart bare points={equityPoints} loading={equityLoading} range={equityRange} onRangeChange={handleRangeChange} />}
           />
         </div>
+
+        <PolymarketFeeTiers feeTier={wallet?.feeTier} />
 
         {stats && (
           <Card padding={false} className="mb-8">

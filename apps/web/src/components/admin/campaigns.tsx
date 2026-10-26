@@ -62,8 +62,8 @@ export function CampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
 
       <Section title={`Campaigns (${data.campaigns.length})`}>
         {data.campaigns.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No campaigns yet.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-xs">
+          <div className="data-table-scroll">
+            <table className="data-table w-full min-w-[760px] text-xs">
               <thead className="text-text-muted">
                 <tr className="border-b border-border">{['Campaign', 'Type', 'Audience', 'Status', 'Sent', 'Last run'].map((h, i) => <th key={h} scope="col" className={clsx('px-4 py-2 font-medium', i === 2 || i === 4 ? 'text-right' : 'text-left')}>{h}</th>)}</tr>
               </thead>

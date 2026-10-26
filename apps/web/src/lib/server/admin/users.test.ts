@@ -30,7 +30,7 @@ describe('user list', () => {
   it('lists every known wallet with its activity, newest first', async () => {
     const { rows, total } = await listUsers(db);
     expect(total).toBe(3);
-    expect(rows.map((r) => r.address)).toEqual([B, A, C]);
+    expect(rows.map((r) => r.address)).toEqual([C, B, A]);
     expect(rows.find((r) => r.address === A)).toMatchObject({ orders: 1, fills: 1, volume: 500, deposits: 100, verified: true, restricted: null });
     expect(rows.find((r) => r.address === C)).toMatchObject({ orders: 0, points: expect.any(Number) });
   });
@@ -43,7 +43,7 @@ describe('user list', () => {
     await listUsers(db, { q: "'; drop table activity_events; --" });
     expect((await listUsers(db)).total).toBe(3);
     const page = await listUsers(db, { limit: 1, offset: 1 });
-    expect(page).toMatchObject({ total: 3, rows: [{ address: A }] });
+    expect(page).toMatchObject({ total: 3, rows: [{ address: B }] });
   });
 });
 
@@ -82,6 +82,7 @@ describe('restrictions, notes and corrections', () => {
     const p = await userProfile(db, A);
     expect(p.summary).toMatchObject({ address: A, email: 'verified' });
     expect(p.events).toHaveLength(4);
+    expect(p.events.find((event) => event.type === 'order_filled')?.source).toBe('browser_reported');
     expect(p.email).toMatchObject({ masked: 'al•••@example.com', verified: true });
     expect(JSON.stringify(p)).not.toContain('alice@');
   });
