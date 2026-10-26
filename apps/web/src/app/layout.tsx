@@ -9,6 +9,7 @@ import { StagingBanner } from '@/components/staging-banner';
 import { StorageNotice } from '@/components/storage-notice';
 import { MarketsBootstrap } from '@/components/markets-bootstrap';
 import { APP_URL, BRAND } from '@/lib/brand';
+import { HOME_PAGE_DESCRIPTION, HOME_PAGE_TITLE } from '@/lib/seo';
 
 export const viewport: Viewport = {
   themeColor: BRAND.colors.black,
@@ -20,8 +21,8 @@ export const viewport: Viewport = {
   interactiveWidget: 'resizes-content',
 };
 
-const SITE_TITLE = `${BRAND.name}: Perpetual Futures Trading on Polymarket Perps`;
-const SITE_DESCRIPTION = 'Trade crypto, stock, index and commodity perpetual futures on Polymarket Perps from your own wallet, in a professional terminal. Settled in pUSD.';
+const SITE_TITLE = HOME_PAGE_TITLE;
+const SITE_DESCRIPTION = HOME_PAGE_DESCRIPTION;
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
@@ -30,7 +31,6 @@ export const metadata: Metadata = {
     template: `%s | ${BRAND.name}`,
   },
   description: SITE_DESCRIPTION,
-  keywords: ['perpetual futures', 'perps', 'Polymarket Perps', 'crypto perpetuals', 'stock perpetuals', 'leverage trading', 'pUSD', 'trading terminal'],
   category: 'finance',
   creator: BRAND.name,
   publisher: BRAND.name,

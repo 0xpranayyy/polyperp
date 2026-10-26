@@ -3,11 +3,11 @@ import { JsonLd } from '@/components/json-ld';
 import { LandingPage } from '@/components/landing/landing-page';
 import { APP_URL, BRAND } from '@/lib/brand';
 import { FAQ } from '@/lib/faq';
-import { pageMetadata } from '@/lib/seo';
+import { HOME_PAGE_DESCRIPTION, HOME_PAGE_TITLE, pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
-  title: `${BRAND.name}: Perpetual Futures Trading on Polymarket Perps`,
-  description: 'Trade crypto, stock, index and commodity perpetual futures on Polymarket Perps from your own wallet, in a professional terminal. Settled in pUSD.',
+  title: HOME_PAGE_TITLE,
+  description: HOME_PAGE_DESCRIPTION,
   path: '/',
   absoluteTitle: true,
 });

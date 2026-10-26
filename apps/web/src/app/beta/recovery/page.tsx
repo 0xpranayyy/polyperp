@@ -6,6 +6,10 @@ import { cookies } from 'next/headers';
 import { BETA_SESSION_COOKIE, readBetaSession } from '@/lib/server/beta/auth';
 import { betaAccess } from '@/lib/server/beta/service';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
+import type { Metadata } from 'next';
+import { PRIVATE_PAGE } from '@/lib/seo';
+
+export const metadata: Metadata = { ...PRIVATE_PAGE, title: 'Account recovery' };
 
 export default async function BetaRecoveryPage() {
   let inviteRequired = false;

@@ -33,10 +33,15 @@ describe('account data', () => {
     expect(exp.rewards.fills).toHaveLength(1);
     expect(exp.email?.email).toBe('a@example.com');
     expect(exp.syncedPreferences.alerts.value).toEqual([{ id: 'x' }]);
-    expect(exp.beta).toMatchObject({ privySubject: 'did:privy:test-export-user', status: 'active', source: 'invite', referralAllowance: 2, referralsUsed: 1, referralCode: allowance.code, referredUsers: 1 });
+    expect(exp.beta).toMatchObject({ privySubject: 'did:privy:test-export-user', status: 'active', source: 'invite', referralAllowance: 2, referralsUsed: 1, referredUsers: 1 });
+    // The first of the two single-use codes has already been redeemed, so export
+    // should expose the remaining usable code rather than the consumed one.
+    expect(exp.beta?.referralCode).toMatch(/^[A-Z0-9]{12}$/);
+    expect(exp.beta?.referralCode).not.toBe(allowance.code);
     expect(exp.beta?.admission).toMatchObject({ invite_kind: 'admin', used_referral: false });
     expect(JSON.stringify(exp)).not.toContain('verify_token_hash');
 
+    const ownerCodes = await db.query<{ id: number }>("select id from beta_invite_codes where owner_user_id = $1 and kind = 'referral'", [betaUser]);
     await deleteAccountData(db, A, betaUser);
     const after = await exportAccountData(db, A, betaUser);
     expect(after).toMatchObject({ rewards: { account: null, fills: [] }, email: null, syncedPreferences: {} });
@@ -48,9 +53,9 @@ describe('account data', () => {
     expect(betaIdentity.erased_at).toBeTruthy();
     const [receipt] = await db.query<{ referred_by_user_id: string | null }>('select referred_by_user_id from beta_redemptions where user_id = $1', [referredUser]);
     expect(receipt.referred_by_user_id).toBeNull();
-    const [referralCode] = await db.query<{ owner_user_id: string | null; code_ciphertext: string | null; disabled_at: string | null }>("select owner_user_id, code_ciphertext, disabled_at from beta_invite_codes where kind = 'referral'");
-    expect(referralCode).toMatchObject({ owner_user_id: null, code_ciphertext: null });
-    expect(referralCode.disabled_at).toBeTruthy();
+    const referralCodes = await db.query<{ owner_user_id: string | null; code_ciphertext: string | null; disabled_at: string | null }>("select owner_user_id, code_ciphertext, disabled_at from beta_invite_codes where id = any($1::bigint[])", [ownerCodes.map((code) => code.id)]);
+    expect(referralCodes.length).toBe(ownerCodes.length);
+    expect(referralCodes.every((code) => code.owner_user_id === null && code.code_ciphertext === null && !!code.disabled_at)).toBe(true);
     await expect((await import('./beta/service')).betaAccess(db, betaUser)).rejects.toMatchObject({ code: 'beta_identity_unavailable', status: 401 });
   });
 });

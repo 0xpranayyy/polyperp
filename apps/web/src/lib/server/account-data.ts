@@ -115,9 +115,12 @@ export async function deleteAccountData(db: Db, address: string, betaUserId: str
       // Invalidate referral access while preserving pseudonymous redemption
       // receipts and their aggregate counts for reconciliation.
       await tx.query('update beta_redemptions set referred_by_user_id = null where referred_by_user_id = $1', [betaUserId]);
-      await tx.query(
-        `update beta_invite_codes set code_hash = $2, code_ciphertext = null, owner_user_id = null, disabled_at = coalesce(disabled_at, now())
-         where owner_user_id = $1 and kind = 'referral'`, [betaUserId, randomBytes(32).toString('hex')]);
+      const ownedCodes = await tx.query<{ id: number }>("select id from beta_invite_codes where owner_user_id = $1 and kind = 'referral' for update", [betaUserId]);
+      for (const code of ownedCodes) {
+        await tx.query(
+          `update beta_invite_codes set code_hash = $2, code_ciphertext = null, owner_user_id = null, disabled_at = coalesce(disabled_at, now())
+           where id = $1`, [code.id, randomBytes(32).toString('hex')]);
+      }
       await tx.query('delete from beta_entitlements where user_id = $1', [betaUserId]);
       await tx.query('delete from beta_referral_allowances where user_id = $1', [betaUserId]);
       await tx.query('update beta_users set privy_subject = null, erased_at = now() where id = $1', [betaUserId]);

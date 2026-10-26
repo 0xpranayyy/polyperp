@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-26 — Search indexing and crawl controls
+- Updated the homepage title and description, made invite URLs with redeemable codes `noindex` with a code-free canonical, and kept gated account/Rewards pages out of search results.
+- Let crawlers read page-level `noindex` rules while continuing to disallow APIs; rebuilt the sitemap from reachable public pages and removed invented modification dates.
+- Fixed account erasure when a beta user owns multiple referral codes; each disabled code now receives a unique irreversible tombstone hash.
+
 ## 2026-10-26 — Admin analytics accuracy
 - Aligned Activity charts and totals to complete UTC windows, clarified reported-versus-verified metrics and retained-history limits, used the same event source for Rewards volume, and gated builder-receipt totals on active attribution plus fresh, caught-up indexing.
 
