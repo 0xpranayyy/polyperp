@@ -7,7 +7,34 @@ import { Skeleton } from '@/components/ui';
 import { fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { TerminalPreview } from './terminal-preview';
 
-/** The landing hero uses live venue data and the actual terminal UI, not a mockup. */
+type HeroLine = { d: string; rising: boolean; highlight: boolean; opacity: number; delay: number };
+
+/** Stable geometry keeps server rendering and client hydration identical. */
+export function heroLineGeometry(total: number): HeroLine[] {
+  const count = Math.max(0, Math.min(160, Math.round(total) || 0));
+  let seed = 7;
+  const random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const jitter = (amount: number) => (random() * 2 - 1) * amount;
+  const risingCount = Math.ceil(count / 2);
+  const create = (n: number, rising: boolean): HeroLine[] => Array.from({ length: n }, (_, i) => {
+    const spread = (n < 2 ? 0 : i / (n - 1) - 0.5) * 240;
+    const y0 = (rising ? 860 : 100) + spread * 0.9 + jitter(14);
+    const y3 = (rising ? 40 : 860) + spread + jitter(14);
+    const x0 = 200 + jitter(30);
+    const x3 = 1700 + jitter(30);
+    const d = `M${x0.toFixed(0)} ${y0.toFixed(0)}C${(x0 + 520 + jitter(50)).toFixed(0)} ${(y0 + jitter(25)).toFixed(0)} ${(x3 - 520 + jitter(50)).toFixed(0)} ${(y3 + jitter(25)).toFixed(0)} ${x3.toFixed(0)} ${y3.toFixed(0)}`;
+    const highlight = i === Math.floor(n / 2);
+    return { d, rising, highlight, opacity: highlight ? 1 : 0.3 + random() * 0.5, delay: i * 32 };
+  });
+  return [...create(risingCount, true), ...create(count - risingCount, false)];
+}
+
+/** The hero is a presentation of live market feeds, not a trading interface. */
 export function LandingHero({
   markets,
   showcaseMarkets,
@@ -29,62 +56,83 @@ export function LandingHero({
   const volume = markets.reduce((s, m) => s + (m.volume24h > 0 ? m.volume24h : 0), 0);
   const oi = markets.reduce((s, m) => s + openInterestNotional(m.openInterest, m.markPrice), 0);
   const figures = [
-    { label: 'markets', value: ready ? String(markets.length) : null },
+    { label: 'Markets', value: ready ? String(markets.length) : null },
     { label: '24h volume', value: ready ? (volume > 0 ? fmtUsd(volume) : '—') : null },
-    { label: 'open interest', value: ready ? (oi > 0 ? fmtUsd(oi) : '—') : null },
+    { label: 'Open interest', value: ready ? (oi > 0 ? fmtUsd(oi) : '—') : null },
   ];
-  const assetClasses = ['Crypto', 'Stocks', 'Indices', 'Commodities'];
+  const lines = heroLineGeometry(markets.length);
+  const tickers = showcaseMarkets.slice(0, 5);
 
   return (
-    <section aria-labelledby="hero-title" className="landing-hero relative isolate overflow-hidden">
-      <div aria-hidden="true" className="landing-hero__backdrop pointer-events-none absolute inset-0" />
-      <div className="relative z-10 mx-auto max-w-[1440px] px-4 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-16 lg:pt-20">
-        <div className="grid items-center gap-10 xl:grid-cols-[minmax(19rem,0.82fr)_minmax(0,1.65fr)] xl:gap-10 2xl:gap-14">
-          <div className="hero-stagger-item mx-auto max-w-[720px] text-center xl:mx-0 xl:max-w-none xl:text-left">
-            <h1 id="hero-title" className="text-balance text-[2.8rem] font-semibold leading-[0.96] tracking-[-0.06em] sm:text-[4rem] xl:text-[3.65rem] 2xl:text-[4.25rem]">
-              <span className="block">Perps beyond</span>
-              <span className="block text-brand">crypto.</span>
-            </h1>
-            <ul aria-label="Market categories" className="mx-auto mt-6 flex max-w-[440px] flex-wrap justify-center gap-2 xl:mx-0 xl:justify-start">
-              {assetClasses.map((assetClass) => (
-                <li key={assetClass} className="rounded-full border border-white/[0.09] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-white/70">
-                  {assetClass}
-                </li>
-              ))}
-            </ul>
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row xl:justify-start">
-              <Link href="/invite"
-                className="inline-flex h-12 w-full max-w-[280px] items-center justify-center gap-2 rounded-full bg-brand px-7 text-[15px] font-semibold text-black transition-[filter] hover:brightness-105 focus-ring sm:w-auto">
-                Enter beta <ArrowUpRight aria-hidden="true" size={17} />
-              </Link>
-              <Link href="/markets"
-                className="inline-flex h-12 w-full max-w-[280px] items-center justify-center rounded-full px-7 text-[15px] font-medium text-white/80 ring-1 ring-inset ring-white/[0.14] transition-colors hover:bg-white/[0.05] hover:text-white focus-ring sm:w-auto">
-                Browse markets
-              </Link>
+    <section aria-labelledby="hero-title" className="px-hero relative isolate overflow-hidden">
+      <div className="px-hero__ticker" aria-label="Live market prices">
+        <div className="px-hero__ticker-inner">
+          {tickers.length ? tickers.map((m) => (
+            <span key={m.id} className="px-hero__ticker-item">
+              <span>{(m.displaySymbol ?? m.symbol).replace(/-USD$/, '')}</span>
+              <span className="font-data tabular-nums">{m.markPrice > 0 ? `$${m.markPrice.toLocaleString(undefined, { maximumFractionDigits: m.priceDecimals ?? 2 })}` : '—'}</span>
+              <span className={m.openPrice24h == null ? 'text-white/45' : m.change24h < 0 ? 'text-red' : 'text-brand'}>
+                {m.openPrice24h == null ? '—' : `${m.change24h >= 0 ? '+' : ''}${m.change24h.toFixed(2)}%`}
+              </span>
+            </span>
+          )) : <span className="text-white/45">Market data loading</span>}
+          <span className="px-hero__powered">Powered by Polymarket</span>
+        </div>
+      </div>
+
+      <div className="px-hero__stage">
+        <svg className="px-hero__art" aria-hidden="true" viewBox="0 0 1440 960" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <linearGradient id="px-hero-long" x1="0" x2="1440" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor="#C9FF33" stopOpacity="0" />
+              <stop offset=".38" stopColor="#C9FF33" stopOpacity="0" />
+              <stop offset=".68" stopColor="#C9FF33" stopOpacity=".48" />
+              <stop offset="1" stopColor="#C9FF33" stopOpacity=".2" />
+            </linearGradient>
+            <linearGradient id="px-hero-short" x1="0" x2="1440" y1="0" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stopColor="#EEF0E6" stopOpacity="0" />
+              <stop offset=".62" stopColor="#EEF0E6" stopOpacity=".22" />
+              <stop offset="1" stopColor="#FF6257" stopOpacity=".38" />
+            </linearGradient>
+          </defs>
+          {lines.map((line, i) => (
+            <path key={i} d={line.d} pathLength="1" className="px-hero__line"
+              stroke={`url(#${line.rising ? 'px-hero-long' : 'px-hero-short'})`}
+              style={{ opacity: line.opacity, strokeWidth: line.highlight ? 2 : 1, animationDelay: `${line.delay}ms` }} />
+          ))}
+        </svg>
+
+        <div className="px-hero__copy">
+          <div className="px-hero__copy-inner">
+            <h1 id="hero-title" className="px-hero__title">Trade perps<br />on Polymarket.</h1>
+            <p className="px-hero__description">
+              Perpetual futures on crypto, stocks, indices and commodities, with no expiry. Your wallet signs each order, and matching and settlement run on Polymarket.
+            </p>
+            <div className="px-hero__actions">
+              <Link href="/invite" className="px-hero__primary">Enter beta <ArrowUpRight aria-hidden="true" size={17} /></Link>
+              <Link href="/markets" className="px-hero__secondary">Browse markets</Link>
             </div>
-            <dl className="mt-7 grid grid-cols-3 gap-2 text-left">
-              {figures.map((f) => (
-                <div key={f.label} className="min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.025] px-2.5 py-2.5 sm:px-3 sm:py-3">
-                  <dt className="truncate text-[9px] uppercase tracking-[0.1em] text-white/50 sm:text-[10px]">{f.label}</dt>
-                  <dd className="mt-1 font-data text-[13px] font-semibold tabular-nums text-white sm:text-[15px]">
-                    {f.value ?? <Skeleton className="inline-block h-4 w-12 align-middle" />}
-                  </dd>
+            <dl className="px-hero__figures">
+              {figures.map((figure) => (
+                <div key={figure.label}>
+                  <dt>{figure.label}</dt>
+                  <dd>{figure.value ?? <Skeleton className="inline-block h-4 w-12 align-middle" />}</dd>
                 </div>
               ))}
             </dl>
           </div>
+        </div>
 
-          <div className="landing-hero__preview-stage hero-stagger-item mx-auto w-full min-w-0 max-w-[1000px] xl:max-w-none">
-            {active ? (
-              <TerminalPreview markets={showcaseMarkets} active={active} onSelect={onSelect} orderbook={orderbook} candles={candles} compact={compact} />
-            ) : (
-              <div className="rounded-[18px] border border-white/[0.09] bg-[#0b0b0b] p-5" aria-busy="true" aria-label="Loading market preview">
-                <Skeleton className="h-6 w-56" />
-                <Skeleton className="mt-4 h-9 w-48" />
-                <Skeleton className="mt-5 h-[300px] w-full" />
-              </div>
-            )}
-          </div>
+        <div className="px-hero__console">
+          {active ? (
+            <TerminalPreview markets={showcaseMarkets} active={active} onSelect={onSelect} orderbook={orderbook} candles={candles} compact={compact} />
+          ) : (
+            <div className="rounded-[18px] border border-white/[0.09] bg-[#0b0b0b] p-5" aria-busy="true" aria-label="Loading market preview">
+              <Skeleton className="h-6 w-56" />
+              <Skeleton className="mt-4 h-9 w-48" />
+              <Skeleton className="mt-5 h-[300px] w-full" />
+            </div>
+          )}
         </div>
       </div>
     </section>
