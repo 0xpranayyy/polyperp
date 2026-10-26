@@ -14,11 +14,13 @@ import { Button } from './ui/button';
 import { ConnectPrompt } from './connect-prompt';
 import { fmtPrice } from '@/lib/format-market';
 import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
+import { MarketIcon } from '@/components/market-icon';
 
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const decimalsFor = usePriceDecimals();
   const precisionFor = useMarketPrecision();
   const { token, refreshWallet, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, pendingOrders: s.pendingOrders })));
+  const markets = useStore((s) => s.markets);
   const accountKey = token?.toLowerCase() ?? null;
   const allOrders = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.orders : EMPTY_OPEN_ORDERS);
   const status = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.status : token ? 'loading' : 'idle');
@@ -131,8 +133,16 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
         </div>
       </div>
       <div className="divide-y divide-border">
-        {displayOrders.map((o) => (
-          <div key={o.id} className="px-4 py-3 hover:bg-surface-2/50">
+        {displayOrders.map((o) => {
+          const market = markets.find((item) => item.id === o.marketId);
+          return <div key={o.id} className="px-4 py-3 hover:bg-surface-2/50">
+            <div className="mb-2 flex min-w-0 items-center gap-2.5">
+              <MarketIcon market={market} symbol={market ? undefined : `Instrument ${o.marketId}`} size="sm" />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{market?.symbol ?? `Instrument ${o.marketId}`}</p>
+                {market?.name && <p className="truncate text-xs text-text-muted">{market.name}</p>}
+              </div>
+            </div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -180,8 +190,8 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                 </Button>
               )}
             </div>
-          </div>
-        ))}
+          </div>;
+        })}
       </div>
     </div>
   );

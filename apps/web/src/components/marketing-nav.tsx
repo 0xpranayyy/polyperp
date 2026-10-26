@@ -15,6 +15,7 @@ import { isMarketingRoute } from '@/lib/app-shell';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { useStore } from '@/lib/store';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
+import { MarketIcon } from '@/components/market-icon';
 
 const PRIMARY_LINKS = [
   { href: '/markets', label: 'Markets', icon: LayoutGrid },
@@ -61,6 +62,7 @@ function TickerChips({ className }: { className?: string }) {
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/[0.12] transition-colors"
             title={`${m.displaySymbol ?? m.symbol} mark price`}
           >
+            <MarketIcon market={m} size="xs" />
             <span className="text-micro font-semibold text-text-dim group-hover:text-text-muted">{(m.displaySymbol ?? m.symbol).split('-')[0]}</span>
             <span className="font-data text-label tabular-nums text-white">{fmtPrice(m)}</span>
             {hasChange && (

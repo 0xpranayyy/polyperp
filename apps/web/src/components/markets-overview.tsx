@@ -9,6 +9,7 @@ import { FeedStatusPill } from '@/components/feed-status-pill';
 import { Card, PageHeader, Skeleton } from '@/components/ui';
 import { fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
+import { MarketIcon } from '@/components/market-icon';
 
 function Mover({ label, market, tone }: { label: string; market: Market | undefined; tone: 'up' | 'down' }) {
   return (
@@ -16,7 +17,8 @@ function Mover({ label, market, tone }: { label: string; market: Market | undefi
       <dt className="text-xs text-text-muted">{label}</dt>
       <dd className="mt-1">
         {market ? (
-          <Link href={`/trade/${market.id}`} className="flex items-baseline gap-2 hover:underline underline-offset-4">
+          <Link href={`/trade/${market.id}`} className="flex min-w-0 items-center gap-2 hover:underline underline-offset-4">
+            <MarketIcon market={market} size="xs" />
             <span className="truncate text-sm font-semibold">{market.symbol}</span>
             <span className={clsx('font-data text-xs font-medium tabular-nums', tone === 'up' ? 'text-green' : 'text-red')}>
               {market.change24h >= 0 ? '+' : ''}{market.change24h.toFixed(2)}%

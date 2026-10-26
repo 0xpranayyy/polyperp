@@ -8,6 +8,7 @@ import { ChevronDown, Search, SearchX } from 'lucide-react';
 import type { Market, AssetClass } from '@polyperp/shared';
 import { useStore } from '@/lib/store';
 import { fmtPct, fmtPrice } from '@/lib/format-market';
+import { MarketIcon } from '@/components/market-icon';
 
 const CLASS_LABEL: Record<AssetClass, string> = {
   crypto: 'Crypto',
@@ -69,6 +70,7 @@ export function MarketSwitcher({ market }: { market: Market }) {
         aria-haspopup="listbox"
         className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-[var(--radius-control)] border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
       >
+        <MarketIcon market={market} size="sm" />
         <div className="min-w-0 text-left">
           <p className="text-sm font-semibold truncate">{market.symbol}</p>
           <p className="text-micro text-text-dim truncate capitalize">{market.name}</p>
@@ -111,9 +113,12 @@ export function MarketSwitcher({ market }: { market: Market }) {
                         m.id === market.id && 'bg-surface-3/80',
                       )}
                     >
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{m.symbol}</p>
-                        <p className="text-micro text-text-dim truncate">${fmtPrice(m.markPrice)}</p>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <MarketIcon market={m} size="sm" />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{m.symbol}</p>
+                          <p className="text-micro text-text-dim truncate">{m.name} · ${fmtPrice(m.markPrice)}</p>
+                        </div>
                       </div>
                       <span
                         className={clsx(

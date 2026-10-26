@@ -11,6 +11,7 @@ import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { usePriceDecimals } from '@/hooks/use-price-decimals';
 import { fmtPrice } from '@/lib/format-market';
+import { MarketIcon } from '@/components/market-icon';
 
 const WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -25,6 +26,7 @@ function statusLabel(status: Order['status']) {
 
 export function OrderHistoryPanel({ marketId }: { marketId?: string }) {
   const token = useStore((s) => s.token);
+  const markets = useStore((s) => s.markets);
   const decimalsFor = usePriceDecimals();
   const [orders, setOrders] = useState<Order[]>([]);
   const [initialRange, setInitialRange] = useState<{ start: number; end: number } | null>(null);
@@ -127,11 +129,18 @@ export function OrderHistoryPanel({ marketId }: { marketId?: string }) {
         <EmptyState icon={History} title="No completed orders in this period" description="Completed, cancelled, expired, and rejected orders appear here. Open or partially filled orders remain under Open Orders." />
       ) : (
         <div className="max-h-[360px] divide-y divide-border overflow-y-auto">
-          {orders.map((order) => (
-            <div key={order.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs hover:bg-surface-2/40">
+          {orders.map((order) => {
+            const market = markets.find((item) => item.id === order.marketId);
+            return <div key={order.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 text-xs hover:bg-surface-2/40">
               <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="flex min-w-0 items-center gap-2">
+                  <MarketIcon market={market} symbol={market ? undefined : `Instrument ${order.marketId}`} size="sm" />
+                  <span className="min-w-0">
+                    <span className="block truncate font-medium text-white">{market?.symbol ?? `Instrument ${order.marketId}`}</span>
+                    {market?.name && <span className="block truncate text-text-dim">{market.name}</span>}
+                  </span>
+                </div>
                 <span className={clsx('font-semibold', order.side === 'buy' ? 'text-green' : 'text-red')}>{order.side === 'buy' ? 'Buy' : 'Sell'}</span>
-                <span className="truncate text-text-muted">{order.marketId}</span>
                 <span className="rounded-full border border-border px-2 py-0.5 text-text-muted" title={order.venueStatus ? `Polymarket status: ${order.venueStatus}` : undefined}>
                   {statusLabel(order.status)}
                 </span>
@@ -143,8 +152,8 @@ export function OrderHistoryPanel({ marketId }: { marketId?: string }) {
                 <span className="text-text-dim" title={`Submitted ${formatTimestamp(order.createdAt)}`}>Updated {formatTimestamp(order.updatedAt)}</span>
                 <span className="text-text-dim" title={`Exchange order ${order.id}`}>ID {order.id}</span>
               </div>
-            </div>
-          ))}
+            </div>;
+          })}
         </div>
       )}
       <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2">

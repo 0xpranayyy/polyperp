@@ -254,10 +254,11 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                     {/* Mobile card */}
                     <div className="flex items-center justify-between gap-3 sm:hidden">
                       <div className="flex min-w-0 items-center gap-3">
-                        <MarketIcon market={m} />
+                        <MarketIcon market={m} size="lg" />
                         <div className="min-w-0">
                           <p className="truncate text-sm font-semibold">{m.symbol}</p>
-                          <p className="truncate text-xs text-text-dim">{fmtUsd(m.volume24h)} vol · {m.maxLeverage}×</p>
+                          <p className="truncate text-xs text-text-muted">{m.name}</p>
+                          <p className="truncate text-[10px] text-text-dim">{m.volume24h > 0 ? `${fmtUsd(m.volume24h)} vol · ` : ''}{m.maxLeverage}× max</p>
                         </div>
                       </div>
                       <div className="text-right">
@@ -268,7 +269,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                     {/* Desktop row */}
                     <div className={clsx('hidden sm:grid', GRID)}>
                       <div className="flex min-w-0 items-center gap-3">
-                        <MarketIcon market={m} />
+                        <MarketIcon market={m} size="lg" />
                         <div className="min-w-0">
                           <p className="flex items-center gap-2 text-sm font-semibold">
                             <span className="whitespace-nowrap">{m.symbol}</span>
