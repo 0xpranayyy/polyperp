@@ -30,6 +30,7 @@ import { SessionRestoreUnavailableError } from './session';
 const SIGNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT = '0x1111111111111111111111111111111111111111';
 const PROXY = '0x2222222222222222222222222222222222222222';
+const clobApiCredentials = { key: 'clob-key', secret: 'clob-secret', passphrase: 'clob-passphrase' };
 const credentials = {
   proxy: PROXY,
   privateKey: `0x${'1'.repeat(64)}`,
@@ -76,6 +77,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => responseFor(String(input))));
   mocks.createSecureClient.mockResolvedValue({
     account: { signer: SIGNER, wallet: ACCOUNT, walletType: 'EOA' },
+    credentials: clobApiCredentials,
     openPerpsSession: mocks.openPerpsSession,
   } as unknown as SecureClient);
 });
@@ -116,6 +118,25 @@ describe('saved Perps session resume and renewal', () => {
     expect(mocks.openPerpsSession).toHaveBeenCalledTimes(10);
     expect(mocks.openPerpsSession.mock.calls.every(([request]) => Boolean((request as { credentials?: unknown }).credentials))).toBe(true);
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('reuses encrypted SDK CLOB API credentials after a page-refresh-like client recreation', async () => {
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      return makeSession(request.credentials ?? credentials);
+    });
+
+    await openPolymarketSession(walletClient);
+    await closePolymarketSession();
+
+    // A reload creates a new wallet client and therefore a new SDK client.
+    walletClient = { account: { address: SIGNER } } as unknown as WalletClient;
+    await openPolymarketSession(walletClient);
+
+    expect(mocks.createSecureClient).toHaveBeenCalledTimes(2);
+    expect(mocks.createSecureClient.mock.calls[0]?.[0]).not.toHaveProperty('credentials');
+    expect(mocks.createSecureClient.mock.calls[1]?.[0]).toMatchObject({ credentials: clobApiCredentials });
+    expect(mocks.openPerpsSession.mock.calls[1]?.[0]).toEqual({ credentials });
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 

@@ -22,7 +22,7 @@ PerpsX is non-custodial. The design goal is that a full compromise of the PerpsX
 
 ### Browser trading-session credentials
 
-Polymarket Perps credentials (including the live trading private key) are stored only in IndexedDB, encrypted with AES-GCM under a non-extractable WebCrypto key scoped to this browser origin and app environment. Credential records are keyed by lowercased signer and Perps account. Never put session credentials in localStorage, logs, analytics, URLs, or server requests. Legacy plaintext records are migrated to encrypted IndexedDB and removed after successful migration. Closing a Perps session or its WebSocket does not revoke credentials; Privy logout, wallet/account change, local expiry, or confirmed venue authorization failure clears the matching local record.
+Polymarket Perps credentials (including the live trading private key) and the SDK's separate CLOB API credentials (key, secret, and passphrase) are stored only in IndexedDB, encrypted with AES-GCM under a non-extractable WebCrypto key scoped to this browser origin and app environment. Credential records are keyed by lowercased signer and Perps account. Never put credentials in localStorage, logs, analytics, URLs, or server requests. Legacy plaintext Perps records are migrated to encrypted IndexedDB and removed after successful migration. Closing a Perps session or its WebSocket does not revoke credentials; explicit Privy logout or wallet/account change clears both credential types, while Perps expiry or confirmed Perps authorization failure clears only the matching Perps session record.
 
 ### The funding signer
 

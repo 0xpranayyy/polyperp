@@ -1,6 +1,7 @@
 'use client';
 
 import type { PerpsCredentials } from '@polymarket/client';
+import type { ApiKeyCreds } from '@polymarket/bindings/clob';
 
 const LEGACY_STORAGE_KEY = 'polyperp:perps-credentials';
 const ACCOUNT_KEY = 'polyperp:perps-account';
@@ -110,16 +111,19 @@ function recordId(signer: string, accountWallet: string): string {
   return `${signer.toLowerCase()}:${accountWallet.toLowerCase()}`;
 }
 
+function clobRecordId(signer: string, accountWallet: string): string {
+  return `clob:${recordId(signer, accountWallet)}`;
+}
+
 function additionalData(id: string): ArrayBuffer {
   const origin = typeof window === 'undefined' ? 'unknown-origin' : window.location?.origin ?? 'unknown-origin';
   const bytes = new TextEncoder().encode(`perpsx-session-v1:${ENVIRONMENT_ID}:${origin}:${id}`);
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-async function encryptCredentials(signer: string, accountWallet: string, credentials: PerpsCredentials): Promise<CredentialRecord> {
+async function encryptCredentials(signer: string, accountWallet: string, id: string, credentials: unknown): Promise<CredentialRecord> {
   const database = await openDatabase();
   const key = await readKey(database);
-  const id = recordId(signer, accountWallet);
   const iv = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(12)));
   const serialized = new TextEncoder().encode(JSON.stringify(credentials));
   const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: additionalData(id) }, key, serialized);
@@ -133,14 +137,14 @@ async function encryptCredentials(signer: string, accountWallet: string, credent
   };
 }
 
-async function decryptRecord(record: CredentialRecord): Promise<PerpsCredentials> {
+async function decryptRecord<T>(record: CredentialRecord): Promise<T> {
   try {
     const database = await openDatabase();
     const key = await readKey(database);
     const plaintext = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: record.iv, additionalData: additionalData(record.id) }, key, record.ciphertext,
     );
-    return JSON.parse(new TextDecoder().decode(plaintext)) as PerpsCredentials;
+    return JSON.parse(new TextDecoder().decode(plaintext)) as T;
   } catch {
     throw new SecureCredentialStorageError('Saved trading-session data could not be safely decrypted. Reconnect or clear this browser’s site data to recover.');
   }
@@ -192,7 +196,7 @@ async function migrateLegacyCredentials(): Promise<void> {
 }
 
 async function putCredential(database: IDBDatabase, signer: string, accountWallet: string, credentials: PerpsCredentials): Promise<void> {
-  const record = await encryptCredentials(signer, accountWallet, credentials);
+  const record = await encryptCredentials(signer, accountWallet, recordId(signer, accountWallet), credentials);
   const transaction = database.transaction(CREDENTIAL_STORE, 'readwrite');
   transaction.objectStore(CREDENTIAL_STORE).put(record);
   await transactionDone(transaction);
@@ -211,13 +215,29 @@ async function listCredentialRecords(): Promise<CredentialRecord[]> {
 export async function loadSessionCredentials(signer: string, accountWallet: string): Promise<PerpsCredentials | null> {
   const id = recordId(signer, accountWallet);
   const record = (await listCredentialRecords()).find((item) => item.id === id);
-  return record ? decryptRecord(record) : null;
+  return record ? decryptRecord<PerpsCredentials>(record) : null;
 }
 
 export async function saveSessionCredentials(signer: string, accountWallet: string, credentials: PerpsCredentials): Promise<void> {
   await migrateLegacyCredentials();
   const database = await openDatabase();
   await putCredential(database, signer, accountWallet, credentials);
+}
+
+/** Store the SDK's separate CLOB auth secret encrypted alongside the Perps session, scoped to signer + account. */
+export async function loadClobApiCredentials(signer: string, accountWallet: string): Promise<ApiKeyCreds | null> {
+  const id = clobRecordId(signer, accountWallet);
+  const record = (await listCredentialRecords()).find((item) => item.id === id);
+  return record ? decryptRecord<ApiKeyCreds>(record) : null;
+}
+
+export async function saveClobApiCredentials(signer: string, accountWallet: string, credentials: ApiKeyCreds): Promise<void> {
+  await migrateLegacyCredentials();
+  const database = await openDatabase();
+  const record = await encryptCredentials(signer, accountWallet, clobRecordId(signer, accountWallet), credentials);
+  const transaction = database.transaction(CREDENTIAL_STORE, 'readwrite');
+  transaction.objectStore(CREDENTIAL_STORE).put(record);
+  await transactionDone(transaction);
 }
 
 /** Prepare secure persistence before asking a wallet to authorize a new proxy. */
@@ -250,31 +270,50 @@ export async function clearSessionCredentials(signer: string, accountWallet?: st
   const store = transaction.objectStore(CREDENTIAL_STORE);
   const records = await requestResult(store.getAll() as IDBRequest<CredentialRecord[]>);
   for (const record of records) {
-    if (record.signer === signer.toLowerCase() && (!accountWallet || record.accountWallet === accountWallet.toLowerCase())) store.delete(record.id);
+    if (record.id === recordId(signer, record.accountWallet)
+      && record.signer === signer.toLowerCase()
+      && (!accountWallet || record.accountWallet === accountWallet.toLowerCase())) store.delete(record.id);
+  }
+  await transactionDone(transaction);
+}
+
+/** Clear both encrypted credential types on explicit logout or account switch. */
+export async function clearAccountCredentials(signer: string, accountWallet?: string): Promise<void> {
+  await clearSessionCredentials(signer, accountWallet);
+  await migrateLegacyCredentials();
+  const database = await openDatabase();
+  const transaction = database.transaction(CREDENTIAL_STORE, 'readwrite');
+  const store = transaction.objectStore(CREDENTIAL_STORE);
+  const records = await requestResult(store.getAll() as IDBRequest<CredentialRecord[]>);
+  for (const record of records) {
+    if (record.id === clobRecordId(signer, record.accountWallet)
+      && record.signer === signer.toLowerCase()
+      && (!accountWallet || record.accountWallet === accountWallet.toLowerCase())) store.delete(record.id);
   }
   await transactionDone(transaction);
 }
 
 export async function loadStoredCredentials(wallet: string): Promise<PerpsCredentials | null> {
-  const matches = (await listCredentialRecords()).filter((item) => item.accountWallet === wallet.toLowerCase() || item.signer === wallet.toLowerCase());
+  const matches = (await listCredentialRecords()).filter((item) => item.id === recordId(item.signer, item.accountWallet)
+    && (item.accountWallet === wallet.toLowerCase() || item.signer === wallet.toLowerCase()));
   if (matches.length !== 1) return null;
-  const credentials = await decryptRecord(matches[0]!);
+  const credentials = await decryptRecord<PerpsCredentials>(matches[0]!);
   return credentials.expiresAt > Date.now() ? credentials : null;
 }
 
 /** Never guess between several Perps accounts controlled by the same signer. */
 export async function loadCredentialsForSigner(signer: string): Promise<{ accountWallet: string; credentials: PerpsCredentials } | null> {
   const normalizedSigner = signer.toLowerCase();
-  const records = (await listCredentialRecords()).filter((item) => item.signer === normalizedSigner);
+  const records = (await listCredentialRecords()).filter((item) => item.signer === normalizedSigner && item.id === recordId(item.signer, item.accountWallet));
   const mappedWallet = loadResolvedAccount(normalizedSigner);
   if (mappedWallet) {
     const mapped = records.find((item) => item.accountWallet === mappedWallet.toLowerCase());
     if (!mapped) return null;
-    return { accountWallet: mapped.accountWallet, credentials: await decryptRecord(mapped) };
+    return { accountWallet: mapped.accountWallet, credentials: await decryptRecord<PerpsCredentials>(mapped) };
   }
   if (records.length !== 1) return null;
   const record = records[0]!;
-  return { accountWallet: record.accountWallet, credentials: await decryptRecord(record) };
+  return { accountWallet: record.accountWallet, credentials: await decryptRecord<PerpsCredentials>(record) };
 }
 
 export async function saveStoredCredentials(wallet: string, credentials: PerpsCredentials): Promise<void> {
