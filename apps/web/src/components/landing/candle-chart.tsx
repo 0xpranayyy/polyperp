@@ -73,7 +73,8 @@ export const CandleChart = memo(function CandleChart({
   // One wrapper that is always mounted, so the ResizeObserver keeps watching it
   // when the loading state swaps to the chart.
   return (
-    <div ref={wrapRef} className={className} style={{ height }}>
+    <div ref={wrapRef} className={className} style={{ height }} role="img"
+      aria-label={model ? 'Candlestick price chart with volume' : 'Candlestick chart loading'}>
       {model ? (
         <Plot model={model} width={width} height={height} priceDecimals={priceDecimals} onHover={onHover} />
       ) : (
