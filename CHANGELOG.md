@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-26 — Reconciled Production release
+- Merged PR #10 onto the latest `master`, including the deployed mobile order-submission hotfix and the pending workspace updates for mobile account recovery, session restoration, dashboard data provenance, order history, terminal layout, and landing-page copy.
+- Moved positions, open orders, and order history directly below the chart in the trading workspace; removed the generic hero eyebrow and supporting copy.
+- Added a guarded Production deploy command that checks the pushed release commit includes both the latest `master` and current Production Git revision.
+- Deployed from merged `master`; Vercel build completed and the apex, `www`, Vercel app, and health endpoint returned 200. The generic hero copy is absent on the live homepage.
+
 ## 2026-10-26 — Search indexing and crawl controls
 - Updated the homepage title and description, made invite URLs with redeemable codes `noindex` with a code-free canonical, and kept gated account/Rewards pages out of search results.
 - Let crawlers read page-level `noindex` rules while continuing to disallow APIs; rebuilt the sitemap from reachable public pages and removed invented modification dates.
