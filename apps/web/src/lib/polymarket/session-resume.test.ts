@@ -23,7 +23,7 @@ vi.mock('@/lib/polymarket/builder-fee', () => ({
   useBuilderFee: { setState: mocks.setBuilderState },
 }));
 
-import { closePolymarketSession, openPolymarketSession, renewPolymarketSession } from './session';
+import { closePolymarketSession, openPolymarketSession, renewPolymarketSession, SessionApprovalRequiredError } from './session';
 import { clearStoredCredentials, loadSessionCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
 import { SessionRestoreUnavailableError } from './session';
 
@@ -66,13 +66,12 @@ function responseFor(url: string): Response {
   return new Response('{}', { status: 404 });
 }
 
-const walletClient = {
-  account: { address: SIGNER },
-} as unknown as WalletClient;
+let walletClient: WalletClient;
 
 beforeEach(async () => {
   vi.clearAllMocks();
   installStorage();
+  walletClient = { account: { address: SIGNER } } as unknown as WalletClient;
   await clearStoredCredentials();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => responseFor(String(input))));
   mocks.createSecureClient.mockResolvedValue({
@@ -116,6 +115,62 @@ describe('saved Perps session resume and renewal', () => {
 
     expect(mocks.openPerpsSession).toHaveBeenCalledTimes(10);
     expect(mocks.openPerpsSession.mock.calls.every(([request]) => Boolean((request as { credentials?: unknown }).credentials))).toBe(true);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('requires explicit approval and clears a credential that expires within the 60-second safety window', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    const expiring = { ...credentials, expiresAt: Date.now() + 30_000 } as PerpsCredentials;
+    await saveSessionCredentials(SIGNER, ACCOUNT, expiring);
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionApprovalRequiredError);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
+    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('clears stored credentials after the private REST credential check returns 401', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/account/credentials')) return new Response('{}', { status: 401 });
+      return responseFor(String(input));
+    }));
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionApprovalRequiredError);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
+    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('does not use another Perps account credential after an account switch', async () => {
+    const otherAccount = '0x3333333333333333333333333333333333333333';
+    const newCredentials = { ...credentials, proxy: otherAccount } as unknown as PerpsCredentials;
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.createSecureClient.mockResolvedValueOnce({
+      account: { signer: SIGNER, wallet: otherAccount, walletType: 'EOA' },
+      openPerpsSession: mocks.openPerpsSession,
+    } as unknown as SecureClient);
+    mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
+      expect(request.credentials).toBeUndefined();
+      return makeSession(newCredentials);
+    });
+
+    await expect(openPolymarketSession(walletClient, otherAccount)).resolves.toMatchObject({ credentials: { proxy: otherAccount } });
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
+    expect(await loadSessionCredentials(SIGNER, otherAccount)).toEqual(newCredentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('surfaces an explicit approval state when the SDK rejects a saved credential resume', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.openPerpsSession.mockRejectedValueOnce(new Error('saved credential rejected'));
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionApprovalRequiredError);
+    expect(mocks.openPerpsSession).toHaveBeenCalledWith({ credentials });
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });

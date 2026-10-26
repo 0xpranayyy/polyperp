@@ -11,11 +11,12 @@ import {
   closePolymarketSession,
   getSessionMeta,
   getLastSessionOpenMode,
-  getStoredCredentials,
   SessionApprovalRequiredError,
   SessionRestoreUnavailableError,
   markSessionApprovalRequired,
   markSessionRestoreFailed,
+  preparePolymarketSessionClient,
+  SESSION_RESUME_SKEW_MS,
 } from '@/lib/polymarket/session';
 import { captureException } from '@/lib/observability';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
@@ -29,7 +30,7 @@ import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
-import { loadResolvedAccount } from '@/lib/polymarket/credentials';
+import { clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
@@ -71,7 +72,7 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 }
 
 export function WalletAuthSync() {
-  const { address, walletClient, walletReady, privyReady, authenticated } = usePolymarketWalletClient();
+  const { address, walletClient, walletReady, walletsReady, privyReady, authenticated } = usePolymarketWalletClient();
   const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
     token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
     logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
@@ -79,9 +80,12 @@ export function WalletAuthSync() {
     authSyncPausedFor: s.authSyncPausedFor, setAuthSyncPausedFor: s.setAuthSyncPausedFor,
   })));
   const signing = useRef<string | null>(null);
+  const readinessDebugLogged = useRef(false);
+  const lastAuthenticatedSigner = useRef<string | null>(null);
   const [identityRevision, setIdentityRevision] = useState(0);
   const currentSigner = useRef<string | null>(null);
   currentSigner.current = authenticated ? address?.toLowerCase() ?? null : null;
+  if (authenticated && address) lastAuthenticatedSigner.current = address.toLowerCase();
   const currentIdentity = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -93,10 +97,23 @@ export function WalletAuthSync() {
   useEffect(() => {
     // Wait for the persisted app identity before deciding that this is a new
     // wallet session. Otherwise a hard refresh can race Zustand hydration.
-    if (!privyReady || !privyAuthReady || !hasHydrated) return;
+    if (!privyReady || !privyAuthReady || !hasHydrated || (authenticated && (!walletsReady || !walletReady))) {
+      if (authenticated && address) {
+        setSessionSyncing(true, address.toLowerCase(), 'restoring_session');
+        if (!readinessDebugLogged.current) {
+          console.debug('[perps-session] waiting-for-privy');
+          readinessDebugLogged.current = true;
+        }
+      }
+      return;
+    }
+    readinessDebugLogged.current = false;
 
     if (!authenticated) {
       if (authSyncPausedFor) setAuthSyncPausedFor(null);
+      const signerToClear = user?.walletAddress ?? lastAuthenticatedSigner.current;
+      if (signerToClear) void clearSessionCredentials(signerToClear).catch(() => {});
+      lastAuthenticatedSigner.current = null;
       if (token) {
         void closePolymarketSession();
         logout();
@@ -238,6 +255,7 @@ export function WalletAuthSync() {
         }
         if (token && user?.walletAddress?.toLowerCase() !== signer) {
           await closePolymarketSession();
+          if (user?.walletAddress) await clearSessionCredentials(user.walletAddress).catch(() => {});
           logout();
         }
         const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
@@ -256,8 +274,16 @@ export function WalletAuthSync() {
           if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: true, existingSessionConnected: meta.connected });
           return;
         }
-        const saved = await getStoredCredentials(address);
-        const canResumeSavedSession = !!saved && saved.expiresAt > Date.now();
+        setSessionSyncing(true, signer, 'restoring_session');
+        await preparePolymarketSessionClient(walletClient, loadResolvedAccount(address) ?? undefined);
+        const savedRecord = await loadCredentialsForSigner(address);
+        const saved = savedRecord?.credentials ?? null;
+        if (!saved) console.debug('[perps-session] no-creds');
+        const canResumeSavedSession = !!saved && saved.expiresAt > Date.now() + SESSION_RESUME_SKEW_MS;
+        if (saved && !canResumeSavedSession) {
+          console.debug('[perps-session] expired');
+          await clearSessionCredentials(address, savedRecord?.accountWallet ?? loadResolvedAccount(address) ?? address);
+        }
         void sessionIdFingerprint(saved?.proxy).then((fingerprint) => logSessionDiagnostic('refresh_credential_snapshot', {
           signer: maskWallet(address), maker: maskWallet(loadResolvedAccount(address)),
           credentialFound: !!saved, sessionFingerprint: fingerprint,
@@ -337,6 +363,7 @@ export function WalletAuthSync() {
     address,
     walletClient,
     walletReady,
+    walletsReady,
     token,
     user,
     hasHydrated,
