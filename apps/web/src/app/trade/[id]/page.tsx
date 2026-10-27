@@ -30,8 +30,7 @@ import { fmtPrice } from '@/lib/format-market';
 import { useWatchlist } from '@/lib/watchlist';
 import { MarketIcon } from '@/components/market-icon';
 import { Star } from 'lucide-react';
-
-import type { Candle } from '@polyperp/shared';
+import { normalizeChartCandles, type ChartDataSnapshot } from '@/lib/chart-data';
 
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
@@ -80,7 +79,8 @@ export default function TradePage() {
     };
   }, [token]);
   const { compact, chartInterval: savedInterval } = useDisplaySettings();
-  const [candles, setCandles] = useState<Candle[]>([]);
+  const [candleSnapshot, setCandleSnapshot] = useState<ChartDataSnapshot | null>(null);
+  const [candleRetry, setCandleRetry] = useState(0);
   const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
@@ -137,27 +137,59 @@ export default function TradePage() {
     if (current) void selectMarket(current);
   }, [resolvedMarketId, marketId, selectMarket, router]);
 
-  // Same hazard as the effect above: depending on `markets` made this callback
-  // a new function on every price tick, which re-ran the effect below, refetched
-  // candles immediately and restarted its interval — roughly two requests a
-  // second instead of one a minute. It only needs the resolved id.
-  const loadCandles = useCallback(async () => {
-    if (!resolvedMarketId || isRateLimited()) return;
-    try {
-      const next = await api.getCandles(resolvedMarketId, chartInterval);
-      setCandles(next);
-    } catch (err) {
-      if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
-      /* keep last snapshot */
-    }
-  }, [resolvedMarketId, chartInterval]);
-
+  const chartDataKey = `${resolvedMarketId ?? marketId}:${chartInterval}`;
   useEffect(() => {
+    if (!resolvedMarketId) return;
+    let active = true;
+    let inFlight = false;
+    setCandleSnapshot({ key: chartDataKey, candles: [], status: 'loading' });
+
+    const loadCandles = async () => {
+      if (!active || inFlight) return;
+      if (isRateLimited()) {
+        setCandleSnapshot((current) => ({
+          key: chartDataKey,
+          candles: current?.key === chartDataKey ? current.candles : [],
+          status: 'error',
+          error: 'rate-limited',
+        }));
+        return;
+      }
+      inFlight = true;
+      try {
+        const next = normalizeChartCandles(await api.getCandles(resolvedMarketId, chartInterval));
+        if (!active) return;
+        setCandleSnapshot({
+          key: chartDataKey,
+          candles: next,
+          status: next.length > 0 ? 'ready' : 'empty',
+        });
+      } catch (err) {
+        if (!active) return;
+        const rateLimited = isRateLimitError(err);
+        if (rateLimited) noteRateLimited(retryAfterSeconds(err));
+        setCandleSnapshot((current) => ({
+          key: chartDataKey,
+          candles: current?.key === chartDataKey ? current.candles : [],
+          status: 'error',
+          error: rateLimited ? 'rate-limited' : 'unavailable',
+        }));
+      } finally {
+        inFlight = false;
+      }
+    };
+
     void loadCandles();
     const fast = chartInterval === '1m' || chartInterval === '5m';
     const interval = setInterval(() => void loadCandles(), fast ? FAST_CANDLE_POLL_MS : CANDLE_POLL_MS);
-    return () => clearInterval(interval);
-  }, [loadCandles, chartInterval]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [resolvedMarketId, marketId, chartInterval, chartDataKey, candleRetry]);
+
+  const activeCandleSnapshot = candleSnapshot?.key === chartDataKey ? candleSnapshot : null;
+  const candles = activeCandleSnapshot?.candles ?? [];
 
   useEffect(() => {
     if (!marketId || depthFeedLive) return;
@@ -304,6 +336,9 @@ export default function TradePage() {
                   symbol={market.symbol}
                   interval={chartInterval}
                   onIntervalChange={handleIntervalChange}
+                  dataStatus={activeCandleSnapshot?.status ?? 'loading'}
+                  dataError={activeCandleSnapshot?.error ?? null}
+                  onRetry={() => setCandleRetry((retry) => retry + 1)}
                   onToggleFullscreen={toggleChartFullscreen}
                   isFullscreen={chartFullscreen}
                   lines={chartLineSet}
