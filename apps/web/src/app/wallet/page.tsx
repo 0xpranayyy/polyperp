@@ -318,7 +318,13 @@ export default function WalletPage() {
         )}
 
         <div className="mb-4">
-          <WalletBalance balance={wallet ? balance : null} parts={breakdown} />
+          <WalletBalance
+            balance={wallet ? balance : null}
+            parts={breakdown}
+            walletPusd={polymarketWallet ? (walletPusd.value != null ? Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)) : null) : undefined}
+            walletPusdLoading={!!polymarketWallet && walletPusd.value == null && !walletPusd.failed}
+            walletPusdFailed={walletPusd.failed}
+          />
         </div>
 
         {!fundingReady && (

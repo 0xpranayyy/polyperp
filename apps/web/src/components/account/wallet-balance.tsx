@@ -10,14 +10,38 @@ export interface BalancePart {
 }
 
 /** Account value with a segmented breakdown of where the collateral sits. Display only. */
-export function WalletBalance({ balance, parts }: { balance: number | null; parts: BalancePart[] }) {
+export function WalletBalance({
+  balance,
+  parts,
+  walletPusd,
+  walletPusdLoading = false,
+  walletPusdFailed = false,
+}: {
+  balance: number | null;
+  parts: BalancePart[];
+  /** pUSD held by the Polymarket wallet, separate from Perps account equity. */
+  walletPusd?: number | null;
+  walletPusdLoading?: boolean;
+  walletPusdFailed?: boolean;
+}) {
   const total = Math.max(balance ?? 0, 1e-9);
   const visible = parts.filter((p) => p.value > 0);
   return (
     <section aria-label="Balance" className="surface-card rounded-[var(--radius-panel)] border border-border px-5 py-6 sm:px-7 sm:py-7">
-      <div className="flex items-baseline justify-between gap-4">
-        <p className="text-sm text-text-muted">Account value</p>
-        <p className="text-xs text-text-dim">pUSD</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-sm text-text-muted">Perps account value</p>
+          <p className="text-xs text-text-dim">Perps portfolio equity · pUSD</p>
+        </div>
+        {walletPusd !== undefined && (
+          <div className="min-w-36 rounded-xl border border-border bg-white/[0.025] px-3 py-2 text-right">
+            <p className="text-xs text-text-muted">Wallet pUSD</p>
+            <p className="mt-0.5 text-sm font-medium tabular-nums text-white">
+              {walletPusdFailed ? 'Unavailable' : walletPusdLoading ? 'Checking…' : <Money value={walletPusd} />}
+            </p>
+            <p className="text-[11px] text-text-dim">On Polygon · outside Perps collateral</p>
+          </div>
+        )}
       </div>
       <Money value={balance} className="mt-1 block text-[2.6rem] font-semibold leading-none sm:text-[3.25rem]" />
 

@@ -196,9 +196,11 @@ export function parseStatus(json: unknown): { transactions: BridgeTransaction[];
 }
 
 /** GET /status/{bridgeAddress}: the newest page is enough to follow a transfer just started. */
-export async function getBridgeStatus(bridgeAddress: string, opts: { limit?: number; fetcher?: FetchLike } = {}) {
+export async function getBridgeStatus(bridgeAddress: string, opts: { limit?: number; cursor?: string | null; fetcher?: FetchLike } = {}) {
   const limit = Math.min(100, Math.max(1, opts.limit ?? 20));
-  const json = await call<unknown>(`/status/${encodeURIComponent(bridgeAddress)}?limit=${limit}`, {}, opts.fetcher);
+  const query = new URLSearchParams({ limit: String(limit) });
+  if (opts.cursor) query.set('cursor', opts.cursor);
+  const json = await call<unknown>(`/status/${encodeURIComponent(bridgeAddress)}?${query.toString()}`, {}, opts.fetcher);
   return wrapData(() => parseStatus(json));
 }
 

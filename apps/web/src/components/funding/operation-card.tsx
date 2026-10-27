@@ -35,10 +35,11 @@ function steps(op: FundingOp): { label: string; state: 'done' | 'active' | 'todo
 export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: FundingDeps; walletPusd: bigint | null }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const arrived = op.kind === 'deposit' && op.walletPusdBefore != null && walletPusd != null
-    ? walletPusd - BigInt(op.walletPusdBefore) : null;
-  const suggested = arrived && arrived > BigInt(0) ? floor2(fromBaseUnits(arrived, PUSD_DECIMALS))
-    : walletPusd != null ? floor2(fromBaseUnits(walletPusd, PUSD_DECIMALS)) : '';
+  const verifiedReceived = op.kind === 'deposit' && op.walletReceivedPusdBase ? BigInt(op.walletReceivedPusdBase) : null;
+  const availableForThisTransfer = verifiedReceived != null && walletPusd != null
+    ? (verifiedReceived < walletPusd ? verifiedReceived : walletPusd) : verifiedReceived;
+  const suggested = availableForThisTransfer && availableForThisTransfer > BigInt(0)
+    ? floor2(fromBaseUnits(availableForThisTransfer, PUSD_DECIMALS)) : '';
   const [perpsAmount, setPerpsAmount] = useState(suggested);
 
   const run = async (fn: () => Promise<unknown>, success?: string) => {
@@ -92,13 +93,19 @@ export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: F
         <span><span className="text-text-dim">Funds: </span>{op.needsCheck ? 'Unknown until checked.' : fundsLocation(op)}</span>
       </p>
       {op.bridgeStatus && !finished && <p className="mt-1 text-xs text-text-dim">Bridge status: {op.bridgeStatus.replace(/_/g, ' ').toLowerCase()}</p>}
+      {op.kind === 'deposit' && op.lastBridgeCheckAt != null && (
+        <p className="mt-1 text-xs text-text-dim">Last checked: {new Date(op.lastBridgeCheckAt).toLocaleTimeString()} {op.bridgeCheckError ? '· verification needs retry' : '· status refreshed'}</p>
+      )}
       {(op.error || note) && <p className="mt-2 text-xs text-amber-300">{note ?? op.error?.message}</p>}
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {sourceTx && (explorerTx(sourceChain, sourceTx)
           ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx(sourceChain, sourceTx)!} target="_blank" rel="noopener noreferrer">Source tx {short(sourceTx)}<ExternalLink aria-hidden="true" size={11} /></a>
           : <span className="text-text-muted">Source tx {short(sourceTx)}</span>)}
-        {op.bridgeTxHash && <span className="text-text-muted">Destination tx {short(op.bridgeTxHash)}</span>}
+        {op.bridgeTxHash && (explorerTx('137', op.bridgeTxHash)
+          ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.bridgeTxHash)!} target="_blank" rel="noopener noreferrer">Destination tx {short(op.bridgeTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
+          : <span className="text-text-muted">Destination tx {short(op.bridgeTxHash)}</span>)}
+        {op.kind === 'deposit' && op.walletReceivedPusdBase && <span className="text-text-muted">Verified pUSD receipt {fromBaseUnits(op.walletReceivedPusdBase, PUSD_DECIMALS)} pUSD</span>}
         {op.kind === 'deposit' && op.perpsTxHash && (
           <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.perpsTxHash) ?? '#'} target="_blank" rel="noopener noreferrer">Perps deposit {short(op.perpsTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
         )}
