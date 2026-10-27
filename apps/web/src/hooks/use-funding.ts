@@ -14,7 +14,7 @@ import {
   getQuote,
   getSupportedAssets,
 } from '@/lib/bridge/client';
-import { publicClientFor, readWalletPusd, type ConnectedEvmWallet } from '@/lib/bridge/evm';
+import { publicClientFor, readWalletPusd, verifyPusdReceipt, type ConnectedEvmWallet } from '@/lib/bridge/evm';
 import { polygon } from 'viem/chains';
 import { pollBridge, refreshPerpsDeposit, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
 import { isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
@@ -47,7 +47,7 @@ export function useFundingDeps(): FundingDeps {
           return { addresses: await createWithdrawalAddresses(r, { builderCode: await builder() }), sponsorshipGrant: null };
         },
         getQuote: (r) => getQuote(r),
-        getStatus: (a) => getBridgeStatus(a),
+        getStatus: (a, options) => getBridgeStatus(a, options),
       },
       perps: {
         deposit: async (amount) => {
@@ -65,6 +65,7 @@ export function useFundingDeps(): FundingDeps {
       },
       wallet: {
         readPusd: (w) => readWalletPusd(w),
+        verifyBridgeReceipt: (hash, wallet) => verifyPusdReceipt(hash, wallet),
         withdrawalPreflight: async (amountBase) => {
           const meta = getSessionMeta();
           if (meta.walletType === '3' && await walletSetupAvailable()) {

@@ -54,6 +54,14 @@ interface OpBase {
   matchedTx: string | null;
   /** Transactions already visible when a reusable QR address was opened. */
   baselineTxs?: string[];
+  /** False/absent means the baseline was paginated and may not cover older activity. */
+  baselineComplete?: boolean;
+  /** Polygon pUSD amount verified from the destination receipt's Transfer logs. */
+  walletReceivedPusdBase?: string | null;
+  /** Last time the bridge endpoint returned a successful status response. */
+  lastBridgeCheckAt?: number | null;
+  /** A status lookup failed; keep displaying stale/unknown instead of implying no funds arrived. */
+  bridgeCheckError?: boolean;
   error: { stage: string; message: string; where: string } | null;
 }
 
@@ -190,8 +198,12 @@ export function opsForWallet(ops: FundingOp[], wallet: string | null | undefined
 export const txIdentity = (t: BridgeTransaction) =>
   t.txHash ?? `${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:${t.createdTimeMs ?? 'detected'}`;
 
-/** Clock skew and bridge latency allowance when matching transfers to an operation. */
-const MATCH_WINDOW_MS = 10 * 60_000;
+/** Allow source/API clock skew, but do not impose an upper bound on a QR address left open. */
+const MATCH_CLOCK_SKEW_MS = 2 * 60_000;
+
+/** Stable fields available even while the bridge has not assigned a transaction hash. */
+export const txBaselineIdentity = (t: BridgeTransaction) =>
+  `${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:${t.toChainId}:${t.toTokenAddress.toLowerCase()}`;
 
 /**
  * The bridge transaction belonging to this operation, from the newest page of
@@ -201,23 +213,30 @@ const MATCH_WINDOW_MS = 10 * 60_000;
  * known — carry exactly that amount.
  */
 export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedByOthers: Set<string>): BridgeTransaction | null {
-  if (op.matchedTx) {
-    const same = txs.find((t) => txIdentity(t) === op.matchedTx
-      // A DEPOSIT_DETECTED entry gains a createdTimeMs later; follow it by chain + amount.
-      || (op.matchedTx!.endsWith(':detected') && op.matchedTx!.startsWith(`${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:`)));
-    if (same) return same;
-  }
   const fromChain = op.kind === 'deposit' ? op.source.chainId : '137';
   const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
   const token = op.kind === 'deposit' ? op.source.address : PUSD_ADDRESS;
-  const candidates = txs.filter((t) =>
-    t.fromChainId === fromChain
+  const toChain = op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId;
+  const toToken = op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address;
+  const routeMatches = (t: BridgeTransaction) => t.fromChainId === fromChain
     && t.fromTokenAddress.toLowerCase() === token.toLowerCase()
-    && t.toChainId === (op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId)
-    && t.toTokenAddress.toLowerCase() === (op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address).toLowerCase()
-    && !op.baselineTxs?.includes(txIdentity(t))
+    && t.toChainId === toChain
+    && t.toTokenAddress.toLowerCase() === toToken.toLowerCase()
+    && (!amount || t.fromAmountBaseUnit === amount);
+  if (op.matchedTx) {
+    const same = txs.find((t) => txIdentity(t) === op.matchedTx && routeMatches(t));
+    if (same) return same;
+  }
+  const candidates = txs.filter((t) =>
+    routeMatches(t)
+    && !(op.baselineTxs ?? []).some((identity) => identity === txIdentity(t) || identity === txBaselineIdentity(t))
     && !claimedByOthers.has(txIdentity(t))
-    && (t.createdTimeMs != null ? t.createdTimeMs >= op.createdAt - MATCH_WINDOW_MS : !!t.txHash)
+    // A timestamp alone is never enough: route, asset, recipient, baseline and
+    // (where known) exact amount must also match. No upper limit rejects a
+    // valid deposit just because its QR address remained open for a while.
+    && (t.createdTimeMs != null
+      ? t.createdTimeMs >= op.createdAt - MATCH_CLOCK_SKEW_MS
+      : !!t.txHash || (t.status === 'DEPOSIT_DETECTED' && op.baselineComplete === true))
     && (!amount || t.fromAmountBaseUnit === amount));
   // Several matching transfers are ambiguous; never assign someone else's receipt.
   return candidates.length === 1 ? candidates[0] : null;
@@ -246,8 +265,15 @@ export function quoteWorsened(reviewed: BridgeQuote, fresh: BridgeQuote): boolea
 /** Where the money is right now, in plain words, for each stage. */
 export function fundsLocation(op: FundingOp): string {
   if (op.kind === 'deposit') {
+    if (op.bridgeCheckError && op.bridgeStatus === 'COMPLETED' && !op.walletReceivedPusdBase) {
+      return 'The bridge reports completion, but the Polygon pUSD receipt is not verified yet. Do not send again.';
+    }
+    if (op.bridgeCheckError) return 'Transfer status could not be refreshed. The last result may be stale; do not send again.';
+    if (op.bridgeStatus && !op.matchedTx && (op.stage === 'awaiting-funds' || op.stage === 'bridging')) {
+      return 'A transfer is visible, but its unique receipt is still being verified. Do not send again.';
+    }
     switch (op.stage) {
-      case 'awaiting-funds': return op.sourceTxHash ? `Sent from your wallet on ${op.source.chainName}; waiting for the bridge to detect it.` : `Nothing received yet. Send ${op.source.symbol} on ${op.source.chainName} to the address shown.`;
+      case 'awaiting-funds': return op.sourceTxHash ? `Sent from your wallet on ${op.source.chainName}; waiting for the bridge to detect it. Do not resend.` : `Waiting for ${op.source.symbol} on ${op.source.chainName}. If you have already sent it, do not send again while we check.`;
       case 'bridging': return 'With the bridge, being converted to pUSD.';
       case 'in-wallet': return 'In your Polymarket wallet as pUSD. Move it to Perps to trade.';
       case 'perps-pending': return 'Sent from your Polymarket wallet to Perps; waiting for Perps to credit it.';
