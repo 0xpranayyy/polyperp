@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { clearDirectFundingAttempt, ensureExactAllowance, FundingOutcomeError, getDirectFundingAttempt, normalizeFundingError, pusdToBaseUnits, saveDirectFundingAttempt, validateWithdrawAmount } from './funding';
+import { assertFundingWallet, clearDirectFundingAttempt, ensureExactAllowance, FundingOutcomeError, FundingWalletMismatchError, getDirectFundingAttempt, normalizeFundingError, pusdToBaseUnits, saveDirectFundingAttempt, validateWithdrawAmount } from './funding';
 import { depositStatusToSettlement, withdrawalStatusToSettlement } from './adapters';
 
 describe('pusdToBaseUnits', () => {
@@ -30,6 +30,17 @@ describe('validateWithdrawAmount', () => {
 
   it('rejects amounts above it', () => {
     expect(() => validateWithdrawAmount(50.01, 50)).toThrow(/\$50\.00 is available to withdraw/);
+  });
+});
+
+describe('external funding wallet handoff', () => {
+  it('accepts the same official Polymarket wallet regardless of checksum casing', () => {
+    expect(() => assertFundingWallet('0x' + 'a'.repeat(40), '0x' + 'A'.repeat(40))).not.toThrow();
+  });
+
+  it('rejects a changed or unresolved account before the direct Perps deposit signs', () => {
+    expect(() => assertFundingWallet('0x' + 'a'.repeat(40), '0x' + 'b'.repeat(40))).toThrow(FundingWalletMismatchError);
+    expect(() => assertFundingWallet('0x' + 'a'.repeat(40), '')).toThrow(FundingWalletMismatchError);
   });
 });
 
