@@ -8,6 +8,7 @@ import {
   fromBaseUnits,
   groupByChain,
   isNativeEvmAsset,
+  isDirectPolymarketPusd,
   isValidAddressForFamily,
   parseBridgeAddresses,
   parseSupportedAssets,
@@ -64,6 +65,14 @@ describe('supported assets (live fixture, 2026-10-09)', () => {
     expect(isNativeEvmAsset({ chainId: '8453', address: '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE' })).toBe(true);
     expect(isNativeEvmAsset({ chainId: '137', address: '0x0000000000000000000000000000000000001010' })).toBe(true);
     expect(isNativeEvmAsset({ chainId: '8453', address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913' })).toBe(false);
+  });
+
+  it('routes only the official Polygon pUSD contract directly to the Polymarket wallet', () => {
+    const pusd = assets.find((a) => a.chainId === '137' && a.symbol === 'pUSD')!;
+    const usdc = assets.find((a) => a.chainId === '137' && a.symbol === 'USDC')!;
+    expect(isDirectPolymarketPusd(pusd)).toBe(true);
+    expect(isDirectPolymarketPusd({ ...pusd, chainId: '8453' })).toBe(false);
+    expect(isDirectPolymarketPusd(usdc)).toBe(false);
   });
 
   it('searches by chain, symbol or exact address', () => {

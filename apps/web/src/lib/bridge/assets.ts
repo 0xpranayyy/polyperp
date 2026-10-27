@@ -45,6 +45,11 @@ export const POLYGON_CHAIN_ID = '137';
 export const PUSD_ADDRESS = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
 export const PUSD_DECIMALS = 6;
 
+/** pUSD already on Polygon should go straight to the user's Polymarket wallet, not through a bridge address. */
+export function isDirectPolymarketPusd(asset: Pick<BridgeAsset, 'chainId' | 'address'>): boolean {
+  return asset.chainId === POLYGON_CHAIN_ID && asset.address.toLowerCase() === PUSD_ADDRESS.toLowerCase();
+}
+
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const NATIVE_SENTINEL = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
 const ZERO = '0x0000000000000000000000000000000000000000';

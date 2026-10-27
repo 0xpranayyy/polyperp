@@ -7,6 +7,7 @@ import { pushToast } from '@/lib/toast-store';
 import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import {
   fromBaseUnits,
+  isDirectPolymarketPusd,
   PUSD_DECIMALS,
   revalidateAsset,
   type BridgeAsset,
@@ -47,7 +48,15 @@ function tokenItems(chain: BridgeChain | undefined): SelectItem[] {
   }));
 }
 
-function TwoStages() {
+function TwoStages({ directPusd = false }: { directPusd?: boolean }) {
+  if (directPusd) {
+    return (
+      <ol className="mt-4 grid grid-cols-2 gap-2 text-[11.5px] text-text-muted">
+        <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">1. Send pUSD</span><br />straight to your Polymarket wallet on Polygon</li>
+        <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">2. Deposit to Perps</span><br />from the Polymarket wallet tab after it arrives</li>
+      </ol>
+    );
+  }
   return (
     <ol className="mt-4 grid grid-cols-3 gap-2 text-[11.5px] text-text-muted">
       <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">1. You send</span><br />the selected token</li>
@@ -58,7 +67,7 @@ function TwoStages() {
 }
 
 export function BridgeDeposit({
-  mode, chains, assetsRevalidate, polymarketWallet, deps, evmWallet, existing,
+  mode, chains, assetsRevalidate, polymarketWallet, deps, evmWallet, existing, refreshWalletPusd,
 }: {
   mode: 'qr' | 'connected';
   chains: BridgeChain[];
@@ -67,6 +76,7 @@ export function BridgeDeposit({
   deps: FundingDeps;
   evmWallet: ConnectedEvmWallet | null;
   existing: DepositOp[];
+  refreshWalletPusd: () => Promise<void>;
 }) {
   const usable = (c: BridgeChain) => !!c.family && (mode === 'qr' || (c.family === 'evm' && !!evmChainFor(c.chainId)));
   const [chainId, setChainId] = useState<string | null>(() => chains.find((c) => c.chainId === '8453' && usable(c))?.chainId ?? chains.find(usable)?.chainId ?? null);
@@ -77,8 +87,11 @@ export function BridgeDeposit({
     if (!chain.assets.some((a) => a.key === assetKey)) setAssetKey((chain.assets.find((a) => a.symbol === 'USDC') ?? chain.assets[0])?.key ?? null);
   }, [chain, assetKey]);
   const asset = chain?.assets.find((a) => a.key === assetKey) ?? null;
+  const directPusd = mode === 'qr' && asset != null && isDirectPolymarketPusd(asset);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [directAddressReady, setDirectAddressReady] = useState(false);
+  useEffect(() => { setDirectAddressReady(false); }, [assetKey, mode]);
 
   // ----- QR -----
   const qrOp = mode === 'qr' && asset ? existing.find((o) => o.method === 'qr' && o.source.chainId === asset.chainId && o.source.address === asset.address && o.stage === 'awaiting-funds') : undefined;
@@ -86,6 +99,10 @@ export function BridgeDeposit({
 
   const showAddress = async () => {
     if (!asset || !chain?.family) return;
+    if (directPusd) {
+      setDirectAddressReady(true);
+      return;
+    }
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
@@ -152,7 +169,7 @@ export function BridgeDeposit({
 
   const items = useMemo(() => chainItems(chains, mode), [chains, mode]);
   const tokens = useMemo(() => tokenItems(chain), [chain]);
-  const display = qrOp?.bridgeAddress ?? null;
+  const display = directPusd ? (directAddressReady ? polymarketWallet : null) : qrOp?.bridgeAddress ?? null;
 
   if (mode === 'connected' && !evmWallet) {
     return <p className="rounded-[var(--radius-control)] border border-white/[0.08] px-4 py-3 text-sm text-text-muted">Your connected wallet is not available for transfers right now. Use “Another wallet or exchange” to deposit by address.</p>;
@@ -166,7 +183,7 @@ export function BridgeDeposit({
       </div>
       {asset && (
         <p className="mt-2 flex justify-between text-xs text-text-dim">
-          <span>Bridge minimum ${asset.minUsd}</span>
+          <span>{directPusd ? 'Direct transfer · no bridge' : `Bridge minimum $${asset.minUsd}`}</span>
           <span>{asset.decimals} decimals</span>
         </p>
       )}
@@ -177,23 +194,35 @@ export function BridgeDeposit({
             <div className="flex flex-col items-center gap-4 rounded-[14px] border border-white/[0.08] bg-black/30 p-5 sm:flex-row sm:items-start">
               <QrCode value={display} label={`QR code for your ${chain.chainName} deposit address`} />
               <div className="min-w-0 flex-1">
-                <p className="text-xs text-text-muted">Your {chain.chainName} deposit address</p>
+                <p className="text-xs text-text-muted">{directPusd ? 'Your Polymarket wallet on Polygon' : `Your ${chain.chainName} bridge deposit address`}</p>
                 <p data-testid="deposit-address" className="mt-1.5 break-all font-mono text-[13px] leading-relaxed text-white">{display}</p>
                 <Button size="sm" variant="secondary" className="mt-3" onClick={() => void copy(display)} aria-label="Copy deposit address">
                   {copied ? <><Check aria-hidden="true" size={14} />Copied</> : <><Copy aria-hidden="true" size={14} />Copy address</>}
                 </Button>
                 <p className="mt-3 flex items-start gap-2 text-xs text-amber-200/90">
                   <AlertTriangle aria-hidden="true" size={13} className="mt-0.5 shrink-0" />
-                  Send only {asset.symbol} on {chain.chainName}, at least ${asset.minUsd} worth. Other tokens or networks can be lost.
+                  {directPusd
+                    ? 'Send only pUSD on Polygon to this address. This is your Polymarket wallet; no bridge or conversion is involved. The sending wallet pays Polygon gas in POL.'
+                    : `Send only ${asset.symbol} on ${chain.chainName}, at least $${asset.minUsd} worth. Other tokens or networks can be lost.`}
                 </p>
+                {directPusd && (
+                  <div className="mt-4 rounded-[10px] border border-white/[0.07] p-3">
+                    <p className="text-xs text-text-muted">After the Polygon transfer confirms</p>
+                    <p className="mt-1 text-xs text-white/80">Refresh this balance, then choose “Polymarket wallet” above and deposit the pUSD to Perps.</p>
+                    <Button size="sm" variant="secondary" className="mt-3" loading={busy} onClick={() => void (async () => {
+                      setBusy(true);
+                      try { await refreshWalletPusd(); } finally { setBusy(false); }
+                    })()}>Refresh wallet balance</Button>
+                  </div>
+                )}
               </div>
             </div>
-            <TwoStages />
+            <TwoStages directPusd={directPusd} />
           </div>
         ) : (
           <>
-            <TwoStages />
-            <Button className="mt-5 w-full" size="lg" loading={busy} onClick={() => void showAddress()}>Show deposit address</Button>
+            <TwoStages directPusd={directPusd} />
+            <Button className="mt-5 w-full" size="lg" loading={busy} onClick={() => void showAddress()}>{directPusd ? 'Show Polymarket wallet address' : 'Show deposit address'}</Button>
           </>
         )
       )}

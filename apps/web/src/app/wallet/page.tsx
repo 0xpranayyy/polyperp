@@ -124,6 +124,7 @@ export default function WalletPage() {
   const [retryAction, setRetryAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [uncertainAction, setUncertainAction] = useState<'deposit' | 'withdraw' | null>(null);
   const [ledgerLoading, setLedgerLoading] = useState(true);
+  const [walletPusdRefreshVersion, setWalletPusdRefreshVersion] = useState(0);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
   const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr' | 'card'>('wallet');
@@ -168,8 +169,12 @@ export default function WalletPage() {
   }, [account.token, account.canTrade]);
 
   const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
-  const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
+  const walletPusd = useWalletPusd(polymarketWallet, `${walletPusdRefreshVersion}:${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
   const refreshPerpsFunding = useCallback(async () => {
+    await Promise.all([refresh(), loadLedger()]);
+  }, [refresh, loadLedger]);
+  const refreshWalletPusd = useCallback(async () => {
+    setWalletPusdRefreshVersion((version) => version + 1);
     await Promise.all([refresh(), loadLedger()]);
   }, [refresh, loadLedger]);
 
@@ -368,7 +373,8 @@ export default function WalletPage() {
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
                   : <BridgeDeposit key={depositMethod} mode={depositMethod} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
                       polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
-                      existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
+                      existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')}
+                      refreshWalletPusd={refreshWalletPusd} />
                 ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={MIN_DEPOSIT_PUSD} suffix="pUSD"
                   value={depositAmt} onChange={(e) => setDepositAmt(e.target.value)}

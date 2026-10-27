@@ -6,7 +6,7 @@ import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { pushToast } from '@/lib/toast-store';
 import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
-import { fromBaseUnits, PUSD_DECIMALS } from '@/lib/bridge/assets';
+import { fromBaseUnits, isDirectPolymarketPusd, PUSD_DECIMALS } from '@/lib/bridge/assets';
 import { BRIDGE_SUPPORT_URL, DEPOSIT_RECOVERY_URL } from '@/lib/bridge/client';
 import { explorerTx } from '@/lib/bridge/evm';
 import { continueWithdraw, FlowError, moveDepositToPerps, reconcile, type FundingDeps } from '@/lib/bridge/flows';
@@ -98,6 +98,11 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
           : finished ? <Check aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-green" /> : null}
         <span><span className="text-text-dim">Funds: </span>{op.needsCheck ? 'Unknown until checked.' : fundsLocation(op)}</span>
       </p>
+      {op.kind === 'deposit' && op.stage === 'awaiting-funds' && isDirectPolymarketPusd(op.source) && (
+        <p className="mt-2 rounded-lg border border-amber-300/15 bg-amber-300/[0.04] px-3 py-2 text-xs text-amber-100/80">
+          This operation uses a bridge address, not your Polymarket wallet address. Do not send pUSD again here. For a new Polygon pUSD transfer, use the direct Polymarket wallet address in the deposit form.
+        </p>
+      )}
       {op.bridgeStatus && !finished && <p className="mt-1 text-xs text-text-dim">Bridge status: {op.bridgeStatus.replace(/_/g, ' ').toLowerCase()}</p>}
       {op.kind === 'deposit' && op.lastBridgeCheckAt != null && (
         <p className="mt-1 text-xs text-text-dim">Last checked: {new Date(op.lastBridgeCheckAt).toLocaleTimeString()} {op.bridgeCheckError ? '· verification needs retry' : '· status refreshed'}</p>
