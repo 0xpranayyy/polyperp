@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
@@ -32,9 +32,15 @@ function steps(op: FundingOp): { label: string; state: 'done' | 'active' | 'todo
   }));
 }
 
-export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: FundingDeps; walletPusd: bigint | null }) {
+export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: FundingOp; deps: FundingDeps; walletPusd: bigint | null; onPerpsUpdate?: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const previousStage = useRef(op.stage);
+  useEffect(() => {
+    const wasPending = previousStage.current === 'perps-pending';
+    previousStage.current = op.stage;
+    if (op.kind === 'deposit' && wasPending && op.stage === 'credited') void onPerpsUpdate?.();
+  }, [op.kind, op.stage, onPerpsUpdate]);
   const verifiedReceived = op.kind === 'deposit' && op.walletReceivedPusdBase ? BigInt(op.walletReceivedPusdBase) : null;
   const availableForThisTransfer = verifiedReceived != null && walletPusd != null
     ? (verifiedReceived < walletPusd ? verifiedReceived : walletPusd) : verifiedReceived;
@@ -129,7 +135,10 @@ export function OperationCard({ op, deps, walletPusd }: { op: FundingOp; deps: F
                 aria-invalid={perpsAmount !== '' && !(Number(perpsAmount) >= MIN_DEPOSIT_PUSD)} />
             </div>
             <Button size="sm" loading={busy} disabled={!!op.action || !(Number(perpsAmount) >= MIN_DEPOSIT_PUSD)}
-              onClick={() => void run(() => moveDepositToPerps(deps, op.id, Number(perpsAmount)), 'Deposit sent to Perps')}>
+              onClick={() => void run(async () => {
+                await moveDepositToPerps(deps, op.id, Number(perpsAmount));
+                await onPerpsUpdate?.();
+              }, 'Deposit sent to Perps')}>
               Move to Perps
             </Button>
             {Number(perpsAmount) > 0 && Number(perpsAmount) < MIN_DEPOSIT_PUSD && (

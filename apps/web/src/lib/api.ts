@@ -41,6 +41,7 @@ import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } f
 import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   FundingOutcomeError,
+  assertFundingWallet,
   clearDirectFundingAttempt,
   getDirectFundingAttempt,
   normalizeFundingError,
@@ -975,13 +976,14 @@ export const api = {
     logAudit('margin.update', `${amount > 0 ? '+' : ''}${amount} pUSD isolated margin on ${market.symbol}`, { ok: true });
   },
 
-  deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+  deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string) => {
     assertBetaClientAction('new-risk');
     const session = requireSession();
     // Gasless through the funding client for Deposit Wallet accounts; otherwise
     // the trading client (own-wallet accounts pay Polygon gas).
     const funding = await getFundingClientForActiveAccount().catch(() => null);
     const client = funding ?? requireSecureClient();
+    if (expectedPolymarketWallet) assertFundingWallet(expectedPolymarketWallet, String(client.account.wallet));
 
     try {
       validateDepositAmount(amount);

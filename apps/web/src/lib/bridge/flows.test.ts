@@ -20,7 +20,7 @@ import {
   type FundingDeps,
 } from './flows';
 import { deserialize, type DepositOp, type FundingOp, type OpAction, type WithdrawOp } from './ops';
-import { validateDepositAmount } from '@/lib/polymarket/funding';
+import { FundingWalletMismatchError, validateDepositAmount } from '@/lib/polymarket/funding';
 import { setBetaClientStatus } from '@/lib/beta-client';
 
 const assets = parseSupportedAssets(liveAssets);
@@ -89,8 +89,8 @@ function harness(): Harness {
       async getStatus(a) { calls.push(`status:${a}`); return { transactions: state.status, nextCursor: state.statusNextCursor }; },
     },
     perps: {
-      async deposit(amount) {
-        calls.push(`perps-deposit:${amount}`);
+      async deposit(polymarketWallet, amount) {
+        calls.push(`perps-deposit:${polymarketWallet}:${amount}`);
         validateDepositAmount(amount); // the real 10 pUSD Perps minimum
         if (state.depositResult === 'reject') throw rejection();
         if (state.depositResult === 'error') throw new Error('relayer timeout');
@@ -176,6 +176,7 @@ describe('deposit from another wallet or exchange (QR)', () => {
 
     const credited = await moveDepositToPerps(h.deps, op.id, 24.9);
     expect(credited.stage).toBe('credited');
+    expect(h.calls).toContain(`perps-deposit:${WALLET}:24.9`);
     await expect(moveDepositToPerps(h.deps, op.id, 24.9)).rejects.toMatchObject({ code: 'busy' });
     expect(h.calls.filter((c) => c.startsWith('perps-deposit'))).toHaveLength(1);
   });
@@ -573,11 +574,37 @@ describe('funding recovery regressions', () => {
     expect(h.calls.some((c) => c.startsWith('perps-deposit'))).toBe(false);
   });
 
+  it('does not start another external handoff while this wallet has an unresolved Perps deposit', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.walletPusd = pusd(50);
+    h.deps.ops.update(op.id, { stage: 'in-wallet', walletReceivedPusdBase: pusd(25).toString() });
+    h.deps.ops.add({ ...op, id: 'existing-pending', stage: 'perps-pending', perpsAmount: '25', perpsTxHash: '0xexisting' });
+
+    await expect(moveDepositToPerps(h.deps, op.id, 25)).rejects.toMatchObject({ code: 'needs-check' });
+    expect(h.calls.some((c) => c.startsWith('perps-deposit'))).toBe(false);
+  });
+
+  it('leaves verified pUSD in the receiving wallet if the active Perps account changed', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.walletPusd = pusd(25);
+    h.deps.ops.update(op.id, { stage: 'in-wallet', walletReceivedPusdBase: pusd(25).toString() });
+    h.deps.perps.deposit = async () => { throw new FundingWalletMismatchError(); };
+
+    await expect(moveDepositToPerps(h.deps, op.id, 25)).rejects.toMatchObject({ code: 'account-mismatch' });
+    const saved = h.ops.get(op.id) as DepositOp;
+    expect(saved.stage).toBe('in-wallet');
+    expect(saved.needsCheck).toBe(false);
+    expect(saved.action).toBeNull();
+    expect(saved.error?.where).toMatch(/remains in the Polymarket wallet/i);
+  });
+
   it('persists deposit amount before submission and preserves its interrupted step', async () => {
     const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
     h.state.walletPusd = pusd(25);
     h.deps.ops.update(op.id, { stage: 'in-wallet', walletReceivedPusdBase: pusd(25).toString() });
-    h.deps.perps.deposit = async () => {
+    h.deps.perps.deposit = async (polymarketWallet, amount) => {
+      expect(polymarketWallet).toBe(WALLET);
+      expect(amount).toBe(25);
       const saved = h.ops.get(op.id)!;
       expect((saved as DepositOp).perpsAmount).toBe('25');
       const [loaded] = deserialize(JSON.stringify([saved]));

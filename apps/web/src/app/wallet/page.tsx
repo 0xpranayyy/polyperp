@@ -130,7 +130,6 @@ export default function WalletPage() {
   const [withdrawDest, setWithdrawDest] = useState<'wallet' | 'external'>('wallet');
   const polymarketWallet = usePolymarketWallet();
   const fundingDeps = useFundingDeps();
-  const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
   const bridgeAssets = useBridgeAssets();
   const evmWallet = useConnectedEvmWallet();
   // New users without a Polymarket Deposit Wallet trade as their own wallet (see
@@ -143,7 +142,6 @@ export default function WalletPage() {
   // for it (see getFundingClientForActiveAccount); own-wallet accounts pay gas.
   const gasless = setupAvailable && !!polymarketWallet && !selfCustodyAccount;
   const pol = usePolBalance(selfCustodyAccount && !gasless ? polymarketWallet : null, ledger.length);
-  const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
 
   const fundingReady = !!token && canTrade;
 
@@ -168,6 +166,12 @@ export default function WalletPage() {
       setLedgerLoading(false);
     }
   }, [account.token, account.canTrade]);
+
+  const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
+  const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
+  const refreshPerpsFunding = useCallback(async () => {
+    await Promise.all([refresh(), loadLedger()]);
+  }, [refresh, loadLedger]);
 
   useEffect(() => {
     if (!account.token || !account.canTrade) return;
@@ -437,7 +441,7 @@ export default function WalletPage() {
           <Card className="mb-4 !p-0">
             <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">Transfers in progress</h2>
             <ul className="space-y-3 p-3">
-              {fundingOps.map((op) => <OperationCard key={op.id} op={op} deps={fundingDeps} walletPusd={walletPusd.value} />)}
+              {fundingOps.map((op) => <OperationCard key={op.id} op={op} deps={fundingDeps} walletPusd={walletPusd.value} onPerpsUpdate={refreshPerpsFunding} />)}
             </ul>
           </Card>
         )}

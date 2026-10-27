@@ -109,6 +109,19 @@ export class FundingOutcomeError extends Error {
   }
 }
 
+/** Prevent an externally funded operation from signing on a different active Polymarket account. */
+export class FundingWalletMismatchError extends Error {
+  constructor() {
+    super('The active Polymarket wallet changed. No Perps deposit was started; switch back to the wallet that received these funds.');
+    this.name = 'FundingWalletMismatchError';
+  }
+}
+
+export function assertFundingWallet(expected: string, actual: string) {
+  if (!/^0x[0-9a-f]{40}$/i.test(expected) || !/^0x[0-9a-f]{40}$/i.test(actual)
+    || expected.toLowerCase() !== actual.toLowerCase()) throw new FundingWalletMismatchError();
+}
+
 export function validateDepositAmount(amount: number) {
   if (!(amount >= MIN_DEPOSIT_PUSD)) {
     throw new TradingError(`Minimum Perps deposit is ${MIN_DEPOSIT_PUSD} pUSD`, 'VALIDATION');

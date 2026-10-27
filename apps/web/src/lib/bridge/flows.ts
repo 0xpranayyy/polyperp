@@ -17,7 +17,7 @@ import {
   type BridgeAsset,
 } from './assets';
 import type { BridgeQuote, BridgeTransaction, QuoteRequest } from './client';
-import { validateDepositAmount } from '@/lib/polymarket/funding';
+import { FundingWalletMismatchError, validateDepositAmount } from '@/lib/polymarket/funding';
 import { assertBetaClientAction } from '@/lib/beta-client';
 import {
   depositStageFromBridge,
@@ -43,7 +43,7 @@ export interface FundingDeps {
   };
   perps: {
     /** Approvals + depositToPerps + wait for credit (the existing direct-wallet deposit). */
-    deposit(amount: number): Promise<{ settled: boolean; transactionHash: string | null }>;
+    deposit(polymarketWallet: string, amount: number): Promise<{ settled: boolean; transactionHash: string | null }>;
     /** withdrawFromPerps + track by id. */
     withdraw(amount: number): Promise<{ settled: boolean; withdrawalId: string }>;
     depositStatus(hash: string): Promise<'confirmed' | 'pending' | 'removed' | 'unknown'>;
@@ -74,7 +74,7 @@ export interface FundingDeps {
 export class FlowError extends Error {
   constructor(message: string, readonly code:
     | 'invalid' | 'below-minimum' | 'unsupported' | 'busy' | 'needs-check' | 'rejected'
-    | 'not-arrived' | 'quote-changed' | 'insufficient' | 'failed') {
+    | 'not-arrived' | 'quote-changed' | 'insufficient' | 'account-mismatch' | 'failed') {
     super(message);
     this.name = 'FlowError';
   }
@@ -302,12 +302,28 @@ export async function moveDepositToPerps(deps: FundingDeps, id: string, amount: 
   if (toBaseUnits(String(amount), PUSD_DECIMALS) > currentPusd) {
     throw new FlowError('The Polymarket wallet no longer has this much pUSD available. Refresh the balance before continuing.', 'insufficient');
   }
+  const hasOtherPendingDeposit = deps.ops.all().some((other) => other.id !== id
+    && other.kind === 'deposit'
+    && other.polymarketWallet.toLowerCase() === op.polymarketWallet.toLowerCase()
+    && (other.stage === 'perps-pending'
+      || other.action?.name === 'perps-deposit'
+      || (other.needsCheck && other.error?.stage === 'perps-deposit')));
+  if (hasOtherPendingDeposit) {
+    throw new FlowError('Another Perps deposit for this Polymarket wallet is still unresolved. Check its status before moving more funds.', 'needs-check');
+  }
   if (!deps.ops.begin(id, 'perps-deposit')) throw new FlowError('Already moving this deposit to Perps.', 'busy');
   deps.ops.update(id, { perpsAmount: String(amount) });
   try {
-    const res = await deps.perps.deposit(amount);
+    // Pass the account identity captured by the verified bridge operation all
+    // the way to the existing direct-deposit adapter. The adapter must compare
+    // it with the active secure client immediately before any wallet prompt.
+    const res = await deps.perps.deposit(op.polymarketWallet, amount);
     deps.ops.end(id, { stage: res.settled ? 'credited' : 'perps-pending', perpsAmount: String(amount), perpsTxHash: res.transactionHash });
   } catch (e) {
+    if (e instanceof FundingWalletMismatchError) {
+      deps.ops.end(id, { error: { stage: 'perps-deposit', message: e.message, where: 'The verified pUSD remains in the Polymarket wallet that received it.' } });
+      throw new FlowError(e.message, 'account-mismatch');
+    }
     if (isUserRejection(e)) {
       deps.ops.end(id, { error: { stage: 'perps-deposit', message: 'You cancelled the Perps deposit. Your pUSD is still in your Polymarket wallet.', where: 'In your Polymarket wallet as pUSD.' } });
       throw new FlowError('You cancelled the Perps deposit. Your pUSD is still in your Polymarket wallet.', 'rejected');

@@ -50,8 +50,8 @@ export function useFundingDeps(): FundingDeps {
         getStatus: (a, options) => getBridgeStatus(a, options),
       },
       perps: {
-        deposit: async (amount) => {
-          const r = await api.deposit(token ?? '', amount);
+        deposit: async (expectedWallet, amount) => {
+          const r = await api.deposit(token ?? '', amount, undefined, expectedWallet);
           return { settled: r.settled, transactionHash: r.transactionHash ?? null };
         },
         withdraw: async (amount) => {
