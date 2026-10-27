@@ -26,6 +26,7 @@ import { setBetaClientStatus } from '@/lib/beta-client';
 const assets = parseSupportedAssets(liveAssets);
 const find = (chainId: string, symbol: string) => assets.find((a) => a.chainId === chainId && a.symbol === symbol)!;
 const USDC_BASE = find('8453', 'USDC');
+const USDC_POLYGON = find('137', 'USDC');
 const USDC_SOL = find('1151111081099710', 'USDC');
 const USDT_TRON = find('728126428', 'USDT');
 
@@ -194,10 +195,50 @@ describe('deposit from another wallet or exchange (QR)', () => {
   it('does not mistake a pre-existing detection that later completes for a new deposit', async () => {
     h.state.status = [tx({ status: 'DEPOSIT_DETECTED' })];
     const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
-    h.state.status = [tx({ status: 'COMPLETED', txHash: '0xold-transfer' })];
+    // Once the bridge exposes its timestamp, this is demonstrably older than
+    // the new operation and must remain excluded even though its status changed.
+    h.state.status = [tx({ status: 'COMPLETED', txHash: '0xold-transfer', createdTimeMs: h.state.t - 5 * 60_000 })];
     const polled = await pollBridge(h.deps, op.id) as DepositOp;
     expect(polled.stage).toBe('awaiting-funds');
     expect(polled.walletReceivedPusdBase).toBeNull();
+  });
+
+  it('does not auto-attribute a baseline detection that gains a tx hash but still has no creation time', async () => {
+    h.state.status = [tx({
+      fromChainId: '137', fromTokenAddress: USDC_POLYGON.address,
+      status: 'DEPOSIT_DETECTED',
+    })];
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_POLYGON, family: 'evm' });
+    h.state.status = [tx({
+      fromChainId: '137', fromTokenAddress: USDC_POLYGON.address,
+      status: 'COMPLETED', txHash: '0xambiguous-old-row',
+    })];
+
+    const polled = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(polled.stage).toBe('awaiting-funds');
+    expect(polled.walletReceivedPusdBase).toBeNull();
+  });
+
+  it('recognizes a new Polygon USDC deposit when an older deposit had the same route and amount', async () => {
+    const prior = tx({
+      fromChainId: '137', fromTokenAddress: USDC_POLYGON.address,
+      status: 'COMPLETED', txHash: '0xprior-deposit', createdTimeMs: h.state.t - 5 * 60_000,
+    });
+    h.state.status = [prior];
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_POLYGON, family: 'evm' });
+
+    // Same source, token, and amount; only the bridge's stable identity and
+    // timestamp distinguish this valid new transfer from the baseline record.
+    h.state.status = [tx({
+      fromChainId: '137', fromTokenAddress: USDC_POLYGON.address,
+      status: 'COMPLETED', txHash: '0xnew-deposit', createdTimeMs: h.state.t + 1_000,
+    })];
+    h.state.walletPusd = pusd(25);
+
+    const recovered = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(recovered.stage).toBe('in-wallet');
+    expect(recovered.bridgeTxHash).toBe('0xnew-deposit');
+    expect(recovered.walletReceivedPusdBase).toBe(pusd(24.9).toString());
   });
 
   it('does not attribute an unkeyed detection when history baseline is incomplete', async () => {
