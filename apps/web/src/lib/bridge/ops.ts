@@ -206,6 +206,19 @@ export const txBaselineIdentity = (t: BridgeTransaction) =>
   `${t.fromChainId}:${t.fromTokenAddress.toLowerCase()}:${t.fromAmountBaseUnit}:${t.toChainId}:${t.toTokenAddress.toLowerCase()}`;
 
 /**
+ * A route+amount fingerprint is ambiguous: later deposits can have that exact
+ * same route and amount. Once the bridge supplies a creation time, use it to
+ * distinguish activity before/after this operation. Without a timestamp, keep
+ * an unkeyed baseline match conservative: a destination hash alone cannot tell
+ * whether this is a new transfer or an old DEPOSIT_DETECTED row that advanced.
+ */
+export function wasInBridgeBaseline(op: FundingOp, tx: BridgeTransaction): boolean {
+  const baseline = op.baselineTxs ?? [];
+  if (baseline.includes(txIdentity(tx))) return true;
+  return tx.createdTimeMs == null && baseline.includes(txBaselineIdentity(tx));
+}
+
+/**
  * The bridge transaction belonging to this operation, from the newest page of
  * /status. A deposit bridge address is reused for every deposit to the wallet,
  * so a match must come from the operation's source chain, start after the
@@ -229,7 +242,7 @@ export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedBy
   }
   const candidates = txs.filter((t) =>
     routeMatches(t)
-    && !(op.baselineTxs ?? []).some((identity) => identity === txIdentity(t) || identity === txBaselineIdentity(t))
+    && !wasInBridgeBaseline(op, t)
     && !claimedByOthers.has(txIdentity(t))
     // A timestamp alone is never enough: route, asset, recipient, baseline and
     // (where known) exact amount must also match. No upper limit rejects a

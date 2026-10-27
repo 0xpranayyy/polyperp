@@ -27,6 +27,7 @@ import {
   QUOTE_MAX_AGE_MS,
   txBaselineIdentity,
   txIdentity,
+  wasInBridgeBaseline,
   type DepositOp,
   type FundingOp,
   type OpAction,
@@ -211,7 +212,7 @@ export async function pollBridge(deps: FundingDeps, id: string): Promise<Funding
       const toToken = op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address;
       return t.fromChainId === fromChain && t.fromTokenAddress.toLowerCase() === fromToken.toLowerCase()
         && t.toChainId === toChain && t.toTokenAddress.toLowerCase() === toToken.toLowerCase()
-        && !(op.baselineTxs ?? []).some((key) => key === txIdentity(t) || key === txBaselineIdentity(t))
+        && !wasInBridgeBaseline(op, t)
         && (!amount || amount === t.fromAmountBaseUnit);
     });
     return deps.ops.update(op.id, {
