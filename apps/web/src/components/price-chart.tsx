@@ -16,6 +16,7 @@ import {
 } from 'lightweight-charts';
 import { bollinger, ema, macd, rsi, sma, snapTime, type Point } from '@/lib/indicators';
 import { notifyPrefsChanged } from '@/lib/cloud-sync';
+import type { ChartDataStatus } from '@/lib/chart-data';
 import type { Candle } from '@polyperp/shared';
 import type { ChartLine } from '@/lib/trading-tools';
 
@@ -88,6 +89,9 @@ export function PriceChart({
   symbol,
   interval,
   onIntervalChange,
+  dataStatus = 'ready',
+  dataError = null,
+  onRetry,
   onToggleFullscreen,
   isFullscreen = false,
   lines = [],
@@ -96,6 +100,9 @@ export function PriceChart({
   symbol: string;
   interval: ChartInterval;
   onIntervalChange: (interval: ChartInterval) => void;
+  dataStatus?: ChartDataStatus;
+  dataError?: 'rate-limited' | 'unavailable' | null;
+  onRetry?: () => void;
   onToggleFullscreen?: () => void;
   isFullscreen?: boolean;
   compact?: boolean;
@@ -166,8 +173,8 @@ export function PriceChart({
       },
       rightPriceScale: { borderColor: '#1a1a1a' },
       timeScale: { borderColor: '#1a1a1a', timeVisible: true, secondsVisible: false },
-      width: el.clientWidth,
-      height: el.clientHeight || 320,
+      width: Math.max(1, el.clientWidth),
+      height: Math.max(1, el.clientHeight),
     });
 
     const series = chart.addCandlestickSeries({
@@ -288,10 +295,12 @@ export function PriceChart({
 
     const ro = new ResizeObserver(() => {
       if (!chartRef.current || !el) return;
-      chartRef.current.applyOptions({
-        width: el.clientWidth,
-        height: el.clientHeight,
-      });
+      const width = el.clientWidth;
+      const height = el.clientHeight;
+      // Hidden/collapsed parents can report zero while tabs or responsive
+      // layouts settle. Keep the last valid chart size until it is measurable.
+      if (width <= 0 || height <= 0) return;
+      chartRef.current.applyOptions({ width, height });
     });
     ro.observe(el);
 
@@ -450,7 +459,7 @@ export function PriceChart({
   const last = candles[candles.length - 1];
   const prev = candles[candles.length - 2];
   const change = last && prev ? last.close - prev.close : 0;
-  const showLoader = !hasData && candles.length === 0;
+  const showLoader = dataStatus === 'loading' && candles.length === 0;
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -531,7 +540,30 @@ export function PriceChart({
       <div className={clsx('relative flex-1 min-h-0', tool && 'cursor-crosshair')}>
         {showLoader && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
-            <Spinner size="md" />
+            <div className="flex flex-col items-center gap-2 text-center">
+              <Spinner size="md" />
+              <span className="text-xs text-text-muted">Loading market candles…</span>
+            </div>
+          </div>
+        )}
+        {dataStatus === 'empty' && candles.length === 0 && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface px-4 text-center text-xs text-text-muted" role="status">
+            No candle history is available for this market and timeframe.
+          </div>
+        )}
+        {dataStatus === 'error' && candles.length === 0 && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface px-4 text-center" role="alert">
+            <p className="text-sm font-medium text-white">Chart data is temporarily unavailable</p>
+            <p className="max-w-sm text-xs text-text-muted">
+              {dataError === 'rate-limited' ? 'Market data is rate limited. Try again shortly.' : 'The market data request failed. Your trading account and open orders are unaffected.'}
+            </p>
+            {onRetry && <button type="button" onClick={onRetry} className="mt-1 rounded-md border border-border px-3 py-1.5 text-xs text-white hover:bg-white/[0.06] focus-ring">Retry chart data</button>}
+          </div>
+        )}
+        {dataStatus === 'error' && candles.length > 0 && (
+          <div className="absolute right-2 top-2 z-10 flex items-center gap-2 rounded-md border border-amber-300/20 bg-black/80 px-2 py-1 text-[10px] text-amber-100" role="status">
+            Showing last candles · refresh failed
+            {onRetry && <button type="button" onClick={onRetry} className="underline underline-offset-2 focus-ring">Retry</button>}
           </div>
         )}
         <div ref={containerRef} className="absolute inset-0" />
