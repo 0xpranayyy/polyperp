@@ -208,3 +208,8 @@ Mode badalne se pehle login, invite redemption, expired/disabled/exhausted codes
 - PerpsX order browser se seedha Polymarket ko jaata hai. Gate PerpsX pages aur APIs ko control karta hai; Polymarket account revoke nahi karta, dusri apps ko block nahi kar sakta, aur direct Polymarket interaction rokne ki guarantee nahi deta.
 - Landing, docs, status aur health public rehte hain. Existing Rewards join/points/referrals alag hain. Email verification/unsubscribe callbacks chal sakte hain; email settings aur account sync protected hain.
 - Waitlist nahi hai. Tester admit karne ka tareeqa: private invite code banao aur selected user ko bhejo. Public signup ya public invite distribution alag launch decision hai.
+# Blog publishing
+
+Operators manage editorial content at `/studio`; public articles are served at `/blog`. Blog records and append-only change snapshots use the existing Neon database through additive schema migration 15. Drafts and scheduled content are excluded from public pages and the sitemap until their UTC publication time. Do not delete blog history rows or manually publish by direct SQL.
+
+Article images require the optional dedicated R2 media configuration documented in `PRODUCTION-ENV.md`. If uploads report media not configured, text publishing remains available; configure the separate bucket and scoped token before enabling uploads. Do not reuse backup bucket settings. The app server proxies uploads after operator authorization, validates MIME signature, and enforces a 4 MB limit.

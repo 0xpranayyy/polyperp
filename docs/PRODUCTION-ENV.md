@@ -110,6 +110,21 @@ Vercel sets `VERCEL`, `VERCEL_ENV`, `VERCEL_REGION`, `VERCEL_GIT_COMMIT_SHA`, `V
 | `BACKUPS_ENABLED` | Variable | `true` to run the daily database backup and the monthly restore drill |
 | `BACKUP_DATABASE_URL` | Secret | The read-only `backup_reader` role, **direct** (not pooled) connection |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Secret | Cloudflare R2 token limited to the backup bucket (Object Read & Write) |
+
+### Blog article media (optional)
+
+The `/studio` article image uploader uses a separate Cloudflare R2 bucket and token. It never reads the backup variables above. Create a dedicated bucket and a token restricted to that bucket, enable public reads only through the selected media domain, then configure these web-project variables:
+
+| Variable | Secret? | Purpose |
+| --- | --- | --- |
+| `R2_MEDIA_ACCOUNT_ID` | No | Cloudflare account identifier for the article-media bucket |
+| `R2_MEDIA_ACCESS_KEY_ID` | Yes | Bucket-scoped article-media write credential |
+| `R2_MEDIA_SECRET_ACCESS_KEY` | Yes | Secret for that dedicated write credential |
+| `R2_MEDIA_BUCKET` | No | Dedicated article-media bucket name |
+| `R2_MEDIA_PUBLIC_BASE_URL` | No | HTTPS public media domain/base path; no query string |
+| `NEXT_PUBLIC_R2_MEDIA_PUBLIC_BASE_URL` | No | Same public base URL, used by the studio preview renderer |
+
+Keep these unset until the dedicated bucket and domain are ready. Text-only articles remain available; image uploads fail clearly. The uploader is proxied through the operator-authenticated application, accepts PNG/JPEG/WebP only, validates file signatures, and caps uploads at 4 MB. Never point it at the database-backup bucket or reuse backup credentials.
 | `BACKUP_PG_MAJOR` | Variable | Postgres major version of the Neon database, default `17` |
 | Branch protection on `master` | Setting | Pull request, passing CI, no force pushes (needs GitHub Pro/Team for private repos) |
 

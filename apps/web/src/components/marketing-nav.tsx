@@ -24,6 +24,7 @@ const PRIMARY_LINKS = [
 ];
 
 const LEARN_LINKS = [
+  { href: '/blog', label: 'Blog', desc: 'Product updates, guides and engineering notes', icon: BookOpen },
   { href: '/docs', label: 'Documentation', desc: 'Guides, mechanics and reference', icon: BookOpen },
   { href: '#features', label: 'Features', desc: 'Order types, risk tools and the terminal', icon: Sparkles },
   { href: '#faq', label: 'FAQ', desc: 'Funding, margin, wallets and sessions', icon: HelpCircle },
