@@ -99,15 +99,18 @@ export interface BuilderFeeState {
   active: BuilderFeeSettings | null;
   /** Why the fee is off, for the team dashboard. Null when active. */
   off: BuilderFeeOff | null;
+  /** Mandatory policy survives a paused or unavailable public builder status. */
+  required: boolean;
 }
 
 /** The fee settings to hand to browsers, or why there are none. */
 export async function readBuilderFee(now = Date.now()): Promise<BuilderFeeState> {
+  const required = on(process.env.PERPS_BUILDER_FEE_REQUIRED);
   const parsed = parseBuilderFeeSettings(process.env);
-  if (typeof parsed === 'string') return { active: null, off: parsed };
-  if ((await readOpsFlags(now)).builderFeePaused) return { active: null, off: 'paused' };
+  if (typeof parsed === 'string') return { active: null, off: parsed, required };
+  if ((await readOpsFlags(now)).builderFeePaused) return { active: null, off: 'paused', required };
   const off = checkAgainstVenue(parsed, await fetchPublicBuilderStatus(parsed.builderAddress, now));
-  return off ? { active: null, off } : { active: parsed, off: null };
+  return off ? { active: null, off, required } : { active: parsed, off: null, required };
 }
 
 /** Test hook. */

@@ -12,6 +12,7 @@ export type TradingErrorCode =
   | 'PAUSED'
   | 'RESTRICTED'
   | 'FEE_APPROVAL'
+  | 'ATTRIBUTION_UNAVAILABLE'
   | 'UNKNOWN';
 
 export type TradingErrorPresentation = {
@@ -34,6 +35,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   PAUSED: { title: 'New orders are paused', detail: 'PerpsX has temporarily paused new orders. Closing positions and cancelling orders still work.', action: 'Check the notice at the top of the page and try again later.', retryable: false },
   RESTRICTED: { title: 'This wallet is restricted on PerpsX', detail: 'New positions cannot be opened from this wallet here. Closing positions, cancelling orders and withdrawing still work.', action: 'Contact the PerpsX team if you think this is a mistake.', retryable: false },
   FEE_APPROVAL: { title: 'Approve the PerpsX fee first', detail: 'New positions on PerpsX need a one-time approval of the PerpsX fee. Nothing was sent. Closing positions and cancelling orders still work.', action: 'Approve the fee in the window that opened, then place the order again.', retryable: false },
+  ATTRIBUTION_UNAVAILABLE: { title: 'New orders temporarily paused', detail: 'PerpsX could not verify builder attribution, so this order was not sent. Your existing positions are unaffected.', action: 'Try again when PerpsX attribution status is available. Closing positions and reducing exposure still work.', retryable: true },
   UNKNOWN: { title: 'Something went wrong', detail: 'The order could not be completed.', action: 'Check your open orders and try again if no order was created.', retryable: true },
 };
 

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PerpsSession } from '@polymarket/client';
 
-const status = vi.hoisted(() => ({ perpsFee: null as null | { builderAddress: string; feeRate: string; required: boolean } }));
+const status = vi.hoisted(() => ({ perpsFee: null as null | { builderAddress: string; feeRate: string; required: boolean }, perpsFeeRequired: true }));
 vi.mock('@/lib/polymarket/builder-auth', () => ({
-  fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee }),
+  fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee, perpsFeeRequired: status.perpsFeeRequired }),
 }));
 
 const { approvalCovers, approvedRate, builderFeeBlocksOrder, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
@@ -47,6 +47,7 @@ describe('builder fee approval', () => {
     expect(formatFeeRate('0.0002')).toBe('0.02%');
     expect(formatFeeRate('0.001')).toBe('0.1%');
     expect(formatFeeRate('0.000125')).toBe('0.0125%');
+    expect(formatFeeRate('0.00000001')).toBe('0.000001%');
   });
 
   it('blocks new exposure without confirmed approval in required mode, while allowing closes', () => {
@@ -56,7 +57,9 @@ describe('builder fee approval', () => {
     expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
     expect(builderFeeBlocksOrder({ settings: req, approved: true }, false)).toBe(false);
     expect(builderFeeBlocksOrder({ settings: fee, approved: false }, false)).toBe(false); // optional mode
-    expect(builderFeeBlocksOrder({ settings: null, approved: false }, false)).toBe(false); // switched off
+    expect(builderFeeBlocksOrder({ settings: null, required: true, approved: null }, false)).toBe(true); // status unavailable fails closed
+    expect(builderFeeBlocksOrder({ settings: null, required: true, approved: false }, true)).toBe(false); // closes stay available
+    expect(builderFeeBlocksOrder({ settings: null, required: false, approved: false }, false)).toBe(false); // explicit optional mode
   });
 
   it('trusts only well-formed settings from the server', () => {

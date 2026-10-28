@@ -20,12 +20,15 @@ export interface BuilderStatus {
   builderCredentialsConfigured: boolean;
   builderCode: string | null;
   perpsFee: PerpsBuilderFeeSettings | null;
+  perpsFeeRequired: boolean;
 }
 
 let cached: BuilderStatus | null = null;
 let inflight: Promise<BuilderStatus> | null = null;
 
-const DISABLED: BuilderStatus = { builderCredentialsConfigured: false, builderCode: null, perpsFee: null };
+// Fail closed for new exposure if status cannot be loaded. PerpsX attribution
+// is mandatory; an unavailable status endpoint must never silently untag orders.
+const DISABLED: BuilderStatus = { builderCredentialsConfigured: false, builderCode: null, perpsFee: null, perpsFeeRequired: true };
 
 /** Whether the server holds builder credentials; this is not trade-credit status. */
 export async function fetchBuilderStatus(): Promise<BuilderStatus> {
@@ -36,8 +39,8 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
   inflight = (async () => {
     try {
       // Session creation may need to show a wallet signature promptly. Builder
-      // status is optional when no PerpsX fee is configured; never let a slow
-      // status endpoint hold the wallet approval flow open indefinitely.
+      // status should not hold session restoration indefinitely; failures
+      // return a fail-closed mandatory-attribution policy for new orders.
       const res = await fetch('/api/builder/status', {
         cache: 'no-store',
         signal: AbortSignal.timeout(5_000),
@@ -48,6 +51,7 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
         builderCredentialsConfigured: data.builderCredentialsConfigured === true,
         builderCode: data.builderCode ?? null,
         perpsFee: parsePerpsFee(data.perpsFee),
+        perpsFeeRequired: data.perpsFeeRequired !== false,
       };
     } catch {
       return DISABLED;

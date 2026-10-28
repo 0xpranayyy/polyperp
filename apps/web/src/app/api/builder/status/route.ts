@@ -18,6 +18,10 @@ export async function GET() {
       builderCredentialsConfigured: isBuilderConfigured(),
       builderCode: getBuilderCode(),
       perpsFee: fee.active,
+      perpsFeeRequired: fee.required,
+      // A small, non-secret reason makes a disabled Perps attribution setup
+      // diagnosable without exposing fee credentials or other environment.
+      perpsFeeStatus: fee.off,
     },
     { headers: { 'Cache-Control': 'no-store' } },
   );

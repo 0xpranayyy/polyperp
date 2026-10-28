@@ -1,7 +1,7 @@
 'use client';
 
 import { ListOrdered, RefreshCw } from 'lucide-react';
-import { EmptyState } from '@/components/ui';
+import { Dialog, EmptyState, Input } from '@/components/ui';
 import { useEffect, useState, useCallback } from 'react';
 import clsx from 'clsx';
 import { useStore } from '@/lib/store';
@@ -15,11 +15,13 @@ import { ConnectPrompt } from './connect-prompt';
 import { fmtPrice } from '@/lib/format-market';
 import { useMarketPrecision, usePriceDecimals } from '@/hooks/use-price-decimals';
 import { MarketIcon } from '@/components/market-icon';
+import type { Order } from '@polyperp/shared';
+import { validatePositionTpSlEdit, isEditablePositionTpSl, isSameProtectiveOrder } from '@/lib/tpsl-edit';
 
 export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const decimalsFor = usePriceDecimals();
   const precisionFor = useMarketPrecision();
-  const { token, refreshWallet, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, pendingOrders: s.pendingOrders })));
+  const { token, refreshWallet, refreshPositions, pendingOrders } = useStore(useShallow((s) => ({ token: s.token, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, pendingOrders: s.pendingOrders })));
   const markets = useStore((s) => s.markets);
   const accountKey = token?.toLowerCase() ?? null;
   const allOrders = useOpenOrdersStore((s) => s.accountKey === accountKey ? s.orders : EMPTY_OPEN_ORDERS);
@@ -29,6 +31,9 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
   const autoCancelArmed = useAutoCancelState((s) => s.armed);
   const orders = marketId ? allOrders.filter((o) => o.marketId === marketId) : allOrders;
   const [cancellingAll, setCancellingAll] = useState(false);
+  const [editingProtectiveOrder, setEditingProtectiveOrder] = useState<Order | null>(null);
+  const [editTriggerPrice, setEditTriggerPrice] = useState('');
+  const [editingBusy, setEditingBusy] = useState(false);
 
   // Shared with the chart; the trade page owns the 20s poll (lib/open-orders.ts).
   const load = useCallback(() => refreshOpenOrders(token, true), [token]);
@@ -80,6 +85,64 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
       await refreshWallet();
     } catch (e) {
       pushToast(e instanceof Error ? e.message : 'Cancel failed', 'error');
+    }
+  };
+
+  const submitProtectiveEdit = async () => {
+    const expected = editingProtectiveOrder;
+    if (!token || !expected || editingBusy) return;
+    const triggerPrice = Number(editTriggerPrice);
+    const market = markets.find((item) => item.id === expected.marketId);
+    if (!market) { pushToast('Market rules are unavailable; protective order was not changed.', 'error'); return; }
+    setEditingBusy(true);
+    let oldOrderCancelled = false;
+    try {
+      const [freshOrders, freshPositions] = await Promise.all([api.getOpenOrders(token), api.getPositions(token)]);
+      const freshOrder = freshOrders.find((order) => order.id === expected.id);
+      if (!isSameProtectiveOrder(freshOrder, expected) || !freshOrder || !isEditablePositionTpSl(freshOrder)) {
+        throw new Error('This protective order changed or is no longer open. Refresh and review it before editing.');
+      }
+      const position = freshPositions.find((item) => item.marketId === expected.marketId);
+      const validation = validatePositionTpSlEdit(freshOrder, position, triggerPrice, market.tickSize);
+      if (validation) throw new Error(validation);
+
+      await api.cancelOrder(token, expected.id);
+      oldOrderCancelled = true;
+      const afterCancelOrders = await api.getOpenOrders(token);
+      if (afterCancelOrders.some((order) => order.id === expected.id && ['open', 'partial', 'pending'].includes(order.status))) {
+        throw new Error('Polymarket has not confirmed this order is gone yet. No replacement was sent. Refresh Open Orders before trying again.');
+      }
+
+      const latestPositions = await api.getPositions(token);
+      const latestPosition = latestPositions.find((item) => item.marketId === expected.marketId);
+      const latestValidation = validatePositionTpSlEdit(freshOrder, latestPosition, triggerPrice, market.tickSize);
+      if (latestValidation) throw new Error(latestValidation);
+
+      const result = await api.placePositionTpSl(token, {
+        marketId: expected.marketId,
+        ...(expected.tpsl!.kind === 'tp' ? { takeProfitPrice: triggerPrice } : { stopLossPrice: triggerPrice }),
+      });
+      const created = expected.tpsl!.kind === 'tp' ? result.tpSl.takeProfit : result.tpSl.stopLoss;
+      if (!created) throw new Error('Polymarket did not acknowledge the replacement protective order.');
+      const confirmedOrders = await api.getOpenOrders(token);
+      const tickTolerance = market.tickSize / 2;
+      const isConfirmed = confirmedOrders.some((order) => order.marketId === expected.marketId
+        && order.status === 'open'
+        && order.tpsl?.scope === 'position'
+        && order.tpsl.kind === expected.tpsl!.kind
+        && Math.abs(order.tpsl.triggerPrice - triggerPrice) < tickTolerance);
+      if (!isConfirmed) throw new Error('Replacement was acknowledged but is not yet present in Polymarket open orders; status remains unconfirmed.');
+      setEditingProtectiveOrder(null);
+      await Promise.allSettled([load(), refreshWallet(), refreshPositions()]);
+      pushToast(`${expected.tpsl!.kind === 'tp' ? 'Take-profit' : 'Stop-loss'} replacement acknowledged by Polymarket.`, 'success');
+    } catch (error) {
+      await Promise.allSettled([load(), refreshPositions()]);
+      const detail = error instanceof Error ? error.message : 'Unknown error';
+      pushToast(oldOrderCancelled
+        ? `Old protection was cancelled, but replacement is not confirmed. Position may be unprotected. Check Open Orders and position status. ${detail}`
+        : detail, 'error');
+    } finally {
+      setEditingBusy(false);
     }
   };
 
@@ -184,15 +247,31 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
                   </span>
                 </div>
               </div>
-              {o.status !== 'pending' && (
-                <Button variant="ghost" size="sm" className="shrink-0" onClick={() => void handleCancel(o.id)}>
-                  Cancel
-                </Button>
-              )}
+              {o.status !== 'pending' && <div className="flex shrink-0 items-center gap-1">
+                {isEditablePositionTpSl(o) && <Button variant="ghost" size="sm" onClick={() => { setEditingProtectiveOrder(o); setEditTriggerPrice(String(o.tpsl!.triggerPrice)); }}>Edit</Button>}
+                <Button variant="ghost" size="sm" onClick={() => void handleCancel(o.id)}>Cancel</Button>
+              </div>}
             </div>
           </div>;
         })}
       </div>
+      <Dialog
+        open={Boolean(editingProtectiveOrder)}
+        onClose={() => { if (!editingBusy) setEditingProtectiveOrder(null); }}
+        title={`Edit ${editingProtectiveOrder?.tpsl?.kind === 'tp' ? 'take-profit' : 'stop-loss'}`}
+        size="sm"
+        footer={<div className="flex gap-2"><Button variant="secondary" className="flex-1" disabled={editingBusy} onClick={() => setEditingProtectiveOrder(null)}>Keep current order</Button><Button variant="danger" className="flex-1" loading={editingBusy} onClick={() => void submitProtectiveEdit()}>Cancel & replace</Button></div>}
+      >
+        {editingProtectiveOrder && <div className="space-y-3">
+          <div className="rounded-xl border border-border bg-surface-2 px-3 py-2 text-xs">
+            <div className="flex justify-between gap-3"><span className="text-text-muted">Market</span><span>{markets.find((m) => m.id === editingProtectiveOrder.marketId)?.symbol ?? editingProtectiveOrder.marketId}</span></div>
+            <div className="mt-1 flex justify-between gap-3"><span className="text-text-muted">Trigger</span><span>${fmtPrice(editingProtectiveOrder.tpsl!.triggerPrice, decimalsFor(editingProtectiveOrder.marketId))}</span></div>
+            <div className="mt-1 flex justify-between gap-3"><span className="text-text-muted">Scope</span><span>Whole position · reduce-only</span></div>
+          </div>
+          <Input label="New trigger price" type="number" inputMode="decimal" min="0" step={10 ** -decimalsFor(editingProtectiveOrder.marketId)} suffix="pUSD" value={editTriggerPrice} disabled={editingBusy} onChange={(event) => setEditTriggerPrice(event.target.value)} />
+          <p className="text-xs leading-relaxed text-amber-200/90">Polymarket does not provide atomic amend for this order. After you confirm, PerpsX cancels the current trigger and verifies its removal before creating the replacement. There may be a short period without protection. If replacement fails, the dialog will report that clearly.</p>
+        </div>}
+      </Dialog>
     </div>
   );
 }

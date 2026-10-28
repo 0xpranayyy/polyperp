@@ -49,12 +49,13 @@ export function effectiveBuilderFeeRate(settings: PerpsBuilderFeeSettings | null
 /** "0.0002" → "0.02%". */
 export function formatFeeRate(rate: string | number): string {
   const pct = Number(rate) * 100;
-  return `${pct.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}%`;
+  return `${pct.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
 /** Whether an order must wait for confirmed fee approval. */
-export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; approved: boolean | null }, reduceOnly: boolean): boolean {
-  return !reduceOnly && !!state.settings?.required && state.approved !== true;
+export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): boolean {
+  const required = state.required ?? state.settings?.required ?? true;
+  return !reduceOnly && required && (!state.settings || state.approved !== true);
 }
 
 /** "Not now" is remembered per builder and rate in this browser; a new rate asks again. */
@@ -66,6 +67,8 @@ function wasDismissed(s: PerpsBuilderFeeSettings): boolean {
 
 interface BuilderFeeStore {
   settings: PerpsBuilderFeeSettings | null;
+  /** Mandatory policy remains active when builder status cannot be fetched. */
+  required: boolean;
   /** This session is trading as the builder account; self-attribution is not supported. */
   selfBuilderAccount: boolean;
   /** Current configured fee is covered by the saved consent cap. null = not checked or failed. */
@@ -82,6 +85,7 @@ interface BuilderFeeStore {
 
 export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
   settings: null,
+  required: true,
   selfBuilderAccount: false,
   approved: null,
   approvedRate: null,
@@ -97,8 +101,10 @@ export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
 }));
 
 async function loadSettings(): Promise<PerpsBuilderFeeSettings | null> {
-  const settings = (await fetchBuilderStatus().catch(() => null))?.perpsFee ?? null;
-  useBuilderFee.setState((s) => ({ settings, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
+  const status = await fetchBuilderStatus().catch(() => null);
+  const settings = status?.perpsFee ?? null;
+  const required = status?.perpsFeeRequired ?? true;
+  useBuilderFee.setState((s) => ({ settings, required, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
   return settings;
 }
 

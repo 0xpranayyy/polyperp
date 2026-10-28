@@ -31,6 +31,7 @@ import { publicClientFor } from '@/lib/bridge/evm';
 import { erc20Abi } from 'viem';
 import { polygon } from 'viem/chains';
 import { closeQuantity } from '@/lib/trading-tools';
+import { assertPerpsCancelAccepted } from '@/lib/polymarket/cancel-result';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
 import { reasonOf, trackActivity } from '@/lib/activity-client';
@@ -122,6 +123,10 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
     throw new TradingError('Wallet restricted', 'RESTRICTED');
   }
   if (builderFeeBlocksOrder(useBuilderFee.getState(), !!opts.reduceOnly)) {
+    const feeState = useBuilderFee.getState();
+    if (!feeState.settings) {
+      throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
+    }
     useBuilderFee.setState({ promptOpen: true, dismissed: false });
     throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
   }
@@ -852,7 +857,8 @@ export const api = {
   cancelOrder: async (_token: string, orderId: string) => {
     const session = requireSession();
     try {
-      await session.cancelOrder({ orderId: Number(orderId) as never });
+      const result = await session.cancelOrder({ orderId: Number(orderId) as never });
+      assertPerpsCancelAccepted(result);
       logAudit('order.cancel', `order ${orderId}`, { wallet: _token, ok: true });
       trackActivity(_token, { type: 'order_cancelled', ref: `oc:${orderId}` });
       if (typeof window !== 'undefined') {
@@ -904,18 +910,18 @@ export const api = {
     if (!tp && !sl) throw new Error('Enter a take-profit and/or stop-loss price');
 
     if (tp && sl) {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         takeProfit: tp,
         stopLoss: sl,
       });
     } else if (tp) {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         takeProfit: tp,
       });
     } else {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         stopLoss: sl!,
       });

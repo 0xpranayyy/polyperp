@@ -31,6 +31,7 @@ import { useWatchlist } from '@/lib/watchlist';
 import { MarketIcon } from '@/components/market-icon';
 import { Star } from 'lucide-react';
 import { normalizeChartCandles, type ChartDataSnapshot } from '@/lib/chart-data';
+import { filterByMarket } from '@/lib/market-scope';
 
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
@@ -83,6 +84,7 @@ export default function TradePage() {
   const [candleRetry, setCandleRetry] = useState(0);
   const [chartInterval, setChartInterval] = useState<ChartInterval>(savedInterval);
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
+  const [accountMarketScope, setAccountMarketScope] = useState<'all' | 'current'>('all');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
   const chartWorkspaceRef = useRef<HTMLDivElement>(null);
   const [chartFullscreen, setChartFullscreen] = useState(false);
@@ -109,10 +111,12 @@ export default function TradePage() {
   }, []);
 
   const marketsLoaded = markets.length > 0;
+  const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
   const market = selectedMarket ?? resolveMarketFromRoute(markets, marketId);
 
   useTradeHotkeys(!!market);
-  const marketPositions = positions.filter((p) => p.marketId === (market?.id ?? marketId));
+  const scopedMarketId = accountMarketScope === 'current' ? (resolvedMarketId ?? market?.id ?? marketId) : undefined;
+  const visiblePositions = filterByMarket(positions, scopedMarketId);
 
   useEffect(() => {
     setChartInterval(savedInterval);
@@ -124,8 +128,6 @@ export default function TradePage() {
   // selectMarket -> refreshMarketDepth -> order book + trades. That hammered
   // the API into sustained 429s, which in turn made order placement fail with
   // a reply the SDK could not parse.
-  const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
-
   useEffect(() => {
     if (!resolvedMarketId) return;
     if (resolvedMarketId !== marketId) {
@@ -369,10 +371,26 @@ export default function TradePage() {
           </Card>
 
           <Card className={clsx('order-4 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
+            <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
+              <span className="text-[11px] text-text-dim">Account activity</span>
+              <div role="group" aria-label="Activity market filter" className="flex items-center gap-1 rounded-lg border border-border bg-surface-2 p-0.5">
+                {(['all', 'current'] as const).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    aria-pressed={accountMarketScope === scope}
+                    onClick={() => setAccountMarketScope(scope)}
+                    className={clsx('rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors focus-ring', accountMarketScope === scope ? 'bg-white/[0.1] text-white' : 'text-text-muted hover:text-white')}
+                  >
+                    {scope === 'all' ? 'All markets' : 'Current market'}
+                  </button>
+                ))}
+              </div>
+            </div>
             <PanelTabs
               fill
               tabs={[
-                { id: 'positions', label: `Positions (${marketPositions.length})` },
+                { id: 'positions', label: `Positions (${visiblePositions.length})` },
                 { id: 'orders', label: 'Open Orders' },
                 { id: 'history', label: 'Order History' },
                 { id: 'fills', label: 'Trade History' },
@@ -381,10 +399,10 @@ export default function TradePage() {
               onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
             />
             <div className="max-h-[300px] min-h-[150px] min-w-0 overflow-auto xl:max-h-[min(34vh,300px)]">
-              {bottomPanel === 'positions' && <PositionsTable positions={marketPositions} embedded />}
-              {bottomPanel === 'orders' && <OpenOrdersPanel marketId={marketId} />}
-              {bottomPanel === 'history' && <OrderHistoryPanel key={marketId} marketId={marketId} />}
-              {bottomPanel === 'fills' && <FillsPanel key={marketId} marketId={marketId} priceDecimals={market.priceDecimals} />}
+              {bottomPanel === 'positions' && <PositionsTable positions={visiblePositions} embedded />}
+              {bottomPanel === 'orders' && <OpenOrdersPanel marketId={scopedMarketId} />}
+              {bottomPanel === 'history' && <OrderHistoryPanel key={scopedMarketId ?? 'all-markets'} marketId={scopedMarketId} />}
+              {bottomPanel === 'fills' && <FillsPanel key={scopedMarketId ?? 'all-markets'} marketId={scopedMarketId} priceDecimals={market.priceDecimals} />}
             </div>
           </Card>
 

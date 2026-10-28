@@ -7,6 +7,7 @@ import { api } from './api';
 import { trackFills } from './activity-client';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from './rate-limit';
 import { refreshWalletAccountDataInBackground } from './wallet-account-refresh';
+import { isAccountScopeChange } from './account-scope';
 
 interface AppState {
   token: string | null;
@@ -121,7 +122,12 @@ export const useStore = create<AppState>()(
       },
 
       loginWithWallet: async (result) => {
-        set({ token: result.token, user: result.user });
+        const accountChanged = isAccountScopeChange(get().token, result.token);
+        set({
+          token: result.token,
+          user: result.user,
+          ...(accountChanged ? { wallet: null, positions: [], recentFills: [], pendingOrders: [] } : {}),
+        });
         // Authentication must not wait on market/account APIs. These refreshes
         // are non-critical and may be slow or unavailable while a session is
         // being restored; blocking here hid the approval/retry controls.
