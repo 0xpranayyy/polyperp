@@ -49,12 +49,22 @@ export function effectiveBuilderFeeRate(settings: PerpsBuilderFeeSettings | null
 /** "0.0002" → "0.02%". */
 export function formatFeeRate(rate: string | number): string {
   const pct = Number(rate) * 100;
-  return `${pct.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}%`;
+  return `${pct.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
 /** Whether an order must wait for confirmed fee approval. */
-export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; approved: boolean | null }, reduceOnly: boolean): boolean {
-  return !reduceOnly && !!state.settings?.required && state.approved !== true;
+export type BuilderFeeOrderGate = 'allow' | 'attribution-unavailable' | 'approval-required' | 'approval-status-unavailable';
+
+export function builderFeeOrderGate(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): BuilderFeeOrderGate {
+  const required = state.required ?? state.settings?.required ?? true;
+  if (reduceOnly || !required) return 'allow';
+  if (!state.settings) return 'attribution-unavailable';
+  if (state.approved === true) return 'allow';
+  return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
+}
+
+export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): boolean {
+  return builderFeeOrderGate(state, reduceOnly) !== 'allow';
 }
 
 /** "Not now" is remembered per builder and rate in this browser; a new rate asks again. */
@@ -66,6 +76,8 @@ function wasDismissed(s: PerpsBuilderFeeSettings): boolean {
 
 interface BuilderFeeStore {
   settings: PerpsBuilderFeeSettings | null;
+  /** Mandatory policy remains active when builder status cannot be fetched. */
+  required: boolean;
   /** This session is trading as the builder account; self-attribution is not supported. */
   selfBuilderAccount: boolean;
   /** Current configured fee is covered by the saved consent cap. null = not checked or failed. */
@@ -82,6 +94,7 @@ interface BuilderFeeStore {
 
 export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
   settings: null,
+  required: true,
   selfBuilderAccount: false,
   approved: null,
   approvedRate: null,
@@ -97,8 +110,10 @@ export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
 }));
 
 async function loadSettings(): Promise<PerpsBuilderFeeSettings | null> {
-  const settings = (await fetchBuilderStatus().catch(() => null))?.perpsFee ?? null;
-  useBuilderFee.setState((s) => ({ settings, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
+  const status = await fetchBuilderStatus().catch(() => null);
+  const settings = status?.perpsFee ?? null;
+  const required = status?.perpsFeeRequired ?? true;
+  useBuilderFee.setState((s) => ({ settings, required, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
   return settings;
 }
 
@@ -152,9 +167,12 @@ export async function refreshBuilderApproval(session: PerpsSession): Promise<voi
     const approvals = (await session.fetchBuilderApprovals({ builder: settings.builderAddress })) as unknown as BuilderApprovalLike[];
     const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate);
     const rate = approvedRate(approvals, settings.builderAddress);
-    useBuilderFee.setState((s) => ({ approved, approvedRate: rate, promptOpen: !approved && !s.dismissed ? true : s.promptOpen && !approved }));
+    // Approval state is checked quietly when the session opens. Do not interrupt
+    // the user on refresh; the approval prompt is opened only after they choose
+    // to submit an order that requires builder attribution.
+    useBuilderFee.setState({ approved, approvedRate: rate, promptOpen: false });
   } catch {
-    useBuilderFee.setState({ approved: null, approvedRate: null });
+    useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
   }
 }
 

@@ -52,14 +52,14 @@ describe('readBuilderFee', () => {
   it('is off by default without asking Polymarket', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    expect(await readBuilderFee()).toEqual({ active: null, off: 'switched_off' });
+    expect(await readBuilderFee()).toEqual({ active: null, off: 'switched_off', required: false });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('is active when switched on and Polymarket accepts the builder', async () => {
     stubOn();
     vi.stubGlobal('fetch', venue({ address: ADDR, registered: true, enabled: true, admission_enabled: true, max_fee_rate: '0.0005' }));
-    expect(await readBuilderFee()).toEqual({ active: { builderAddress: ADDR, feeRate: '0.0002', required: false }, off: null });
+    expect(await readBuilderFee()).toEqual({ active: { builderAddress: ADDR, feeRate: '0.0002', required: false }, off: null, required: false });
   });
 
   it('keeps fees off when admission is disabled or the status omits that field', async () => {
@@ -73,9 +73,10 @@ describe('readBuilderFee', () => {
 
   it('turns off when the pause switch is on', async () => {
     stubOn();
+    vi.stubEnv('PERPS_BUILDER_FEE_REQUIRED', 'true');
     vi.stubEnv('OPS_PAUSE_BUILDER_FEE', 'true');
     vi.stubGlobal('fetch', venue({ registered: true, enabled: true, max_fee_rate: '0.0005' }));
-    expect(await readBuilderFee()).toEqual({ active: null, off: 'paused' });
+    expect(await readBuilderFee()).toEqual({ active: null, off: 'paused', required: true });
   });
 
   it('turns off when Polymarket cannot be reached or answers with an error', async () => {

@@ -6,7 +6,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
-  AchievementsGrid, BetaInvitesCard, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton, RewardsReferralCard,
+  AchievementsGrid, BetaInvitesCard, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -120,7 +120,6 @@ export default function RewardsPage() {
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
             <div className="grid gap-4">
-              {!recoveryOnly && <RewardsReferralCard profile={profile} />}
               {!recoveryOnly && <BetaInvitesCard />}
             </div>
           </div>

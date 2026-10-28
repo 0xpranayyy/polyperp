@@ -292,19 +292,10 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
           </div>
 
           {panel?.id === p.id && panel.kind === 'close' && (
-            <div className="border-t border-border bg-surface/50 px-4 pb-4 pt-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold">Close {p.symbol}</h3>
-                  <p className="mt-1 text-xs text-text-muted">
-                    Reduce-only order · {p.side} position · current size {p.size.toFixed(precision(p.marketId).qty)}
-                  </p>
-                </div>
-                <button type="button" disabled={busy} onClick={() => setPanel(null)} aria-label="Cancel close" className="rounded-full p-1.5 text-text-dim hover:bg-white/[0.06] hover:text-white disabled:opacity-40">
-                  <X aria-hidden="true" size={15} />
-                </button>
-              </div>
-
+            <Dialog open onClose={() => { if (!busy) setPanel(null); }} title={`Close ${p.symbol}`} size="md">
+              <p className="-mt-2 mb-3 text-xs text-text-muted">
+                Reduce-only · {p.side} position · available {p.size.toFixed(precision(p.marketId).qty)} {p.symbol}
+              </p>
               <div className="mt-4">
                 <p className="mb-2 text-xs font-medium text-text-muted">Choose how much to close</p>
                 <div role="group" aria-label="Position amount to close" className="grid grid-cols-4 gap-2">
@@ -392,7 +383,7 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                 <X aria-hidden="true" size={15} />
                 {closeType === 'market' ? `Close ${closePct * 100}% at market` : `Place ${closePct * 100}% limit close`}
               </Button>
-            </div>
+            </Dialog>
           )}
 
           {panel?.id === p.id && panel.kind === 'margin' && (

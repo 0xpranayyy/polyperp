@@ -206,7 +206,7 @@ export function BetaInvitesCard() {
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-white">Beta invites</span>
-          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage single-use access codes in Profile. These grant beta access; the Rewards referral link above does not.</span>
+          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage your remaining single-use private-beta invites in Profile.</span>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-lime-200 transition-colors group-hover:text-white">

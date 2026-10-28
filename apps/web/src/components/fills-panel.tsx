@@ -11,6 +11,8 @@ import { useStore } from '@/lib/store';
 import { api } from '@/lib/api';
 import { ConnectPrompt } from './connect-prompt';
 import { MarketIcon } from '@/components/market-icon';
+import { usePriceDecimals } from '@/hooks/use-price-decimals';
+import { accountScopeKey } from '@/lib/account-scope';
 
 function formatTime(value: string) {
   const date = new Date(value);
@@ -18,9 +20,11 @@ function formatTime(value: string) {
 }
 
 export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string; priceDecimals?: number }) {
+  const decimalsFor = usePriceDecimals();
   const token = useStore((s) => s.token);
   const markets = useStore((s) => s.markets);
   const [fills, setFills] = useState<Fill[]>([]);
+  const loadedAccountKey = useRef<string | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
   const [hasMore, setHasMore] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
@@ -32,13 +36,22 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
   const loadFirstPage = useCallback(async () => {
     if (!token) return;
     const version = ++requestVersion.current;
+    const accountKey = accountScopeKey(token)!;
+    if (loadedAccountKey.current !== accountKey) {
+      loadedAccountKey.current = accountKey;
+      setFills([]);
+      setCursor(undefined);
+      setHasMore(false);
+      setLimitReached(false);
+      setLoadingMore(false);
+    }
     setStatus('loading');
     setError(null);
     try {
       const page = await api.getFillPage(token);
       if (version !== requestVersion.current) return;
       setFills((current) => {
-        const byId = new Map(current.map((fill) => [fill.id, fill]));
+        const byId = new Map((loadedAccountKey.current === accountKey ? current : []).map((fill) => [fill.id, fill]));
         for (const fill of page.fills.filter((item) => !marketId || item.marketId === marketId)) byId.set(fill.id, fill);
         return [...byId.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
       });
@@ -79,6 +92,7 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
     try {
       const page = await api.getFillPage(token, cursor);
       if (version !== requestVersion.current) return;
+      if (loadedAccountKey.current !== accountScopeKey(token)) return;
       const matching = page.fills.filter((fill) => !marketId || fill.marketId === marketId);
       setFills((current) => {
         const byId = new Map(current.map((fill) => [fill.id, fill]));
@@ -133,7 +147,7 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
                   {market?.name && <span className="block truncate text-text-dim">{market.name}</span>}
                 </span>
               </div>
-              <span className="text-right tabular-nums">{fmtPrice(fill.price, priceDecimals)}</span>
+              <span className="text-right tabular-nums">{fmtPrice(fill.price, decimalsFor(fill.marketId) ?? priceDecimals)}</span>
               <span className="text-right tabular-nums text-text-muted">{fill.size.toFixed(4)}</span>
               <span className="truncate text-right tabular-nums text-text-dim" title={fill.orderId}>{fill.orderId || '—'}</span>
               <span className="text-right tabular-nums text-text-dim">${(fill.totalFee ?? fill.fee).toFixed(4)}</span>

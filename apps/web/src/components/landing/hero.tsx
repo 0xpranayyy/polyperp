@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui';
 import { fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { TerminalPreview } from './terminal-preview';
 
-type HeroLine = { d: string; rising: boolean; highlight: boolean; opacity: number; delay: number };
+type HeroLine = { d: string; rising: boolean; opacity: number };
 
 /** Stable geometry keeps server rendering and client hydration identical. */
 export function heroLineGeometry(total: number): HeroLine[] {
@@ -25,11 +25,11 @@ export function heroLineGeometry(total: number): HeroLine[] {
     const spread = (n < 2 ? 0 : i / (n - 1) - 0.5) * 240;
     const y0 = (rising ? 860 : 100) + spread * 0.9 + jitter(14);
     const y3 = (rising ? 40 : 860) + spread + jitter(14);
-    const x0 = 200 + jitter(30);
-    const x3 = 1700 + jitter(30);
-    const d = `M${x0.toFixed(0)} ${y0.toFixed(0)}C${(x0 + 520 + jitter(50)).toFixed(0)} ${(y0 + jitter(25)).toFixed(0)} ${(x3 - 520 + jitter(50)).toFixed(0)} ${(y3 + jitter(25)).toFixed(0)} ${x3.toFixed(0)} ${y3.toFixed(0)}`;
-    const highlight = i === Math.floor(n / 2);
-    return { d, rising, highlight, opacity: highlight ? 1 : 0.3 + random() * 0.5, delay: i * 32 };
+    const x0 = 560 + jitter(55);
+    const x3 = 1700 + jitter(35);
+    const deltaY = y3 - y0;
+    const d = `M${x0.toFixed(0)} ${y0.toFixed(0)}C${(x0 + 520 + jitter(50)).toFixed(0)} ${(y0 + deltaY * 0.34 + jitter(18)).toFixed(0)} ${(x3 - 520 + jitter(50)).toFixed(0)} ${(y0 + deltaY * 0.68 + jitter(18)).toFixed(0)} ${x3.toFixed(0)} ${y3.toFixed(0)}`;
+    return { d, rising, opacity: 0.35 + random() * 0.35 };
   });
   return [...create(risingCount, true), ...create(count - risingCount, false)];
 }
@@ -60,7 +60,8 @@ export function LandingHero({
     { label: '24h volume', value: ready ? (volume > 0 ? fmtUsd(volume) : '—') : null },
     { label: 'Open interest', value: ready ? (oi > 0 ? fmtUsd(oi) : '—') : null },
   ];
-  const lines = heroLineGeometry(markets.length);
+  // Keep the atmospheric market field restrained instead of drawing one strand per market.
+  const lines = heroLineGeometry(Math.min(markets.length, 24));
   const tickers = showcaseMarkets.slice(0, 5);
 
   return (
@@ -85,20 +86,20 @@ export function LandingHero({
           <defs>
             <linearGradient id="px-hero-long" x1="0" x2="1440" y1="0" y2="0" gradientUnits="userSpaceOnUse">
               <stop offset="0" stopColor="#C9FF33" stopOpacity="0" />
-              <stop offset=".38" stopColor="#C9FF33" stopOpacity="0" />
-              <stop offset=".68" stopColor="#C9FF33" stopOpacity=".48" />
-              <stop offset="1" stopColor="#C9FF33" stopOpacity=".2" />
+              <stop offset=".34" stopColor="#C9FF33" stopOpacity="0" />
+              <stop offset=".7" stopColor="#C9FF33" stopOpacity=".56" />
+              <stop offset="1" stopColor="#00E676" stopOpacity=".3" />
             </linearGradient>
             <linearGradient id="px-hero-short" x1="0" x2="1440" y1="0" y2="0" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stopColor="#EEF0E6" stopOpacity="0" />
-              <stop offset=".62" stopColor="#EEF0E6" stopOpacity=".22" />
-              <stop offset="1" stopColor="#FF6257" stopOpacity=".38" />
+              <stop offset="0" stopColor="#DDE2D6" stopOpacity="0" />
+              <stop offset=".58" stopColor="#DDE2D6" stopOpacity=".27" />
+              <stop offset="1" stopColor="#AEB7A8" stopOpacity=".38" />
             </linearGradient>
           </defs>
           {lines.map((line, i) => (
             <path key={i} d={line.d} pathLength="1" className="px-hero__line"
               stroke={`url(#${line.rising ? 'px-hero-long' : 'px-hero-short'})`}
-              style={{ opacity: line.opacity, strokeWidth: line.highlight ? 2 : 1, animationDelay: `${line.delay}ms` }} />
+              style={{ opacity: line.opacity * 0.58, strokeWidth: 1.1 }} />
           ))}
         </svg>
 
@@ -106,7 +107,7 @@ export function LandingHero({
           <div className="px-hero__copy-inner">
             <h1 id="hero-title" className="px-hero__title">Trade perps<br />on Polymarket.</h1>
             <p className="px-hero__description">
-              Perpetual futures on crypto, stocks, indices and commodities, with no expiry. Your wallet signs each order, and matching and settlement run on Polymarket.
+              Trade perpetual futures across crypto, stocks, indices, and commodities. Powered by Polymarket Perps.
             </p>
             <div className="px-hero__actions">
               <Link href="/invite" className="px-hero__primary">Enter beta <ArrowUpRight aria-hidden="true" size={17} /></Link>

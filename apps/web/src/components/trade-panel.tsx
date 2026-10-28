@@ -22,7 +22,6 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
-import { effectiveBuilderFeeRate, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 
 type AmountMode = 'usd' | 'size';
 
@@ -111,8 +110,6 @@ export function TradePanel({
   })();
   const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
-  const builderFee = useBuilderFee(useShallow((s) => ({ settings: s.settings, approved: s.approved, maximum: s.approvedRate })));
-  const paidRate = effectiveBuilderFeeRate(builderFee.settings, builderFee.approved, builderFee.maximum);
   const margin = calcInitialMargin(notional, leverage);
   const positionSide = side === 'buy' ? 'long' : 'short';
   const liqPrice = sizeNum > 0
@@ -268,7 +265,19 @@ export function TradePanel({
 
   return (
     <>
-      <Card className={clsx('flex flex-col', compact ? 'gap-3 p-3' : 'gap-4')}>
+      <Card className={clsx('terminal-panel flex flex-col !rounded-[var(--radius-panel)]', compact ? 'gap-3 p-3' : 'gap-3 p-4')}>
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-tight text-white">Order ticket</h2>
+            <p className="mt-0.5 truncate text-[11px] text-text-dim">{market.symbol} · {orderType === 'market' ? 'Market order' : 'Limit order'}</p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.13em] text-text-dim">Available</p>
+            <p className="mt-0.5 font-data text-xs font-medium tabular-nums text-white">
+              {wallet ? `$${wallet.availableBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '—'}
+            </p>
+          </div>
+        </div>
         {/* Side switch: one track; the selected side is a solid fill in its colour. */}
         <div role="radiogroup" aria-label="Order side" className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-control)] border border-border bg-surface-2">
           {(['buy', 'sell'] as const).map((s) => {
@@ -453,9 +462,6 @@ export function TradePanel({
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Liquidation price" value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'} warn />
-          {builderFee.settings && !!paidRate && notional > 0 && (
-            <Row label={`PerpsX fee (${formatFeeRate(paidRate)})`} value={`≈ $${(notional * paidRate).toLocaleString(undefined, { maximumFractionDigits: 4 })}`} />
-          )}
           {rewardsProfile && notional > 0 && (
             <div className="flex justify-between gap-3">
               <span className="text-text-muted" title="Estimate if the order fills in full now. Daily cap applies.">Est. rewards</span>

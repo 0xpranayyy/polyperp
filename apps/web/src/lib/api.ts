@@ -6,7 +6,7 @@ import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
-import { builderFeeBlocksOrder, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { builderFeeOrderGate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -31,6 +31,7 @@ import { publicClientFor } from '@/lib/bridge/evm';
 import { erc20Abi } from 'viem';
 import { polygon } from 'viem/chains';
 import { closeQuantity } from '@/lib/trading-tools';
+import { assertPerpsCancelAccepted } from '@/lib/polymarket/cancel-result';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
 import { reasonOf, trackActivity } from '@/lib/activity-client';
@@ -121,9 +122,16 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   if (!opts.reduceOnly && isWalletRestricted()) {
     throw new TradingError('Wallet restricted', 'RESTRICTED');
   }
-  if (builderFeeBlocksOrder(useBuilderFee.getState(), !!opts.reduceOnly)) {
-    useBuilderFee.setState({ promptOpen: true, dismissed: false });
-    throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
+  const builderFeeGate = builderFeeOrderGate(useBuilderFee.getState(), !!opts.reduceOnly);
+  if (builderFeeGate !== 'allow') {
+    if (builderFeeGate === 'attribution-unavailable') {
+      throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
+    }
+    if (builderFeeGate === 'approval-required') {
+      useBuilderFee.setState({ promptOpen: true, dismissed: false });
+      throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
+    }
+    throw new TradingError('Builder approval status could not be verified', 'BUILDER_APPROVAL_STATUS');
   }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
@@ -852,7 +860,8 @@ export const api = {
   cancelOrder: async (_token: string, orderId: string) => {
     const session = requireSession();
     try {
-      await session.cancelOrder({ orderId: Number(orderId) as never });
+      const result = await session.cancelOrder({ orderId: Number(orderId) as never });
+      assertPerpsCancelAccepted(result);
       logAudit('order.cancel', `order ${orderId}`, { wallet: _token, ok: true });
       trackActivity(_token, { type: 'order_cancelled', ref: `oc:${orderId}` });
       if (typeof window !== 'undefined') {
@@ -904,18 +913,18 @@ export const api = {
     if (!tp && !sl) throw new Error('Enter a take-profit and/or stop-loss price');
 
     if (tp && sl) {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         takeProfit: tp,
         stopLoss: sl,
       });
     } else if (tp) {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         takeProfit: tp,
       });
     } else {
-      await session.placePositionTpSl({
+      return await session.placePositionTpSl({
         instrumentId: market.instrumentId!,
         stopLoss: sl!,
       });

@@ -12,7 +12,7 @@ import { pushToast } from '@/lib/toast-store';
 import { useRewardsStore } from '@/lib/rewards-client';
 import { ConnectPrompt } from '@/components/connect-prompt';
 import { AddressAvatar } from '@/components/account-menu';
-import { RewardsReferralCard, TierBadge, TIER_COLORS, fmtPts } from '@/components/rewards/rewards-sections';
+import { TierBadge, TIER_COLORS, fmtPts } from '@/components/rewards/rewards-sections';
 import { Button, Card, Input, PageHeader, Skeleton, Spinner, Stat } from '@/components/ui';
 
 const NAME_MAX = 32;
@@ -269,11 +269,9 @@ export default function ProfilePage() {
         </Card>
       )}
       {betaInviteState === 'ready' && betaReferral && betaReferral.allowance === 0 && (
-        <Card className="mb-4"><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">No beta invites are currently available for this account. Rewards referral links do not grant beta access.</p></Card>
+        <Card className="mb-4"><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">No beta invites are currently available for this account.</p></Card>
       )}
       </div>
-
-      {rewardsMine && <div className="mb-4"><RewardsReferralCard profile={rewardsMine} /></div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">
         {/* Display name */}
