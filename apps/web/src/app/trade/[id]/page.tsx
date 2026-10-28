@@ -279,7 +279,7 @@ export default function TradePage() {
                 : 'h-[300px] min-h-[300px] shrink-0 sm:h-[340px] xl:h-[min(44vh,440px)]',
             )}
           >
-            <div className={clsx('flex min-h-0 min-w-0 gap-2', chartFullscreen && 'h-full')}>
+            <div className="flex h-full min-h-0 min-w-0 gap-2">
               <aside aria-label="Favorite markets" className={clsx(
                 'flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none',
                 chartFullscreen
