@@ -36,11 +36,13 @@ describe('public SEO metadata', () => {
   });
 
   it('lists only public pages and omits unverifiable last-modified dates', () => {
-    const entries = buildPublicSitemap([{ symbol: 'BTC-USD' }], [{ slug: 'perps-basics' }]);
+    const entries = buildPublicSitemap([{ symbol: 'BTC-USD' }], [{ slug: 'perps-basics' }], ['launch-notes']);
     const urls = entries.map((entry) => entry.url);
     expect(urls).toContain(`${APP_URL}/`);
     expect(urls).toContain(`${APP_URL}/markets/btc`);
     expect(urls).toContain(`${APP_URL}/docs/perps-basics`);
+    expect(urls).toContain(`${APP_URL}/blog`);
+    expect(urls).toContain(`${APP_URL}/blog/launch-notes`);
     expect(urls).toContain(`${APP_URL}/legal/rewards`);
     expect(urls).not.toContain(`${APP_URL}/invite`);
     expect(urls).not.toContain(`${APP_URL}/rewards`);

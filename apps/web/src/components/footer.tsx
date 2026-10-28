@@ -13,6 +13,7 @@ const PRODUCT = [
   { label: 'Settings', href: '/settings' },
 ];
 const LEARN = [
+  { label: 'Blog', href: '/blog' },
   { label: 'Documentation', href: '/docs' },
   { label: 'Quickstart', href: '/docs/quickstart' },
   { label: 'Features', href: '/#features' },

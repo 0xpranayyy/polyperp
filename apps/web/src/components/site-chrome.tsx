@@ -14,6 +14,7 @@ import { Footer } from './footer';
 
 export function SiteChrome() {
   const mode = useNavMode();
+  const pathname = usePathname();
 
   if (mode === 'hidden') return null;
 
@@ -24,7 +25,7 @@ export function SiteChrome() {
   return (
     <>
       <FloatingNav />
-      <MobileNav />
+      {pathname !== '/studio' && <MobileNav />}
       <CommandPalette />
       <ShortcutsOverlay />
       <AppShortcuts />
@@ -44,7 +45,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
       className={clsx(
         'min-h-screen outline-none',
         mode === 'hidden' || mode === 'app' ? 'pt-0' : 'pt-[calc(5rem+20px+env(safe-area-inset-top))]',
-        mode === 'app' ? 'pb-16 md:pb-0' : 'pb-0',
+        mode === 'app' && pathname !== '/studio' ? 'pb-16 md:pb-0' : 'pb-0',
       )}
     >
       {children}

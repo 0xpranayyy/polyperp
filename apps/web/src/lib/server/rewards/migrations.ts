@@ -575,6 +575,59 @@ export const MIGRATIONS: Migration[] = [
         for each statement execute function site_announcement_audit_guard();
     `,
   },
+  {
+    version: 15,
+    name: 'blog publishing studio',
+    sql: `
+      create table if not exists blog_posts (
+        id bigserial primary key,
+        slug text not null unique check (slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' and length(slug) <= 120),
+        title text not null check (length(title) between 1 and 140),
+        summary text not null check (length(summary) between 1 and 400),
+        category text not null check (category in ('product-updates','engineering','guides','company')),
+        content jsonb not null,
+        cover_image text,
+        cover_alt text not null default '',
+        author text not null default 'PerpsX Team' check (length(author) between 1 and 80),
+        seo_title text check (seo_title is null or length(seo_title) <= 70),
+        seo_description text check (seo_description is null or length(seo_description) <= 170),
+        status text not null check (status in ('draft','scheduled','published')),
+        published_at timestamptz,
+        created_by text not null,
+        created_at timestamptz not null default now(),
+        updated_by text not null,
+        updated_at timestamptz not null default now(),
+        check ((status = 'scheduled' and published_at is not null) or status <> 'scheduled')
+      );
+      create index if not exists blog_posts_publication on blog_posts(status, published_at desc);
+      create index if not exists blog_posts_category_publication on blog_posts(category, published_at desc);
+      create or replace function blog_posts_guard_delete() returns trigger language plpgsql as $$
+      begin raise exception 'blog posts are retained; unpublish instead of deleting' using errcode = 'P0001'; end $$;
+      drop trigger if exists blog_posts_guard_delete on blog_posts;
+      create trigger blog_posts_guard_delete before delete on blog_posts
+        for each row execute function blog_posts_guard_delete();
+      drop trigger if exists blog_posts_guard_delete_truncate on blog_posts;
+      create trigger blog_posts_guard_delete_truncate before truncate on blog_posts
+        for each statement execute function blog_posts_guard_delete();
+      create table if not exists blog_post_history (
+        id bigserial primary key,
+        post_id bigint not null references blog_posts(id) on delete restrict,
+        actor text not null,
+        action text not null check (action in ('created','saved','scheduled','published','unpublished')),
+        snapshot jsonb not null,
+        at timestamptz not null default now()
+      );
+      create index if not exists blog_post_history_post on blog_post_history(post_id, at desc);
+      create or replace function blog_post_history_guard() returns trigger language plpgsql as $$
+      begin raise exception 'blog_post_history is append-only' using errcode = 'P0001'; end $$;
+      drop trigger if exists blog_post_history_guard on blog_post_history;
+      create trigger blog_post_history_guard before update or delete on blog_post_history
+        for each row execute function blog_post_history_guard();
+      drop trigger if exists blog_post_history_guard_truncate on blog_post_history;
+      create trigger blog_post_history_guard_truncate before truncate on blog_post_history
+        for each statement execute function blog_post_history_guard();
+    `,
+  },
 ];
 
 export interface MigrationResult {
