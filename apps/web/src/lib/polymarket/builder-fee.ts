@@ -53,9 +53,18 @@ export function formatFeeRate(rate: string | number): string {
 }
 
 /** Whether an order must wait for confirmed fee approval. */
-export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): boolean {
+export type BuilderFeeOrderGate = 'allow' | 'attribution-unavailable' | 'approval-required' | 'approval-status-unavailable';
+
+export function builderFeeOrderGate(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): BuilderFeeOrderGate {
   const required = state.required ?? state.settings?.required ?? true;
-  return !reduceOnly && required && (!state.settings || state.approved !== true);
+  if (reduceOnly || !required) return 'allow';
+  if (!state.settings) return 'attribution-unavailable';
+  if (state.approved === true) return 'allow';
+  return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
+}
+
+export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): boolean {
+  return builderFeeOrderGate(state, reduceOnly) !== 'allow';
 }
 
 /** "Not now" is remembered per builder and rate in this browser; a new rate asks again. */
@@ -158,9 +167,12 @@ export async function refreshBuilderApproval(session: PerpsSession): Promise<voi
     const approvals = (await session.fetchBuilderApprovals({ builder: settings.builderAddress })) as unknown as BuilderApprovalLike[];
     const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate);
     const rate = approvedRate(approvals, settings.builderAddress);
-    useBuilderFee.setState((s) => ({ approved, approvedRate: rate, promptOpen: !approved && !s.dismissed ? true : s.promptOpen && !approved }));
+    // Approval state is checked quietly when the session opens. Do not interrupt
+    // the user on refresh; the approval prompt is opened only after they choose
+    // to submit an order that requires builder attribution.
+    useBuilderFee.setState({ approved, approvedRate: rate, promptOpen: false });
   } catch {
-    useBuilderFee.setState({ approved: null, approvedRate: null });
+    useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
   }
 }
 

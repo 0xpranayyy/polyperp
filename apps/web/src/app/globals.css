@@ -224,16 +224,120 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
   transition: border-color 0.35s ease, background 0.35s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.35s ease;
 }
 
+/* Landing page ambience: one continuous, low-contrast market contour field. */
+.px-landing-page {
+  position: relative;
+  isolation: isolate;
+  color: #eef0e6;
+  background: #050605;
+}
+.px-landing-page__backdrop {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background-color: #050605;
+  background-image:
+    radial-gradient(ellipse 56rem 34rem at 72% 4%, rgba(201, 255, 51, 0.15), transparent 72%),
+    radial-gradient(ellipse 46rem 40rem at 9% 31%, rgba(0, 230, 118, 0.085), transparent 76%),
+    radial-gradient(ellipse 58rem 42rem at 85% 65%, rgba(0, 230, 118, 0.075), transparent 76%),
+    radial-gradient(ellipse 50rem 36rem at 20% 94%, rgba(201, 255, 51, 0.085), transparent 76%),
+    linear-gradient(180deg, #050605 0%, #070a07 48%, #050605 100%);
+}
+.px-landing-page__backdrop::before {
+  position: absolute;
+  inset: -10% -18%;
+  content: "";
+  background:
+    radial-gradient(ellipse 31rem 22rem at 27% 13%, rgba(0, 230, 118, 0.1), transparent 74%),
+    radial-gradient(ellipse 28rem 24rem at 78% 46%, rgba(201, 255, 51, 0.075), transparent 76%);
+  filter: blur(22px);
+  opacity: .8;
+  transform: translate3d(0, 0, 0);
+  animation: px-ambient-drift 32s ease-in-out infinite alternate;
+}
+.px-landing-page__backdrop svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.92;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+}
+
 /* Landing hero composition: keep the existing live TerminalPreview data path. */
 .px-hero {
-  --px-bg: #050605;
   --px-ink: #eef0e6;
   --px-soft: #b9bfae;
   --px-mute: #8a9180;
   --px-lime: #c9ff33;
   --px-coral: #ff6257;
-  background: var(--px-bg);
+  background: linear-gradient(180deg, rgba(5, 6, 5, 0.56), rgba(5, 6, 5, 0.3) 48%, rgba(5, 6, 5, 0.7));
   color: var(--px-ink);
+}
+.px-hero::before {
+  position: absolute;
+  z-index: 0;
+  inset: 3rem -12% 0 24%;
+  content: "";
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 45rem 31rem at 67% 44%, rgba(0, 230, 118, .14), transparent 70%),
+    radial-gradient(ellipse 34rem 27rem at 87% 23%, rgba(201, 255, 51, .13), transparent 72%),
+    repeating-linear-gradient(90deg, transparent 0 79px, rgba(201, 255, 51, .025) 80px, transparent 81px);
+  -webkit-mask-image: radial-gradient(ellipse at 70% 43%, #000 4%, transparent 74%);
+  mask-image: radial-gradient(ellipse at 70% 43%, #000 4%, transparent 74%);
+  animation: px-hero-field 20s ease-in-out infinite alternate;
+}
+.px-hero__ticker,
+.px-hero__stage { position: relative; z-index: 1; }
+@keyframes px-ambient-drift { to { transform: translate3d(2.5%, -1.5%, 0) scale(1.04); } }
+@keyframes px-hero-field { to { transform: translate3d(-1.5%, 1%, 0) scale(1.03); opacity: .78; } }
+
+/* Fine transition light gives each marketing section a shared visual rhythm. */
+.px-landing-page > .relative > section:not(.px-hero) {
+  position: relative;
+  border-color: rgba(201, 255, 51, .09);
+}
+.px-landing-page > .relative > section:not(.px-hero)::before {
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: min(42rem, 72vw);
+  height: 1px;
+  content: "";
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(0, 230, 118, .3), rgba(201, 255, 51, .2), transparent);
+  transform: translateX(-50%);
+}
+.px-landing-page article {
+  transition: border-color .28s ease, background-color .28s ease, box-shadow .28s ease, transform .28s cubic-bezier(.2,.7,.2,1);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .px-landing-page article:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .22), 0 0 32px rgba(0, 230, 118, .035);
+  }
+}
+
+@media (max-width: 767px) {
+  .px-landing-page__backdrop {
+    background-image:
+      radial-gradient(ellipse 28rem 30rem at 74% 3%, rgba(201, 255, 51, 0.065), transparent 76%),
+      radial-gradient(ellipse 28rem 34rem at 12% 55%, rgba(0, 230, 118, 0.035), transparent 80%),
+      radial-gradient(ellipse 28rem 32rem at 80% 91%, rgba(201, 255, 51, 0.04), transparent 80%),
+      linear-gradient(180deg, #050605 0%, #060806 48%, #050605 100%);
+  }
+  .px-landing-page__backdrop::before { inset: -4% -30%; opacity: .45; filter: blur(30px); }
+  .px-landing-page__backdrop svg { opacity: 0.62; }
+  .px-hero::before {
+    inset: 1rem -45% 0 -20%;
+    background:
+      radial-gradient(ellipse 28rem 22rem at 70% 40%, rgba(0, 230, 118, .13), transparent 72%),
+      radial-gradient(ellipse 23rem 20rem at 84% 15%, rgba(201, 255, 51, .1), transparent 74%);
+  }
 }
 
 .px-hero__ticker { border-bottom: 1px solid rgba(255,255,255,.08); }
@@ -269,6 +373,14 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
 .px-hero__copy { position: relative; z-index: 1; box-sizing: border-box; max-width: 1440px; margin: 0 auto; padding: 104px 40px 0; }
 .px-hero__copy-inner { max-width: 620px; }
 .px-hero__title { margin: 0; font-size: clamp(64px, 7.5vw, 108px); font-weight: 550; line-height: .94; letter-spacing: -.065em; }
+.px-hero__title span {
+  display: inline-block;
+  color: transparent;
+  background: linear-gradient(102deg, #f3f5eb 4%, #d9ff75 45%, #a7f7a9 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  text-shadow: 0 0 42px rgba(201, 255, 51, .08);
+}
 .px-hero__description { max-width: 26em; margin: 26px 0 0; color: var(--px-soft); font-size: 17px; line-height: 1.6; }
 .px-hero__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
 .px-hero__actions a { display: inline-flex; min-height: 48px; box-sizing: border-box; align-items: center; justify-content: center; gap: 8px; padding: 0 24px; border-radius: 999px; text-decoration: none; transition: border-color .18s ease, filter .18s ease, background-color .18s ease; }
@@ -312,6 +424,8 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
 
 @media (prefers-reduced-motion: reduce) {
   .px-hero__line { animation: none; stroke-dashoffset: 0; }
+  .px-hero::before,
+  .px-landing-page__backdrop::before { animation: none; }
 }
 
 .landing-panel-interactive {
@@ -1069,3 +1183,53 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
 
 /* Operator pause banner (components/ops-banner.tsx) pushes the page down. */
 body { padding-top: var(--ops-banner-h, 0px); }
+
+/* Full marketing footer: an original, restrained market-contour atmosphere. */
+.px-footer {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: #050705;
+}
+.px-footer__ambient {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 15% 4%, rgba(201, 255, 51, 0.12), transparent 36%),
+    radial-gradient(ellipse at 78% 17%, rgba(0, 230, 118, 0.12), transparent 42%),
+    linear-gradient(180deg, rgba(9, 18, 8, 0.72), #050705 78%);
+}
+.px-footer__contours {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.76;
+}
+.px-footer__panel {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(201, 255, 51, 0.16);
+  background: linear-gradient(120deg, rgba(9, 16, 8, 0.72), rgba(5, 8, 7, 0.84) 58%, rgba(6, 12, 8, 0.72));
+  box-shadow: 0 24px 90px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.px-footer__panel::before {
+  position: absolute;
+  top: 0;
+  right: 10%;
+  left: 10%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(201, 255, 51, 0.3), transparent);
+  content: '';
+  pointer-events: none;
+}
+@media (max-width: 639px) {
+  .px-footer__contours { opacity: 0.48; }
+  .px-footer__panel { -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+}

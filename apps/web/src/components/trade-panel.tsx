@@ -22,7 +22,6 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
-import { effectiveBuilderFeeRate, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 
 type AmountMode = 'usd' | 'size';
 
@@ -111,8 +110,6 @@ export function TradePanel({
   })();
   const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
-  const builderFee = useBuilderFee(useShallow((s) => ({ settings: s.settings, approved: s.approved, maximum: s.approvedRate })));
-  const paidRate = effectiveBuilderFeeRate(builderFee.settings, builderFee.approved, builderFee.maximum);
   const margin = calcInitialMargin(notional, leverage);
   const positionSide = side === 'buy' ? 'long' : 'short';
   const liqPrice = sizeNum > 0
@@ -465,9 +462,6 @@ export function TradePanel({
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Liquidation price" value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'} warn />
-          {builderFee.settings && !!paidRate && notional > 0 && (
-            <Row label={`PerpsX fee (${formatFeeRate(paidRate)})`} value={`≈ $${(notional * paidRate).toLocaleString(undefined, { maximumFractionDigits: 4 })}`} />
-          )}
           {rewardsProfile && notional > 0 && (
             <div className="flex justify-between gap-3">
               <span className="text-text-muted" title="Estimate if the order fills in full now. Daily cap applies.">Est. rewards</span>

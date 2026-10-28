@@ -6,7 +6,7 @@ import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
-import { builderFeeBlocksOrder, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { builderFeeOrderGate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -122,13 +122,16 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   if (!opts.reduceOnly && isWalletRestricted()) {
     throw new TradingError('Wallet restricted', 'RESTRICTED');
   }
-  if (builderFeeBlocksOrder(useBuilderFee.getState(), !!opts.reduceOnly)) {
-    const feeState = useBuilderFee.getState();
-    if (!feeState.settings) {
+  const builderFeeGate = builderFeeOrderGate(useBuilderFee.getState(), !!opts.reduceOnly);
+  if (builderFeeGate !== 'allow') {
+    if (builderFeeGate === 'attribution-unavailable') {
       throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
     }
-    useBuilderFee.setState({ promptOpen: true, dismissed: false });
-    throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
+    if (builderFeeGate === 'approval-required') {
+      useBuilderFee.setState({ promptOpen: true, dismissed: false });
+      throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
+    }
+    throw new TradingError('Builder approval status could not be verified', 'BUILDER_APPROVAL_STATUS');
   }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');

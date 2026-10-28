@@ -109,21 +109,67 @@ export function LandingPage() {
   const hasMarkets = markets.length > 0;
 
   return (
-    <div className="overflow-x-hidden pb-2 md:pb-0 bg-bg">
-      <LandingHero
-        markets={markets}
-        showcaseMarkets={showcase}
-        active={active}
-        onSelect={(m) => setActiveId(m.id)}
-        orderbook={orderbook}
-        candles={active ? (candlesByMarket[active.id] ?? []) : []}
-        compact={isMobile}
-      />
-      {hasMarkets && <AssetClasses markets={markets} />}
-      <ProductDetails market={active} />
-      <HowItFits />
-      <LandingFaq />
-      <ClosingCta marketCount={markets.length} />
+    <div className="px-landing-page overflow-x-hidden pb-2 md:pb-0">
+      <div className="px-landing-page__backdrop" aria-hidden="true">
+        <svg viewBox="0 0 1440 3600" preserveAspectRatio="none" focusable="false">
+          <defs>
+            <linearGradient id="px-page-contour" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#c9ff33" stopOpacity=".04" />
+              <stop offset="48%" stopColor="#00e676" stopOpacity=".36" />
+              <stop offset="100%" stopColor="#c9ff33" stopOpacity=".06" />
+            </linearGradient>
+            <linearGradient id="px-page-contour-alt" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#00e676" stopOpacity=".03" />
+              <stop offset="56%" stopColor="#c9ff33" stopOpacity=".23" />
+              <stop offset="100%" stopColor="#00e676" stopOpacity=".04" />
+            </linearGradient>
+          </defs>
+          <g fill="none" strokeWidth="1">
+            <g stroke="url(#px-page-contour)">
+              <path d="M-80 360 C150 170 280 510 500 335 S850 160 1030 360 1280 515 1520 275" />
+              <path d="M-80 384 C150 194 280 534 500 359 S850 184 1030 384 1280 539 1520 299" />
+              <path d="M-80 408 C150 218 280 558 500 383 S850 208 1030 408 1280 563 1520 323" />
+              <path d="M-80 432 C150 242 280 582 500 407 S850 232 1030 432 1280 587 1520 347" />
+              <path d="M-80 1380 C170 1190 300 1515 540 1360 S860 1190 1080 1390 1300 1515 1520 1300" />
+              <path d="M-80 1404 C170 1214 300 1539 540 1384 S860 1214 1080 1414 1300 1539 1520 1324" />
+              <path d="M-80 1428 C170 1238 300 1563 540 1408 S860 1238 1080 1438 1300 1563 1520 1348" />
+              <path d="M-80 1452 C170 1262 300 1587 540 1432 S860 1262 1080 1462 1300 1587 1520 1372" />
+            </g>
+            <g stroke="url(#px-page-contour-alt)">
+              <path d="M-80 2370 C160 2180 330 2530 560 2355 S870 2185 1060 2390 1300 2515 1520 2290" />
+              <path d="M-80 2394 C160 2204 330 2554 560 2379 S870 2209 1060 2414 1300 2539 1520 2314" />
+              <path d="M-80 2418 C160 2228 330 2578 560 2403 S870 2233 1060 2438 1300 2563 1520 2338" />
+              <path d="M-80 2442 C160 2252 330 2602 560 2427 S870 2257 1060 2462 1300 2587 1520 2362" />
+              <path d="M-80 3160 C180 2980 320 3300 560 3135 S870 2970 1080 3180 1300 3290 1520 3080" />
+              <path d="M-80 3184 C180 3004 320 3324 560 3159 S870 2994 1080 3204 1300 3314 1520 3104" />
+              <path d="M-80 3208 C180 3028 320 3348 560 3183 S870 3018 1080 3228 1300 3338 1520 3128" />
+            </g>
+          </g>
+          <g fill="#c9ff33" opacity=".35">
+            <circle cx="330" cy="302" r="2" />
+            <circle cx="1032" cy="383" r="2" />
+            <circle cx="540" cy="1406" r="2" />
+            <circle cx="1062" cy="2437" r="2" />
+            <circle cx="560" cy="3182" r="2" />
+          </g>
+        </svg>
+      </div>
+      <div className="relative z-[1]">
+        <LandingHero
+          markets={markets}
+          showcaseMarkets={showcase}
+          active={active}
+          onSelect={(m) => setActiveId(m.id)}
+          orderbook={orderbook}
+          candles={active ? (candlesByMarket[active.id] ?? []) : []}
+          compact={isMobile}
+        />
+        {hasMarkets && <AssetClasses markets={markets} />}
+        <ProductDetails market={active} />
+        <HowItFits />
+        <LandingFaq />
+        <ClosingCta marketCount={markets.length} />
+      </div>
     </div>
   );
 }

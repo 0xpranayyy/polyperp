@@ -60,7 +60,8 @@ export function LandingHero({
     { label: '24h volume', value: ready ? (volume > 0 ? fmtUsd(volume) : '—') : null },
     { label: 'Open interest', value: ready ? (oi > 0 ? fmtUsd(oi) : '—') : null },
   ];
-  const lines = heroLineGeometry(markets.length);
+  // Keep the atmospheric market field legible instead of drawing one strand per market.
+  const lines = heroLineGeometry(Math.min(markets.length, 24));
   const tickers = showcaseMarkets.slice(0, 5);
 
   return (
@@ -98,15 +99,15 @@ export function LandingHero({
           {lines.map((line, i) => (
             <path key={i} d={line.d} pathLength="1" className="px-hero__line"
               stroke={`url(#${line.rising ? 'px-hero-long' : 'px-hero-short'})`}
-              style={{ opacity: line.opacity, strokeWidth: line.highlight ? 2 : 1, animationDelay: `${line.delay}ms` }} />
+              style={{ opacity: line.highlight ? 0.55 : line.opacity * 0.18, strokeWidth: line.highlight ? 2 : 1, animationDelay: `${line.delay}ms` }} />
           ))}
         </svg>
 
         <div className="px-hero__copy">
           <div className="px-hero__copy-inner">
-            <h1 id="hero-title" className="px-hero__title">Trade perps<br />on Polymarket.</h1>
+            <h1 id="hero-title" className="px-hero__title">Trade perps<br /><span>on Polymarket.</span></h1>
             <p className="px-hero__description">
-              Perpetual futures on crypto, stocks, indices and commodities, with no expiry. Your wallet signs each order, and matching and settlement run on Polymarket.
+              Long or short crypto, stocks, indices, and commodities with no expiry. All from one trading terminal, built on Polymarket.
             </p>
             <div className="px-hero__actions">
               <Link href="/invite" className="px-hero__primary">Enter beta <ArrowUpRight aria-hidden="true" size={17} /></Link>

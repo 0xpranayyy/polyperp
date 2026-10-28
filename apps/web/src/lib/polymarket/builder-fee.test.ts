@@ -6,7 +6,7 @@ vi.mock('@/lib/polymarket/builder-auth', () => ({
   fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee, perpsFeeRequired: status.perpsFeeRequired }),
 }));
 
-const { approvalCovers, approvedRate, builderFeeBlocksOrder, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
+const { approvalCovers, approvedRate, builderFeeBlocksOrder, builderFeeOrderGate, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
 const { parsePerpsFee } = await vi.importActual<typeof import('./builder-auth')>('./builder-auth');
 
 const B = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
@@ -60,6 +60,13 @@ describe('builder fee approval', () => {
     expect(builderFeeBlocksOrder({ settings: null, required: true, approved: null }, false)).toBe(true); // status unavailable fails closed
     expect(builderFeeBlocksOrder({ settings: null, required: true, approved: false }, true)).toBe(false); // closes stay available
     expect(builderFeeBlocksOrder({ settings: null, required: false, approved: false }, false)).toBe(false); // explicit optional mode
+  });
+
+  it('asks for approval only when the lookup confirms it is missing', () => {
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, false)).toBe('approval-required');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null }, false)).toBe('approval-status-unavailable');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true }, false)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('allow');
   });
 
   it('trusts only well-formed settings from the server', () => {
@@ -134,9 +141,9 @@ describe('openTaggedSession', () => {
     expect(useBuilderFee.getState()).toMatchObject({ approved: true, approvedRate: 0.0005, promptOpen: false });
     const missing = { fetchBuilderApprovals: async () => [] } as unknown as PerpsSession;
     await refreshBuilderApproval(missing);
-    expect(useBuilderFee.getState()).toMatchObject({ approved: false, promptOpen: true });
+    expect(useBuilderFee.getState()).toMatchObject({ approved: false, promptOpen: false });
     const broken = { fetchBuilderApprovals: async () => { throw new Error('down'); } } as unknown as PerpsSession;
     await refreshBuilderApproval(broken);
-    expect(useBuilderFee.getState()).toMatchObject({ approved: null, approvedRate: null });
+    expect(useBuilderFee.getState()).toMatchObject({ approved: null, approvedRate: null, promptOpen: false });
   });
 });

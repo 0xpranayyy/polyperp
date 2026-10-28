@@ -6,14 +6,13 @@ import { getActiveSession } from '@/lib/polymarket/session';
 import { approveBuilderFee, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
 import { logAudit } from '@/lib/audit-log';
-import { pushToast } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
 
 /**
  * Asks once for the trader's consent to the PerpsX builder fee. Only shown
- * when the fee is switched on, a trading session is open, and the trader has
- * not approved the current rate. Consent is the trader's signature at the
- * venue; nothing is charged until they give it.
+ * only after the trader attempts an order that requires builder attribution
+ * and the venue confirms the current fee has not been approved. Consent is the
+ * trader's signature at the venue; nothing is charged until an order fills.
  */
 export function BuilderFeePrompt() {
   const token = useStore((s) => s.token);
@@ -33,7 +32,6 @@ export function BuilderFeePrompt() {
     try {
       await approveBuilderFee(session);
       logAudit('builder_fee', `Approved the PerpsX fee (${rate})`, { ok: true });
-      pushToast(`PerpsX fee approved (${rate})`, 'success');
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Approval failed';
       setError(/reject|denied|cancel/i.test(msg) ? 'You cancelled in your wallet. Nothing was approved.' : 'The approval did not go through. Nothing was charged. Try again in a moment.');
