@@ -87,7 +87,7 @@ export default function TradePage() {
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [accountMarketScope, setAccountMarketScope] = useState<'all' | 'current'>('all');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
-  const [workspaceHeight, setWorkspaceHeight] = useState(480);
+  const [workspaceHeight, setWorkspaceHeight] = useState(560);
   const chartWorkspaceRef = useRef<HTMLDivElement>(null);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const watchlist = useWatchlist((s) => s.ids);
@@ -98,7 +98,7 @@ export default function TradePage() {
   useEffect(() => { hydrateWatchlist(); }, [hydrateWatchlist]);
   useEffect(() => {
     const updateDefaultHeight = () => {
-      setWorkspaceHeight(Math.min(620, Math.max(380, Math.round(window.innerHeight * 0.54))));
+      setWorkspaceHeight(Math.min(760, Math.max(440, Math.round(window.innerHeight * 0.68))));
     };
     updateDefaultHeight();
     window.addEventListener('resize', updateDefaultHeight);
@@ -125,7 +125,7 @@ export default function TradePage() {
     const startY = event.clientY;
     const startHeight = workspaceHeight;
     const move = (moveEvent: PointerEvent) => {
-      setWorkspaceHeight(Math.min(720, Math.max(360, startHeight + moveEvent.clientY - startY)));
+      setWorkspaceHeight(Math.min(760, Math.max(360, startHeight + moveEvent.clientY - startY)));
     };
     const stop = () => {
       window.removeEventListener('pointermove', move);
@@ -429,12 +429,12 @@ export default function TradePage() {
             aria-label="Resize chart and market panels"
             aria-orientation="horizontal"
             aria-valuemin={360}
-            aria-valuemax={720}
+            aria-valuemax={760}
             aria-valuenow={Math.round(workspaceHeight)}
             tabIndex={0}
             onPointerDown={resizeWorkspace}
             onKeyDown={(event) => {
-              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(720, height + 24));
+              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(760, height + 24));
               if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(360, height - 24));
             }}
             className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:col-span-2 xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
