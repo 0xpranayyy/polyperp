@@ -6,6 +6,7 @@ import { sendLiquidationEmail, type LiquidationPayload } from '@/lib/server/emai
 import { gateEmail, originOf } from '@/lib/server/email/http';
 import { getSubscription } from '@/lib/server/email/subscriptions';
 import { requireBetaApi } from '@/lib/server/beta/http';
+import { isNearLiquidation } from '@/lib/risk';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,9 @@ export async function POST(req: NextRequest) {
   };
   if (!/^[A-Za-z0-9-]+$/.test(p.marketId) || !/^[A-Z0-9.-]+$/i.test(p.symbol) || [p.size, p.leverage, p.markPrice, p.liquidationPrice, p.margin].some((v) => !(v > 0))) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400, headers: noStore });
+  }
+  if (!isNearLiquidation(p.markPrice, p.liquidationPrice, p.side)) {
+    return NextResponse.json({ sent: false, reason: 'not_near_liquidation' }, { headers: noStore });
   }
   const db = await rewardsDb();
   const sub = await getSubscription(db, address);

@@ -9,10 +9,11 @@ import { pushToast } from '@/lib/toast-store';
 import { notifyBrowser } from '@/lib/browser-notify';
 import { fmtPrice } from '@/lib/format-market';
 import { reportLiquidationRisk } from '@/lib/email-client';
+import { claimLiquidationWarning, liquidationWarningKey } from '@/lib/liquidation-warning';
 
-/** Toast when a position is within 5% of liquidation (respects Settings). */
+/** Toast once per position when it is within 2% of liquidation (respects Settings). */
 export function LiquidationWatcher() {
-  const { token, positions } = useStore(useShallow((s) => ({ token: s.token, positions: s.positions })));
+  const { token, user, positions } = useStore(useShallow((s) => ({ token: s.token, user: s.user, positions: s.positions })));
   const warned = useRef(new Set<string>());
 
   useEffect(() => {
@@ -25,12 +26,11 @@ export function LiquidationWatcher() {
         if (cancelled || !settings.notifications.liquidationWarnings) return;
 
         for (const p of positions) {
-          if (!isNearLiquidation(p.markPrice, p.liquidationPrice, p.side)) {
-            warned.current.delete(p.id);
-            continue;
-          }
-          if (warned.current.has(p.id)) continue;
-          warned.current.add(p.id);
+          if (!isNearLiquidation(p.markPrice, p.liquidationPrice, p.side)) continue;
+          const warningKey = liquidationWarningKey(user?.id ?? user?.walletAddress ?? 'anonymous', p.id);
+          let warningStorage;
+          try { warningStorage = window.sessionStorage; } catch { /* use the in-memory guard */ }
+          if (!claimLiquidationWarning(warned.current, warningKey, warningStorage)) continue;
           const dp = useStore.getState().markets.find((m) => m.id === p.marketId)?.priceDecimals ?? 2;
           const dist = Math.abs(p.markPrice - p.liquidationPrice);
           const msg = `Liquidation warning · ${p.symbol} ${p.side} — mark $${fmtPrice(p.markPrice, dp)} · liq $${fmtPrice(p.liquidationPrice, dp)} (distance $${fmtPrice(dist, dp)})`;
@@ -45,7 +45,7 @@ export function LiquidationWatcher() {
     })();
 
     return () => { cancelled = true; };
-  }, [token, positions]);
+  }, [token, user?.id, user?.walletAddress, positions]);
 
   return null;
 }

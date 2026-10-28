@@ -9,8 +9,8 @@ export function liqDistancePct(mark: number, liq: number, side: 'long' | 'short'
   return (liq - mark) / mark;
 }
 
-/** Warn when mark is within this fraction of distance to liq (default 5%). */
-export const LIQ_WARN_THRESHOLD = 0.05;
+/** Warn only when mark is within 2% of the liquidation price. */
+export const LIQ_WARN_THRESHOLD = 0.02;
 
 export function isNearLiquidation(
   mark: number,
