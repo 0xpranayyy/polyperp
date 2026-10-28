@@ -61,18 +61,21 @@ export function MarketHeader({ market }: { market: Market }) {
             <MarketSwitcher market={market} />
             <PriceAlertButton market={market} />
           </div>
-          <div className="flex items-baseline gap-2.5 text-right xl:text-left">
-            <p
-              key={flash?.n ?? 0}
-              className={clsx(
-                'font-data text-xl sm:text-[1.65rem] font-semibold tracking-tight tabular-nums',
-                flash?.dir === 'up' && 'price-flash-up',
-                flash?.dir === 'down' && 'price-flash-down',
-              )}
-              aria-label={`Mark price $${fmtPrice(market.markPrice, dp)}`}
-            >
-              ${fmtPrice(market.markPrice, dp)}
-            </p>
+          <div className="flex items-center gap-2.5 text-right xl:text-left">
+            <div className="min-w-0">
+              <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-[0.14em] text-text-dim">Mark price</span>
+              <p
+                key={flash?.n ?? 0}
+                className={clsx(
+                  'font-data text-xl sm:text-[1.65rem] font-semibold tracking-tight tabular-nums leading-none',
+                  flash?.dir === 'up' && 'price-flash-up',
+                  flash?.dir === 'down' && 'price-flash-down',
+                )}
+                aria-label={`Mark price $${fmtPrice(market.markPrice, dp)}`}
+              >
+                ${fmtPrice(market.markPrice, dp)}
+              </p>
+            </div>
             <span
               className={clsx(
                 'font-data text-sm font-medium tabular-nums',

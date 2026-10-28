@@ -2,6 +2,7 @@
 
 import { Spinner } from '@/components/ui';
 import { useEffect, useState, useCallback, useRef } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -86,6 +87,7 @@ export default function TradePage() {
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [accountMarketScope, setAccountMarketScope] = useState<'all' | 'current'>('all');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
+  const [workspaceHeight, setWorkspaceHeight] = useState(480);
   const chartWorkspaceRef = useRef<HTMLDivElement>(null);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const watchlist = useWatchlist((s) => s.ids);
@@ -94,6 +96,14 @@ export default function TradePage() {
   const toggleWatchlist = useWatchlist((s) => s.toggle);
 
   useEffect(() => { hydrateWatchlist(); }, [hydrateWatchlist]);
+  useEffect(() => {
+    const updateDefaultHeight = () => {
+      setWorkspaceHeight(Math.min(620, Math.max(380, Math.round(window.innerHeight * 0.54))));
+    };
+    updateDefaultHeight();
+    window.addEventListener('resize', updateDefaultHeight);
+    return () => window.removeEventListener('resize', updateDefaultHeight);
+  }, []);
   useEffect(() => {
     const syncFullscreen = () => setChartFullscreen(document.fullscreenElement === chartWorkspaceRef.current);
     document.addEventListener('fullscreenchange', syncFullscreen);
@@ -109,6 +119,23 @@ export default function TradePage() {
       void workspace.requestFullscreen().catch(() => { /* Fullscreen can be blocked by browser policy. */ });
     }
   }, []);
+
+  const resizeWorkspace = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startY = event.clientY;
+    const startHeight = workspaceHeight;
+    const move = (moveEvent: PointerEvent) => {
+      setWorkspaceHeight(Math.min(720, Math.max(360, startHeight + moveEvent.clientY - startY)));
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop, { once: true });
+    window.addEventListener('pointercancel', stop, { once: true });
+  }, [workspaceHeight]);
 
   const marketsLoaded = markets.length > 0;
   const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
@@ -253,7 +280,7 @@ export default function TradePage() {
   const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
 
   return (
-    <div className={clsx('max-w-[1600px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
+    <div className={clsx('max-w-[1920px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
       {/*
         The visible title is MarketSwitcher, a dropdown button, so the primary
         screen in the app had no h1 at all. Screen-reader users landed on an
@@ -269,67 +296,94 @@ export default function TradePage() {
         bar that jumps to the ticket. No hide/show tabs (prevents chart blink).
         Desktop: 12-col grid with sticky trade panel.
       */}
-      <div className={clsx('grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(330px,380px)] mt-3 min-w-0', gap)}>
+      <div style={{ '--terminal-workspace-height': `${workspaceHeight}px` } as CSSProperties} className={clsx('grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(330px,380px)] mt-3 min-w-0', gap)}>
         {/* At desktop sizes the chart and book form one workspace. */}
-        <div className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-[minmax(0,2fr)_minmax(250px,0.9fr)] xl:content-start xl:gap-3">
+        <div className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-[minmax(0,1.8fr)_minmax(300px,0.9fr)] xl:content-start xl:gap-3">
           <div
             ref={chartWorkspaceRef}
             className={clsx(
               'order-1 min-w-0 overflow-hidden xl:order-none',
               chartFullscreen
                 ? 'fixed inset-0 z-[100] grid grid-rows-1 bg-[#08090b] p-2 sm:p-3'
-                : 'h-[300px] min-h-[300px] shrink-0 sm:h-[340px] xl:h-[min(44vh,440px)]',
+                : 'h-[300px] min-h-[300px] shrink-0 sm:h-[340px] xl:h-[var(--terminal-workspace-height)]',
             )}
           >
             <div className="flex h-full min-h-0 min-w-0 gap-2">
               <aside aria-label="Favorite markets" className={clsx(
                 'flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none',
                 chartFullscreen
-                  ? 'absolute left-2 right-2 top-2 z-10 h-12 flex-row rounded-xl border border-white/[0.08] bg-black/70 p-1.5 backdrop-blur sm:bottom-3 sm:left-3 sm:right-auto sm:top-3 sm:h-auto sm:w-[76px] sm:flex-col sm:rounded-2xl'
-                  : 'h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:w-[76px] xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden',
+                  ? 'absolute left-2 right-2 top-2 z-10 h-12 flex-row rounded-xl border border-white/[0.08] bg-black/70 p-1.5 backdrop-blur sm:bottom-3 sm:left-3 sm:right-auto sm:top-3 sm:h-auto sm:w-[168px] sm:flex-col sm:rounded-2xl'
+                  : 'h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:w-[168px] xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden',
                 chartFullscreen && 'sm:static sm:mb-0 sm:mt-0',
               )}>
-                <button
-                  type="button"
-                  onClick={() => toggleWatchlist(market.id)}
-                  aria-pressed={watchlist.includes(market.id)}
-                  aria-label={watchlist.includes(market.id) ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
-                  title={watchlist.includes(market.id) ? 'Remove from favorites' : 'Add to favorites'}
-                  className={clsx(
-                    'flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors focus-ring',
-                    watchlist.includes(market.id) ? 'border-amber-300/30 bg-amber-300/10 text-amber-200' : 'border-white/[0.08] text-text-muted hover:text-white',
-                    chartFullscreen && 'sm:h-auto sm:min-h-14 sm:flex-col sm:gap-1 sm:px-1',
-                  )}
-                >
-                  <MarketIcon market={market} className="h-6 w-6 rounded-md" />
-                  <Star aria-hidden="true" size={12} fill={watchlist.includes(market.id) ? 'currentColor' : 'none'} className="hidden sm:block" />
-                  <span className="sr-only">{market.symbol}</span>
-                </button>
+                <div className="hidden w-full items-center justify-between px-2 pb-1 pt-0.5 xl:flex">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-dim">Watchlist</span>
+                  <Star aria-hidden="true" size={12} className="text-text-dim" />
+                </div>
+                <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5 xl:w-full xl:justify-between xl:p-2">
+                  <div className="flex min-w-0 items-center gap-2 xl:flex-1">
+                    <MarketIcon market={market} className="h-7 w-7 shrink-0 rounded-md" />
+                    <span className="text-[11px] font-semibold xl:hidden">{market.symbol}</span>
+                    <div className="hidden min-w-0 xl:block">
+                      <p className="truncate text-[11px] font-semibold text-white">{market.symbol}</p>
+                      <p className="font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(market.markPrice, market.priceDecimals ?? 2)}</p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchlist(market.id)}
+                    aria-pressed={watchlist.includes(market.id)}
+                    aria-label={watchlist.includes(market.id) ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
+                    title={watchlist.includes(market.id) ? 'Remove from favorites' : 'Add to favorites'}
+                    className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring', watchlist.includes(market.id) ? 'text-amber-300' : 'text-text-dim hover:text-white')}
+                  >
+                    <Star aria-hidden="true" size={13} fill={watchlist.includes(market.id) ? 'currentColor' : 'none'} />
+                  </button>
+                  <span className="sr-only">{market.symbol} selected</span>
+                </div>
                 {watchlistHydrated && watchlist.filter((id) => id !== market.id).map((id) => {
                   const favorite = markets.find((item) => item.id === id);
                   if (!favorite) return null;
                   return (
-                    <Link
-                      key={favorite.id}
-                      href={`/trade/${favorite.id}`}
-                      aria-label={`Switch to ${favorite.symbol}`}
-                      title={`${favorite.symbol} · ${favorite.name}`}
-                      className="flex h-9 min-w-9 shrink-0 items-center justify-center gap-1 rounded-lg border border-transparent px-2 text-xs font-semibold text-text-muted transition-colors hover:border-white/[0.08] hover:bg-white/[0.06] hover:text-white focus-ring sm:min-w-0"
-                    >
-                      <MarketIcon market={favorite} className="h-6 w-6 rounded-md" />
-                      <span className="sm:hidden">{favorite.symbol}</span>
-                      <span className="hidden truncate sm:block">{favorite.symbol}</span>
-                    </Link>
+                    <div key={favorite.id} className="group flex h-9 shrink-0 items-center rounded-lg border border-transparent transition-colors hover:border-white/[0.08] hover:bg-white/[0.06] xl:h-auto xl:min-h-[54px] xl:w-full">
+                      <Link
+                        href={`/trade/${favorite.id}`}
+                        aria-label={`Switch to ${favorite.symbol}`}
+                        title={`${favorite.symbol} · ${favorite.name}`}
+                        className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-xs font-semibold text-text-muted hover:text-white focus-ring xl:px-2"
+                      >
+                        <MarketIcon market={favorite} className="h-7 w-7 shrink-0 rounded-md" />
+                        <div className="hidden min-w-0 flex-1 xl:block">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="truncate text-[11px] font-semibold">{favorite.symbol}</span>
+                            <span className={clsx('font-data text-[10px] tabular-nums', favorite.change24h >= 0 ? 'text-green' : 'text-red')}>
+                              {favorite.change24h >= 0 ? '+' : ''}{favorite.change24h.toFixed(1)}%
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(favorite.markPrice, favorite.priceDecimals ?? 2)}</p>
+                        </div>
+                        <span className="xl:hidden">{favorite.symbol}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => toggleWatchlist(favorite.id)}
+                        aria-label={`Remove ${favorite.symbol} from favorites`}
+                        title="Remove from favorites"
+                        className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-amber-300/75 opacity-100 transition-colors hover:text-amber-200 focus-ring xl:opacity-0 xl:group-hover:opacity-100 xl:group-focus-within:opacity-100"
+                      >
+                        <Star aria-hidden="true" size={12} fill="currentColor" />
+                      </button>
+                    </div>
                   );
                 })}
                 {watchlistHydrated && watchlist.filter((id) => id !== market.id).length === 0 && (
-                  <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap sm:hidden">Star tickers to pin them here</span>
+                  <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap xl:hidden">Star tickers to pin them here</span>
                 )}
               </aside>
               <Card
                 className={clsx(
                   'min-h-0 min-w-0 flex-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]',
-                  chartFullscreen ? 'pt-12 sm:pt-0 sm:pl-[84px]' : 'h-full',
+                  chartFullscreen ? 'pt-12 sm:pt-0 sm:pl-[176px]' : 'h-full',
                 )}
                 padding={false}
               >
@@ -350,7 +404,7 @@ export default function TradePage() {
           </div>
 
           <Card
-            className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[min(44vh,440px)] min-h-0 shrink-0 xl:order-none"
+            className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[var(--terminal-workspace-height)] min-h-0 shrink-0 xl:order-none"
             padding={false}
           >
             <PanelTabs
@@ -370,7 +424,26 @@ export default function TradePage() {
             </div>
           </Card>
 
-          <Card className={clsx('order-4 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
+          <div
+            role="separator"
+            aria-label="Resize chart and market panels"
+            aria-orientation="horizontal"
+            aria-valuemin={360}
+            aria-valuemax={720}
+            aria-valuenow={Math.round(workspaceHeight)}
+            tabIndex={0}
+            onPointerDown={resizeWorkspace}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(720, height + 24));
+              if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(360, height - 24));
+            }}
+            className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:col-span-2 xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            title="Drag to resize the chart and market panels"
+          >
+            <span className="flex h-1 w-12 items-center justify-center rounded-full bg-white/[0.12] transition-all hover:w-16 hover:bg-brand/60" />
+          </div>
+
+          <Card className={clsx('order-5 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
               <span className="text-[11px] text-text-dim">Account activity</span>
               <div role="group" aria-label="Activity market filter" className="flex items-center gap-1 rounded-lg border border-border bg-surface-2 p-0.5">

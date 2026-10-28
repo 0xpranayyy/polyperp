@@ -268,7 +268,19 @@ export function TradePanel({
 
   return (
     <>
-      <Card className={clsx('flex flex-col', compact ? 'gap-3 p-3' : 'gap-4')}>
+      <Card className={clsx('terminal-panel flex flex-col !rounded-[var(--radius-panel)]', compact ? 'gap-3 p-3' : 'gap-3 p-4')}>
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold tracking-tight text-white">Order ticket</h2>
+            <p className="mt-0.5 truncate text-[11px] text-text-dim">{market.symbol} · {orderType === 'market' ? 'Market order' : 'Limit order'}</p>
+          </div>
+          <div className="shrink-0 text-right">
+            <p className="text-[9px] font-semibold uppercase tracking-[0.13em] text-text-dim">Available</p>
+            <p className="mt-0.5 font-data text-xs font-medium tabular-nums text-white">
+              {wallet ? `$${wallet.availableBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '—'}
+            </p>
+          </div>
+        </div>
         {/* Side switch: one track; the selected side is a solid fill in its colour. */}
         <div role="radiogroup" aria-label="Order side" className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-control)] border border-border bg-surface-2">
           {(['buy', 'sell'] as const).map((s) => {
