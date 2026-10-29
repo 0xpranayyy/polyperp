@@ -2,7 +2,7 @@
 
 import { Spinner } from '@/components/ui';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -30,15 +30,47 @@ import { chartLines } from '@/lib/trading-tools';
 import { fmtPrice } from '@/lib/format-market';
 import { useWatchlist } from '@/lib/watchlist';
 import { MarketIcon } from '@/components/market-icon';
-import { Star } from 'lucide-react';
+import { GripVertical, Star } from 'lucide-react';
 import { normalizeChartCandles, type ChartDataSnapshot } from '@/lib/chart-data';
 import { filterByMarket } from '@/lib/market-scope';
+import { DEFAULT_TERMINAL_LAYOUT, fitTerminalWidths, hasSavedTerminalLayout, loadTerminalLayout, moveTerminalPanel, saveTerminalLayout, type TerminalPanel } from '@/lib/terminal-layout';
 
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
 const CANDLE_POLL_MS = 60_000;
 /** 1m and 5m candles move too fast for a one-minute refresh. Still one request per poll. */
 const FAST_CANDLE_POLL_MS = 15_000;
+
+function PanelDragHandle({
+  panel,
+  disabled,
+  onStart,
+  onKeyDown,
+}: {
+  panel: TerminalPanel;
+  disabled: boolean;
+  onStart: (panel: TerminalPanel, event: ReactDragEvent<HTMLElement>) => void;
+  onKeyDown: (panel: TerminalPanel, delta: -1 | 1, event: ReactKeyboardEvent<HTMLElement>) => void;
+}) {
+  const label = panel === 'activity' ? 'Account activity' : panel === 'market' ? 'Market data' : panel === 'ticket' ? 'Order ticket' : panel === 'chart' ? 'Chart' : 'Watchlist';
+  return (
+    <button
+      type="button"
+      draggable={!disabled}
+      aria-label={`Rearrange ${label}. Drag to move, or use left and right arrow keys.`}
+      title={`Drag to rearrange ${label}`}
+      onDragStart={(event) => onStart(panel, event)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') onKeyDown(panel, -1, event);
+        if (event.key === 'ArrowRight') onKeyDown(panel, 1, event);
+      }}
+      className="flex h-6 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-md text-text-dim transition-colors hover:bg-white/[0.08] hover:text-white active:cursor-grabbing focus-ring disabled:hidden xl:flex"
+      disabled={disabled}
+    >
+      <GripVertical aria-hidden="true" size={14} />
+    </button>
+  );
+}
 
 export default function TradePage() {
   const params = useParams();
@@ -87,7 +119,16 @@ export default function TradePage() {
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [accountMarketScope, setAccountMarketScope] = useState<'all' | 'current'>('all');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
-  const [workspaceHeight, setWorkspaceHeight] = useState(560);
+  const [terminalLayout, setTerminalLayout] = useState(DEFAULT_TERMINAL_LAYOUT);
+  const [layoutHydrated, setLayoutHydrated] = useState(false);
+  const [desktopLayout, setDesktopLayout] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState(0);
+  const [draggingPanel, setDraggingPanel] = useState<TerminalPanel | null>(null);
+  const [dropTarget, setDropTarget] = useState<TerminalPanel | null>(null);
+  const [layoutAnnouncement, setLayoutAnnouncement] = useState('');
+  const [workspaceHeight, setWorkspaceHeight] = useState(DEFAULT_TERMINAL_LAYOUT.workspaceHeight);
+  const [activityHeight, setActivityHeight] = useState(DEFAULT_TERMINAL_LAYOUT.activityHeight);
+  const [mobileChartHeight, setMobileChartHeight] = useState(DEFAULT_TERMINAL_LAYOUT.mobileChartHeight);
   const chartWorkspaceRef = useRef<HTMLDivElement>(null);
   const [chartFullscreen, setChartFullscreen] = useState(false);
   const watchlist = useWatchlist((s) => s.ids);
@@ -97,8 +138,34 @@ export default function TradePage() {
 
   useEffect(() => { hydrateWatchlist(); }, [hydrateWatchlist]);
   useEffect(() => {
+    const saved = loadTerminalLayout();
+    setTerminalLayout(saved);
+    setWorkspaceHeight(hasSavedTerminalLayout()
+      ? saved.workspaceHeight
+      : Math.min(840, Math.max(480, Math.round(window.innerHeight * 0.76))));
+    setActivityHeight(saved.activityHeight);
+    setMobileChartHeight(saved.mobileChartHeight);
+    setLayoutHydrated(true);
+    const media = window.matchMedia('(min-width: 1280px)');
+    const update = () => {
+      setDesktopLayout(media.matches);
+      setViewportWidth(window.innerWidth);
+    };
+    update();
+    media.addEventListener('change', update);
+    window.addEventListener('resize', update);
+    return () => {
+      media.removeEventListener('change', update);
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+  useEffect(() => {
+    if (!layoutHydrated) return;
+    saveTerminalLayout({ ...terminalLayout, workspaceHeight, activityHeight, mobileChartHeight });
+  }, [terminalLayout, workspaceHeight, activityHeight, mobileChartHeight, layoutHydrated]);
+  useEffect(() => {
     const updateDefaultHeight = () => {
-      setWorkspaceHeight(Math.min(760, Math.max(440, Math.round(window.innerHeight * 0.68))));
+      setWorkspaceHeight((height) => Math.min(840, Math.max(400, Math.min(height, Math.round(window.innerHeight * 0.9)))));
     };
     updateDefaultHeight();
     window.addEventListener('resize', updateDefaultHeight);
@@ -125,7 +192,7 @@ export default function TradePage() {
     const startY = event.clientY;
     const startHeight = workspaceHeight;
     const move = (moveEvent: PointerEvent) => {
-      setWorkspaceHeight(Math.min(760, Math.max(360, startHeight + moveEvent.clientY - startY)));
+      setWorkspaceHeight(Math.min(840, Math.max(400, startHeight + moveEvent.clientY - startY)));
     };
     const stop = () => {
       window.removeEventListener('pointermove', move);
@@ -136,6 +203,97 @@ export default function TradePage() {
     window.addEventListener('pointerup', stop, { once: true });
     window.addEventListener('pointercancel', stop, { once: true });
   }, [workspaceHeight]);
+
+  const resizePanelWidth = useCallback((panel: 'watchlist' | 'market' | 'ticket', event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX;
+    const initial = terminalLayout.widths[panel];
+    const move = (moveEvent: PointerEvent) => {
+      const bounds = panel === 'market' ? [220, 440] : panel === 'ticket' ? [300, 480] : [128, 260];
+      const value = Math.min(bounds[1], Math.max(bounds[0], initial + moveEvent.clientX - startX));
+      setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, [panel]: value } }));
+    };
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop, { once: true });
+    window.addEventListener('pointercancel', stop, { once: true });
+  }, [terminalLayout.widths]);
+
+  const resizeActivity = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startY = event.clientY;
+    const initial = activityHeight;
+    const move = (moveEvent: PointerEvent) => setActivityHeight(Math.min(560, Math.max(220, initial + moveEvent.clientY - startY)));
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop, { once: true });
+    window.addEventListener('pointercancel', stop, { once: true });
+  }, [activityHeight]);
+
+  const resizeMobileChart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const startY = event.clientY;
+    const initial = mobileChartHeight;
+    const move = (moveEvent: PointerEvent) => setMobileChartHeight(Math.min(600, Math.max(260, initial + moveEvent.clientY - startY)));
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', stop);
+      window.removeEventListener('pointercancel', stop);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', stop, { once: true });
+    window.addEventListener('pointercancel', stop, { once: true });
+  }, [mobileChartHeight]);
+
+  const beginPanelDrag = (panel: TerminalPanel, event: ReactDragEvent<HTMLElement>) => {
+    setDraggingPanel(panel);
+    setDropTarget(null);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', panel);
+  };
+  const dropPanel = (target: TerminalPanel, event: ReactDragEvent<HTMLElement>) => {
+    event.preventDefault();
+    const source = draggingPanel ?? event.dataTransfer.getData('text/plain') as TerminalPanel;
+    if (source && source !== target) {
+      const order = moveTerminalPanel(terminalLayout.order, source, terminalLayout.order.indexOf(target));
+      setTerminalLayout((layout) => ({ ...layout, order }));
+      setLayoutAnnouncement(`${source} moved before ${target}.`);
+    }
+    setDraggingPanel(null);
+    setDropTarget(null);
+  };
+  const movePanelByKeyboard = (panel: TerminalPanel, delta: -1 | 1, event: ReactKeyboardEvent<HTMLElement>) => {
+    if (event.target !== event.currentTarget || !desktopLayout) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    const target = Math.min(terminalLayout.order.length - 1, Math.max(0, terminalLayout.order.indexOf(panel) + delta));
+    const order = moveTerminalPanel(terminalLayout.order, panel, target);
+    setTerminalLayout((layout) => ({ ...layout, order }));
+    const position = order.indexOf(panel) + 1;
+    setLayoutAnnouncement(`${panel} moved to position ${position} of ${order.length}.`);
+  };
+  const panelOrder = (panel: TerminalPanel) => {
+    if (!desktopLayout) return ({ watchlist: 1, chart: 2, ticket: 3, market: 4, activity: 6 })[panel];
+    return terminalLayout.order.indexOf(panel);
+  };
+  const gridGap = compact ? 8 : 12;
+  const availablePanelWidth = Math.min(1920, viewportWidth || 1280) - 32 - gridGap * 3 - 500;
+  const fittedWidths = fitTerminalWidths(terminalLayout.widths, availablePanelWidth);
+  const desktopColumns = terminalLayout.order.filter((panel) => panel !== 'activity').map((panel) => {
+    if (panel === 'watchlist') return `${fittedWidths.watchlist}px`;
+    if (panel === 'market') return `${fittedWidths.market}px`;
+    if (panel === 'ticket') return `${fittedWidths.ticket}px`;
+    return 'minmax(500px, 1.8fr)';
+  }).join(' ');
 
   const marketsLoaded = markets.length > 0;
   const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
@@ -279,6 +437,100 @@ export default function TradePage() {
   const gap = compact ? 'gap-2' : 'gap-3';
   const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
 
+  const watchlistPanel = (
+          <aside
+            aria-label="Favorite markets"
+            onDragOver={(event) => { event.preventDefault(); setDropTarget('watchlist'); }}
+            onDrop={(event) => dropPanel('watchlist', event)}
+            onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
+            style={{ width: desktopLayout ? `${fittedWidths.watchlist}px` : undefined, order: panelOrder('watchlist') }}
+            className={clsx('relative flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden', draggingPanel === 'watchlist' && 'opacity-60', dropTarget === 'watchlist' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+          >
+            <div
+              role="separator"
+              aria-label="Resize watchlist width"
+              aria-orientation="vertical"
+              aria-valuemin={128}
+              aria-valuemax={260}
+              aria-valuenow={fittedWidths.watchlist}
+              tabIndex={0}
+              onPointerDown={(event) => resizePanelWidth('watchlist', event)}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowRight') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, watchlist: Math.min(260, layout.widths.watchlist + 12) } }));
+                if (event.key === 'ArrowLeft') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, watchlist: Math.max(128, layout.widths.watchlist - 12) } }));
+              }}
+              className="absolute right-0 top-1/2 z-10 hidden h-14 w-1.5 -translate-y-1/2 touch-none cursor-col-resize rounded-full bg-white/10 hover:bg-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand xl:block"
+              title="Drag to resize watchlist"
+            />
+            <div className="hidden w-full items-center justify-between px-2 pb-1 pt-0.5 xl:flex">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-dim">Watchlist</span>
+              <div className="flex items-center gap-1">
+                <Star aria-hidden="true" size={12} className="text-text-dim" />
+                <PanelDragHandle panel="watchlist" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5 xl:w-full xl:justify-between xl:p-2">
+              <div className="flex min-w-0 items-center gap-2 xl:flex-1">
+                <MarketIcon market={market} className="h-7 w-7 shrink-0 rounded-md" />
+                <span className="text-[11px] font-semibold xl:hidden">{market.symbol}</span>
+                <div className="hidden min-w-0 xl:block">
+                  <p className="truncate text-[11px] font-semibold text-white">{market.symbol}</p>
+                  <p className="font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(market.markPrice, market.priceDecimals ?? 2)}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => toggleWatchlist(market.id)}
+                aria-pressed={watchlist.includes(market.id)}
+                aria-label={watchlist.includes(market.id) ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
+                title={watchlist.includes(market.id) ? 'Remove from favorites' : 'Add to favorites'}
+                className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring', watchlist.includes(market.id) ? 'text-amber-300' : 'text-text-dim hover:text-white')}
+              >
+                <Star aria-hidden="true" size={13} fill={watchlist.includes(market.id) ? 'currentColor' : 'none'} />
+              </button>
+              <span className="sr-only">{market.symbol} selected</span>
+            </div>
+            {watchlistHydrated && watchlist.filter((id) => id !== market.id).map((id) => {
+              const favorite = markets.find((item) => item.id === id);
+              if (!favorite) return null;
+              return (
+                <div key={favorite.id} className="group flex h-9 shrink-0 items-center rounded-lg border border-transparent transition-colors hover:border-white/[0.08] hover:bg-white/[0.06] xl:h-auto xl:min-h-[54px] xl:w-full">
+                  <Link
+                    href={`/trade/${favorite.id}`}
+                    aria-label={`Switch to ${favorite.symbol}`}
+                    title={`${favorite.symbol} · ${favorite.name}`}
+                    className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-xs font-semibold text-text-muted hover:text-white focus-ring xl:px-2"
+                  >
+                    <MarketIcon market={favorite} className="h-7 w-7 shrink-0 rounded-md" />
+                    <div className="hidden min-w-0 flex-1 xl:block">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate text-[11px] font-semibold">{favorite.symbol}</span>
+                        <span className={clsx('font-data text-[10px] tabular-nums', favorite.change24h >= 0 ? 'text-green' : 'text-red')}>
+                          {favorite.change24h >= 0 ? '+' : ''}{favorite.change24h.toFixed(1)}%
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(favorite.markPrice, favorite.priceDecimals ?? 2)}</p>
+                    </div>
+                    <span className="xl:hidden">{favorite.symbol}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => toggleWatchlist(favorite.id)}
+                    aria-label={`Remove ${favorite.symbol} from favorites`}
+                    title="Remove from favorites"
+                    className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-amber-300/75 opacity-100 transition-colors hover:text-amber-200 focus-ring xl:opacity-0 xl:group-hover:opacity-100 xl:group-focus-within:opacity-100"
+                  >
+                    <Star aria-hidden="true" size={12} fill="currentColor" />
+                  </button>
+                </div>
+              );
+            })}
+            {watchlistHydrated && watchlist.filter((id) => id !== market.id).length === 0 && (
+              <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap xl:hidden">Star tickers to pin them here</span>
+            )}
+          </aside>
+  );
+
   return (
     <div className={clsx('max-w-[1920px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
       {/*
@@ -296,94 +548,35 @@ export default function TradePage() {
         bar that jumps to the ticket. No hide/show tabs (prevents chart blink).
         Desktop: 12-col grid with sticky trade panel.
       */}
-      <div style={{ '--terminal-workspace-height': `${workspaceHeight}px` } as CSSProperties} className={clsx('grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(330px,380px)] mt-3 min-w-0', gap)}>
+      <div
+        style={{
+          '--terminal-workspace-height': `${workspaceHeight}px`,
+          gridTemplateColumns: desktopLayout ? desktopColumns : 'minmax(0, 1fr)',
+        } as CSSProperties}
+        className={clsx('grid grid-cols-1 xl:grid-flow-row xl:items-stretch mt-3 min-w-0', gap)}
+      >
         {/* At desktop sizes the chart and book form one workspace. */}
-        <div className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:grid-cols-[minmax(0,1.8fr)_minmax(300px,0.9fr)] xl:content-start xl:gap-3">
+        <div className="contents xl:contents">
+          {watchlistPanel}
           <div
             ref={chartWorkspaceRef}
+            onDragOver={(event) => { event.preventDefault(); setDropTarget('chart'); }}
+            onDrop={(event) => dropPanel('chart', event)}
+            onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
+            style={{ order: panelOrder('chart'), height: chartFullscreen ? undefined : desktopLayout ? workspaceHeight : mobileChartHeight, gridColumn: chartFullscreen ? '1 / -1' : undefined }}
             className={clsx(
               'order-1 min-w-0 overflow-hidden xl:order-none',
+              draggingPanel === 'chart' && 'opacity-60',
+              dropTarget === 'chart' && draggingPanel && 'ring-2 ring-inset ring-brand/60',
               chartFullscreen
                 ? 'fixed inset-0 z-[100] grid grid-rows-1 bg-[#08090b] p-2 sm:p-3'
-                : 'h-[300px] min-h-[300px] shrink-0 sm:h-[340px] xl:h-[var(--terminal-workspace-height)]',
+                : 'min-h-[260px] shrink-0 xl:h-[var(--terminal-workspace-height)]',
             )}
           >
-            <div className="flex h-full min-h-0 min-w-0 gap-2">
-              <aside aria-label="Favorite markets" className={clsx(
-                'flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none',
-                chartFullscreen
-                  ? 'absolute left-2 right-2 top-2 z-10 h-12 flex-row rounded-xl border border-white/[0.08] bg-black/70 p-1.5 backdrop-blur sm:bottom-3 sm:left-3 sm:right-auto sm:top-3 sm:h-auto sm:w-[168px] sm:flex-col sm:rounded-2xl'
-                  : 'h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:w-[168px] xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden',
-                chartFullscreen && 'sm:static sm:mb-0 sm:mt-0',
-              )}>
-                <div className="hidden w-full items-center justify-between px-2 pb-1 pt-0.5 xl:flex">
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-text-dim">Watchlist</span>
-                  <Star aria-hidden="true" size={12} className="text-text-dim" />
-                </div>
-                <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5 xl:w-full xl:justify-between xl:p-2">
-                  <div className="flex min-w-0 items-center gap-2 xl:flex-1">
-                    <MarketIcon market={market} className="h-7 w-7 shrink-0 rounded-md" />
-                    <span className="text-[11px] font-semibold xl:hidden">{market.symbol}</span>
-                    <div className="hidden min-w-0 xl:block">
-                      <p className="truncate text-[11px] font-semibold text-white">{market.symbol}</p>
-                      <p className="font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(market.markPrice, market.priceDecimals ?? 2)}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleWatchlist(market.id)}
-                    aria-pressed={watchlist.includes(market.id)}
-                    aria-label={watchlist.includes(market.id) ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
-                    title={watchlist.includes(market.id) ? 'Remove from favorites' : 'Add to favorites'}
-                    className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring', watchlist.includes(market.id) ? 'text-amber-300' : 'text-text-dim hover:text-white')}
-                  >
-                    <Star aria-hidden="true" size={13} fill={watchlist.includes(market.id) ? 'currentColor' : 'none'} />
-                  </button>
-                  <span className="sr-only">{market.symbol} selected</span>
-                </div>
-                {watchlistHydrated && watchlist.filter((id) => id !== market.id).map((id) => {
-                  const favorite = markets.find((item) => item.id === id);
-                  if (!favorite) return null;
-                  return (
-                    <div key={favorite.id} className="group flex h-9 shrink-0 items-center rounded-lg border border-transparent transition-colors hover:border-white/[0.08] hover:bg-white/[0.06] xl:h-auto xl:min-h-[54px] xl:w-full">
-                      <Link
-                        href={`/trade/${favorite.id}`}
-                        aria-label={`Switch to ${favorite.symbol}`}
-                        title={`${favorite.symbol} · ${favorite.name}`}
-                        className="flex min-w-0 flex-1 items-center gap-2 px-1.5 text-xs font-semibold text-text-muted hover:text-white focus-ring xl:px-2"
-                      >
-                        <MarketIcon market={favorite} className="h-7 w-7 shrink-0 rounded-md" />
-                        <div className="hidden min-w-0 flex-1 xl:block">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="truncate text-[11px] font-semibold">{favorite.symbol}</span>
-                            <span className={clsx('font-data text-[10px] tabular-nums', favorite.change24h >= 0 ? 'text-green' : 'text-red')}>
-                              {favorite.change24h >= 0 ? '+' : ''}{favorite.change24h.toFixed(1)}%
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(favorite.markPrice, favorite.priceDecimals ?? 2)}</p>
-                        </div>
-                        <span className="xl:hidden">{favorite.symbol}</span>
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => toggleWatchlist(favorite.id)}
-                        aria-label={`Remove ${favorite.symbol} from favorites`}
-                        title="Remove from favorites"
-                        className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-amber-300/75 opacity-100 transition-colors hover:text-amber-200 focus-ring xl:opacity-0 xl:group-hover:opacity-100 xl:group-focus-within:opacity-100"
-                      >
-                        <Star aria-hidden="true" size={12} fill="currentColor" />
-                      </button>
-                    </div>
-                  );
-                })}
-                {watchlistHydrated && watchlist.filter((id) => id !== market.id).length === 0 && (
-                  <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap xl:hidden">Star tickers to pin them here</span>
-                )}
-              </aside>
-              <Card
+            <Card
                 className={clsx(
-                  'min-h-0 min-w-0 flex-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]',
-                  chartFullscreen ? 'pt-12 sm:pt-0 sm:pl-[176px]' : 'h-full',
+                  'h-full min-h-0 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]',
+                  chartFullscreen && 'pt-12',
                 )}
                 padding={false}
               >
@@ -396,15 +589,45 @@ export default function TradePage() {
                   dataError={activeCandleSnapshot?.error ?? null}
                   onRetry={() => setCandleRetry((retry) => retry + 1)}
                   onToggleFullscreen={toggleChartFullscreen}
+                  dragHandle={<PanelDragHandle panel="chart" disabled={!desktopLayout || chartFullscreen} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />}
                   isFullscreen={chartFullscreen}
                   lines={chartLineSet}
                 />
-              </Card>
-            </div>
+            </Card>
           </div>
 
+          <div
+            role="separator"
+            aria-label="Resize chart height"
+            aria-orientation="horizontal"
+            aria-valuemin={260}
+            aria-valuemax={600}
+            aria-valuenow={Math.round(mobileChartHeight)}
+            tabIndex={0}
+            onPointerDown={resizeMobileChart}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') setMobileChartHeight((height) => Math.min(600, height + 20));
+              if (event.key === 'ArrowUp') setMobileChartHeight((height) => Math.max(260, height - 20));
+            }}
+            style={{ order: 2.5 }}
+            className="flex h-3 touch-none cursor-row-resize items-center justify-center xl:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            title="Drag or use arrow keys to resize chart"
+          >
+            <span className="flex h-1 w-12 items-center justify-center rounded-full bg-white/[0.12] transition-all hover:w-16 hover:bg-brand/60" />
+          </div>
+
+          <div
+            onDragOver={(event) => { event.preventDefault(); setDropTarget('market'); }}
+            onDrop={(event) => dropPanel('market', event)}
+            onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
+            style={{ order: panelOrder('market'), height: desktopLayout ? workspaceHeight : undefined }}
+            className={clsx('relative min-w-0 xl:flex xl:flex-col', draggingPanel === 'market' && 'opacity-60', dropTarget === 'market' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+          >
+          <div className="hidden h-5 shrink-0 items-center justify-center xl:flex">
+            <PanelDragHandle panel="market" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
+          </div>
           <Card
-            className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-[var(--terminal-workspace-height)] min-h-0 shrink-0 xl:order-none"
+            className="order-3 flex min-w-0 flex-col terminal-panel !rounded-[var(--radius-panel)] h-[300px] sm:h-[360px] xl:h-auto xl:min-h-0 xl:flex-1 xl:order-none"
             padding={false}
           >
             <PanelTabs
@@ -423,29 +646,57 @@ export default function TradePage() {
               {sidePanel === 'flow' && <TradesPanel trades={recentTrades} markPrice={market.markPrice} priceDecimals={market.priceDecimals} quantityDecimals={market.quantityDecimals} />}
             </div>
           </Card>
+          <div
+            role="separator"
+            aria-label="Resize market panel width"
+            aria-orientation="vertical"
+            aria-valuemin={220}
+            aria-valuemax={440}
+            aria-valuenow={fittedWidths.market}
+            tabIndex={0}
+            onPointerDown={(event) => resizePanelWidth('market', event)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, market: Math.min(440, layout.widths.market + 16) } }));
+              if (event.key === 'ArrowLeft') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, market: Math.max(220, layout.widths.market - 16) } }));
+            }}
+            className="absolute right-0 top-1/2 z-10 hidden h-16 w-2 -translate-y-1/2 touch-none cursor-col-resize rounded-full bg-white/10 hover:bg-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand xl:block"
+            title="Drag to resize market data panel"
+          />
+          </div>
 
           <div
             role="separator"
             aria-label="Resize chart and market panels"
             aria-orientation="horizontal"
-            aria-valuemin={360}
-            aria-valuemax={760}
+            aria-valuemin={400}
+            aria-valuemax={840}
             aria-valuenow={Math.round(workspaceHeight)}
             tabIndex={0}
             onPointerDown={resizeWorkspace}
             onKeyDown={(event) => {
-              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(760, height + 24));
-              if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(360, height - 24));
+              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(840, height + 24));
+              if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(400, height - 24));
             }}
-            className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:col-span-2 xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            style={{ order: panelOrder('activity'), gridColumn: '1 / -1' }}
+            className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             title="Drag to resize the chart and market panels"
           >
             <span className="flex h-1 w-12 items-center justify-center rounded-full bg-white/[0.12] transition-all hover:w-16 hover:bg-brand/60" />
           </div>
 
-          <Card className={clsx('order-5 min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
+          <div
+            onDragOver={(event) => { event.preventDefault(); setDropTarget('activity'); }}
+            onDrop={(event) => dropPanel('activity', event)}
+            onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
+            style={{ order: panelOrder('activity') + 1, gridColumn: '1 / -1', height: desktopLayout ? activityHeight : undefined }}
+            className={clsx('relative min-w-0', draggingPanel === 'activity' && 'opacity-60', dropTarget === 'activity' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+          >
+          <Card className={clsx('order-5 h-full min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
-              <span className="text-[11px] text-text-dim">Account activity</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] text-text-dim">Account activity</span>
+                <PanelDragHandle panel="activity" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
+              </div>
               <div role="group" aria-label="Activity market filter" className="flex items-center gap-1 rounded-lg border border-border bg-surface-2 p-0.5">
                 {(['all', 'current'] as const).map((scope) => (
                   <button
@@ -471,24 +722,69 @@ export default function TradePage() {
               active={bottomPanel}
               onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
             />
-            <div className="max-h-[300px] min-h-[150px] min-w-0 overflow-auto xl:max-h-[min(34vh,300px)]">
+            <div className="h-full min-h-0 min-w-0 overflow-auto">
               {bottomPanel === 'positions' && <PositionsTable positions={visiblePositions} embedded />}
               {bottomPanel === 'orders' && <OpenOrdersPanel marketId={scopedMarketId} />}
               {bottomPanel === 'history' && <OrderHistoryPanel key={scopedMarketId ?? 'all-markets'} marketId={scopedMarketId} />}
               {bottomPanel === 'fills' && <FillsPanel key={scopedMarketId ?? 'all-markets'} marketId={scopedMarketId} priceDecimals={market.priceDecimals} />}
             </div>
           </Card>
+          <div
+            role="separator"
+            aria-label="Resize account activity height"
+            aria-orientation="horizontal"
+            aria-valuemin={220}
+            aria-valuemax={560}
+            aria-valuenow={Math.round(activityHeight)}
+            tabIndex={0}
+            onPointerDown={resizeActivity}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') setActivityHeight((height) => Math.min(560, height + 20));
+              if (event.key === 'ArrowUp') setActivityHeight((height) => Math.max(220, height - 20));
+            }}
+            className="absolute bottom-0 left-1/2 z-10 hidden h-2 w-20 -translate-x-1/2 cursor-row-resize rounded-full bg-white/15 hover:bg-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand xl:block"
+            title="Drag to resize account activity"
+          />
+          </div>
 
         </div>
 
         {/* Trade — follows the chart on mobile; occupies a dedicated right
             column on desktop and never determines the activity panel position. */}
-        <div id="order-ticket" className="order-2 xl:col-start-2 xl:row-start-1 xl:sticky xl:top-4 xl:self-start scroll-mt-20 min-w-0">
+        <div
+          id="order-ticket"
+          onDragOver={(event) => { event.preventDefault(); setDropTarget('ticket'); }}
+          onDrop={(event) => dropPanel('ticket', event)}
+          onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
+          style={{ order: panelOrder('ticket') }}
+          className={clsx('relative order-2 xl:order-none xl:sticky xl:top-4 xl:self-start scroll-mt-20 min-w-0', draggingPanel === 'ticket' && 'opacity-60', dropTarget === 'ticket' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+        >
+          <div className="hidden h-5 items-center justify-center xl:flex">
+            <PanelDragHandle panel="ticket" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
+          </div>
           <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
           <div className="mt-3"><AdvancedOrders market={market} /></div>
+          <div
+            role="separator"
+            aria-label="Resize order ticket width"
+            aria-orientation="vertical"
+            aria-valuemin={300}
+            aria-valuemax={480}
+            aria-valuenow={fittedWidths.ticket}
+            tabIndex={0}
+            onPointerDown={(event) => resizePanelWidth('ticket', event)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowRight') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, ticket: Math.min(480, layout.widths.ticket + 16) } }));
+              if (event.key === 'ArrowLeft') setTerminalLayout((layout) => ({ ...layout, widths: { ...layout.widths, ticket: Math.max(300, layout.widths.ticket - 16) } }));
+            }}
+            className="absolute right-0 top-1/2 z-10 hidden h-16 w-2 -translate-y-1/2 touch-none cursor-col-resize rounded-full bg-white/10 hover:bg-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand xl:block"
+            title="Drag to resize order ticket"
+          />
         </div>
 
       </div>
+
+      <div className="sr-only" aria-live="polite" aria-atomic="true">{layoutAnnouncement}</div>
 
       <MobileTradeBar ticketId="order-ticket" />
     </div>

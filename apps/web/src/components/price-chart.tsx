@@ -2,6 +2,7 @@
 
 import { Spinner } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Crosshair, Maximize2, Minimize2, Minus, TrendingUp, Trash2 } from 'lucide-react';
 import clsx from 'clsx';
 import {
@@ -93,6 +94,7 @@ export function PriceChart({
   dataError = null,
   onRetry,
   onToggleFullscreen,
+  dragHandle,
   isFullscreen = false,
   lines = [],
 }: {
@@ -104,6 +106,7 @@ export function PriceChart({
   dataError?: 'rate-limited' | 'unavailable' | null;
   onRetry?: () => void;
   onToggleFullscreen?: () => void;
+  dragHandle?: ReactNode;
   isFullscreen?: boolean;
   compact?: boolean;
   /** Position entry, liquidation and resting-order price lines. */
@@ -464,6 +467,7 @@ export function PriceChart({
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="terminal-panel-header shrink-0">
+        {dragHandle}
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-xs font-medium text-white truncate">{symbol}</span>
           {last && (
