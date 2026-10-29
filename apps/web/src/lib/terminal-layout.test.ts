@@ -17,7 +17,7 @@ describe('terminal layout', () => {
       workspaceHeight: 1200,
       activityHeight: 100,
     });
-    expect(restored.order).toEqual(['market', 'watchlist', 'chart', 'activity', 'ticket']);
+    expect(restored.order).toEqual(['market', 'watchlist', 'chart', 'ticket', 'activity']);
     expect(restored.widths).toEqual({ watchlist: 260, market: 440, ticket: 300 });
     expect(restored.workspaceHeight).toBe(840);
     expect(restored.activityHeight).toBe(220);
@@ -36,14 +36,25 @@ describe('terminal layout', () => {
     } });
     const layout = { ...DEFAULT_TERMINAL_LAYOUT, order: ['ticket', 'watchlist', 'chart', 'market', 'activity'] as const };
     saveTerminalLayout(layout);
-    expect(loadTerminalLayout().order).toEqual(layout.order);
+    expect(loadTerminalLayout().order).toEqual(['watchlist', 'chart', 'market', 'ticket', 'activity']);
   });
 
-  it('moves panels between docked positions without losing a panel', () => {
+  it('reorders left workspace panels while keeping ticket and activity pinned', () => {
     const moved = moveTerminalPanel(DEFAULT_TERMINAL_LAYOUT.order, 'ticket', 0);
-    expect(moved).toEqual(['ticket', 'watchlist', 'chart', 'market', 'activity']);
-    expect([...moved].sort()).toEqual([...DEFAULT_TERMINAL_LAYOUT.order].sort());
-    expect(moveTerminalPanel(DEFAULT_TERMINAL_LAYOUT.order, 'chart', 3)).toEqual(['watchlist', 'market', 'chart', 'ticket', 'activity']);
+    expect(moved).toEqual(DEFAULT_TERMINAL_LAYOUT.order);
+    const chartMovedRight = moveTerminalPanel(DEFAULT_TERMINAL_LAYOUT.order, 'chart', 2);
+    expect(chartMovedRight).toEqual(['watchlist', 'market', 'chart', 'ticket', 'activity']);
+    const marketMovedLeft = moveTerminalPanel(DEFAULT_TERMINAL_LAYOUT.order, 'market', 0);
+    expect(marketMovedLeft).toEqual(['market', 'watchlist', 'chart', 'ticket', 'activity']);
+    expect([...chartMovedRight].sort()).toEqual([...DEFAULT_TERMINAL_LAYOUT.order].sort());
+  });
+
+  it('migrates legacy layouts with movable ticket/activity to pinned positions', () => {
+    const restored = normalizeTerminalLayout({
+      ...DEFAULT_TERMINAL_LAYOUT,
+      order: ['ticket', 'market', 'activity', 'chart', 'watchlist'],
+    });
+    expect(restored.order).toEqual(['market', 'chart', 'watchlist', 'ticket', 'activity']);
   });
 
   it('fits preferred widths to the grid while respecting panel minimums', () => {

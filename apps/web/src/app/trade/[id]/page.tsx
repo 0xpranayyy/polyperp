@@ -33,7 +33,7 @@ import { MarketIcon } from '@/components/market-icon';
 import { GripVertical, Star } from 'lucide-react';
 import { normalizeChartCandles, type ChartDataSnapshot } from '@/lib/chart-data';
 import { filterByMarket } from '@/lib/market-scope';
-import { DEFAULT_TERMINAL_LAYOUT, fitTerminalWidths, hasSavedTerminalLayout, loadTerminalLayout, moveTerminalPanel, saveTerminalLayout, type TerminalPanel } from '@/lib/terminal-layout';
+import { DEFAULT_TERMINAL_LAYOUT, REORDERABLE_TERMINAL_PANELS, fitTerminalWidths, hasSavedTerminalLayout, loadTerminalLayout, moveTerminalPanel, saveTerminalLayout, type TerminalPanel } from '@/lib/terminal-layout';
 
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
@@ -264,10 +264,12 @@ export default function TradePage() {
   const dropPanel = (target: TerminalPanel, event: ReactDragEvent<HTMLElement>) => {
     event.preventDefault();
     const source = draggingPanel ?? event.dataTransfer.getData('text/plain') as TerminalPanel;
-    if (source && source !== target) {
-      const order = moveTerminalPanel(terminalLayout.order, source, terminalLayout.order.indexOf(target));
+    const isMovable = (panel: TerminalPanel) => REORDERABLE_TERMINAL_PANELS.includes(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number]);
+    if (source && source !== target && isMovable(source) && isMovable(target)) {
+      const leftPanelOrder = terminalLayout.order.filter(isMovable);
+      const order = moveTerminalPanel(terminalLayout.order, source, leftPanelOrder.indexOf(target));
       setTerminalLayout((layout) => ({ ...layout, order }));
-      setLayoutAnnouncement(`${source} moved before ${target}.`);
+      setLayoutAnnouncement(`${source} moved in the workspace.`);
     }
     setDraggingPanel(null);
     setDropTarget(null);
@@ -275,26 +277,32 @@ export default function TradePage() {
   const movePanelByKeyboard = (panel: TerminalPanel, delta: -1 | 1, event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget || !desktopLayout) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (!REORDERABLE_TERMINAL_PANELS.includes(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number])) return;
     event.preventDefault();
-    const target = Math.min(terminalLayout.order.length - 1, Math.max(0, terminalLayout.order.indexOf(panel) + delta));
+    const leftPanelOrder = terminalLayout.order.filter((item) => REORDERABLE_TERMINAL_PANELS.includes(item as (typeof REORDERABLE_TERMINAL_PANELS)[number]));
+    const target = Math.min(leftPanelOrder.length - 1, Math.max(0, leftPanelOrder.indexOf(panel) + delta));
     const order = moveTerminalPanel(terminalLayout.order, panel, target);
     setTerminalLayout((layout) => ({ ...layout, order }));
-    const position = order.indexOf(panel) + 1;
-    setLayoutAnnouncement(`${panel} moved to position ${position} of ${order.length}.`);
+    const position = order.filter((item) => REORDERABLE_TERMINAL_PANELS.includes(item as (typeof REORDERABLE_TERMINAL_PANELS)[number])).indexOf(panel) + 1;
+    setLayoutAnnouncement(`${panel} moved to position ${position} of ${REORDERABLE_TERMINAL_PANELS.length}.`);
   };
   const panelOrder = (panel: TerminalPanel) => {
     if (!desktopLayout) return ({ watchlist: 1, chart: 2, ticket: 3, market: 4, activity: 6 })[panel];
-    return terminalLayout.order.indexOf(panel);
+    if (REORDERABLE_TERMINAL_PANELS.includes(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number])) {
+      return terminalLayout.order.filter((item) => REORDERABLE_TERMINAL_PANELS.includes(item as (typeof REORDERABLE_TERMINAL_PANELS)[number])).indexOf(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number]);
+    }
+    if (panel === 'ticket') return 1;
+    return REORDERABLE_TERMINAL_PANELS.length + 1;
   };
   const gridGap = compact ? 8 : 12;
   const availablePanelWidth = Math.min(1920, viewportWidth || 1280) - 32 - gridGap * 3 - 500;
   const fittedWidths = fitTerminalWidths(terminalLayout.widths, availablePanelWidth);
-  const desktopColumns = terminalLayout.order.filter((panel) => panel !== 'activity').map((panel) => {
+  const desktopWorkspaceColumns = terminalLayout.order.filter((panel) => REORDERABLE_TERMINAL_PANELS.includes(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number])).map((panel) => {
     if (panel === 'watchlist') return `${fittedWidths.watchlist}px`;
     if (panel === 'market') return `${fittedWidths.market}px`;
-    if (panel === 'ticket') return `${fittedWidths.ticket}px`;
     return 'minmax(500px, 1.8fr)';
   }).join(' ');
+  const desktopColumns = `minmax(0, 1fr) ${fittedWidths.ticket}px`;
 
   const marketsLoaded = markets.length > 0;
   const resolvedMarketId = resolveMarketFromRoute(markets, marketId)?.id;
@@ -544,20 +552,27 @@ export default function TradePage() {
 
       <MarketHeader market={market} />
 
-      {/*
-        Mobile: scroll stack (Chart → Trade → Book), with a pinned Long / Short
-        bar that jumps to the ticket. No hide/show tabs (prevents chart blink).
-        Desktop: 12-col grid with sticky trade panel.
-      */}
+      {/* Mobile remains a single scrolling stack. Desktop separates the left
+          chart workspace from the pinned order-ticket column. */}
       <div
         style={{
           '--terminal-workspace-height': `${workspaceHeight}px`,
           gridTemplateColumns: desktopLayout ? desktopColumns : 'minmax(0, 1fr)',
         } as CSSProperties}
-        className={clsx('grid grid-cols-1 xl:grid-flow-row xl:items-stretch mt-3 min-w-0', gap)}
+        className={clsx('grid grid-cols-1 xl:grid-flow-row xl:items-start mt-3 min-w-0', gap)}
       >
-        {/* At desktop sizes the chart and book form one workspace. */}
-        <div className="contents xl:contents">
+        {/* At desktop sizes activity follows the chart/book inside this column,
+            so the taller order ticket cannot leave an empty workspace row. */}
+        <div
+          style={desktopLayout ? {
+            order: 0,
+            gridTemplateColumns: desktopWorkspaceColumns,
+            gridTemplateRows: `${workspaceHeight}px 12px ${activityHeight}px`,
+            columnGap: gridGap,
+            rowGap: 0,
+          } : undefined}
+          className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:self-start xl:items-stretch"
+        >
           {watchlistPanel}
           <div
             ref={chartWorkspaceRef}
@@ -678,7 +693,7 @@ export default function TradePage() {
               if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(840, height + 24));
               if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(400, height - 24));
             }}
-            style={{ order: panelOrder('activity'), gridColumn: '1 / -1' }}
+            style={{ order: panelOrder('activity'), gridColumn: '1 / -1', gridRow: desktopLayout ? 2 : undefined }}
             className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             title="Drag to resize the chart and market panels"
           >
@@ -689,14 +704,13 @@ export default function TradePage() {
             onDragOver={(event) => { event.preventDefault(); setDropTarget('activity'); }}
             onDrop={(event) => dropPanel('activity', event)}
             onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
-            style={{ order: panelOrder('activity') + 1, gridColumn: '1 / -1', height: desktopLayout ? activityHeight : undefined }}
-            className={clsx('relative min-w-0', draggingPanel === 'activity' && 'opacity-60', dropTarget === 'activity' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+            style={{ order: desktopLayout ? REORDERABLE_TERMINAL_PANELS.length + 2 : panelOrder('activity') + 1, gridColumn: '1 / -1', gridRow: desktopLayout ? 3 : undefined, height: desktopLayout ? activityHeight : undefined }}
+            className="relative min-w-0"
           >
-          <Card className={clsx('order-5 h-full min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none xl:col-span-2', compact && 'text-xs')} padding={false}>
+          <Card className={clsx('order-5 h-full min-w-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)] xl:order-none', compact && 'text-xs')} padding={false}>
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5">
               <div className="flex items-center gap-1.5">
                 <span className="text-[11px] text-text-dim">Account activity</span>
-                <PanelDragHandle panel="activity" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
               </div>
               <div role="group" aria-label="Activity market filter" className="flex items-center gap-1 rounded-lg border border-border bg-surface-2 p-0.5">
                 {(['all', 'current'] as const).map((scope) => (
@@ -751,18 +765,12 @@ export default function TradePage() {
         </div>
 
         {/* Trade — follows the chart on mobile; occupies a dedicated right
-            column on desktop and never determines the activity panel position. */}
+            column on desktop and no longer determines the left workspace height. */}
         <div
           id="order-ticket"
-          onDragOver={(event) => { event.preventDefault(); setDropTarget('ticket'); }}
-          onDrop={(event) => dropPanel('ticket', event)}
-          onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
-          style={{ order: panelOrder('ticket') }}
-          className={clsx('relative order-2 xl:order-none xl:self-start scroll-mt-20 min-w-0', draggingPanel === 'ticket' && 'opacity-60', dropTarget === 'ticket' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+          style={{ order: panelOrder('ticket'), gridColumn: desktopLayout ? 2 : undefined, gridRow: desktopLayout ? 1 : undefined }}
+          className="relative order-2 min-w-0 scroll-mt-20 xl:col-start-2 xl:row-start-1 xl:self-start"
         >
-          <div className="hidden h-5 items-center justify-center xl:flex">
-            <PanelDragHandle panel="ticket" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
-          </div>
           <PanelTabs
             tabs={[{ id: 'standard', label: 'Standard' }, { id: 'advanced', label: 'Advanced' }]}
             active={orderEntryMode}
