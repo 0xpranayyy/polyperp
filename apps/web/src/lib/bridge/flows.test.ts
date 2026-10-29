@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import liveAssets from './__fixtures__/supported-assets.live-2026-10-09.json';
 import liveQuote from './__fixtures__/quote.live-2026-10-09.json';
 import liveStatus from './__fixtures__/status.live-2026-10-09.json';
-import { parseSupportedAssets, PUSD_ADDRESS, type BridgeAddresses, type BridgeAsset } from './assets';
+import { bridgeDestinationToken, bridgeMayDeliverUsdcE, parseSupportedAssets, PUSD_ADDRESS, USDC_E_ADDRESS, type BridgeAddresses, type BridgeAsset } from './assets';
 import { getBridgeStatus, parseQuote, parseStatus, type BridgeQuote, type BridgeTransaction, type QuoteRequest } from './client';
 import {
   continueWithdraw,
@@ -113,7 +113,10 @@ function harness(): Harness {
     },
     wallet: {
       async readPusd() { return state.walletPusd; },
-      async verifyBridgeReceipt() { return state.receiptAmount; },
+      async verifyBridgeReceipt(_hash, _wallet, tokenAddress) {
+        calls.push(`verify-receipt:${tokenAddress ?? PUSD_ADDRESS}`);
+        return state.receiptAmount;
+      },
       async withdrawalPreflight() { return { mode: 'relayed', walletType: 'deposit-wallet' }; },
       async transferPusd(to, amount) {
         calls.push(`transfer:${to}:${amount}`);
@@ -263,6 +266,40 @@ describe('deposit from another wallet or exchange (QR)', () => {
     expect(pending.bridgeCheckError).toBe(true);
     expect(pending.walletReceivedPusdBase).toBeNull();
     await expect(moveDepositToPerps(h.deps, op.id, 10)).rejects.toThrow(/not delivered/i);
+  });
+
+  it('tracks a completed Base USDC bridge that delivers verified USDC.e without calling it Perps collateral', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    expect(bridgeDestinationToken(USDC_BASE)).toBe(PUSD_ADDRESS);
+    expect(bridgeMayDeliverUsdcE(USDC_BASE)).toBe(true);
+    h.state.status = [tx({
+      toTokenAddress: USDC_E_ADDRESS,
+      fromAmountBaseUnit: '11000000',
+      status: 'COMPLETED',
+      txHash: '0x77514d82f82b43ec228e8fab2dfccdd28c5f19749dde15f0a4a568688e394722',
+      createdTimeMs: h.state.t + 1_000,
+    })];
+    h.state.receiptAmount = pusd(11);
+
+    const received = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(received.stage).toBe('asset-in-wallet');
+    expect(received.walletReceivedAssetBase).toBe(pusd(11).toString());
+    expect(received.walletReceivedAssetAddress).toBe(USDC_E_ADDRESS);
+    expect(received.walletReceivedPusdBase).toBeNull();
+    expect(h.calls).toContain(`verify-receipt:${USDC_E_ADDRESS}`);
+    await expect(moveDepositToPerps(h.deps, op.id, 11)).rejects.toThrow(/not delivered/i);
+    expect(h.calls.some((call) => call.startsWith('perps-deposit:'))).toBe(false);
+  });
+
+  it('does not attribute an unknown bridge output token to an explicit USDC route', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.state.status = [tx({
+      toTokenAddress: '0x0000000000000000000000000000000000000001',
+      status: 'COMPLETED', txHash: '0xunknown-output', createdTimeMs: h.state.t + 1_000,
+    })];
+    const unchanged = await pollBridge(h.deps, op.id) as DepositOp;
+    expect(unchanged.stage).toBe('awaiting-funds');
+    expect(unchanged.walletReceivedAssetBase).toBeUndefined();
   });
 
   it('does not reject a valid QR transfer merely because the address was open over ten minutes', async () => {

@@ -11,6 +11,9 @@ import {
   PUSD_ADDRESS,
   PUSD_DECIMALS,
   POLYGON_CHAIN_ID,
+  USDC_E_ADDRESS,
+  bridgeDestinationToken,
+  bridgeMayDeliverUsdcE,
   toBaseUnits,
   type AddressFamily,
   type BridgeAddresses,
@@ -54,7 +57,7 @@ export interface FundingDeps {
   wallet: {
     readPusd(polymarketWallet: string): Promise<bigint>;
     /** Verifies a successful Polygon receipt and sums pUSD Transfer logs to this exact wallet. */
-    verifyBridgeReceipt(txHash: string, polymarketWallet: string): Promise<bigint | null>;
+    verifyBridgeReceipt(txHash: string, polymarketWallet: string, tokenAddress?: string): Promise<bigint | null>;
     withdrawalPreflight(amountBase: bigint): Promise<WithdrawalPreflight>;
     /** transferErc20 of pUSD from the Polymarket wallet (owner signer). Resolves with the tx hash. */
     transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null): Promise<string>;
@@ -136,6 +139,8 @@ export async function quoteDeposit(deps: FundingDeps, args: { polymarketWallet: 
   if (amountBase <= BigInt(0)) throw new FlowError('Enter an amount greater than zero', 'invalid');
   const quote = await deps.bridge.getQuote({
     fromAmountBaseUnit: amountBase.toString(), fromChainId: args.asset.chainId, fromTokenAddress: args.asset.address,
+    // Request the documented final bridge asset. The status API can still
+    // expose USDC.e as an intermediate output on observed routes.
     recipientAddress: args.polymarketWallet, toChainId: POLYGON_CHAIN_ID, toTokenAddress: PUSD_ADDRESS,
   });
   if (quote.estInputUsd != null && quote.estInputUsd < args.asset.minUsd) {
@@ -213,9 +218,11 @@ export async function pollBridge(deps: FundingDeps, id: string): Promise<Funding
       const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
       const fromToken = op.kind === 'deposit' ? op.source.address : PUSD_ADDRESS;
       const toChain = op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId;
-      const toToken = op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address;
+      const toToken = op.kind === 'deposit' ? bridgeDestinationToken(op.source) : op.destination.address;
       return t.fromChainId === fromChain && t.fromTokenAddress.toLowerCase() === fromToken.toLowerCase()
-        && t.toChainId === toChain && t.toTokenAddress.toLowerCase() === toToken.toLowerCase()
+        && t.toChainId === toChain && (op.kind === 'deposit'
+          ? [PUSD_ADDRESS, ...(bridgeMayDeliverUsdcE(op.source) ? [USDC_E_ADDRESS] : [])].some((address) => t.toTokenAddress.toLowerCase() === address.toLowerCase())
+          : t.toTokenAddress.toLowerCase() === toToken.toLowerCase())
         && !wasInBridgeBaseline(op, t)
         && (!amount || amount === t.fromAmountBaseUnit);
     });
@@ -234,12 +241,17 @@ export async function pollBridge(deps: FundingDeps, id: string): Promise<Funding
     let stage = depositStageFromBridge(op.stage, tx.status);
     let verifiedAmount: bigint | null = null;
     if (tx.status === 'COMPLETED' && tx.txHash) {
-      try { verifiedAmount = await deps.wallet.verifyBridgeReceipt(tx.txHash, op.polymarketWallet); } catch { verifiedAmount = null; }
+      try { verifiedAmount = await deps.wallet.verifyBridgeReceipt(tx.txHash, op.polymarketWallet, tx.toTokenAddress); } catch { verifiedAmount = null; }
       if (verifiedAmount == null || verifiedAmount <= BigInt(0)) {
         // Bridge completion is not treated as wallet receipt until Polygon
-        // confirms a successful pUSD Transfer to the operation's wallet.
+        // confirms the exact output-token Transfer to this operation's wallet.
         stage = op.stage === 'awaiting-funds' ? 'bridging' : op.stage;
         Object.assign(patch, { bridgeCheckError: true });
+      } else if (tx.toTokenAddress.toLowerCase() === USDC_E_ADDRESS.toLowerCase()) {
+        // The existing Perps adapter accepts pUSD only. Record USDC.e receipt
+        // without claiming collateral or automatically signing a conversion.
+        stage = 'asset-in-wallet';
+        Object.assign(patch, { walletReceivedAssetBase: verifiedAmount.toString(), walletReceivedAssetAddress: tx.toTokenAddress });
       } else {
         Object.assign(patch, { walletReceivedPusdBase: verifiedAmount.toString() });
       }
@@ -565,13 +577,16 @@ export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: Fu
       const patch: Partial<FundingOp> = { needsCheck: false, error: null, matchedTx: txIdentity(tx), bridgeStatus: tx.status, bridgeTxHash: tx.txHash, stage: stage as DepositOp['stage'] | WithdrawOp['stage'], lastBridgeCheckAt: deps.now(), bridgeCheckError: false };
       if (op.kind === 'deposit' && tx.status === 'COMPLETED' && tx.txHash) {
         let amount: bigint | null = null;
-        try { amount = await deps.wallet.verifyBridgeReceipt(tx.txHash, op.polymarketWallet); } catch { amount = null; }
+        try { amount = await deps.wallet.verifyBridgeReceipt(tx.txHash, op.polymarketWallet, tx.toTokenAddress); } catch { amount = null; }
         if (amount == null || amount <= BigInt(0)) {
           stage = op.stage === 'awaiting-funds' ? 'bridging' : op.stage;
           Object.assign(patch, { stage, needsCheck: true, bridgeCheckError: true });
           return { op: deps.ops.update(id, patch)!, found: true };
         }
-        Object.assign(patch, { walletReceivedPusdBase: amount.toString() });
+        if (tx.toTokenAddress.toLowerCase() === USDC_E_ADDRESS.toLowerCase()) {
+          stage = 'asset-in-wallet';
+          Object.assign(patch, { stage, walletReceivedAssetBase: amount.toString(), walletReceivedAssetAddress: tx.toTokenAddress });
+        } else Object.assign(patch, { walletReceivedPusdBase: amount.toString() });
       }
       return { op: deps.ops.update(id, patch)!, found: true };
     }

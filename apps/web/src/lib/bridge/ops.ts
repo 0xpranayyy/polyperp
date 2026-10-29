@@ -2,7 +2,8 @@
  * Multi-stage funding operations, persisted per Polymarket wallet so a refresh
  * or reconnect resumes tracking where it left off.
  *
- * Deposit via bridge:  source asset → (bridge) → wallet pUSD → (depositToPerps) → Perps collateral
+ * Deposit via bridge: source asset → Polygon bridge output → wallet receipt;
+ * pUSD can be moved to Perps, while other outputs stay explicitly uncredited.
  * Withdraw via bridge: Perps collateral → (withdrawFromPerps) → wallet pUSD → (transfer) → bridge → recipient
  *
  * Any step that asks for a signature records `action` BEFORE the wallet prompt
@@ -11,7 +12,7 @@
  * against the bridge / Perps records instead of being retried blindly.
  */
 import { create } from 'zustand';
-import { PUSD_ADDRESS, POLYGON_CHAIN_ID, type AddressFamily } from './assets';
+import { bridgeMayDeliverUsdcE, PUSD_ADDRESS, POLYGON_CHAIN_ID, USDC_E_ADDRESS, type AddressFamily } from './assets';
 import type { BridgeQuote, BridgeStatus, BridgeTransaction } from './client';
 
 export interface AssetRef { chainId: string; chainName: string; address: string; symbol: string; decimals: number }
@@ -20,6 +21,7 @@ export type DepositStage =
   | 'awaiting-funds' // bridge address shown, nothing detected yet
   | 'bridging' // bridge reports a transfer in progress
   | 'in-wallet' // bridge COMPLETED: pUSD should be in the Polymarket wallet
+  | 'asset-in-wallet' // bridge delivered USDC.e; it is not Perps collateral
   | 'perps-pending' // depositToPerps sent, waiting for Perps credit
   | 'credited' // Perps confirmed the deposit — ready to trade
   | 'failed';
@@ -58,6 +60,9 @@ interface OpBase {
   baselineComplete?: boolean;
   /** Polygon pUSD amount verified from the destination receipt's Transfer logs. */
   walletReceivedPusdBase?: string | null;
+  /** Verified bridge output that is not pUSD; never pass it to depositToPerps. */
+  walletReceivedAssetBase?: string | null;
+  walletReceivedAssetAddress?: string | null;
   /** Last time the bridge endpoint returned a successful status response. */
   lastBridgeCheckAt?: number | null;
   /** A status lookup failed; keep displaying stale/unknown instead of implying no funds arrived. */
@@ -230,11 +235,13 @@ export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedBy
   const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
   const token = op.kind === 'deposit' ? op.source.address : PUSD_ADDRESS;
   const toChain = op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId;
-  const toToken = op.kind === 'deposit' ? PUSD_ADDRESS : op.destination.address;
+  const allowedOutputs = op.kind === 'deposit'
+    ? [PUSD_ADDRESS, ...(bridgeMayDeliverUsdcE(op.source) ? [USDC_E_ADDRESS] : [])]
+    : [op.destination.address];
   const routeMatches = (t: BridgeTransaction) => t.fromChainId === fromChain
     && t.fromTokenAddress.toLowerCase() === token.toLowerCase()
     && t.toChainId === toChain
-    && t.toTokenAddress.toLowerCase() === toToken.toLowerCase()
+    && allowedOutputs.some((address) => t.toTokenAddress.toLowerCase() === address.toLowerCase())
     && (!amount || t.fromAmountBaseUnit === amount);
   if (op.matchedTx) {
     const same = txs.find((t) => txIdentity(t) === op.matchedTx && routeMatches(t));
@@ -279,7 +286,7 @@ export function quoteWorsened(reviewed: BridgeQuote, fresh: BridgeQuote): boolea
 export function fundsLocation(op: FundingOp): string {
   if (op.kind === 'deposit') {
     if (op.bridgeCheckError && op.bridgeStatus === 'COMPLETED' && !op.walletReceivedPusdBase) {
-      return 'The bridge reports completion, but the Polygon pUSD receipt is not verified yet. Do not send again.';
+      return 'The bridge reports completion, but the Polygon destination-token receipt is not verified yet. Do not send again.';
     }
     if (op.bridgeCheckError) return 'Transfer status could not be refreshed. The last result may be stale; do not send again.';
     if (op.bridgeStatus && !op.matchedTx && (op.stage === 'awaiting-funds' || op.stage === 'bridging')) {
@@ -288,6 +295,7 @@ export function fundsLocation(op: FundingOp): string {
     switch (op.stage) {
       case 'awaiting-funds': return op.sourceTxHash ? `Sent from your wallet on ${op.source.chainName}; waiting for the bridge to detect it. Do not resend.` : `Waiting for ${op.source.symbol} on ${op.source.chainName}. If you have already sent it, do not send again while we check.`;
       case 'bridging': return 'With the bridge, being converted to pUSD.';
+      case 'asset-in-wallet': return 'USDC.e reached your Polymarket wallet. It is not Perps collateral. Do not resend; complete the supported conversion/deposit in Polymarket Perps.';
       case 'in-wallet': return 'In your Polymarket wallet as pUSD. Move it to Perps to trade.';
       case 'perps-pending': return 'Sent from your Polymarket wallet to Perps; waiting for Perps to credit it.';
       case 'credited': return 'In your Perps account. Ready to trade.';

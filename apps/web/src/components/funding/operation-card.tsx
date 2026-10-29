@@ -16,11 +16,16 @@ const short = (s: string) => (s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}
 const floor2 = (s: string) => (Math.floor(Number(s) * 100) / 100).toFixed(2);
 
 function steps(op: FundingOp): { label: string; state: 'done' | 'active' | 'todo' | 'failed' }[] {
+  const receivedNonPusd = op.kind === 'deposit' && !!op.walletReceivedAssetAddress;
   const order = op.kind === 'deposit'
-    ? ['awaiting-funds', 'bridging', 'in-wallet', 'perps-pending', 'credited']
+    ? receivedNonPusd
+      ? ['awaiting-funds', 'bridging', 'asset-in-wallet', 'perps-pending', 'credited']
+      : ['awaiting-funds', 'bridging', 'in-wallet', 'perps-pending', 'credited']
     : ['perps-withdrawing', 'in-wallet', 'bridging', 'delivered'];
   const labels = op.kind === 'deposit'
-    ? [`${op.source.symbol} sent`, 'Bridged to pUSD', 'In Polymarket wallet', 'Sent to Perps', 'Ready to trade']
+    ? receivedNonPusd
+      ? [`${op.source.symbol} sent`, 'Bridge completed', 'USDC.e in Polymarket wallet', 'Sent to Perps', 'Ready to trade']
+      : [`${op.source.symbol} sent`, 'Bridged to pUSD', 'In Polymarket wallet', 'Sent to Perps', 'Ready to trade']
     : ['Leaving Perps', 'In Polymarket wallet', 'Sent to bridge', `Delivered as ${op.destination.symbol}`];
   const failedAt = op.stage === 'failed' ? (op.error?.stage === 'bridge' ? order.indexOf(op.kind === 'deposit' ? 'bridging' : 'bridging') : 0) : -1;
   const idx = op.stage === 'failed' ? failedAt : order.indexOf(op.stage);
@@ -112,6 +117,7 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
           ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.bridgeTxHash)!} target="_blank" rel="noopener noreferrer">Destination tx {short(op.bridgeTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
           : <span className="text-text-muted">Destination tx {short(op.bridgeTxHash)}</span>)}
         {op.kind === 'deposit' && op.walletReceivedPusdBase && <span className="text-text-muted">Verified pUSD receipt {fromBaseUnits(op.walletReceivedPusdBase, PUSD_DECIMALS)} pUSD</span>}
+        {op.kind === 'deposit' && op.walletReceivedAssetBase && <span className="text-text-muted">Verified Polygon USDC.e receipt {fromBaseUnits(op.walletReceivedAssetBase, PUSD_DECIMALS)} USDC.e · not yet Perps collateral</span>}
         {op.kind === 'deposit' && op.perpsTxHash && (
           <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.perpsTxHash) ?? '#'} target="_blank" rel="noopener noreferrer">Perps deposit {short(op.perpsTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
         )}
@@ -120,6 +126,11 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
 
       {/* Next action, only when it is safe. */}
       <div className="mt-4 flex flex-wrap items-end gap-2">
+        {op.kind === 'deposit' && op.stage === 'asset-in-wallet' && (
+          <p className="w-full text-xs text-amber-200">
+            USDC.e is verified in your Polymarket wallet, but the current PerpsX deposit action accepts pUSD only. Nothing was moved to Perps. Do not deposit again; use the official Polymarket Perps funding flow to finish, or contact support.
+          </p>
+        )}
         {op.needsCheck && (
           <Button size="sm" variant="secondary" loading={busy} onClick={() => void run(async () => {
             const { found } = await reconcile(deps, op.id);
