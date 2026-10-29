@@ -292,7 +292,25 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
           </div>
 
           {panel?.id === p.id && panel.kind === 'close' && (
-            <Dialog open onClose={() => { if (!busy) setPanel(null); }} title={`Close ${p.symbol}`} size="md">
+            <Dialog
+              open
+              onClose={() => { if (!busy) setPanel(null); }}
+              title={`Close ${p.symbol}`}
+              size="md"
+              footer={(
+                <Button
+                  size="md"
+                  variant="danger"
+                  className="w-full"
+                  loading={busy}
+                  disabled={getCloseQuantity(p, closePct) == null || (closeType === 'limit' && !(Number(limitClose) > 0))}
+                  onClick={() => void handleClose(p, closePct, closeType === 'limit' ? Number(limitClose) : undefined)}
+                >
+                  <X aria-hidden="true" size={15} />
+                  {closeType === 'market' ? `Close ${closePct * 100}% at market` : `Place ${closePct * 100}% limit close`}
+                </Button>
+              )}
+            >
               <p className="-mt-2 mb-3 text-xs text-text-muted">
                 Reduce-only · {p.side} position · available {p.size.toFixed(precision(p.marketId).qty)} {p.symbol}
               </p>
@@ -372,17 +390,6 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                   ? 'Market close uses your slippage limit and may fill only part of the order. Any remaining position stays open.'
                   : 'A limit order is not an immediate close. Track it in Open Orders; any unfilled amount remains exposed.'}
               </p>
-              <Button
-                size="md"
-                variant="danger"
-                className="mt-3 w-full"
-                loading={busy}
-                disabled={getCloseQuantity(p, closePct) == null || (closeType === 'limit' && !(Number(limitClose) > 0))}
-                onClick={() => void handleClose(p, closePct, closeType === 'limit' ? Number(limitClose) : undefined)}
-              >
-                <X aria-hidden="true" size={15} />
-                {closeType === 'market' ? `Close ${closePct * 100}% at market` : `Place ${closePct * 100}% limit close`}
-              </Button>
             </Dialog>
           )}
 
