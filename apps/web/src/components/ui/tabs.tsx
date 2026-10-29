@@ -64,16 +64,18 @@ export function PanelTabs({
   onChange,
   className,
   fill = false,
+  label,
 }: {
   tabs: { id: string; label: string }[];
   active: string;
   onChange: (id: string) => void;
   className?: string;
   fill?: boolean;
+  label?: string;
 }) {
   return (
     <div className={clsx('shrink-0 border-b border-border bg-white/[0.012] p-2', className)}>
-      <div role="tablist" className={clsx('flex gap-1 overflow-x-auto scrollbar-none', fill && 'w-full')}>
+      <div role="tablist" aria-label={label} className={clsx('flex gap-1 overflow-x-auto scrollbar-none', fill && 'w-full')}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
