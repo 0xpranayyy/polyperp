@@ -3,7 +3,7 @@
 import { Spinner } from '@/components/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Crosshair, Maximize2, Minimize2, Minus, TrendingUp, Trash2 } from 'lucide-react';
+import { Crosshair, Maximize2, Minimize2, Minus, SlidersHorizontal, TrendingUp, Trash2, X } from 'lucide-react';
 import clsx from 'clsx';
 import {
   LineStyle,
@@ -118,6 +118,7 @@ export function PriceChart({
   const fitNextRef = useRef(true);
   const [hasData, setHasData] = useState(false);
   const [indicators, setIndicators] = useState<IndicatorId[]>([]);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [drawings, setDrawings] = useState<Drawing[]>([]);
   const [tool, setTool] = useState<'h' | 't' | 'p' | null>(null);
   const [pending, setPending] = useState<{ time: number; price: number } | null>(null);
@@ -133,6 +134,14 @@ export function PriceChart({
   candleTimesRef.current = candles.map((c) => Math.floor(c.time / 1000));
 
   useEffect(() => { setIndicators(readJson<IndicatorId[]>(IND_KEY, [])); }, []);
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setToolsOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [toolsOpen]);
   // Synced from another device: reload what changed.
   useEffect(() => {
     const onApplied = (e: Event) => {
@@ -503,45 +512,87 @@ export function PriceChart({
           </button>
         )}
       </div>
-      <div role="group" aria-label="Chart indicators and drawing tools" className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 py-1 text-micro [scrollbar-width:none]">
-        {INDICATORS.map((ind) => {
-          const on = indicators.includes(ind.id);
-          return (
-            <button key={ind.id} type="button" aria-pressed={on} onClick={() => toggleIndicator(ind.id)}
-              className={clsx('flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 font-medium transition-colors focus-ring', on ? 'bg-white/[0.08] text-white' : 'text-text-dim hover:text-white')}>
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: on ? ind.color : 'currentColor', opacity: on ? 1 : 0.5 }} />
-              {ind.label}
-            </button>
-          );
-        })}
-        <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
-        {([['p', 'Set limit price from chart', Crosshair], ['h', 'Horizontal line', Minus], ['t', 'Trendline', TrendingUp]] as const).map(([id, label, Icon]) => (
-          <button key={id} type="button" aria-pressed={tool === id} aria-label={label} title={label}
-            onClick={() => { setTool(tool === id ? null : id); setPending(null); }}
-            className={clsx('flex h-6 w-7 shrink-0 items-center justify-center rounded-md transition-colors focus-ring', tool === id ? 'bg-white text-black' : 'text-text-dim hover:text-white')}>
-            <Icon aria-hidden="true" size={13} />
-          </button>
-        ))}
-        {selected != null && (
-          <button type="button" onClick={deleteSelected}
-            className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-white/[0.08] px-1.5 text-white transition-colors hover:bg-white/[0.14] focus-ring">
-            <Trash2 aria-hidden="true" size={12} />Delete line
-          </button>
-        )}
-        {drawings.length > 0 && (
-          <button type="button" aria-label="Clear drawings" title="Clear drawings" onClick={() => { saveDrawings([]); setSelected(null); }}
-            className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-text-dim transition-colors hover:text-white focus-ring">
-            <Trash2 aria-hidden="true" size={12} />{drawings.length}
-          </button>
-        )}
-        {tool && (
-          <span className="ml-auto shrink-0 pl-2 text-text-muted" role="status">
-            {tool === 'p' ? 'Click a price to use it as your limit price' : tool === 'h' ? 'Click a price to place the line' : pending ? 'Click the second point' : 'Click the first point'}
-          </span>
-        )}
-        {!tool && selected != null && <span className="ml-auto shrink-0 pl-2 text-text-dim" role="status">Drag or press Delete</span>}
-      </div>
       <div className={clsx('relative flex-1 min-h-0', tool && 'cursor-crosshair')}>
+        <div className="pointer-events-none absolute inset-y-2 left-2 right-2 z-20">
+          <button
+            type="button"
+            aria-label={toolsOpen ? 'Close chart tools' : 'Open chart tools'}
+            aria-expanded={toolsOpen}
+            aria-controls="price-chart-tools"
+            title={toolsOpen ? 'Close chart tools' : 'Indicators and drawing tools'}
+            onClick={() => setToolsOpen((open) => !open)}
+            className={clsx(
+              'pointer-events-auto relative flex h-9 w-9 items-center justify-center rounded-lg border border-border shadow-lg transition-colors focus-ring',
+              toolsOpen ? 'bg-white text-black' : 'bg-[#101112]/95 text-text-muted hover:text-white',
+            )}
+          >
+            <SlidersHorizontal aria-hidden="true" size={16} />
+            {indicators.length + (drawings.length > 0 ? 1 : 0) > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-semibold text-black">
+                {indicators.length + (drawings.length > 0 ? 1 : 0)}
+              </span>
+            )}
+          </button>
+          <section
+              id="price-chart-tools"
+              aria-label="Chart indicators and drawing tools"
+              hidden={!toolsOpen}
+              style={{ width: 'min(13rem, calc(100% - 3.25rem))' }}
+              className={clsx('pointer-events-auto absolute bottom-0 left-11 top-0 flex-col overflow-hidden rounded-xl border border-border bg-[#101112]/[0.98] shadow-2xl backdrop-blur-md', toolsOpen ? 'flex' : 'hidden')}
+            >
+              <header className="flex shrink-0 items-center justify-between border-b border-border px-3 py-2">
+                <span className="text-xs font-semibold text-white">Chart tools</span>
+                <button type="button" aria-label="Close chart tools" onClick={() => setToolsOpen(false)} className="rounded-md p-1 text-text-dim hover:bg-white/[0.08] hover:text-white focus-ring">
+                  <X aria-hidden="true" size={14} />
+                </button>
+              </header>
+              <div className="min-h-0 flex-1 overflow-y-auto p-2">
+                <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">Indicators</p>
+                <div role="group" aria-label="Indicators" className="space-y-0.5">
+                  {INDICATORS.map((ind) => {
+                    const on = indicators.includes(ind.id);
+                    return (
+                      <button key={ind.id} type="button" aria-pressed={on} onClick={() => toggleIndicator(ind.id)}
+                        className={clsx('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium transition-colors focus-ring', on ? 'bg-white/[0.09] text-white' : 'text-text-muted hover:bg-white/[0.05] hover:text-white')}>
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: on ? ind.color : 'currentColor', opacity: on ? 1 : 0.45 }} />
+                        {ind.label}
+                        {on && <span className="ml-auto text-[10px] text-text-dim">On</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="my-2 border-t border-border" />
+                <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">Drawing</p>
+                <div role="group" aria-label="Drawing tools" className="space-y-0.5">
+                  {([['p', 'Limit price', Crosshair], ['h', 'Horizontal line', Minus], ['t', 'Trendline', TrendingUp]] as const).map(([id, label, Icon]) => (
+                    <button key={id} type="button" aria-pressed={tool === id} onClick={() => { setTool(tool === id ? null : id); setPending(null); }}
+                      className={clsx('flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors focus-ring', tool === id ? 'bg-white text-black' : 'text-text-muted hover:bg-white/[0.05] hover:text-white')}>
+                      <Icon aria-hidden="true" size={14} />{label}
+                    </button>
+                  ))}
+                </div>
+                {(selected != null || drawings.length > 0) && (
+                  <div className="mt-2 space-y-1 border-t border-border pt-2">
+                    {selected != null && (
+                      <button type="button" onClick={deleteSelected} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring">
+                        <Trash2 aria-hidden="true" size={14} />Delete selected line
+                      </button>
+                    )}
+                    {drawings.length > 0 && (
+                      <button type="button" aria-label={`Clear ${drawings.length} drawings`} onClick={() => { saveDrawings([]); setSelected(null); }} className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring">
+                        <Trash2 aria-hidden="true" size={14} />Clear drawings <span className="ml-auto">{drawings.length}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {(tool || (!tool && selected != null)) && (
+                <p className="shrink-0 border-t border-border px-3 py-2 text-[10px] leading-relaxed text-text-muted" role="status">
+                  {tool === 'p' ? 'Click a price to use it as your limit price' : tool === 'h' ? 'Click a price to place the line' : tool === 't' ? pending ? 'Click the second point' : 'Click the first point' : 'Drag a line or press Delete'}
+                </p>
+              )}
+          </section>
+        </div>
         {showLoader && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface">
             <div className="flex flex-col items-center gap-2 text-center">
