@@ -1,4 +1,5 @@
 export const TERMINAL_PANELS = ['watchlist', 'chart', 'market', 'ticket', 'activity'] as const;
+export const REORDERABLE_TERMINAL_PANELS = ['watchlist', 'chart', 'market'] as const;
 
 export type TerminalPanel = (typeof TERMINAL_PANELS)[number];
 
@@ -56,6 +57,7 @@ export function fitTerminalWidths(
 
 const STORAGE_KEY = 'perpsx:terminal-layout:v1';
 const PANEL_SET = new Set<string>(TERMINAL_PANELS);
+const REORDERABLE_PANEL_SET = new Set<string>(REORDERABLE_TERMINAL_PANELS);
 
 export function hasSavedTerminalLayout(): boolean {
   if (typeof window === 'undefined') return false;
@@ -72,8 +74,15 @@ export function normalizeTerminalLayout(value: unknown): TerminalLayout {
   if (!value || typeof value !== 'object') return DEFAULT_TERMINAL_LAYOUT;
   const candidate = value as Partial<TerminalLayout>;
   if (candidate.version !== 1 || !Array.isArray(candidate.order)) return DEFAULT_TERMINAL_LAYOUT;
-  const order = candidate.order.filter((panel): panel is TerminalPanel => typeof panel === 'string' && PANEL_SET.has(panel));
-  if (order.length !== TERMINAL_PANELS.length || new Set(order).size !== TERMINAL_PANELS.length) return DEFAULT_TERMINAL_LAYOUT;
+  const savedOrder = candidate.order.filter((panel): panel is TerminalPanel => typeof panel === 'string' && PANEL_SET.has(panel));
+  if (savedOrder.length !== TERMINAL_PANELS.length || new Set(savedOrder).size !== TERMINAL_PANELS.length) return DEFAULT_TERMINAL_LAYOUT;
+  // Older layouts allowed every panel to move. Retain the user's relative
+  // order for the left workspace, while pinning the ticket and activity area.
+  const order = [
+    ...savedOrder.filter((panel) => REORDERABLE_PANEL_SET.has(panel)),
+    'ticket',
+    'activity',
+  ] as TerminalPanel[];
   const widths = candidate.widths;
   return {
     version: 1,
@@ -90,13 +99,12 @@ export function normalizeTerminalLayout(value: unknown): TerminalLayout {
 }
 
 export function moveTerminalPanel(order: TerminalPanel[], panel: TerminalPanel, targetIndex: number): TerminalPanel[] {
-  const from = order.indexOf(panel);
-  if (from < 0) return order;
-  const next = [...order];
+  const next = order.filter((item) => REORDERABLE_PANEL_SET.has(item));
+  const from = next.indexOf(panel);
+  if (from < 0) return [...next, 'ticket', 'activity'];
   next.splice(from, 1);
-  const adjustedTarget = from < targetIndex ? targetIndex - 1 : targetIndex;
-  next.splice(Math.min(next.length, Math.max(0, adjustedTarget)), 0, panel);
-  return next;
+  next.splice(Math.min(next.length, Math.max(0, targetIndex)), 0, panel);
+  return [...next, 'ticket', 'activity'];
 }
 
 export function loadTerminalLayout(): TerminalLayout {
