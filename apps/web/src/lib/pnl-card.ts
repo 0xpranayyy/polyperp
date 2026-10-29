@@ -49,7 +49,6 @@ export interface CardModel {
   site: string;
   /** Display name or masked address; null when the trader chose not to show it. */
   trader: string | null;
-  referralCode: string | null;
 }
 
 const MINUS = '−';
@@ -69,12 +68,11 @@ export interface CardOptions {
   fmtPrice: (n: number) => string;
   site: string;
   trader: string | null;
-  referralCode: string | null;
 }
 
 export function cardModel(symbol: string, input: CardInput, opts: CardOptions): CardModel {
   const base = symbol.replace(/-USD$/i, '');
-  const who = { site: opts.site, trader: opts.trader, referralCode: opts.referralCode };
+  const who = { site: opts.site, trader: opts.trader };
   const price = (n: number) => `$${opts.fmtPrice(n)}`;
 
   if (input.kind === 'open') {
@@ -236,31 +234,6 @@ export function drawCard(ctx: CanvasRenderingContext2D, m: CardModel, font: stri
     const lev = i === 0 && tag.endsWith('×');
     const bad = tag === 'Liquidated';
     x += pill(ctx, x, 163, tag.toUpperCase(), font, lev ? COLORS.lime : bad ? COLORS.down : 'rgba(255,255,255,0.75)', lev ? 'rgba(201,255,51,0.08)' : 'rgba(255,255,255,0.04)', lev ? 'rgba(201,255,51,0.25)' : COLORS.line) + 10;
-  }
-
-  // Referral code, right-aligned on the market row.
-  if (m.referralCode) {
-    spaced(ctx, 1.6);
-    ctx.font = `600 16px ${font}`;
-    const label = 'JOIN WITH CODE';
-    const labelW = ctx.measureText(label).width;
-    spaced(ctx, 0.6);
-    ctx.font = `700 22px ${font}`;
-    const codeW = ctx.measureText(m.referralCode).width;
-    const w = labelW + codeW + 52;
-    const rx = W - P - w;
-    ctx.fillStyle = 'rgba(201,255,51,0.08)';
-    ctx.beginPath(); ctx.roundRect(rx, 160, w, 46, 23); ctx.fill();
-    ctx.strokeStyle = 'rgba(201,255,51,0.35)';
-    ctx.beginPath(); ctx.roundRect(rx + 0.5, 160.5, w - 1, 45, 23); ctx.stroke();
-    spaced(ctx, 1.6);
-    ctx.font = `600 16px ${font}`;
-    ctx.fillStyle = 'rgba(201,255,51,0.75)';
-    ctx.fillText(label, rx + 20, 189);
-    spaced(ctx, 0.6);
-    ctx.font = `700 22px ${font}`;
-    ctx.fillStyle = COLORS.lime;
-    ctx.fillText(m.referralCode, rx + 32 + labelW, 191);
   }
 
   // Headline.

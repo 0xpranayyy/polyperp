@@ -33,7 +33,7 @@ function shareLink(market: Market, referralCode: string | null): string {
   return url.toString();
 }
 
-/** Share a position or closed trade as an image card, with the user's referral link. */
+/** Share a clean position/trade image alongside the user's referral link. */
 export function ShareTradeButton({ market, card, compact = true }: { market: Market; card: CardInput; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [hide, setHide] = useState(false);
@@ -59,8 +59,7 @@ export function ShareTradeButton({ market, card, compact = true }: { market: Mar
     hideAmounts: hide, fmtPrice: (n) => fmtPrice(n, dp),
     site: new URL(link || window.location.origin).host,
     trader: hideIdentity || !traderAddress ? null : polymarketProfile?.username ?? shortAddress(traderAddress),
-    referralCode,
-  }), [market, card, hide, hideIdentity, dp, link, traderAddress, polymarketProfile?.username, referralCode]);
+  }), [market, card, hide, hideIdentity, dp, link, traderAddress, polymarketProfile?.username]);
 
   useEffect(() => {
     if (!open) return;

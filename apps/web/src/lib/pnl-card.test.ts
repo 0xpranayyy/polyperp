@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cardModel, priceMovePct, type CardInput } from './pnl-card';
 
-const opts = { hideAmounts: false, fmtPrice: (n: number) => n.toFixed(1), site: 'perpsxdex.xyz', trader: '0xAbCd…1234', referralCode: 'ABC' };
+const opts = { hideAmounts: false, fmtPrice: (n: number) => n.toFixed(1), site: 'perpsxdex.xyz', trader: '0xAbCd…1234' };
 const open: CardInput = { kind: 'open', side: 'long', leverage: 10, marginMode: 'isolated', entryPrice: 80000, markPrice: 82000, size: 0.25, pnl: 500, roePct: 25.04, asOf: Date.UTC(2026, 9, 11, 9, 30) };
 
 describe('PnL card', () => {
@@ -16,11 +16,16 @@ describe('PnL card', () => {
     expect(m.time).toBe('Oct 11, 2026, 09:30 UTC');
   });
 
-  it('carries the site, trader and referral code on both card kinds', () => {
-    const who = { site: 'perpsxdex.xyz', trader: '0xAbCd…1234', referralCode: 'ABC' };
-    expect(cardModel('BTC-USD', open, opts)).toMatchObject(who);
-    expect(cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, opts)).toMatchObject(who);
-    expect(cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, { ...opts, hideAmounts: true })).toMatchObject(who);
+  it('keeps the referral code off shared card models', () => {
+    const who = { site: 'perpsxdex.xyz', trader: '0xAbCd…1234' };
+    for (const model of [
+      cardModel('BTC-USD', open, opts),
+      cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, opts),
+      cardModel('ETH-USD', { kind: 'closed', side: 'long', entryPrice: 1, exitPrice: 2, size: 1, pnl: 1, timestamp: 0 }, { ...opts, hideAmounts: true }),
+    ]) {
+      expect(model).toMatchObject(who);
+      expect(model).not.toHaveProperty('referralCode');
+    }
   });
 
   it('keeps verified handles or masked addresses on the exported card model and supports hiding identity', () => {
