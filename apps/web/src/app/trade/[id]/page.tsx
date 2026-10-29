@@ -98,7 +98,7 @@ export default function TradePage() {
   useEffect(() => { hydrateWatchlist(); }, [hydrateWatchlist]);
   useEffect(() => {
     const updateDefaultHeight = () => {
-      setWorkspaceHeight(Math.min(760, Math.max(440, Math.round(window.innerHeight * 0.68))));
+      setWorkspaceHeight(Math.min(840, Math.max(480, Math.round(window.innerHeight * 0.76))));
     };
     updateDefaultHeight();
     window.addEventListener('resize', updateDefaultHeight);
@@ -125,7 +125,7 @@ export default function TradePage() {
     const startY = event.clientY;
     const startHeight = workspaceHeight;
     const move = (moveEvent: PointerEvent) => {
-      setWorkspaceHeight(Math.min(760, Math.max(360, startHeight + moveEvent.clientY - startY)));
+      setWorkspaceHeight(Math.min(840, Math.max(400, startHeight + moveEvent.clientY - startY)));
     };
     const stop = () => {
       window.removeEventListener('pointermove', move);
@@ -428,14 +428,14 @@ export default function TradePage() {
             role="separator"
             aria-label="Resize chart and market panels"
             aria-orientation="horizontal"
-            aria-valuemin={360}
-            aria-valuemax={760}
+            aria-valuemin={400}
+            aria-valuemax={840}
             aria-valuenow={Math.round(workspaceHeight)}
             tabIndex={0}
             onPointerDown={resizeWorkspace}
             onKeyDown={(event) => {
-              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(760, height + 24));
-              if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(360, height - 24));
+              if (event.key === 'ArrowUp') setWorkspaceHeight((height) => Math.min(840, height + 24));
+              if (event.key === 'ArrowDown') setWorkspaceHeight((height) => Math.max(400, height - 24));
             }}
             className="order-4 hidden h-3 touch-none cursor-row-resize items-center justify-center xl:col-span-2 xl:flex xl:order-none focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             title="Drag to resize the chart and market panels"
@@ -471,7 +471,7 @@ export default function TradePage() {
               active={bottomPanel}
               onChange={(id) => setBottomPanel(id as typeof bottomPanel)}
             />
-            <div className="max-h-[300px] min-h-[150px] min-w-0 overflow-auto xl:max-h-[min(34vh,300px)]">
+            <div className="min-h-[220px] max-h-[min(52vh,420px)] min-w-0 overflow-auto xl:max-h-[min(44vh,480px)]">
               {bottomPanel === 'positions' && <PositionsTable positions={visiblePositions} embedded />}
               {bottomPanel === 'orders' && <OpenOrdersPanel marketId={scopedMarketId} />}
               {bottomPanel === 'history' && <OrderHistoryPanel key={scopedMarketId ?? 'all-markets'} marketId={scopedMarketId} />}
