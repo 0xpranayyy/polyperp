@@ -54,13 +54,13 @@ export async function readWalletPusd(polymarketWallet: string): Promise<bigint> 
  * Verify the bridge's Polygon destination transaction against chain data.
  * Aggregate wallet balance is deliberately not used to attribute a deposit.
  */
-export async function verifyPusdReceipt(txHash: string, polymarketWallet: string): Promise<bigint | null> {
-  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash) || !/^0x[0-9a-fA-F]{40}$/.test(polymarketWallet)) return null;
+export async function verifyPusdReceipt(txHash: string, polymarketWallet: string, tokenAddress = PUSD_ADDRESS): Promise<bigint | null> {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(txHash) || !/^0x[0-9a-fA-F]{40}$/.test(polymarketWallet) || !/^0x[0-9a-fA-F]{40}$/.test(tokenAddress)) return null;
   const receipt = await publicClientFor(polygon).getTransactionReceipt({ hash: txHash as `0x${string}` });
   if (receipt.status !== 'success') return null;
   let received = BigInt(0);
   for (const log of receipt.logs) {
-    if (log.address.toLowerCase() !== PUSD_ADDRESS.toLowerCase()) continue;
+    if (log.address.toLowerCase() !== tokenAddress.toLowerCase()) continue;
     try {
       const event = decodeEventLog({ abi: erc20Abi, data: log.data, topics: log.topics });
       if (event.eventName !== 'Transfer') continue;

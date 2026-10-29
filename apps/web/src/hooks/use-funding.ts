@@ -65,7 +65,7 @@ export function useFundingDeps(): FundingDeps {
       },
       wallet: {
         readPusd: (w) => readWalletPusd(w),
-        verifyBridgeReceipt: (hash, wallet) => verifyPusdReceipt(hash, wallet),
+        verifyBridgeReceipt: (hash, wallet, tokenAddress) => verifyPusdReceipt(hash, wallet, tokenAddress),
         withdrawalPreflight: async (amountBase) => {
           const meta = getSessionMeta();
           if (meta.walletType === '3' && await walletSetupAvailable()) {

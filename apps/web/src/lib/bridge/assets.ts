@@ -43,7 +43,21 @@ const NON_EVM_FAMILIES: Record<string, AddressFamily | null> = {
 export const POLYGON_CHAIN_ID = '137';
 /** pUSD collateral token on Polygon (docs: perps/fund-your-account). */
 export const PUSD_ADDRESS = '0xC011a7E12a19f7B1f670d46F03B03f3342E82DFB';
+/** Polygon USDC.e, which may appear as an intermediate bridge output. */
+export const USDC_E_ADDRESS = '0x2791Bca1f2de4661ED88A30C99A7a9449Aa84174';
 export const PUSD_DECIMALS = 6;
+
+/** Whether this explicitly supported source route can expose USDC.e as an intermediate status output. */
+export function bridgeMayDeliverUsdcE(source: Pick<BridgeAsset, 'chainId' | 'address'>): boolean {
+  const route = `${source.chainId}:${source.address.toLowerCase()}`;
+  return route === '8453:0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+    || route === '42161:0xaf88d065e77c8cc2239327c5edb3a432268e5831';
+}
+
+/** Polymarket's documented destination asset is pUSD; never infer from symbol. */
+export function bridgeDestinationToken(_source: Pick<BridgeAsset, 'chainId' | 'address'>): string {
+  return PUSD_ADDRESS;
+}
 
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const NATIVE_SENTINEL = '0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee';
