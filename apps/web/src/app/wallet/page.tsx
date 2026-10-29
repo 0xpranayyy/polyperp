@@ -54,6 +54,7 @@ function statusBadge(status?: LedgerEntry['status']) {
 function UpgradeToPolymarketWallet() {
   const { walletClient } = usePolymarketWalletClient();
   const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const run = async () => {
     if (!walletClient) return;
@@ -71,12 +72,16 @@ function UpgradeToPolymarketWallet() {
       setBusy(false);
     }
   };
+  if (dismissed) return null;
   return (
-    <span className="mt-2 flex flex-wrap items-center gap-2">
-      <span className="text-text-muted">Prefer gas-free funding like polymarket.com?</span>
-      <Button size="sm" variant="secondary" loading={busy} onClick={() => void run()}>{busy ? (msg ?? 'Setting up…') : 'Create a Polymarket wallet'}</Button>
-      <span className="w-full text-xs text-text-dim">Your current balance stays in this wallet until you move it.</span>
-    </span>
+    <details className="mt-3 border-t border-white/[0.08] pt-3">
+      <summary className="cursor-pointer text-xs text-text-muted underline decoration-white/20 underline-offset-4 hover:text-white">Want to use a Polymarket Deposit Wallet instead?</summary>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <p className="w-full text-xs text-text-dim">This switches your Perps wallet. Funds in your current wallet stay there and must be moved separately.</p>
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => void run()}>{busy ? (msg ?? 'Setting up…') : 'Set up Polymarket wallet'}</Button>
+        <button type="button" onClick={() => setDismissed(true)} className="px-2 py-1 text-xs text-text-dim hover:text-white">Hide</button>
+      </div>
+    </details>
   );
 }
 
@@ -286,7 +291,7 @@ export default function WalletPage() {
   };
 
   const balance = wallet?.balancePusd ?? 0;
-  const lowPolNeedsDeposit = pol != null && pol < BigInt('100000000000000000') && !!wallet && balance <= 0;
+  const lowPolBalance = pol != null && pol < BigInt('100000000000000000');
   const withdrawable = wallet?.withdrawable ?? wallet?.availableBalance ?? 0;
   const inMargin = wallet?.marginUsed ?? 0;
   // What is neither withdrawable nor posted as margin: held back by the open-position floor.
@@ -320,19 +325,6 @@ export default function WalletPage() {
             Funding Polymarket wallet <span className="font-mono text-text-muted" title={polymarketWallet}>{polymarketWallet.slice(0, 6)}…{polymarketWallet.slice(-4)}</span>
             {token && polymarketWallet.toLowerCase() !== token.toLowerCase() && <> · signed by <span className="font-mono text-text-muted" title={token}>{token.slice(0, 6)}…{token.slice(-4)}</span></>}
           </p>
-        )}
-
-        {selfCustodyAccount && !gasless && pol != null && (
-          // Trading and withdrawals are signed requests (no gas); only moving
-          // pUSD in from this wallet is a Polygon transaction. Warn about POL
-          // only when the user has nothing in Perps yet and will need to deposit.
-          <div role="status" className={clsx('mb-4 rounded-[var(--radius-control)] border px-4 py-3 text-sm',
-            lowPolNeedsDeposit ? 'border-amber-400/25 bg-amber-400/[0.06] text-amber-200/90' : 'border-white/[0.08] text-text-muted')}>
-            Your Perps account is your own wallet. Trading and withdrawals need no gas; only deposits from this wallet are Polygon transactions paid in POL.
-            {' '}Balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>
-            {lowPolNeedsDeposit && ' — add a little POL on Polygon before your first deposit.'}
-            {setupAvailable && <UpgradeToPolymarketWallet />}
-          </div>
         )}
 
         <div className="mb-4">
@@ -415,6 +407,14 @@ export default function WalletPage() {
                   <div className="flex justify-between gap-3"><dt className="text-text-muted">Available pUSD</dt><dd className="flex items-center gap-2 tabular-nums"><span>{walletPusd.value != null ? `${Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)).toLocaleString(undefined, { maximumFractionDigits: 2 })} pUSD` : walletPusd.failed ? 'Unavailable' : 'Checking…'}</span><button type="button" onClick={walletPusd.refresh} className="text-text-dim underline underline-offset-2 hover:text-white">Refresh</button></dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
+                {selfCustodyAccount && !gasless && (
+                  <div role={lowPolBalance ? 'alert' : 'status'} className={clsx('mt-3 rounded-[var(--radius-control)] border px-3.5 py-3 text-xs',
+                    lowPolBalance ? 'border-amber-400/25 bg-amber-400/[0.05] text-amber-100/90' : 'border-white/[0.07] text-text-muted')}>
+                    <p>Depositing from this wallet is a Polygon transaction and uses POL for network gas. Trading and withdrawals do not need gas.</p>
+                    {pol != null && <p className="mt-1.5">Polygon balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>{lowPolBalance && ' · Add POL before depositing from this wallet.'}</p>}
+                    {setupAvailable && <UpgradeToPolymarketWallet />}
+                  </div>
+                )}
                 <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit' || !directDepositFitsBalance} onClick={() => void handleDeposit()}>
                   {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit {depositAmt ? `${depositAmt} pUSD` : ''}</>}
                 </Button>
