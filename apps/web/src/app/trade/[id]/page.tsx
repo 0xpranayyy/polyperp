@@ -119,6 +119,7 @@ export default function TradePage() {
   const [bottomPanel, setBottomPanel] = useState<'positions' | 'orders' | 'history' | 'fills'>('positions');
   const [accountMarketScope, setAccountMarketScope] = useState<'all' | 'current'>('all');
   const [sidePanel, setSidePanel] = useState<'overview' | 'book' | 'flow'>('book');
+  const [orderEntryMode, setOrderEntryMode] = useState<'standard' | 'advanced'>('standard');
   const [terminalLayout, setTerminalLayout] = useState(DEFAULT_TERMINAL_LAYOUT);
   const [layoutHydrated, setLayoutHydrated] = useState(false);
   const [desktopLayout, setDesktopLayout] = useState(false);
@@ -757,13 +758,25 @@ export default function TradePage() {
           onDrop={(event) => dropPanel('ticket', event)}
           onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
           style={{ order: panelOrder('ticket') }}
-          className={clsx('relative order-2 xl:order-none xl:sticky xl:top-4 xl:self-start scroll-mt-20 min-w-0', draggingPanel === 'ticket' && 'opacity-60', dropTarget === 'ticket' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+          className={clsx('relative order-2 xl:order-none xl:self-start scroll-mt-20 min-w-0', draggingPanel === 'ticket' && 'opacity-60', dropTarget === 'ticket' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
         >
           <div className="hidden h-5 items-center justify-center xl:flex">
             <PanelDragHandle panel="ticket" disabled={!desktopLayout} onStart={beginPanelDrag} onKeyDown={movePanelByKeyboard} />
           </div>
-          <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} />
-          <div className="mt-3"><AdvancedOrders market={market} /></div>
+          <PanelTabs
+            tabs={[{ id: 'standard', label: 'Standard' }, { id: 'advanced', label: 'Advanced' }]}
+            active={orderEntryMode}
+            onChange={(id) => setOrderEntryMode(id as 'standard' | 'advanced')}
+            fill
+            label="Order entry mode"
+            className="rounded-t-[var(--radius-panel)] border-x border-t border-border"
+          />
+          <section role="tabpanel" aria-label="Standard order" hidden={orderEntryMode !== 'standard'}>
+            <TradePanel market={market} compact={compact} onSwitchBottomPanel={setBottomPanel} actionsEnabled={orderEntryMode === 'standard'} />
+          </section>
+          <section role="tabpanel" aria-label="Advanced orders" hidden={orderEntryMode !== 'advanced'}>
+            <AdvancedOrders market={market} />
+          </section>
           <div
             role="separator"
             aria-label="Resize order ticket width"
@@ -786,7 +799,7 @@ export default function TradePage() {
 
       <div className="sr-only" aria-live="polite" aria-atomic="true">{layoutAnnouncement}</div>
 
-      <MobileTradeBar ticketId="order-ticket" />
+      {orderEntryMode === 'standard' && <MobileTradeBar ticketId="order-ticket" />}
     </div>
   );
 }

@@ -41,10 +41,12 @@ export function TradePanel({
   market,
   compact,
   onSwitchBottomPanel,
+  actionsEnabled = true,
 }: {
   market: Market;
   compact?: boolean;
   onSwitchBottomPanel?: (panel: 'orders' | 'positions' | 'fills') => void;
+  actionsEnabled?: boolean;
 }) {
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing, sessionSyncingSigner, sessionSyncStage } = useStore(useShallow((s) => ({ token: s.token, wallet: s.wallet, orderPrefill: s.orderPrefill, setOrderPrefill: s.setOrderPrefill, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, sessionSyncing: s.sessionSyncing, sessionSyncingSigner: s.sessionSyncingSigner, sessionSyncStage: s.sessionSyncStage })));
@@ -231,6 +233,7 @@ export function TradePanel({
   handleSubmitRef.current = handleSubmit;
 
   useEffect(() => {
+    if (!actionsEnabled) return;
     registerTradeActions({
       submit: () => { handleSubmitRef.current(); },
       cancelConfirm: () => setConfirmOpen(false),
@@ -254,7 +257,7 @@ export function TradePanel({
       'submit', 'cancelConfirm', 'setSide', 'setOrderType', 'applySizePct',
       'cancelAll', 'switchBottomPanel', 'isConfirmOpen', 'isInputFocused',
     ]);
-  }, [wallet, leverage, onSwitchBottomPanel]);
+  }, [wallet, leverage, onSwitchBottomPanel, actionsEnabled]);
 
   // Keep USD in sync when price changes (limit order price edits)
   useEffect(() => {
