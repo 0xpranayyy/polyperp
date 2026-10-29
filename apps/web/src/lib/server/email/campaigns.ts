@@ -186,7 +186,12 @@ export async function runCampaign(db: Db, c: Campaign, send: Sender, opts: { now
   for (const p of people) {
     if (result.sent + result.failed >= limit) break;
     const already = await db.query('select 1 from email_sends where address = $1 and ref = $2', [p.address, ref]);
-    if (already.length || (await recentlyEmailed(db, p.address, now))) { result.skipped++; continue; }
+    const repeated = c.kind === 'automated' && c.repeatDays != null
+      ? await db.query(
+        'select 1 from email_sends where address = $1 and ref like $2 and sent_at > $3 limit 1',
+        [p.address, `mkt:${c.id}:%`, new Date(now - c.repeatDays * 86_400_000)])
+      : [];
+    if (already.length || repeated.length || (await recentlyEmailed(db, p.address, now))) { result.skipped++; continue; }
     const claimed = await db.query('insert into email_sends (address, ref, sent_at) values ($1, $2, $3) on conflict do nothing returning ref', [p.address, ref, new Date(now)]);
     if (!claimed.length) { result.skipped++; continue; }
     try {
