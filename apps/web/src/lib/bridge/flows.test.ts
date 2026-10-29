@@ -59,6 +59,7 @@ interface Harness {
     recentWithdrawal: string | null;
     statusNextCursor: string | null;
     receiptAmount: bigint | null;
+    lastQuoteRequest: QuoteRequest | null;
   };
   ops: Map<string, FundingOp>;
 }
@@ -80,12 +81,13 @@ function harness(): Harness {
     recentWithdrawal: null,
     statusNextCursor: null,
     receiptAmount: pusd(24.9),
+    lastQuoteRequest: null,
   };
   const deps: FundingDeps = {
     bridge: {
       async createDepositAddresses(w) { calls.push(`deposit-addresses:${w}`); return ADDRS; },
       async createWithdrawalAddresses(r) { calls.push(`withdraw-addresses:${r.toChainId}:${r.recipient}`); return { addresses: WD_ADDRS, sponsorshipGrant: null }; },
-      async getQuote(r: QuoteRequest) { calls.push(`quote:${r.fromChainId}->${r.toChainId}:${r.fromAmountBaseUnit}`); return { ...state.quote, at: state.t }; },
+      async getQuote(r: QuoteRequest) { state.lastQuoteRequest = r; calls.push(`quote:${r.fromChainId}->${r.toChainId}:${r.fromAmountBaseUnit}`); return { ...state.quote, at: state.t }; },
       async getStatus(a) { calls.push(`status:${a}`); return { transactions: state.status, nextCursor: state.statusNextCursor }; },
     },
     perps: {
@@ -316,6 +318,11 @@ describe('bridge minimum versus Perps minimum', () => {
     h.state.quote = { ...h.state.quote, estInputUsd: 5 };
     const { amountBase } = await quoteDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amount: '5' });
     expect(amountBase).toBe(BigInt(5_000_000));
+    expect(h.state.lastQuoteRequest).toMatchObject({
+      recipientAddress: WALLET,
+      toChainId: '137',
+      toTokenAddress: PUSD_ADDRESS,
+    });
   });
 
   it('rejects an amount below the bridge minimum (USD)', async () => {
@@ -332,6 +339,19 @@ describe('bridge minimum versus Perps minimum', () => {
 });
 
 describe('deposit from the connected wallet', () => {
+  it('runs a failed read-only preflight before persisting an operation or asking the wallet to sign', async () => {
+    let signed = false;
+    await expect(sendConnectedDeposit(h.deps, {
+      polymarketWallet: WALLET,
+      asset: USDC_BASE,
+      amountBase: BigInt(25_000_000),
+      preflight: async () => { throw new Error('Insufficient USDC balance'); },
+      send: async () => { signed = true; return '0xsource'; },
+    })).rejects.toThrow('Insufficient USDC balance');
+    expect(signed).toBe(false);
+    expect(h.ops.size).toBe(0);
+  });
+
   it('records the send, then matches the bridge transfer by exact amount', async () => {
     const op = await sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => '0xsource' });
     expect(op.sourceTxHash).toBe('0xsource');

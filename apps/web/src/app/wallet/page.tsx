@@ -25,7 +25,7 @@ import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client'
 import { BridgeDeposit } from '@/components/funding/bridge-deposit';
 import { WithdrawExternal } from '@/components/funding/withdraw-external';
 import { OperationCard } from '@/components/funding/operation-card';
-import { fromBaseUnits, PUSD_DECIMALS } from '@/lib/bridge/assets';
+import { fromBaseUnits, PUSD_DECIMALS, toBaseUnits } from '@/lib/bridge/assets';
 import type { DepositOp } from '@/lib/bridge/ops';
 import { useBetaClientStatus } from '@/lib/beta-client';
 
@@ -126,7 +126,9 @@ export default function WalletPage() {
   const [ledgerLoading, setLedgerLoading] = useState(true);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const flags = getFeatureFlags();
-  const [depositMethod, setDepositMethod] = useState<'wallet' | 'connected' | 'qr' | 'card'>('wallet');
+  const [depositMethod, setDepositMethod] = useState<'crypto' | 'transfer'>('crypto');
+  const [cryptoSource, setCryptoSource] = useState<'wallet' | 'connected' | 'card'>('wallet');
+  const [cardHandoff, setCardHandoff] = useState(0);
   const [withdrawDest, setWithdrawDest] = useState<'wallet' | 'external'>('wallet');
   const polymarketWallet = usePolymarketWallet();
   const fundingDeps = useFundingDeps();
@@ -169,6 +171,10 @@ export default function WalletPage() {
 
   const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
+  let directDepositBase: bigint | null = null;
+  try { directDepositBase = toBaseUnits(depositAmt, PUSD_DECIMALS); } catch { /* incomplete amount input */ }
+  const directDepositFitsBalance = walletPusd.value != null && directDepositBase != null
+    && directDepositBase <= walletPusd.value && Number.isFinite(Number(depositAmt)) && Number(depositAmt) >= MIN_DEPOSIT_PUSD;
   const refreshPerpsFunding = useCallback(async () => {
     await Promise.all([refresh(), loadLedger()]);
   }, [refresh, loadLedger]);
@@ -205,6 +211,14 @@ export default function WalletPage() {
       pushToast(`Minimum deposit is ${MIN_DEPOSIT_PUSD} pUSD`, 'error');
       return;
     }
+    if (walletPusd.value == null || directDepositBase == null) {
+      pushToast('Could not verify the pUSD balance in your Polymarket wallet. Refresh and try again.', 'error');
+      return;
+    }
+    if (directDepositBase > walletPusd.value) {
+      pushToast('The amount exceeds the pUSD available in your Polymarket wallet.', 'error');
+      return;
+    }
     setLoading(true);
     setBusyAction('deposit');
     setLastError(null);
@@ -212,7 +226,7 @@ export default function WalletPage() {
     setUncertainAction(null);
     setStatus('Approving…');
     try {
-      const result = await api.deposit(account.token, amount, setStatus);
+      const result = await api.deposit(account.token, amount, setStatus, polymarketWallet ?? undefined);
       await refresh();
       await loadLedger();
       if (result.settled) {
@@ -357,19 +371,32 @@ export default function WalletPage() {
           <div className="p-5 sm:p-6">
             {mode === 'deposit' ? (
               <>
-                <MethodSwitch label="Deposit from" value={depositMethod} onChange={(v) => setDepositMethod(v as typeof depositMethod)} options={[
-                  { id: 'wallet', label: 'Polymarket wallet' },
-                  { id: 'connected', label: 'Your wallet' },
-                  { id: 'qr', label: 'Another wallet or exchange' },
-                  ...(flags.cardOnramp ? [{ id: 'card', label: 'Card' }] : []),
+                <MethodSwitch label="Deposit method" value={depositMethod} onChange={(v) => setDepositMethod(v as typeof depositMethod)} options={[
+                  { id: 'crypto', label: 'Deposit Crypto' },
+                  { id: 'transfer', label: 'Transfer Crypto' },
                 ]} />
-                {depositMethod === 'card' ? <CardOnramp onDone={() => setDepositMethod('connected')} /> : depositMethod !== 'wallet' ? (
+                {depositMethod === 'transfer' ? (
                   bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
-                  : <BridgeDeposit key={depositMethod} mode={depositMethod} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
+                  : <BridgeDeposit key="transfer-address" mode="address" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
                       polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
                       existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
-                ) : (<>
+                ) : (
+                  <>
+                    <MethodSwitch label="Deposit from" value={cryptoSource} onChange={(v) => setCryptoSource(v as typeof cryptoSource)} options={[
+                      { id: 'wallet', label: 'Polymarket wallet' },
+                      { id: 'connected', label: 'Connected wallet' },
+                      ...(flags.cardOnramp ? [{ id: 'card', label: 'Buy with card' }] : []),
+                    ]} />
+                    {cryptoSource === 'card' ? <CardOnramp onDone={() => { setCryptoSource('connected'); setCardHandoff((n) => n + 1); }} /> : cryptoSource === 'connected' ? (
+                      bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
+                      : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
+                      : <BridgeDeposit key={`connected-wallet:${cardHandoff}`} mode="connected" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
+                          preferredChainId={cardHandoff > 0 ? '137' : undefined}
+                          preferredAssetSymbol={cardHandoff > 0 ? 'USDC' : undefined}
+                          polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
+                          existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
+                    ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={MIN_DEPOSIT_PUSD} suffix="pUSD"
                   value={depositAmt} onChange={(e) => setDepositAmt(e.target.value)}
                   aria-invalid={depositAmt !== '' && !(parseFloat(depositAmt) >= MIN_DEPOSIT_PUSD)} />
@@ -385,13 +412,17 @@ export default function WalletPage() {
                 <dl className="mt-5 space-y-2 rounded-[var(--radius-control)] border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs">
                   <div className="flex justify-between"><dt className="text-text-muted">Minimum</dt><dd className="tabular-nums">{MIN_DEPOSIT_PUSD} pUSD</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Source</dt><dd>Your Polymarket wallet</dd></div>
-                  <div className="flex justify-between"><dt className="text-text-muted">pUSD in that wallet</dt><dd className="tabular-nums">{walletPusd.value != null ? `${Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)).toLocaleString(undefined, { maximumFractionDigits: 2 })} pUSD` : walletPusd.failed ? 'Unavailable' : '…'}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-text-muted">Available pUSD</dt><dd className="flex items-center gap-2 tabular-nums"><span>{walletPusd.value != null ? `${Number(fromBaseUnits(walletPusd.value, PUSD_DECIMALS)).toLocaleString(undefined, { maximumFractionDigits: 2 })} pUSD` : walletPusd.failed ? 'Unavailable' : 'Checking…'}</span><button type="button" onClick={walletPusd.refresh} className="text-text-dim underline underline-offset-2 hover:text-white">Refresh</button></dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
-                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit'} onClick={() => void handleDeposit()}>
+                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit' || !directDepositFitsBalance} onClick={() => void handleDeposit()}>
                   {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit {depositAmt ? `${depositAmt} pUSD` : ''}</>}
                 </Button>
-                </>)}
+                {walletPusd.value == null && <p role="status" className="mt-2 text-xs text-text-muted">A current Polymarket-wallet pUSD balance is required before signing.</p>}
+                {walletPusd.value != null && directDepositBase != null && directDepositBase > walletPusd.value && <p role="status" className="mt-2 text-xs text-amber-200/90">This amount is higher than your available Polymarket-wallet pUSD.</p>}
+                    </>)}
+                  </>
+                )}
               </>
             ) : (
               <>

@@ -165,6 +165,8 @@ export function useBridgeAssets() {
 export function useWalletPusd(polymarketWallet: string | null, refreshKey: unknown) {
   const [value, setValue] = useState<bigint | null>(null);
   const [failed, setFailed] = useState(false);
+  const [manualRefresh, setManualRefresh] = useState(0);
+  const refresh = useCallback(() => setManualRefresh((n) => n + 1), []);
   useEffect(() => {
     setValue(null);
     setFailed(false);
@@ -174,8 +176,8 @@ export function useWalletPusd(polymarketWallet: string | null, refreshKey: unkno
       .then((v) => { if (!cancelled) { setValue(v); setFailed(false); } })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
-  }, [polymarketWallet, refreshKey]);
-  return { value, failed };
+  }, [polymarketWallet, refreshKey, manualRefresh]);
+  return { value, failed, refresh };
 }
 
 /**

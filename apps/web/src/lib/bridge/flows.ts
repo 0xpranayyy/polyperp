@@ -150,11 +150,15 @@ export async function quoteDeposit(deps: FundingDeps, args: { polymarketWallet: 
  */
 export async function sendConnectedDeposit(
   deps: FundingDeps,
-  args: { polymarketWallet: string; asset: BridgeAsset; amountBase: bigint; send: (to: string) => Promise<string> },
+  args: { polymarketWallet: string; asset: BridgeAsset; amountBase: bigint; preflight?: (to: string) => Promise<unknown>; send: (to: string) => Promise<string> },
 ): Promise<DepositOp> {
   assertBetaClientAction('new-risk');
   const addresses = await deps.bridge.createDepositAddresses(args.polymarketWallet);
   if (!addresses.evm) throw new FlowError('The bridge returned no EVM deposit address.', 'unsupported');
+  // Run all read-only balance, allowance and gas checks before persisting an
+  // operation or opening the wallet. A failed preflight is known not to have
+  // broadcast, so it must never become an ambiguous pending transfer.
+  await args.preflight?.(addresses.evm);
   const [before, baseline] = await Promise.all([
     deps.wallet.readPusd(args.polymarketWallet).catch(() => null),
     deps.bridge.getStatus(addresses.evm, { limit: 100 }).catch(() => null),
