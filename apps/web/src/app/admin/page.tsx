@@ -378,7 +378,7 @@ function AdminPageContent() {
               </Section>
             </>
           )}
-          {tab === 'attribution' && <AdminErrorBoundary><BuilderAnalyticsPanel adminAddress={data.address} /></AdminErrorBoundary>}
+          {tab === 'attribution' && <AdminErrorBoundary><BuilderAnalyticsPanel adminAddress={data.address} isOperator={data.role === 'operator'} /></AdminErrorBoundary>}
           {tab === 'beta' && <AdminErrorBoundary><BetaAccessPanel /></AdminErrorBoundary>}
 
           {tab === 'markets' && (

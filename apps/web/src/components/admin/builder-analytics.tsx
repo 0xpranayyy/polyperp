@@ -7,10 +7,13 @@ import { AlertTriangle, CheckCircle2, RefreshCw } from 'lucide-react';
 import { Card, Skeleton, Tabs } from '@/components/ui';
 import { fmtUsd } from '@/lib/format-market';
 import { Section, timeAgo } from './shared';
+import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { createBuilderAnalyticsCredentials } from '@/lib/polymarket/session';
 
 type Period = '24h' | '7d' | '30d' | 'all';
 interface Data {
   available: boolean;
+  expectedBuilderAddress?: string | null;
   receiptMetricsAvailable: boolean;
   receiptUnavailableReason: string | null;
   period: Period;
@@ -26,8 +29,14 @@ const assetAmounts = (items: { asset: string; amount: number }[]) => items.lengt
   ? items.map((item) => `${item.amount.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${item.asset}`).join(' · ')
   : '—';
 
-export function BuilderAnalyticsPanel({ adminAddress }: { adminAddress: string }) {
+export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { adminAddress: string; isOperator?: boolean }) {
   const [period, setPeriod] = useState<Period>('7d');
+  const [workerCredentials, setWorkerCredentials] = useState<{ proxy: string; secret: string; expiresAt: number; account: string } | null>(null);
+  const [credentialsVisible, setCredentialsVisible] = useState(false);
+  const [provisioning, setProvisioning] = useState(false);
+  const [replaceAcknowledged, setReplaceAcknowledged] = useState(false);
+  const [provisionError, setProvisionError] = useState<string | null>(null);
+  const { walletClient, address } = usePolymarketWalletClient();
   const { data, error, isFetching, refetch } = useQuery({
     queryKey: ['admin', adminAddress, 'builder-analytics', period],
     queryFn: async () => {
@@ -58,6 +67,30 @@ export function BuilderAnalyticsPanel({ adminAddress }: { adminAddress: string }
     { label: 'Sell-side notional', value: m ? fmtUsd(m.sellNotional) : '—', hint: 'Attributed receipt side' },
   ];
 
+  const provisionWorker = async () => {
+    if (!walletClient || !data?.expectedBuilderAddress) return;
+    setProvisioning(true);
+    setProvisionError(null);
+    setWorkerCredentials(null);
+    setCredentialsVisible(false);
+    try {
+      const credentials = await createBuilderAnalyticsCredentials(walletClient, data.expectedBuilderAddress);
+      setWorkerCredentials(credentials);
+    } catch (cause) {
+      setProvisionError(cause instanceof Error ? cause.message : 'Could not create and verify builder worker credentials.');
+    } finally {
+      setProvisioning(false);
+    }
+  };
+
+  const copyCredential = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      setProvisionError(`Clipboard access failed for ${label}. Reveal it and copy manually.`);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -67,6 +100,41 @@ export function BuilderAnalyticsPanel({ adminAddress }: { adminAddress: string }
           <button type="button" onClick={() => void refetch()} className="underline underline-offset-2 hover:text-white" aria-label="Refresh builder analytics">Refresh</button>
         </span>
       </div>
+
+      {isOperator && (
+        <Section title="Provision the PerpsX receipt collector">
+          <div className="space-y-3 p-4">
+            <p className="text-xs leading-relaxed text-text-muted">
+              This is an operator setup for the dedicated builder Perps account, not a trader action. Connect the account owner’s wallet, then authorize a Perps proxy session for <span className="font-data">{data?.expectedBuilderAddress ?? 'the configured builder account'}</span>. The collector software uses its credentials only to read and reconcile receipts; it contains no order or transfer operation. The authorization itself grants proxy access, so keep the credentials in the worker secret manager only.
+            </p>
+            {!workerCredentials ? (
+              <div className="space-y-3">
+                <label className="flex max-w-3xl items-start gap-2 text-xs text-amber-200">
+                  <input type="checkbox" checked={replaceAcknowledged} onChange={(event) => setReplaceAcknowledged(event.target.checked)} className="mt-0.5 accent-lime-400" />
+                  Creating this unlabelled proxy may replace the account’s existing unlabelled proxy and invalidate credentials using it. I have checked that this will not disrupt another worker.
+                </label>
+                <button type="button" disabled={!walletClient || !data?.expectedBuilderAddress || !replaceAcknowledged || provisioning} onClick={() => void provisionWorker()} className="inline-flex min-h-9 items-center rounded-md border border-border px-3 text-xs font-medium text-white hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-50">
+                  {provisioning ? 'Authorizing and verifying…' : walletClient ? 'Create worker credentials' : 'Connect the builder owner wallet'}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3 rounded-md border border-amber-300/30 bg-amber-300/[0.04] p-3">
+                <p className="text-xs text-amber-200">Credentials are shown only in this page’s memory. Copy them directly into the Fly app’s secret manager, then clear this panel. Never put them in Vercel, source control, chat, or logs.</p>
+                <CredentialRow label="PERPS_BUILDER_PROXY" value={workerCredentials.proxy} visible={credentialsVisible} onCopy={() => void copyCredential(workerCredentials.proxy, 'proxy')} />
+                <CredentialRow label="PERPS_BUILDER_SECRET" value={workerCredentials.secret} visible={credentialsVisible} onCopy={() => void copyCredential(workerCredentials.secret, 'secret')} />
+                <p className="text-[11px] text-text-dim">Verified account {workerCredentials.account} · expires {new Date(workerCredentials.expiresAt).toLocaleString()} · refresh before expiry.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setCredentialsVisible((value) => !value)} className="rounded-md border border-border px-3 py-1.5 text-xs">{credentialsVisible ? 'Hide values' : 'Reveal values'}</button>
+                  <button type="button" onClick={() => { setWorkerCredentials(null); setCredentialsVisible(false); setProvisionError(null); setReplaceAcknowledged(false); }} className="rounded-md border border-border px-3 py-1.5 text-xs">Clear from screen</button>
+                </div>
+              </div>
+            )}
+            {address && data?.expectedBuilderAddress && address.toLowerCase() !== data.expectedBuilderAddress.toLowerCase() && <p className="text-xs text-amber-200">Connected signer: {address}. The Perps account will be explicitly selected and verified before credentials are shown.</p>}
+            {provisionError && <p role="alert" className="text-xs text-red">{provisionError}</p>}
+            <p className="text-[11px] text-text-dim">Polymarket sessions default to a one-week expiry. This tool never persists the proxy secret or private key to browser storage. The worker itself still verifies that the credentials resolve to the configured builder account before ingesting data.</p>
+          </div>
+        </Section>
+      )}
 
       <Section title="Polymarket Perps builder receipts">
         {!data?.receiptMetricsAvailable && <p role="status" className="border-b border-amber-300/20 bg-amber-300/[0.04] px-4 py-3 text-xs text-amber-200">{data?.receiptUnavailableReason ?? 'Receipt totals are unavailable until attribution and the receipt collector are confirmed active.'} PerpsX fees remain at zero; this panel will show attributed receipts only after a supported attribution path is confirmed and active.</p>}
@@ -127,4 +195,12 @@ export function BuilderAnalyticsPanel({ adminAddress }: { adminAddress: string }
       </Card>
     </div>
   );
+}
+
+function CredentialRow({ label, value, visible, onCopy }: { label: string; value: string; visible: boolean; onCopy: () => void }) {
+  return <div className="grid gap-2 sm:grid-cols-[210px_minmax(0,1fr)_auto] sm:items-center">
+    <span className="font-data text-xs">{label}</span>
+    <input aria-label={label} readOnly type={visible ? 'text' : 'password'} value={value} autoComplete="off" spellCheck={false} className="min-w-0 rounded border border-border bg-black px-2 py-1.5 font-data text-xs" />
+    <button type="button" onClick={onCopy} className="rounded-md border border-border px-3 py-1.5 text-xs">Copy</button>
+  </div>;
 }
