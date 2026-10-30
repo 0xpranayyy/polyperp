@@ -4,13 +4,15 @@ import { audit } from '@/lib/server/admin/controls';
 import { noStore, readJson } from '@/lib/server/rewards/http';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { RewardsError } from '@/lib/server/rewards/service';
-import { createKolCampaign, isKolPeriod, kolAttributionReady, listKolCampaigns, listKolCreators, type KolCreateInput, type KolPeriod } from '@/lib/server/kol-attribution';
+import { builderAnalytics } from '@/lib/server/builder-analytics';
+import { readBuilderFee } from '@/lib/server/builder-fee';
+import { createKolCampaign, isKolPeriod, kolAttributionReady, kolReceiptMappingHealth, listKolCampaigns, listKolCreators, type KolCreateInput, type KolPeriod } from '@/lib/server/kol-attribution';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
-  const gate = await gateAdmin(req);
+  const gate = await gateAdmin(req, 'operator');
   if (!gate.ok) return gate.response;
   if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ available: false }, { headers: noStore });
   const params = req.nextUrl.searchParams;
@@ -20,7 +22,15 @@ export async function GET(req: NextRequest) {
   const period: KolPeriod = isKolPeriod(candidatePeriod) ? candidatePeriod : '30d';
   const search = (params.get('q') ?? '').trim().slice(0, 80);
   const db = await rewardsDb();
-  return NextResponse.json({ available: true, trackingReady: kolAttributionReady(), ...await listKolCampaigns(db, { page, pageSize, search, period }), creators: await listKolCreators(db) }, { headers: noStore });
+  const fee = await readBuilderFee();
+  const [analytics, mappingHealth] = await Promise.all([
+    builderAnalytics(db, '7d', Date.now(), fee.active !== null), kolReceiptMappingHealth(db),
+  ]);
+  const receiptMetricsAvailable = analytics.receiptMetricsAvailable && mappingHealth.available;
+  return NextResponse.json({ available: true, trackingReady: kolAttributionReady(),
+    receiptMetrics: { available: receiptMetricsAvailable, syncedAt: mappingHealth.syncedAt, coverageFrom: mappingHealth.receiptCoverageFrom,
+      reason: receiptMetricsAvailable ? null : analytics.receiptUnavailableReason ?? mappingHealth.reason },
+    ...await listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable }), creators: await listKolCreators(db) }, { headers: noStore });
 }
 
 export async function POST(req: NextRequest) {

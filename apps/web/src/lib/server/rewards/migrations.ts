@@ -628,6 +628,22 @@ export const MIGRATIONS: Migration[] = [
         for each statement execute function blog_post_history_guard();
     `,
   },
+  {
+    version: 16,
+    name: 'KOL builder receipt attribution fingerprints',
+    sql: `
+      create table if not exists kol_builder_attribution_fingerprints (
+        attribution_address text not null references kol_attributions(address) on delete cascade,
+        trader_fingerprint text not null check (trader_fingerprint ~ '^[0-9a-f]{64}$'),
+        primary key (attribution_address, trader_fingerprint),
+        unique (trader_fingerprint),
+        synced_at timestamptz not null default now()
+      );
+      alter table perps_builder_ingestion_state add column if not exists kol_mapping_synced_at timestamptz;
+      alter table perps_builder_ingestion_state add column if not exists kol_mapping_error text;
+      alter table perps_builder_ingestion_state add column if not exists receipt_coverage_start timestamptz;
+    `,
+  },
 ];
 
 export interface MigrationResult {

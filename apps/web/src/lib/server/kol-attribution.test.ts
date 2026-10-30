@@ -1,13 +1,16 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from './rewards/db';
-import { createKolCampaign, listKolCampaigns } from './kol-attribution';
+import { attributeKolSignup, createKolCampaign, createKolLink, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
+import { builderTraderFingerprint } from './builder-trader-fingerprint';
 import { createKolInviteBatch, ensureBetaUser, redeemBetaCode } from './beta/service';
 
 describe('KOL campaign reporting', () => {
   let db: Db;
 
   beforeAll(async () => {
+    process.env.REWARDS_JWT_SECRET = 'kol-attribution-test-secret-0123456789abcdef';
+    process.env.BETA_SESSION_SECRET ??= 'test-beta-session-secret-0123456789abcdef';
     db = await createTestDb();
   }, 60_000);
 
@@ -35,13 +38,86 @@ describe('KOL campaign reporting', () => {
       signups: 0,
       links: [{ id: created.linkId, code: 'test-launch-post', clicks: 0 }],
     });
-    process.env.BETA_SESSION_SECRET ??= 'test-beta-session-secret-0123456789abcdef';
+    await expect(createKolLink(db, created.campaignId, { code: 'test-launch-post', label: 'Duplicate', platform: 'x', destinationPath: '/markets' }, 'operator'))
+      .rejects.toMatchObject({ code: '23505' });
     const batch = await db.tx((tx) => createKolInviteBatch(tx, '0x' + 'a'.repeat(40), {
       campaignId: created.campaignId, linkId: created.linkId, count: 1, expiresAt: null, reason: 'campaign test',
     }));
     const invited = await ensureBetaUser(db, 'did:privy:kol-attribution-test');
     await redeemBetaCode(db, invited, batch.codes[0]);
-    const afterAdmission = await listKolCampaigns(db, { page: 1, pageSize: 25, search: '', period: '30d' });
+    const afterAdmission = await listKolCampaigns(db, { page: 1, pageSize: 25, search: '', period: '30d', now: Date.now() + 60_000 });
     expect(afterAdmission.campaigns[0]).toMatchObject({ betaAdmissions: 1, links: [{ betaAdmissions: 1 }] });
+  }, 60_000);
+
+  it('uses inclusive UTC day starts and exclusive event ends', () => {
+    expect(kolUtcWindow('7d', Date.parse('2026-10-30T12:34:56.000Z'))).toEqual({
+      from: '2026-10-24T00:00:00.000Z', to: '2026-10-30T12:34:56.000Z',
+      fromDay: '2026-10-24', throughDay: '2026-10-30', timezone: 'UTC', includesCurrentPartialDay: true,
+    });
+    expect(kolUtcWindow('all', Date.parse('2026-10-30T12:34:56.000Z')).from).toBeNull();
+  });
+
+  it('records first touch only while link, campaign, and creator are active; codes cannot be reassigned', async () => {
+    const address = `0x${'b'.repeat(40)}`;
+    const now = Date.now();
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [address, 'kol-user-b', now]);
+    const campaign = await createKolCampaign(db, { creatorName: 'Eligibility Creator', creatorSlug: 'eligibility-creator', campaignName: 'Eligibility', platform: 'x', linkCode: 'eligibility-link', linkLabel: 'Eligibility link' }, address);
+    const cookie = makeKolCookie(campaign.linkId, now - 1_000);
+    expect(await attributeKolSignup(db, address, cookie, now)).toBe(true);
+    expect(await attributeKolSignup(db, address, cookie, now)).toBe(false);
+
+    const paused = await createKolCampaign(db, { creatorName: 'Paused Creator', creatorSlug: 'paused-creator', campaignName: 'Paused', platform: 'x', linkCode: 'paused-link', linkLabel: 'Paused link' }, address);
+    await updateKolCampaign(db, paused.campaignId, { name: 'Paused', platform: 'x', status: 'paused', startsAt: null, endsAt: null });
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [`0x${'c'.repeat(40)}`, 'kol-user-c', now]);
+    expect(await attributeKolSignup(db, `0x${'c'.repeat(40)}`, makeKolCookie(paused.linkId, now - 1_000), now)).toBe(false);
+
+    const expired = await createKolCampaign(db, { creatorName: 'Expired Creator', creatorSlug: 'expired-creator', campaignName: 'Expired', platform: 'x', linkCode: 'expired-link', linkLabel: 'Expired link' }, address);
+    await updateKolCampaign(db, expired.campaignId, { name: 'Expired', platform: 'x', status: 'active', startsAt: null, endsAt: new Date(now - 1).toISOString() });
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [`0x${'f'.repeat(40)}`, 'kol-user-f', now]);
+    expect(await attributeKolSignup(db, `0x${'f'.repeat(40)}`, makeKolCookie(expired.linkId, now - 1_000), now)).toBe(false);
+
+    const inactive = await createKolCampaign(db, { creatorName: 'Inactive Link Creator', creatorSlug: 'inactive-link-creator', campaignName: 'Inactive link', platform: 'x', linkCode: 'inactive-link', linkLabel: 'Inactive link' }, address);
+    await updateKolLink(db, inactive.linkId, { code: 'inactive-link', label: 'Inactive link', platform: 'x', destinationPath: '/markets', active: false });
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [`0x${'9'.repeat(40)}`, 'kol-user-nine', now]);
+    expect(await attributeKolSignup(db, `0x${'9'.repeat(40)}`, makeKolCookie(inactive.linkId, now - 1_000), now)).toBe(false);
+
+    await updateKolCreator(db, campaign.creatorId, { name: 'Eligibility Creator', status: 'paused' });
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [`0x${'d'.repeat(40)}`, 'kol-user-d', now]);
+    expect(await attributeKolSignup(db, `0x${'d'.repeat(40)}`, cookie, now)).toBe(false);
+    await expect(updateKolLink(db, campaign.linkId, { code: 'different-link', label: 'Eligibility link', platform: 'x', destinationPath: '/markets', active: true })).rejects.toMatchObject({ code: 'link_code_immutable' });
+  });
+
+  it('keeps browser reports reported and only matches deduplicated Polymarket receipts by worker fingerprint', async () => {
+    const address = `0x${'e'.repeat(40)}`;
+    const now = Date.now();
+    await db.query('insert into rewards_accounts (address, referral_code, joined_at) values ($1, $2, to_timestamp($3 / 1000.0))', [address, 'kol-user-e', now]);
+    const campaign = await createKolCampaign(db, { creatorName: 'Receipt Creator', creatorSlug: 'receipt-creator', campaignName: 'Receipt campaign', platform: 'x', linkCode: 'receipt-link', linkLabel: 'Receipt link' }, address);
+    expect(await attributeKolSignup(db, address, makeKolCookie(campaign.linkId, now - 2_000), now)).toBe(true);
+    await db.query('update kol_attributions set attributed_at = to_timestamp($2 / 1000.0) where address = $1', [address, now - 2_000]);
+    const fingerprint = builderTraderFingerprint(address, 'worker-only-test-hash-secret-0123456789');
+    await db.query('insert into kol_builder_attribution_fingerprints (attribution_address, trader_fingerprint) values ($1, $2)', [address, fingerprint]);
+    const occurredAt = new Date(now - 500).toISOString();
+    await db.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
+      values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
+      on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
+    // The worker's stable earning_id primary key makes replayed REST/stream rows idempotent.
+    await db.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
+      values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
+      on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
+    await db.query(`insert into activity_events (at, day, type, address, verified, notional_usd, event_id, source, identity_kind)
+      values ($1, $2, 'order_filled', $3, true, 999, 'reported-kol-fill', 'browser_reported', 'wallet_matched')`,
+    [occurredAt, occurredAt.slice(0, 10), address]);
+    const upperBound = new Date(now + 60_000).toISOString();
+    await db.query(`insert into activity_events (at, day, type, address, verified, notional_usd, event_id, source, identity_kind)
+      values ($1, $2, 'order_filled', $3, true, 500, 'reported-kol-upper-bound', 'browser_reported', 'wallet_matched')`,
+    [upperBound, upperBound.slice(0, 10), address]);
+
+    const summary = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Receipt campaign', period: 'all', receiptMetricsAvailable: true, now: now + 60_000 });
+    expect(summary.campaigns[0]).toMatchObject({ reportedFills: 1, reportedVolume: 999, attributedReceiptFills: 1, attributedReceiptVolume: 25, attributedReceiptTraders: 1 });
+    const users = await listKolCampaignUsers(db, campaign.campaignId, 'all', true, now + 60_000);
+    expect(users.users[0]).toMatchObject({ wallet: address, reportedFills: 1, reportedVolume: 999, verifiedReceiptFills: 1, verifiedReceiptNotional: 25, creditedDeposits: null, completedWithdrawals: null });
+    const unavailable = await listKolCampaignUsers(db, campaign.campaignId, 'all', false, now + 60_000);
+    expect(unavailable.users[0].verifiedReceiptFills).toBeNull();
+    expect(unavailable.source.deposits).toBeNull();
   }, 60_000);
 });

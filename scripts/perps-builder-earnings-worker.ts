@@ -4,8 +4,8 @@
  * Run as one always-on Node 24 service with the worker-only environment below.
  * It never places orders or signs transactions.
  */
-import { createHmac } from 'node:crypto';
 import { connectPostgres } from '../apps/web/src/lib/server/rewards/postgres-client';
+import { builderTraderFingerprint } from '../apps/web/src/lib/server/builder-trader-fingerprint';
 
 const PERPS_API = 'https://api.perpetuals.polymarket.com';
 const PERPS_WS = 'wss://ws.perpetuals.polymarket.com/v1/ws';
@@ -54,10 +54,6 @@ function safeReceipt(input: unknown): input is Receipt {
     && [r.notional, r.fee, r.builder_fee, r.total_fee, r.fee_rate, r.price, r.quantity].every((n) => typeof n === 'string' && DECIMAL.test(n));
 }
 
-function traderFingerprint(address: string, secret: string): string {
-  return createHmac('sha256', secret).update(address.toLowerCase()).digest('hex');
-}
-
 async function main() {
   const databaseUrl = required('BUILDER_ANALYTICS_DATABASE_URL');
   if (databaseUrl.startsWith('pglite:')) throw new Error('The builder worker requires persistent Postgres, not local PGlite.');
@@ -78,6 +74,27 @@ async function main() {
   let deepTimer: ReturnType<typeof setInterval> | undefined;
   const workerId = `${process.pid}-${Date.now()}`;
 
+  const syncKolAttributionFingerprints = async () => {
+    try {
+      const attributions = await db.query<{ address: string }>(
+        'select address from kol_attributions order by address',
+      );
+      for (const attribution of attributions) {
+        await db.query(
+          `insert into kol_builder_attribution_fingerprints (attribution_address, trader_fingerprint, synced_at)
+           values ($1, $2, now())
+           on conflict (attribution_address, trader_fingerprint) do update set synced_at = now()`,
+          [attribution.address, builderTraderFingerprint(attribution.address, hashSecret)],
+        );
+      }
+      await db.query('update perps_builder_ingestion_state set kol_mapping_synced_at = now(), kol_mapping_error = null where singleton = true');
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 240) : 'KOL receipt mapping sync failed';
+      await db.query('update perps_builder_ingestion_state set kol_mapping_error = $1 where singleton = true', [message]);
+      console.error(JSON.stringify({ event: 'kol_receipt_mapping_sync_failed', error: message }));
+    }
+  };
+
   const saveStatus = async (patch: Record<string, unknown>) => {
     await db.query(
       `update perps_builder_ingestion_state set
@@ -94,13 +111,14 @@ async function main() {
          settled_summary_end = coalesce($11::timestamptz, settled_summary_end),
          settled_summary_synced_at = coalesce($12::timestamptz, settled_summary_synced_at),
          settled_summary_as_of_sequence = coalesce($13::bigint, settled_summary_as_of_sequence),
+         receipt_coverage_start = coalesce(receipt_coverage_start, $15::timestamptz),
          last_error = $14, updated_at = now()
        where singleton = true`,
       [builderAddress, patch.wsConnected ?? null, patch.lastWsMessageAt ?? null, patch.lastRestSyncAt ?? null,
         patch.lastDeepReconcileAt ?? null, patch.asOfSequence ?? null, patch.latestReceiptSequence ?? null,
         patch.latestReceiptAt ?? null, patch.settledSummary ? JSON.stringify(patch.settledSummary) : null,
         patch.settledSummaryStart ?? null, patch.settledSummaryEnd ?? null, patch.settledSummarySyncedAt ?? null,
-        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null],
+        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null, patch.receiptCoverageStart ?? null],
     );
   };
 
@@ -115,7 +133,7 @@ async function main() {
          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
          on conflict (earning_id) do nothing`,
         [r.earning_id, String(r.trade_id), String(r.order_id), r.client_order_id ?? null, r.instrument_id,
-          traderFingerprint(r.trader, hashSecret), r.buy, r.side, r.notional, r.builder_fee, r.fee, r.total_fee,
+          builderTraderFingerprint(r.trader, hashSecret), r.buy, r.side, r.notional, r.builder_fee, r.fee, r.total_fee,
           r.fee_rate, r.fee_asset, r.price, r.quantity, r.sequence, new Date(r.timestamp).toISOString()],
       );
       await db.query(
@@ -146,6 +164,7 @@ async function main() {
     syncBusy = true;
     const started = Date.now();
     try {
+      await syncKolAttributionFingerprints();
       const [state] = await db.query<{ last_rest_sync_at: string | null; last_deep_reconcile_at: string | null }>(
         'select last_rest_sync_at, last_deep_reconcile_at from perps_builder_ingestion_state where singleton = true',
       );
@@ -196,6 +215,7 @@ async function main() {
       const syncedAt = new Date().toISOString();
       await saveStatus({
         lastRestSyncAt: syncedAt, asOfSequence, lastDeepReconcileAt: deepDue ? syncedAt : null,
+        receiptCoverageStart: deepDue ? new Date(from).toISOString() : null,
         settledSummary, settledSummaryStart: settledSummary ? new Date(settledSummary.start_timestamp).toISOString() : null,
         settledSummaryEnd: settledSummary ? new Date(settledSummary.end_timestamp).toISOString() : null,
         settledSummarySyncedAt: settledSummary ? syncedAt : null,
