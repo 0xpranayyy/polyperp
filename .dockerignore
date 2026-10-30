@@ -1,0 +1,11 @@
+.git
+.vercel
+node_modules
+**/node_modules
+**/.next
+**/dist
+output
+.env
+.env.*
+**/.env
+**/.env.*
