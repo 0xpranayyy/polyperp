@@ -18,6 +18,7 @@ import { pushToast } from '@/lib/toast-store';
 import { openTaggedSession, refreshBuilderApproval, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
+import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
 
 export type { TradingSessionKey };
 
@@ -244,6 +245,38 @@ function startSessionListener(session: PerpsSession) {
 
 export function getSecureClient() {
   return secureClient;
+}
+
+/**
+ * Create a separate analytics proxy for the registered builder
+ * Perps account. This intentionally does not replace the user's active trading
+ * session, persist credentials in browser storage, or attach builder fee terms.
+ * The caller must explicitly initiate this with the account owner's wallet.
+ */
+export async function createBuilderAnalyticsCredentials(
+  walletClient: WalletClient,
+  builderAccount: string,
+): Promise<{ proxy: string; secret: string; expiresAt: number; account: string }> {
+  const expected = builderAccount.toLowerCase();
+  if (!/^0x[a-f0-9]{40}$/.test(expected)) throw new Error('Configured builder account is invalid.');
+  const client = await getPreparedSecureClient(walletClient, expected);
+  const account = String(client.account.wallet);
+  if (account.toLowerCase() !== expected) throw new Error('Connected signer did not resolve to the registered builder account.');
+
+  // Polymarket support says unlabelled proxies do not consume one of the
+  // account's 10 labelled-proxy slots; a new unlabelled proxy replaces the
+  // prior unlabelled one. Keep this collector out of that capped list.
+  const session = await client.openPerpsSession();
+  try {
+    // A harmless authenticated read proves the generated proxy can access the
+    // intended account before any credential is revealed for worker setup.
+    await session.fetchPortfolio();
+    return projectBuilderWorkerCredentials({ credentials: session.credentials, expectedAccount: expected, resolvedAccount: account });
+  } finally {
+    // Closing releases the local stream; Polymarket credentials remain valid
+    // until expiry. The worker can use them independently.
+    await session.close().catch(() => {});
+  }
 }
 
 /** Secure client required for deposits, withdrawals, and approvals. */

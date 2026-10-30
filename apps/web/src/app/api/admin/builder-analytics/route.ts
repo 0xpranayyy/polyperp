@@ -12,8 +12,13 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: NextRequest) {
   const gate = await gateAdmin(req);
   if (!gate.ok) return gate.response;
-  if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ available: false }, { headers: noStore });
+  if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ available: false, expectedBuilderAddress: process.env.PERPS_BUILDER_ADDRESS?.trim() || null }, { headers: noStore });
   const period = parseBuilderAnalyticsPeriod(req.nextUrl.searchParams.get('period'));
   const [db, builderFee] = await Promise.all([rewardsDb(), readBuilderFee()]);
-  return NextResponse.json(await builderAnalytics(db, period, Date.now(), builderFee.active !== null), { headers: noStore });
+  const analytics = await builderAnalytics(db, period, Date.now(), builderFee.active !== null);
+  return NextResponse.json({
+    ...analytics,
+    // Public account identifier only; never expose worker credentials here.
+    expectedBuilderAddress: process.env.PERPS_BUILDER_ADDRESS?.trim() || null,
+  }, { headers: noStore });
 }
