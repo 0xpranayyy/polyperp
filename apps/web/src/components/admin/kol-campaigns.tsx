@@ -9,20 +9,24 @@ import { fmtUsd } from '@/lib/format-market';
 import { pushToast } from '@/lib/toast-store';
 import { Section } from './shared';
 
-type LinkRow = { id: number; code: string; label: string; platform: string; destinationPath: string; active: boolean; clicks: number; signups: number; orderWallets: number; reportedFills: number; reportedVolume: number; betaAdmissions: number; createdAt: string };
+type LinkRow = { id: number; code: string; label: string; platform: string; destinationPath: string; active: boolean; clicks: number; signups: number; orderWallets: number; reportedFills: number; reportedVolume: number; attributedReceiptFills: number | null; attributedReceiptVolume: number | null; betaAdmissions: number; createdAt: string };
 type InviteBatch = { id: number; count: number; redeemed: number; available: number; linkId: number | null; expiresAt: string | null; createdAt: string };
 type CampaignRow = {
   id: number; creatorId: number; creatorName: string; creatorSlug: string; creatorStatus: string;
   name: string; platform: string; status: string; startsAt: string | null; endsAt: string | null; createdAt: string;
   clicks: number; signups: number; connectedWallets: number; orderWallets: number;
-  reportedFillWallets: number; reportedFills: number; reportedVolume: number; returnedAfter7d: number; betaAdmissions: number; links: LinkRow[];
+  reportedFillWallets: number; reportedFills: number; reportedVolume: number;
+  attributedReceiptTraders: number | null; attributedReceiptFills: number | null; attributedReceiptVolume: number | null;
+  betaAdmissions: number; links: LinkRow[];
 };
 type Creator = { id: number; name: string; slug: string; status: string };
-type Data = { available: boolean; trackingReady: boolean; page: number; pageSize: number; total: number; period: string; attributionWindowDays: number; campaigns: CampaignRow[]; creators: Creator[] };
+type Data = { available: boolean; trackingReady: boolean; page: number; pageSize: number; total: number; period: string; attributionWindowDays: number; window: { from: string | null; to: string; timezone: 'UTC'; includesCurrentPartialDay: boolean }; receiptMetrics: { available: boolean; syncedAt: string | null; coverageFrom: string | null; reason: string | null }; campaigns: CampaignRow[]; creators: Creator[] };
+type ReferredUser = { wallet: string; code: string; linkLabel: string; firstClickAt: string; attributedAt: string; rewardsJoinedAt: string; reportedOrders: number; reportedFills: number; reportedVolume: number; verifiedReceiptFills: number | null; verifiedReceiptNotional: number | null; firstVerifiedFillAt: string | null; lastVerifiedFillAt: string | null; firstDepositAt: null; creditedDeposits: null; completedWithdrawals: null; accountCreatedAt: null };
+type UsersData = { users: ReferredUser[]; receiptMetrics: { available: boolean; reason: string | null }; source: { deposits: null; withdrawals: null; accountCreatedAt: null } };
 
 const blank = { creatorId: '', creatorName: '', creatorSlug: '', campaignName: '', platform: 'x', linkCode: '', linkLabel: 'Main link', destinationPath: '/markets' };
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-const errors: Record<string, string> = { slug_or_code_in_use: 'That KOL URL or code is already taken.', attribution_unavailable: 'Attribution signing is not configured on the server.', forbidden: 'This action needs an operator wallet.', invalid_destination: 'Use a PerpsX path such as /markets or /trade/6.', invalid_date_range: 'End time must be after start time.', reason_required: 'Enter an audit reason of at least five characters.', invalid_batch_size: 'Choose between 1 and 1,000 codes.', invalid_expiry: 'Expiry must be in the future and within 90 days.' };
+const errors: Record<string, string> = { slug_or_code_in_use: 'That KOL URL or code is already taken.', attribution_unavailable: 'Attribution signing is not configured on the server.', forbidden: 'This action needs an operator wallet.', invalid_destination: 'Use a PerpsX path such as /markets or /trade/6.', invalid_date_range: 'End time must be after start time.', reason_required: 'Enter an audit reason of at least five characters.', invalid_batch_size: 'Choose between 1 and 1,000 codes.', invalid_expiry: 'Expiry must be in the future and within 90 days.', link_code_immutable: 'Referral codes cannot be reassigned. Create a new link instead.' };
 
 async function request(path: string, method = 'GET', body?: Record<string, unknown>) {
   const res = await fetch(path, { method, cache: 'no-store', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -51,7 +55,7 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
       return next;
     } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not load KOL campaigns', 'error'); return null; }
   }, [page, period, query]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (role === 'operator') void load(); }, [load, role]);
 
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const create = async () => {
@@ -74,6 +78,7 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
     finally { setBusy(false); }
   };
 
+  if (role !== 'operator') return <Card><p className="text-sm text-text-muted">KOL campaign and referred-user analytics are limited to operator accounts.</p></Card>;
   if (!data) return <Skeleton className="h-64 w-full" />;
   if (!data.available) return <Card><p className="text-sm text-text-muted">KOL attribution needs the database.</p></Card>;
   const operator = role === 'operator';
@@ -95,20 +100,23 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
           <span>First-touch attribution · {data.attributionWindowDays}-day window</span><span>·</span>
           <span>Clicks include repeat visits and may include bots; no IP or device identifiers stored</span><span>·</span>
           <span>Rewards joins and beta admissions are tracked separately</span><span>·</span>
-          <span>Fill metrics are browser-reported, not Polymarket-reconciled; do not use for payouts</span>
+          <span>Order activity is browser-reported; receipt metrics are builder-attributed only</span><span>·</span>
+          <span>Windows use UTC calendar dates and include today so far</span>
         </div>
       </Card>
       {!data.trackingReady && <Card className="border-red/30 text-sm text-red">KOL link attribution is not active: the server needs a 32-character REWARDS_JWT_SECRET. Existing referral links are unaffected.</Card>}
+      {!data.receiptMetrics.available && <Card className="border-amber-300/20 text-xs text-amber-100/80">Verified builder receipt metrics are unavailable: {data.receiptMetrics.reason ?? 'receipt collector or fingerprint mapping is not current'}</Card>}
+      {data.receiptMetrics.available && data.receiptMetrics.coverageFrom && <Card className="border-amber-300/20 text-xs text-amber-100/80">Builder receipt coverage begins {new Date(data.receiptMetrics.coverageFrom).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC. “All time” receipt totals mean receipts indexed since this date; they do not establish earlier PerpsX trading activity.</Card>}
 
       <Section title={`Campaigns · ${data.total.toLocaleString()}`} actions={<div className="flex items-center gap-2">
         <label className="relative"><Search aria-hidden="true" size={13} className="absolute left-2 top-2.5 text-text-dim" /><input aria-label="Search KOL campaigns" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setQuery(search.trim()); setPage(1); } }} placeholder="Search KOL or campaign" className="h-8 w-44 rounded-[var(--radius-control)] border border-white/[0.09] bg-black pl-7 pr-2 text-xs text-white focus-ring" /></label>
         <Button size="sm" variant="ghost" onClick={() => { setQuery(search.trim()); setPage(1); }}>Search</Button>
-        {campaignRows.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-links-${period}.csv`, ['creator', 'creator_id', 'campaign', 'campaign_id', 'campaign_platform', 'link_label', 'link_id', 'referral_id', 'link_platform', 'click_requests', 'rewards_signups', 'signed_order_wallets', 'reported_fills_unverified', 'reported_volume_unverified'], campaignRows.flatMap((c) => c.links.map((l) => [c.creatorName, c.creatorId, c.name, c.id, c.platform, l.label, l.id, l.code, l.platform, l.clicks, l.signups, l.orderWallets, l.reportedFills, l.reportedVolume])))}><Download aria-hidden="true" size={13} />Link CSV</Button>}
+        {campaignRows.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-links-${period}.csv`, ['creator', 'creator_id', 'campaign', 'campaign_id', 'campaign_platform', 'link_label', 'link_id', 'referral_id', 'link_platform', 'click_requests', 'rewards_signups', 'browser_reported_order_wallets', 'browser_reported_fills', 'browser_reported_volume_unverified', 'polymarket_builder_receipt_fills', 'polymarket_builder_receipt_notional'], campaignRows.flatMap((c) => c.links.map((l) => [c.creatorName, c.creatorId, c.name, c.id, c.platform, l.label, l.id, l.code, l.platform, l.clicks, l.signups, l.orderWallets, l.reportedFills, l.reportedVolume, data.receiptMetrics.available ? l.attributedReceiptFills : '', data.receiptMetrics.available ? l.attributedReceiptVolume : ''])))}><Download aria-hidden="true" size={13} />Link CSV</Button>}
       </div>}>
         {campaignRows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No KOL campaigns match this search.</p> : (
           <div className="data-table-scroll">
             <table className="data-table w-full min-w-[980px] text-xs">
-              <thead className="text-text-muted"><tr className="border-b border-border">{['KOL / campaign', 'Links', 'Click requests', 'Rewards joins', 'Beta admissions', 'Order wallets', 'Reported fills', 'Reported volume*', '7d return'].map((h, i) => <th key={h} scope="col" className={`px-3 py-2 font-medium ${i > 1 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+              <thead className="text-text-muted"><tr className="border-b border-border">{['KOL / campaign', 'Links', 'Click requests', 'Rewards joins', 'Beta admissions', 'Reported order wallets', 'Reported fills', 'Reported volume', 'Receipt fills', 'Receipt notional'].map((h, i) => <th key={h} scope="col" className={`px-3 py-2 font-medium ${i > 1 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
               <tbody>{campaignRows.map((c) => (
                 <tr key={c.id} className="cursor-pointer border-b border-border/60 hover:bg-white/[0.03]" onClick={() => setEditing(c)}>
                   <td className="px-3 py-3"><span className="font-medium">{c.creatorName}</span><span className="block text-text-dim">KOL ID: {c.creatorSlug} · {c.name} · {c.platform} · {c.status}</span></td>
@@ -119,7 +127,8 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
                   <td className="px-3 py-3 text-right font-data tabular-nums">{c.orderWallets.toLocaleString()}</td>
                   <td className="px-3 py-3 text-right font-data tabular-nums">{c.reportedFills.toLocaleString()}</td>
                   <td className="px-3 py-3 text-right font-data tabular-nums">{fmtUsd(c.reportedVolume)}</td>
-                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.returnedAfter7d.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.attributedReceiptFills == null ? '—' : c.attributedReceiptFills.toLocaleString()}</td>
+                  <td className="px-3 py-3 text-right font-data tabular-nums">{c.attributedReceiptVolume == null ? '—' : fmtUsd(c.attributedReceiptVolume)}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -147,12 +156,12 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
         </div>
       </Dialog>}
 
-      {editing && <CampaignDetail campaign={editing} operator={operator} busy={busy} onClose={() => setEditing(null)} onMutate={mutate} onChanged={load} />}
+      {editing && <CampaignDetail campaign={editing} period={period} operator={operator} busy={busy} onClose={() => setEditing(null)} onMutate={mutate} onChanged={load} />}
     </div>
   );
 }
 
-function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged }: { campaign: CampaignRow; operator: boolean; busy: boolean; onClose: () => void; onMutate: (path: string, body: Record<string, unknown>, success: string) => Promise<void>; onChanged: () => Promise<unknown> }) {
+function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, onChanged }: { campaign: CampaignRow; period: string; operator: boolean; busy: boolean; onClose: () => void; onMutate: (path: string, body: Record<string, unknown>, success: string) => Promise<void>; onChanged: () => Promise<unknown> }) {
   const [name, setName] = useState(campaign.name);
   const [platform, setPlatform] = useState(campaign.platform);
   const [status, setStatus] = useState(campaign.status);
@@ -166,8 +175,18 @@ function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged
   const [batchReason, setBatchReason] = useState('');
   const [batchBusy, setBatchBusy] = useState(false);
   const [generated, setGenerated] = useState<{ batchId: number; codes: string[] } | null>(null);
+  const [users, setUsers] = useState<UsersData | null>(null);
+  const [usersError, setUsersError] = useState<string | null>(null);
   const appOrigin = typeof window === 'undefined' ? '' : window.location.origin;
   useEffect(() => { void request(`/api/admin/kol-campaigns/${campaign.id}/invites`).then((r) => setBatches(r.batches ?? [])).catch(() => setBatches([])); }, [campaign.id]);
+  useEffect(() => {
+    if (!operator) return;
+    let current = true;
+    void request(`/api/admin/kol-campaigns/${campaign.id}/users?period=${encodeURIComponent(period)}`)
+      .then((result) => { if (current) { setUsers(result as UsersData); setUsersError(null); } })
+      .catch((error) => { if (current) setUsersError(error instanceof Error ? error.message : 'Could not load referred users.'); });
+    return () => { current = false; };
+  }, [campaign.id, operator, period]);
   const toggleLink = async (link: LinkRow) => onMutate(`/api/admin/kol-links/${link.id}`, { label: link.label, code: link.code, platform: link.platform, destinationPath: link.destinationPath, active: !link.active }, link.active ? 'Link paused' : 'Link enabled');
   const toggleCreator = async () => onMutate(`/api/admin/kols/${campaign.creatorId}`, { name: creatorName, status: campaign.creatorStatus === 'active' ? 'paused' : 'active' }, campaign.creatorStatus === 'active' ? 'KOL paused' : 'KOL enabled');
   const saveCampaign = async () => onMutate(`/api/admin/kol-campaigns/${campaign.id}`, { name, platform, status, startsAt: campaign.startsAt, endsAt: campaign.endsAt }, 'Campaign updated');
@@ -209,6 +228,32 @@ function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged
       <div className="grid gap-3 sm:grid-cols-2"><Input label="KOL name" value={creatorName} onChange={(e) => setCreatorName(e.target.value)} maxLength={100} /><div className="flex items-end gap-2"><Button size="sm" variant="secondary" disabled={!operator || creatorName === campaign.creatorName} onClick={() => void onMutate(`/api/admin/kols/${campaign.creatorId}`, { name: creatorName, status: campaign.creatorStatus }, 'KOL updated')}>Save KOL</Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleCreator()}>{campaign.creatorStatus === 'active' ? <><Pause size={13} />Pause KOL</> : <><Play size={13} />Resume KOL</>}</Button></div></div>
       <div className="grid gap-3 sm:grid-cols-3"><Input label="Campaign" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} /><Input label="Platform" value={platform} onChange={(e) => setPlatform(e.target.value)} maxLength={40} /><label className="block text-xs text-text-muted">Status<select value={status} onChange={(e) => setStatus(e.target.value)} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring"><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label></div>
       <Button size="sm" variant="secondary" disabled={!operator || busy || (name === campaign.name && platform === campaign.platform && status === campaign.status)} onClick={() => void saveCampaign()}>Save campaign</Button>
+      {operator && <Section title="Attributed users · operator only">
+        <div className="space-y-3 p-3">
+          {usersError && <p role="status" className="text-xs text-amber-100">User analytics unavailable: {usersError}</p>}
+          {!users && !usersError && <p className="text-xs text-text-muted">Loading attributed users…</p>}
+          {users?.receiptMetrics.available === false && <p className="text-xs text-amber-100">Verified receipt data unavailable: {users.receiptMetrics.reason}. Receipt values are shown as unavailable.</p>}
+          {users?.users.length === 0 && <p className="text-xs text-text-muted">No Rewards users are attributed to this campaign in the selected period.</p>}
+          {users && users.users.length > 0 && <div className="data-table-scroll max-h-72 rounded-lg border border-border">
+            <table className="data-table min-w-[1060px] w-full text-[11px]">
+              <thead className="sticky top-0 bg-surface-2 text-text-muted"><tr>{['Wallet', 'Referral', 'Attributed (UTC)', 'Rewards join (UTC)', 'Reported orders', 'Reported fills', 'Reported volume', 'Receipt fills', 'Receipt notional', 'First / last receipt'].map((heading) => <th key={heading} scope="col" className="px-2 py-2 text-left font-medium">{heading}</th>)}</tr></thead>
+              <tbody>{users.users.map((user) => <tr key={`${user.wallet}-${user.code}`} className="border-t border-border/60">
+                <td className="px-2 py-2 font-mono">{user.wallet.slice(0, 8)}…{user.wallet.slice(-6)}</td>
+                <td className="px-2 py-2">{user.code}</td>
+                <td className="px-2 py-2">{new Date(user.attributedAt).toLocaleString('en-GB', { timeZone: 'UTC' })}</td>
+                <td className="px-2 py-2">{new Date(user.rewardsJoinedAt).toLocaleString('en-GB', { timeZone: 'UTC' })}</td>
+                <td className="px-2 py-2">{user.reportedOrders.toLocaleString()}</td>
+                <td className="px-2 py-2">{user.reportedFills.toLocaleString()}</td>
+                <td className="px-2 py-2">{fmtUsd(user.reportedVolume)}</td>
+                <td className="px-2 py-2">{user.verifiedReceiptFills == null ? '—' : user.verifiedReceiptFills.toLocaleString()}</td>
+                <td className="px-2 py-2">{user.verifiedReceiptNotional == null ? '—' : fmtUsd(user.verifiedReceiptNotional)}</td>
+                <td className="px-2 py-2">{user.firstVerifiedFillAt ? `${new Date(user.firstVerifiedFillAt).toLocaleDateString('en-GB', { timeZone: 'UTC' })} – ${new Date(user.lastVerifiedFillAt!).toLocaleDateString('en-GB', { timeZone: 'UTC' })} UTC` : '—'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+          <p className="text-[11px] text-text-dim">Attribution rows are first-touch and immutable. Account creation, credited deposits, and completed withdrawals are unavailable from verified sources in this report; they are not treated as zero. Browser activity is not execution evidence. Up to 500 most recently attributed users are shown.</p>
+        </div>
+      </Section>}
       <Section title="Private beta admissions">
         <div className="space-y-3 p-3">
           <p className="text-xs text-text-muted">Tracked campaign links record clicks and first-touch attribution only. They never grant access. Issue separate, single-use codes for approved testers.</p>
@@ -229,7 +274,7 @@ function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged
         {campaign.links.map((link) => {
           const url = `${appOrigin}/r/${link.code}`;
           return <div key={link.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2 last:border-0">
-            <div className="min-w-0"><p className="font-medium">{link.label} <span className="ml-1 text-[10px] text-text-dim">ID {link.id} · {link.platform} · {link.active ? 'active' : 'paused'}</span></p><a href={url} target="_blank" rel="noreferrer" className="break-all font-data text-[11px] text-text-muted underline-offset-2 hover:underline">{url}<ExternalLink aria-hidden="true" size={10} className="ml-1 inline" /></a><p className="text-[10px] text-text-dim">Destination {link.destinationPath} · {link.clicks.toLocaleString()} clicks · {link.signups} Rewards joins · {link.betaAdmissions} beta admissions · {link.orderWallets} order wallets · {link.reportedFills} reported fills · {fmtUsd(link.reportedVolume)} reported</p></div>
+            <div className="min-w-0"><p className="font-medium">{link.label} <span className="ml-1 text-[10px] text-text-dim">ID {link.id} · {link.platform} · {link.active ? 'active' : 'paused'}</span></p><a href={url} target="_blank" rel="noreferrer" className="break-all font-data text-[11px] text-text-muted underline-offset-2 hover:underline">{url}<ExternalLink aria-hidden="true" size={10} className="ml-1 inline" /></a><p className="text-[10px] text-text-dim">Destination {link.destinationPath} · {link.clicks.toLocaleString()} click requests · {link.signups} Rewards joins · {link.betaAdmissions} beta admissions · {link.orderWallets} wallets with browser-reported orders · {link.reportedFills} browser-reported fills · {fmtUsd(link.reportedVolume)} reported volume · {link.attributedReceiptFills == null ? '—' : link.attributedReceiptFills} attributed receipts / {link.attributedReceiptVolume == null ? '—' : fmtUsd(link.attributedReceiptVolume)} notional</p></div>
             <div className="flex gap-1"><Button size="sm" variant="ghost" aria-label={`Copy ${link.label} link`} onClick={() => void copy(url)}><Copy aria-hidden="true" size={13} /></Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleLink(link)}>{link.active ? <><Pause aria-hidden="true" size={12} />Pause</> : <><Play aria-hidden="true" size={12} />Enable</>}</Button></div>
           </div>;
         })}
@@ -237,8 +282,10 @@ function CampaignDetail({ campaign, operator, busy, onClose, onMutate, onChanged
       </Section>
       <div className="rounded-lg border border-amber-300/20 bg-amber-300/[0.04] p-3 text-xs text-amber-100/80">
         <p className="font-medium">Metric definitions</p>
-        <p className="mt-1">{campaign.signups} Rewards sign-ups attributed; {campaign.connectedWallets} signed wallet connections; {campaign.orderWallets} signed accounts with a reported order; {campaign.reportedFillWallets} signed accounts with reported fills; {campaign.returnedAfter7d} returned after seven days.</p>
-        <p className="mt-1">Reported fill volume: {fmtUsd(campaign.reportedVolume)} ({campaign.reportedFills} fill events). This is browser-reported activity, not reconciled to Polymarket fills; it is not suitable for payouts or revenue accounting.</p>
+        <p className="mt-1">{campaign.signups} first-touch Rewards joins; {campaign.betaAdmissions} beta admissions; {campaign.clicks} link click requests (repeat visits and bots may be included); {campaign.orderWallets} signed wallets with browser-reported order events.</p>
+        <p className="mt-1">Browser reports: {campaign.reportedFills} reported fill events and {fmtUsd(campaign.reportedVolume)} reported volume. These are not verified exchange executions and must not be used for payouts or financial reporting.</p>
+        <p className="mt-1">Polymarket builder receipts: {campaign.attributedReceiptFills == null ? 'unavailable' : `${campaign.attributedReceiptFills} deduplicated receipts, ${fmtUsd(campaign.attributedReceiptVolume ?? 0)} notional, ${campaign.attributedReceiptTraders} matched trader(s)`}. They include only fills attributed to the configured builder and matched to this campaign’s attributed wallet by worker-generated HMAC fingerprint.</p>
+        <p className="mt-1">Deposits and withdrawals are not available from authoritative funding records in this KOL report; no browser-reported transfer is counted as settled funds.</p>
       </div>
       <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
     </div>
