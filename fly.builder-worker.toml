@@ -1,0 +1,15 @@
+app = "divine-sea-628"
+primary_region = "bom"
+kill_signal = "SIGINT"
+kill_timeout = "30s"
+
+[build]
+  dockerfile = "Dockerfile.builder-worker"
+
+[processes]
+  worker = "npm run builder-earnings:worker"
+
+[[vm]]
+  cpu_kind = "shared"
+  cpus = 1
+  memory = "512mb"

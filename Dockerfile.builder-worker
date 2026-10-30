@@ -1,0 +1,10 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps ./apps
+COPY packages ./packages
+COPY scripts/perps-builder-earnings-worker.ts ./scripts/perps-builder-earnings-worker.ts
+RUN npm ci
+
+CMD ["npm", "run", "builder-earnings:worker"]
