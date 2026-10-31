@@ -15,7 +15,7 @@ export function parseBuilderAnalyticsPeriod(value: string | null): BuilderAnalyt
 }
 
 /** Receipt-reconciled metrics. These describe attributed receipts, not all PerpsX activity. */
-export async function builderAnalytics(db: Db, period: BuilderAnalyticsPeriod, now = Date.now(), attributionActive = false) {
+export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAnalyticsPeriod, now = Date.now(), attributionActive = false) {
   const duration = BUILDER_ANALYTICS_PERIODS[period];
   const from = duration == null ? null : new Date(now - duration).toISOString();
   const [totals] = await db.query<{

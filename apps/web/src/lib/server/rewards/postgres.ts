@@ -4,6 +4,7 @@ import { connectPostgres } from './postgres-client';
 import { ensureRewardsSchema } from './migrations';
 
 let cached: Promise<Db> | null = null;
+let builderAnalyticsCached: Promise<Db> | null = null;
 
 /**
  * Shared pool per server instance. `max: 1` keeps serverless functions from
@@ -46,5 +47,22 @@ export async function rewardsDb(): Promise<Db> {
 /** Query-only database handle for public read endpoints; never runs schema migrations. */
 export async function rewardsReadDb(): Promise<Pick<Db, 'query'>> {
   const db = await getRewardsDb();
+  return { query: db.query };
+}
+
+/**
+ * Read-only receipt store used by the operator analytics endpoints. This is a
+ * separate credential from DATABASE_URL so a web compromise cannot mutate
+ * reward or user records. The Neon role is restricted to SELECT on the two
+ * builder analytics tables, and this accessor deliberately never runs schema
+ * migrations.
+ */
+export async function builderAnalyticsReadDb(): Promise<Pick<Db, 'query'>> {
+  if (!builderAnalyticsCached) {
+    const url = process.env.BUILDER_ANALYTICS_READONLY_DATABASE_URL?.trim();
+    if (!url) throw new Error('BUILDER_ANALYTICS_READONLY_DATABASE_URL is not configured');
+    builderAnalyticsCached = Promise.resolve(connectPostgres(url, { idleTimeout: 20 }).db);
+  }
+  const db = await builderAnalyticsCached;
   return { query: db.query };
 }
