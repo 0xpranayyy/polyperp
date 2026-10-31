@@ -10,6 +10,34 @@ export const BUILDER_ANALYTICS_PERIODS = {
 
 export type BuilderAnalyticsPeriod = keyof typeof BUILDER_ANALYTICS_PERIODS;
 
+type SettledSummary = {
+  start_timestamp: number;
+  end_timestamp: number;
+  as_of_sequence: number;
+  trader_count: number;
+  active_approval_count: number;
+  data: { fee_asset: string; fill_count: number; notional: string; builder_fee: string }[];
+};
+
+function decodeSettledSummary(value: unknown): SettledSummary | null {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try { parsed = JSON.parse(parsed) as unknown; } catch { return null; }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const summary = parsed as Partial<SettledSummary>;
+  if (!Array.isArray(summary.data)
+    || !Number.isFinite(summary.start_timestamp)
+    || !Number.isFinite(summary.end_timestamp)
+    || !Number.isFinite(summary.as_of_sequence)
+    || !Number.isSafeInteger(summary.trader_count)
+    || !Number.isSafeInteger(summary.active_approval_count)
+    || !summary.data.every((row) => row && typeof row.fee_asset === 'string'
+      && Number.isSafeInteger(row.fill_count) && typeof row.notional === 'string'
+      && typeof row.builder_fee === 'string')) return null;
+  return summary as SettledSummary;
+}
+
 export function parseBuilderAnalyticsPeriod(value: string | null): BuilderAnalyticsPeriod {
   return value && Object.hasOwn(BUILDER_ANALYTICS_PERIODS, value) ? value as BuilderAnalyticsPeriod : '7d';
 }
@@ -39,9 +67,10 @@ export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAna
     builder_address: string | null; configured: boolean; ws_connected: boolean; last_error: string | null;
     last_ws_message_at: string | null; last_rest_sync_at: string | null; last_deep_reconcile_at: string | null;
     as_of_sequence: number | null; latest_receipt_sequence: number | null; latest_receipt_at: string | null;
-    settled_summary: { start_timestamp: number; end_timestamp: number; as_of_sequence: number; trader_count: number; active_approval_count: number; data: { fee_asset: string; fill_count: number; notional: string; builder_fee: string }[] } | null;
+    settled_summary: unknown;
     settled_summary_start: string | null; settled_summary_end: string | null; settled_summary_synced_at: string | null; settled_summary_as_of_sequence: number | null;
   }>('select builder_address, configured, ws_connected, last_ws_message_at, last_rest_sync_at, last_deep_reconcile_at, as_of_sequence, latest_receipt_sequence, latest_receipt_at, settled_summary, settled_summary_start, settled_summary_end, settled_summary_synced_at, settled_summary_as_of_sequence, last_error from perps_builder_ingestion_state where singleton = true');
+  const settledSummary = decodeSettledSummary(state?.settled_summary);
 
   const restSyncMs = state?.last_rest_sync_at ? new Date(state.last_rest_sync_at).getTime() : Number.NaN;
   const asOfSequence = state?.as_of_sequence == null ? null : Number(state.as_of_sequence);
@@ -57,14 +86,14 @@ export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAna
       : !collectorFresh ? 'The receipt collector is not configured or its latest reconciliation is stale.' : null;
 
   let reconciliation: { asset: string; receiptFills: number; summaryFills: number; receiptFees: number; summaryFees: number; difference: number }[] = [];
-  if (state?.settled_summary && state.settled_summary_start && state.settled_summary_end && state.settled_summary_as_of_sequence != null) {
+  if (settledSummary && state?.settled_summary_start && state.settled_summary_end && state.settled_summary_as_of_sequence != null) {
     const receipts = await db.query<{ fee_asset: string; fills: number; fees: number }>(
       `select fee_asset, count(*)::int as fills, sum(builder_fee) as fees from perps_builder_earnings
        where occurred_at >= $1 and occurred_at <= $2 and sequence <= $3 group by fee_asset`,
       [state.settled_summary_start, state.settled_summary_end, state.settled_summary_as_of_sequence],
     );
     const receiptByAsset = new Map(receipts.map((r) => [r.fee_asset, r]));
-    const summary = state.settled_summary;
+    const summary = settledSummary;
     const assets = new Set([...summary.data.map((r) => r.fee_asset), ...receiptByAsset.keys()]);
     reconciliation = [...assets].sort().map((asset) => {
       const receipt = receiptByAsset.get(asset);
@@ -104,13 +133,13 @@ export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAna
       latestReceiptAt: state?.latest_receipt_at ?? null,
       lastError: state?.last_error ?? null,
     },
-    earningsSummary: state?.settled_summary ? {
+    earningsSummary: settledSummary && state ? {
       syncedAt: state.settled_summary_synced_at,
       start: state.settled_summary_start,
       end: state.settled_summary_end,
       asOfSequence: state.settled_summary_as_of_sequence == null ? null : Number(state.settled_summary_as_of_sequence),
-      traderCount: state.settled_summary.trader_count,
-      activeApprovalCount: state.settled_summary.active_approval_count,
+      traderCount: settledSummary.trader_count,
+      activeApprovalCount: settledSummary.active_approval_count,
       reconciliation,
     } : null,
   };

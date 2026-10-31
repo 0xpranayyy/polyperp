@@ -116,7 +116,10 @@ async function main() {
        where singleton = true`,
       [builderAddress, patch.wsConnected ?? null, patch.lastWsMessageAt ?? null, patch.lastRestSyncAt ?? null,
         patch.lastDeepReconcileAt ?? null, patch.asOfSequence ?? null, patch.latestReceiptSequence ?? null,
-        patch.latestReceiptAt ?? null, patch.settledSummary ? JSON.stringify(patch.settledSummary) : null,
+        // Pass the object through the jsonb parameter serializer exactly once.
+        // Stringifying here makes postgres.js serialize that JSON string again,
+        // storing a JSON scalar instead of the summary object.
+        patch.latestReceiptAt ?? null, patch.settledSummary ?? null,
         patch.settledSummaryStart ?? null, patch.settledSummaryEnd ?? null, patch.settledSummarySyncedAt ?? null,
         patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null, patch.receiptCoverageStart ?? null],
     );
