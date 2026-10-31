@@ -30,7 +30,13 @@ type SettledSummary = {
   trader_count: number; active_approval_count: number;
   data: { fee_asset: string; fill_count: number; notional: string; builder_fee: string }[];
 };
-type WsEnvelope = { id?: number; op?: string; data?: { status?: string; error?: string }; ch?: string; sq?: number; data?: Receipt[] };
+type WsEnvelope = {
+  id?: number;
+  op?: string;
+  data?: { status?: string; error?: string } | Receipt[];
+  ch?: string;
+  sq?: number;
+};
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -73,8 +79,24 @@ async function main() {
   let restTimer: ReturnType<typeof setInterval> | undefined;
   let deepTimer: ReturnType<typeof setInterval> | undefined;
   const workerId = `${process.pid}-${Date.now()}`;
+  let kolMappingSupported: boolean | null = null;
 
   const syncKolAttributionFingerprints = async () => {
+    if (kolMappingSupported == null) {
+      const [schema] = await db.query<{ supported: boolean }>(
+        `select
+          exists(select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'kol_attributions')
+          and exists(select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'kol_builder_attribution_fingerprints')
+          and exists(select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'perps_builder_ingestion_state' and column_name = 'kol_mapping_synced_at')
+          and exists(select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'perps_builder_ingestion_state' and column_name = 'kol_mapping_error') as supported`,
+      );
+      kolMappingSupported = schema?.supported === true;
+      if (!kolMappingSupported) {
+        console.info(JSON.stringify({ event: 'kol_receipt_mapping_unavailable', reason: 'Builder analytics database does not include the KOL attribution schema.' }));
+      }
+    }
+    if (!kolMappingSupported) return;
+
     try {
       const attributions = await db.query<{ address: string }>(
         'select address from kol_attributions order by address',
@@ -111,7 +133,6 @@ async function main() {
          settled_summary_end = coalesce($11::timestamptz, settled_summary_end),
          settled_summary_synced_at = coalesce($12::timestamptz, settled_summary_synced_at),
          settled_summary_as_of_sequence = coalesce($13::bigint, settled_summary_as_of_sequence),
-         receipt_coverage_start = coalesce(receipt_coverage_start, $15::timestamptz),
          last_error = $14, updated_at = now()
        where singleton = true`,
       [builderAddress, patch.wsConnected ?? null, patch.lastWsMessageAt ?? null, patch.lastRestSyncAt ?? null,
@@ -121,7 +142,7 @@ async function main() {
         // storing a JSON scalar instead of the summary object.
         patch.latestReceiptAt ?? null, patch.settledSummary ?? null,
         patch.settledSummaryStart ?? null, patch.settledSummaryEnd ?? null, patch.settledSummarySyncedAt ?? null,
-        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null, patch.receiptCoverageStart ?? null],
+        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null],
     );
   };
 
@@ -218,7 +239,6 @@ async function main() {
       const syncedAt = new Date().toISOString();
       await saveStatus({
         lastRestSyncAt: syncedAt, asOfSequence, lastDeepReconcileAt: deepDue ? syncedAt : null,
-        receiptCoverageStart: deepDue ? new Date(from).toISOString() : null,
         settledSummary, settledSummaryStart: settledSummary ? new Date(settledSummary.start_timestamp).toISOString() : null,
         settledSummaryEnd: settledSummary ? new Date(settledSummary.end_timestamp).toISOString() : null,
         settledSummarySyncedAt: settledSummary ? syncedAt : null,
@@ -241,7 +261,8 @@ async function main() {
       try { message = JSON.parse(String(event.data)) as WsEnvelope; } catch { return; }
       if (message.id !== id) return;
       cleanup();
-      if (message.data?.status === 'err' || message.data?.error) reject(new Error('Polymarket rejected builder stream authentication or subscription.'));
+      const acknowledgement = message.data && !Array.isArray(message.data) ? message.data : undefined;
+      if (acknowledgement?.status === 'err' || acknowledgement?.error) reject(new Error('Polymarket rejected builder stream authentication or subscription.'));
       else resolve();
     };
     const onClose = () => { cleanup(); reject(new Error('Polymarket Perps WebSocket closed during setup.')); };
@@ -284,9 +305,10 @@ async function main() {
       let message: WsEnvelope;
       try { message = JSON.parse(String(event.data)) as WsEnvelope; } catch { return; }
       if (message.ch !== 'builderFills' || !Array.isArray(message.data)) return;
+      const receipts = message.data;
       const receivedAt = new Date().toISOString();
       queue = queue.then(async () => {
-        await insertReceipts(message.data!);
+        await insertReceipts(receipts);
         await saveStatus({ wsConnected: true, lastWsMessageAt: receivedAt, lastError: null });
       }).catch(async (error: unknown) => {
         const detail = error instanceof Error ? error.message.slice(0, 240) : 'Unsupported builder stream event';
