@@ -49,6 +49,33 @@ describe('builder receipt analytics', () => {
     expect(all.earningsSummary?.reconciliation).toEqual([{ asset: 'pUSD', receiptFills: 3, summaryFills: 3, receiptFees: 0.0298, summaryFees: 0.0298, difference: 0 }]);
   });
 
+  it('decodes legacy JSON-string settled summaries without failing the analytics response', async () => {
+    const start = NOW - 90 * 24 * 60 * 60_000;
+    const summary = { start_timestamp: start, end_timestamp: NOW, as_of_sequence: 0, trader_count: 0,
+      active_approval_count: 0, data: [{ fee_asset: 'pUSD', fill_count: 0, notional: '0', builder_fee: '0' }] };
+    await db.query(
+      `update perps_builder_ingestion_state set settled_summary = $1::jsonb, settled_summary_start = $2,
+         settled_summary_end = $3, settled_summary_synced_at = $3, settled_summary_as_of_sequence = 0 where singleton = true`,
+      [JSON.stringify(JSON.stringify(summary)), new Date(start).toISOString(), new Date(NOW).toISOString()],
+    );
+
+    const result = await builderAnalytics(db, 'all', NOW, true);
+    expect(result.available).toBe(true);
+    expect(result.earningsSummary?.traderCount).toBe(0);
+    expect(result.earningsSummary?.reconciliation).toEqual([{ asset: 'pUSD', receiptFills: 0, summaryFills: 0, receiptFees: 0, summaryFees: 0, difference: 0 }]);
+  });
+
+  it('does not crash or invent summary totals for malformed stored summary data', async () => {
+    await db.query(
+      `update perps_builder_ingestion_state set settled_summary = $1::jsonb where singleton = true`,
+      [JSON.stringify('not-json')],
+    );
+
+    const result = await builderAnalytics(db, '7d', NOW, true);
+    expect(result.available).toBe(true);
+    expect(result.earningsSummary).toBeNull();
+  });
+
   it('does not present zero-fee unconfirmed routing as receipt totals', async () => {
     const unavailable = await builderAnalytics(db, '7d', NOW, false);
     expect(unavailable.receiptMetricsAvailable).toBe(false);
