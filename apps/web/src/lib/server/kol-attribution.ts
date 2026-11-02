@@ -36,7 +36,7 @@ export function kolUtcWindow(period: KolPeriod, now = Date.now()) {
   };
 }
 
-export async function kolReceiptMappingHealth(db: Db, now = Date.now()) {
+export async function kolReceiptMappingHealth(db: Pick<Db, 'query'>, now = Date.now()) {
   try {
     const [state] = await db.query<{ kol_mapping_synced_at: string | null; kol_mapping_error: string | null; receipt_coverage_start: string | null }>(
       'select kol_mapping_synced_at, kol_mapping_error, receipt_coverage_start from perps_builder_ingestion_state where singleton = true',
@@ -49,6 +49,88 @@ export async function kolReceiptMappingHealth(db: Db, now = Date.now()) {
   } catch {
     return { available: false, syncedAt: null, receiptCoverageFrom: null, reason: 'KOL receipt matching has not been migrated or synchronized.' };
   }
+}
+
+type ReceiptDb = Pick<Db, 'query'>;
+const receiptDimensions = { creator: 'creator_id', campaign: 'campaign_id', link: 'link_id', attribution: 'attribution_id' } as const;
+type ReceiptDimension = keyof typeof receiptDimensions;
+
+/** Query the dedicated receipt store only. Keys are stable app attribution/campaign IDs. */
+async function receiptRollups(db: ReceiptDb | undefined, dimension: ReceiptDimension, ids: readonly (string | number)[], window: ReturnType<typeof kolUtcWindow>) {
+  if (!db || ids.length === 0) return new Map<string, Record<string, unknown>>();
+  const column = receiptDimensions[dimension];
+  const rows = await db.query<Record<string, unknown>>(
+    `select m.${column}::text as key, count(distinct e.trader_fingerprint)::int as traders,
+       count(distinct e.earning_id)::int as fills, coalesce(sum(e.notional), 0)::text as notional,
+       coalesce((select jsonb_agg(jsonb_build_object('asset', fees.fee_asset, 'amount', fees.amount) order by fees.fee_asset)
+         from (select e2.fee_asset, sum(e2.builder_fee)::text as amount from kol_builder_attribution_fingerprints m2
+           join perps_builder_earnings e2 on e2.trader_fingerprint = m2.trader_fingerprint
+          where m2.${column} = m.${column} and e2.occurred_at >= m2.attributed_at
+            and ($1::timestamptz is null or e2.occurred_at >= $1) and e2.occurred_at < $2 group by e2.fee_asset) fees), '[]'::jsonb) as builder_fees_by_asset,
+       min(e.occurred_at) as first_fill_at, max(e.occurred_at) as last_fill_at,
+       count(distinct (e.occurred_at at time zone 'UTC')::date)::int as active_days
+     from kol_builder_attribution_fingerprints m
+     join perps_builder_earnings e on e.trader_fingerprint = m.trader_fingerprint
+     where m.${column} = any($3::${dimension === 'attribution' ? 'uuid' : 'bigint'}[])
+       and e.occurred_at >= m.attributed_at and ($1::timestamptz is null or e.occurred_at >= $1) and e.occurred_at < $2
+     group by m.${column}`,
+    [window.from, window.to, ids],
+  );
+  return new Map(rows.map((row) => {
+    const fees = Array.isArray(row.builder_fees_by_asset) ? row.builder_fees_by_asset as { asset: string; amount: string }[] : [];
+    return [String(row.key), { ...row, builder_fees_by_asset: fees.map((fee) => ({
+      ...fee,
+      amount: fee.amount.replace(/(\.\d*?[1-9])0+$|\.0+$/, '$1'),
+    })) }];
+  }));
+}
+
+/** KOL rollups use unique attributions across all of that creator's campaigns. */
+export async function listKolCreatorAnalytics(db: Db, period: KolPeriod, receiptMetricsAvailable: boolean, now = Date.now(), receiptDb?: ReceiptDb) {
+  const window = kolUtcWindow(period, now);
+  const rows = await db.query<Record<string, unknown>>(
+    `select k.id, k.name, k.slug, k.status,
+       (select count(*)::int from kol_campaigns c where c.creator_id = k.id) as campaigns,
+       (select count(*)::int from kol_links l join kol_campaigns c on c.id = l.campaign_id where c.creator_id = k.id) as codes,
+       (select count(distinct a.address)::int from kol_attributions a where a.creator_id = k.id
+         and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2) as referred_users,
+       (select coalesce(sum(d.clicks), 0)::int from kol_link_click_daily d join kol_links l on l.id = d.link_id join kol_campaigns c on c.id = l.campaign_id
+         where c.creator_id = k.id and ($3::text is null or d.day >= $3) and d.day <= $4) as click_requests,
+       (select count(*)::int from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id join kol_invite_batches b on b.id = i.kol_batch_id
+         where b.campaign_id in (select id from kol_campaigns where creator_id = k.id)
+         and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2))) as beta_admissions,
+       (select count(*)::int from activity_events e join kol_attributions a on a.address = e.address
+         where a.creator_id = k.id and e.source = 'browser_reported' and e.verified and e.type = 'order_placed'
+         and e.at >= a.attributed_at and ($1::timestamptz is null or e.at >= $1) and e.at < $2) as reported_orders,
+       (select count(*)::int from activity_events e join kol_attributions a on a.address = e.address
+         where a.creator_id = k.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled'
+         and e.at >= a.attributed_at and ($1::timestamptz is null or e.at >= $1) and e.at < $2) as reported_fills,
+       (select coalesce(sum(e.notional_usd), 0) from activity_events e join kol_attributions a on a.address = e.address
+         where a.creator_id = k.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled'
+         and e.at >= a.attributed_at and ($1::timestamptz is null or e.at >= $1) and e.at < $2) as reported_volume
+     from kol_creators k order by k.name, k.id`,
+    [window.from, window.to, window.fromDay, window.throughDay],
+  );
+  const receipts = receiptMetricsAvailable ? await receiptRollups(receiptDb, 'creator', rows.map((r) => Number(r.id)), window) : new Map();
+  return {
+    period, window,
+    kols: rows.map((row) => ({
+      id: numeric(row.id), name: String(row.name), slug: String(row.slug), status: String(row.status),
+      campaigns: numeric(row.campaigns), codes: numeric(row.codes), referredUsers: numeric(row.referred_users),
+      clickRequests: numeric(row.click_requests), betaAdmissions: numeric(row.beta_admissions),
+      reportedOrders: numeric(row.reported_orders), reportedFills: numeric(row.reported_fills), reportedVolume: numeric(row.reported_volume),
+      verifiedTraders: receiptMetricsAvailable ? numeric(receipts.get(String(row.id))?.traders) : null,
+      verifiedFills: receiptMetricsAvailable ? numeric(receipts.get(String(row.id))?.fills) : null,
+      verifiedVolume: receiptMetricsAvailable ? numeric(receipts.get(String(row.id))?.notional) : null,
+      verifiedBuilderFeesByAsset: receiptMetricsAvailable ? receipts.get(String(row.id))?.builder_fees_by_asset ?? [] : null,
+      verifiedActiveFillDays: receiptMetricsAvailable ? numeric(receipts.get(String(row.id))?.active_days) : null,
+      firstVerifiedFillAt: receiptMetricsAvailable ? receipts.get(String(row.id))?.first_fill_at ?? null : null,
+      lastVerifiedFillAt: receiptMetricsAvailable ? receipts.get(String(row.id))?.last_fill_at ?? null : null,
+      depositors: null, confirmedDeposits: null, confirmedWithdrawals: null,
+    })),
+    sources: { reportedActivity: 'browser_reported', verifiedTrading: receiptMetricsAvailable ? 'polymarket_builder_receipts' : null,
+      deposits: null, withdrawals: null },
+  };
 }
 const secret = () => {
   const key = process.env.REWARDS_JWT_SECRET?.trim();
@@ -215,8 +297,11 @@ export async function listKolCreators(db: Db) {
   );
 }
 
-export async function listKolCampaigns(db: Db, options: { page: number; pageSize: number; search: string; period: KolPeriod; receiptMetricsAvailable?: boolean; now?: number }) {
+export async function listKolCampaigns(db: Db, options: { page: number; pageSize: number; search: string; period: KolPeriod; receiptMetricsAvailable?: boolean; now?: number }, receiptDb?: ReceiptDb) {
   const window = kolUtcWindow(options.period, options.now);
+  const receiptMetricsAvailable = options.receiptMetricsAvailable === true;
+  const receiptLateral = `left join lateral (select null::int as traders, null::int as fill_count, null::numeric as notional) receipts on true`;
+  const linkReceiptColumns = "'attributedReceiptFills', null, 'attributedReceiptVolume', null,";
   const search = `%${options.search.replace(/[\\%_]/g, '\\$&')}%`;
   const [totalRow] = await db.query<{ total: number }>(
     `select count(*) as total from kol_campaigns c join kol_creators k on k.id = c.creator_id
@@ -232,9 +317,9 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
             coalesce(fills.traders, 0) as reported_fill_wallets,
             coalesce(fills.fill_count, 0) as reported_fills,
             coalesce(fills.volume, 0) as reported_volume,
-            receipts.traders as attributed_receipt_traders,
-            receipts.fill_count as attributed_receipt_fills,
-            receipts.notional as attributed_receipt_volume,
+            null::int as attributed_receipt_traders,
+            null::int as attributed_receipt_fills,
+            null::numeric as attributed_receipt_volume,
             coalesce(beta_admissions.value, 0) as beta_admissions,
             coalesce(links.items, '[]'::json) as links
      from kol_campaigns c join kol_creators k on k.id = c.creator_id
@@ -248,12 +333,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
      left join lateral (select count(distinct a.address) as traders, count(*) as fill_count, sum(e.notional_usd) as volume
        from kol_attributions a join activity_events e on e.address = a.address
        where a.campaign_id = c.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)) fills on true
-     left join lateral (select count(distinct e.trader_fingerprint)::int as traders, count(*)::int as fill_count, coalesce(sum(e.notional), 0) as notional
-       from kol_attributions a
-       join kol_builder_attribution_fingerprints f on f.attribution_address = a.address
-       join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
-       where a.campaign_id = c.id and e.occurred_at >= a.attributed_at and e.occurred_at < $2
-         and ($1::timestamptz is null or e.occurred_at >= $1)) receipts on true
+     ${receiptLateral}
      left join lateral (select count(*) as value from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
        join kol_invite_batches b on b.id = i.kol_batch_id where b.campaign_id = c.id and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2))) beta_admissions on true
      left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'label', l.label, 'platform', l.platform,
@@ -265,10 +345,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
          where a.link_id = l.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)),
        'reportedVolume', (select coalesce(sum(e.notional_usd), 0) from kol_attributions a join activity_events e on e.address = a.address
          where a.link_id = l.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)),
-       'attributedReceiptFills', (select count(*) from kol_attributions a join kol_builder_attribution_fingerprints f on f.attribution_address = a.address join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
-         where a.link_id = l.id and e.occurred_at >= a.attributed_at and e.occurred_at < $2 and ($1::timestamptz is null or e.occurred_at >= $1)),
-       'attributedReceiptVolume', (select coalesce(sum(e.notional), 0) from kol_attributions a join kol_builder_attribution_fingerprints f on f.attribution_address = a.address join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
-         where a.link_id = l.id and e.occurred_at >= a.attributed_at and e.occurred_at < $2 and ($1::timestamptz is null or e.occurred_at >= $1)),
+       ${linkReceiptColumns}
        'betaAdmissions', (select count(*) from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
          join kol_invite_batches b on b.id = i.kol_batch_id where b.link_id = l.id and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2)))
        )
@@ -280,6 +357,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
      order by c.created_at desc, c.id desc limit $4 offset $5`,
     [window.from, window.to, search, options.pageSize, (options.page - 1) * options.pageSize, window.fromDay, window.throughDay],
   );
+  const campaignReceipts = receiptMetricsAvailable ? await receiptRollups(receiptDb, 'campaign', rows.map((r) => Number(r.id)), window) : new Map();
+  const linkIds = rows.flatMap((r) => {
+    const value = typeof r.links === 'string' ? JSON.parse(r.links) : r.links;
+    return Array.isArray(value) ? value.map((link: { id: number }) => Number(link.id)) : [];
+  });
+  const linkReceipts = receiptMetricsAvailable ? await receiptRollups(receiptDb, 'link', linkIds, window) : new Map();
   return {
     page: options.page, pageSize: options.pageSize, total: numeric(totalRow?.total), period: options.period,
     window,
@@ -288,8 +371,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
       const rawLinks = typeof r.links === 'string' ? JSON.parse(r.links) : r.links;
       const links = Array.isArray(rawLinks) ? rawLinks.map((link) => ({
         ...link,
-        attributedReceiptFills: options.receiptMetricsAvailable ? numeric(link.attributedReceiptFills) : null,
-        attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(link.attributedReceiptVolume) : null,
+        attributedReceiptFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.fills) : null,
+        attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.notional) : null,
+        attributedReceiptBuilderFeesByAsset: options.receiptMetricsAvailable ? linkReceipts.get(String(link.id))?.builder_fees_by_asset ?? [] : null,
+        attributedReceiptActiveFillDays: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.active_days) : null,
+        firstAttributedReceiptAt: options.receiptMetricsAvailable ? linkReceipts.get(String(link.id))?.first_fill_at ?? null : null,
+        lastAttributedReceiptAt: options.receiptMetricsAvailable ? linkReceipts.get(String(link.id))?.last_fill_at ?? null : null,
       })) : [];
       return ({
       id: numeric(r.id), creatorId: numeric(r.creator_id), creatorName: String(r.creator_name), creatorSlug: String(r.creator_slug),
@@ -299,9 +386,13 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
       createdAt: new Date(r.created_at as string).toISOString(), clicks: numeric(r.clicks), signups: numeric(r.signups),
       connectedWallets: numeric(r.connected_wallets), orderWallets: numeric(r.order_wallets), reportedFillWallets: numeric(r.reported_fill_wallets),
       reportedFills: numeric(r.reported_fills), reportedVolume: numeric(r.reported_volume),
-      attributedReceiptTraders: options.receiptMetricsAvailable ? numeric(r.attributed_receipt_traders) : null,
-      attributedReceiptFills: options.receiptMetricsAvailable ? numeric(r.attributed_receipt_fills) : null,
-      attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(r.attributed_receipt_volume) : null,
+      attributedReceiptTraders: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.traders) : null,
+      attributedReceiptFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.fills) : null,
+      attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.notional) : null,
+      attributedReceiptBuilderFeesByAsset: options.receiptMetricsAvailable ? campaignReceipts.get(String(r.id))?.builder_fees_by_asset ?? [] : null,
+      attributedReceiptActiveFillDays: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.active_days) : null,
+      firstAttributedReceiptAt: options.receiptMetricsAvailable ? campaignReceipts.get(String(r.id))?.first_fill_at ?? null : null,
+      lastAttributedReceiptAt: options.receiptMetricsAvailable ? campaignReceipts.get(String(r.id))?.last_fill_at ?? null : null,
       betaAdmissions: numeric(r.beta_admissions),
       links,
     }); }),
@@ -309,16 +400,25 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
 }
 
 /** Operator drill-down. Wallet identifiers are returned only through its operator-gated API route. */
-export async function listKolCampaignUsers(db: Db, campaignId: number, period: KolPeriod, receiptMetricsAvailable: boolean, now = Date.now()) {
-  const window = kolUtcWindow(period, now);
+export async function listKolCampaignUsers(db: Db, campaignId: number, period: KolPeriod, receiptMetricsAvailable: boolean, options: { page?: number; pageSize?: number; search?: string; now?: number } = {}, receiptDb?: ReceiptDb) {
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const pageSize = Math.min(100, Math.max(1, Math.floor(options.pageSize ?? 50)));
+  const window = kolUtcWindow(period, options.now);
+  const search = `%${(options.search ?? '').trim().replace(/[\\%_]/g, '\\$&')}%`;
+  const [totalRow] = await db.query<{ total: number }>(
+    `select count(*)::int as total from kol_attributions a join rewards_accounts ra on ra.address = a.address join kol_links l on l.id = a.link_id
+      where a.campaign_id = $1 and ($2::timestamptz is null or a.attributed_at >= $2) and a.attributed_at < $3
+        and ($4 = '%%' or a.address ilike $4 or l.code ilike $4 or l.label ilike $4)`,
+    [campaignId, window.from, window.to, search],
+  );
   const rows = await db.query<Record<string, unknown>>(
-    `select a.address, a.creator_id, a.campaign_id, a.link_id, l.code, l.label,
+    `select a.attribution_id, a.address, a.creator_id, a.campaign_id, a.link_id, l.code, l.label,
             a.first_click_at, a.attributed_at, ra.joined_at,
             coalesce(reported.orders, 0) as reported_orders,
             coalesce(reported.fills, 0) as reported_fills,
             coalesce(reported.volume, 0) as reported_volume,
-            receipts.fills as receipt_fills, receipts.notional as receipt_notional,
-            receipts.first_fill_at, receipts.last_fill_at
+            null::int as receipt_fills, null::numeric as receipt_notional,
+            null::timestamptz as first_fill_at, null::timestamptz as last_fill_at
      from kol_attributions a
      join kol_links l on l.id = a.link_id
      join rewards_accounts ra on ra.address = a.address
@@ -329,22 +429,19 @@ export async function listKolCampaignUsers(db: Db, campaignId: number, period: K
        from activity_events e where e.address = a.address and e.source = 'browser_reported' and e.verified
          and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)
      ) reported on true
-     left join lateral (
-       select count(*)::int as fills, coalesce(sum(e.notional), 0) as notional,
-              min(e.occurred_at) as first_fill_at, max(e.occurred_at) as last_fill_at
-       from kol_builder_attribution_fingerprints f
-       join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
-       where f.attribution_address = a.address and e.occurred_at >= a.attributed_at and e.occurred_at < $2
-         and ($1::timestamptz is null or e.occurred_at >= $1)
-     ) receipts on true
      where a.campaign_id = $3 and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2
-     order by a.attributed_at desc, a.address desc limit 500`,
-    [window.from, window.to, campaignId],
+       and ($4 = '%%' or a.address ilike $4 or l.code ilike $4 or l.label ilike $4)
+     order by a.attributed_at desc, a.address desc limit $5 offset $6`,
+    [window.from, window.to, campaignId, search, pageSize, (page - 1) * pageSize],
   );
+  const receipts = receiptMetricsAvailable ? await receiptRollups(receiptDb, 'attribution', rows.map((r) => String(r.attribution_id)), window) : new Map();
   return {
     campaignId,
     period,
     window,
+    page,
+    pageSize,
+    total: numeric(totalRow?.total),
     source: {
       reportedActivity: 'browser_reported',
       verifiedFills: receiptMetricsAvailable ? 'polymarket_builder_receipts' : null,
@@ -357,13 +454,60 @@ export async function listKolCampaignUsers(db: Db, campaignId: number, period: K
       firstClickAt: new Date(r.first_click_at as string).toISOString(), attributedAt: new Date(r.attributed_at as string).toISOString(),
       rewardsJoinedAt: new Date(r.joined_at as string).toISOString(),
       reportedOrders: numeric(r.reported_orders), reportedFills: numeric(r.reported_fills), reportedVolume: numeric(r.reported_volume),
-      verifiedReceiptFills: receiptMetricsAvailable ? numeric(r.receipt_fills) : null,
-      verifiedReceiptNotional: receiptMetricsAvailable ? numeric(r.receipt_notional) : null,
-      firstVerifiedFillAt: receiptMetricsAvailable && r.first_fill_at ? new Date(r.first_fill_at as string).toISOString() : null,
-      lastVerifiedFillAt: receiptMetricsAvailable && r.last_fill_at ? new Date(r.last_fill_at as string).toISOString() : null,
+      verifiedReceiptFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.fills) : null,
+      verifiedReceiptNotional: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.notional) : null,
+      verifiedBuilderFeesByAsset: receiptMetricsAvailable ? receipts.get(String(r.attribution_id))?.builder_fees_by_asset ?? [] : null,
+      verifiedActiveFillDays: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.active_days) : null,
+      firstVerifiedFillAt: receiptMetricsAvailable && receipts.get(String(r.attribution_id))?.first_fill_at ? new Date(receipts.get(String(r.attribution_id))?.first_fill_at as string).toISOString() : null,
+      lastVerifiedFillAt: receiptMetricsAvailable && receipts.get(String(r.attribution_id))?.last_fill_at ? new Date(receipts.get(String(r.attribution_id))?.last_fill_at as string).toISOString() : null,
       firstDepositAt: null, creditedDeposits: null, completedWithdrawals: null,
       accountCreatedAt: null,
     })),
+  };
+}
+
+/** Event drill-down intentionally separates wallet-matched browser reports from builder receipt records. */
+export async function listKolUserActivity(db: Db, campaignId: number, address: string, period: KolPeriod, receiptMetricsAvailable: boolean, now = Date.now(), receiptDb?: ReceiptDb) {
+  const window = kolUtcWindow(period, now);
+  const normalized = address.toLowerCase();
+  const [attribution] = await db.query<Record<string, unknown>>(
+    `select a.attribution_id, a.address, a.creator_id, a.campaign_id, a.link_id, a.first_click_at, a.attributed_at, ra.joined_at, l.code
+       from kol_attributions a join kol_links l on l.id = a.link_id join rewards_accounts ra on ra.address = a.address
+      where a.campaign_id = $1 and a.address = $2`, [campaignId, normalized],
+  );
+  if (!attribution) return null;
+  const [reported, receipts] = await Promise.all([
+    db.query<Record<string, unknown>>(
+      `select id, at, type, market, side, notional_usd, reason, source, identity_kind
+         from activity_events where address = $1 and source = 'browser_reported' and verified
+           and at >= $2 and at < $3 and ($4::timestamptz is null or at >= $4) order by at desc limit 200`,
+      [normalized, attribution.attributed_at, window.to, window.from],
+    ),
+    receiptMetricsAvailable && receiptDb ? receiptDb.query<Record<string, unknown>>(
+      `select e.earning_id, e.trade_id, e.order_id, e.instrument_id, e.buy, e.notional, e.fee_asset, e.builder_fee, e.occurred_at
+         from kol_builder_attribution_fingerprints f join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
+        where f.attribution_id = $1 and e.occurred_at >= $2 and e.occurred_at < $3 and ($4::timestamptz is null or e.occurred_at >= $4)
+        order by e.occurred_at desc, e.earning_id desc limit 200`,
+      [attribution.attribution_id, attribution.attributed_at, window.to, window.from],
+    ) : Promise.resolve([] as Record<string, unknown>[]),
+  ]);
+  return {
+    campaignId, period, window,
+    attribution: { wallet: normalized, creatorId: numeric(attribution.creator_id), campaignId: numeric(attribution.campaign_id),
+      linkId: numeric(attribution.link_id), referralCode: String(attribution.code),
+      firstClickAt: new Date(attribution.first_click_at as string).toISOString(),
+      attributedAt: new Date(attribution.attributed_at as string).toISOString(),
+      rewardsJoinedAt: new Date(attribution.joined_at as string).toISOString() },
+    sources: { reportedActivity: 'browser_reported', verifiedExecutions: receiptMetricsAvailable ? 'polymarket_builder_receipts' : null,
+      deposits: null, withdrawals: null },
+    reportedActivity: reported.map((row) => ({ id: numeric(row.id), at: new Date(row.at as string).toISOString(), type: String(row.type),
+      market: row.market ?? null, side: row.side ?? null, notional: row.notional_usd == null ? null : numeric(row.notional_usd),
+      reason: row.reason ?? null, source: 'browser_reported', identityKind: String(row.identity_kind ?? 'wallet_matched') })),
+    verifiedExecutions: receiptMetricsAvailable ? receipts.map((row) => ({ earningId: String(row.earning_id), tradeId: String(row.trade_id),
+      orderId: String(row.order_id), instrumentId: numeric(row.instrument_id), side: row.buy ? 'buy' : 'sell',
+      notional: numeric(row.notional), feeAsset: String(row.fee_asset), builderFee: numeric(row.builder_fee),
+      at: new Date(row.occurred_at as string).toISOString(), source: 'polymarket_builder_receipt' })) : null,
+    fundingActivity: null,
   };
 }
 
