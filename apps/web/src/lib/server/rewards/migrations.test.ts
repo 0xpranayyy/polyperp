@@ -69,6 +69,25 @@ describe('schema migrations', () => {
     const [v] = await db.query<{ v: number }>('select max(version)::int as v from schema_migrations');
     expect(v.v).toBe(1);
   }, 60_000);
+
+  it('applies the stable KOL attribution key when legacy production already used version 16', async () => {
+    const db = wrapPglite(new PGlite());
+    await runMigrations(db, MIGRATIONS.filter((m) => m.version < 16));
+    await db.query(
+      "insert into schema_migrations (version, name) values (16, 'KOL builder receipt attribution fingerprints')",
+    );
+
+    const stableAttributionMigration = MIGRATIONS.find((m) => m.name === 'stable KOL attribution identifiers');
+    expect(stableAttributionMigration?.version).toBe(17);
+    expect(await runMigrations(db, stableAttributionMigration ? [stableAttributionMigration] : [])).toMatchObject({
+      applied: [{ version: 17, name: 'stable KOL attribution identifiers' }],
+      current: 17,
+    });
+    const columns = await db.query<{ column_name: string }>(
+      "select column_name from information_schema.columns where table_name = 'kol_attributions' and column_name = 'attribution_id'",
+    );
+    expect(columns).toHaveLength(1);
+  }, 60_000);
 });
 
 describe('append-only rewards history', () => {

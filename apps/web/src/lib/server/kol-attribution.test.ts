@@ -7,11 +7,25 @@ import { createKolInviteBatch, ensureBetaUser, redeemBetaCode } from './beta/ser
 
 describe('KOL campaign reporting', () => {
   let db: Db;
+  let analyticsDb: Db;
 
   beforeAll(async () => {
     process.env.REWARDS_JWT_SECRET = 'kol-attribution-test-secret-0123456789abcdef';
     process.env.BETA_SESSION_SECRET ??= 'test-beta-session-secret-0123456789abcdef';
     db = await createTestDb();
+    analyticsDb = await createTestDb();
+    // The receipt store is a separate database in production. Keep the test
+    // boundary explicit even though both test databases use the same fixture
+    // schema.
+    await analyticsDb.exec(`create table kol_builder_attribution_fingerprints (
+      attribution_id uuid primary key,
+      creator_id bigint not null,
+      campaign_id bigint not null,
+      link_id bigint not null,
+      attributed_at timestamptz not null,
+      trader_fingerprint text not null unique,
+      synced_at timestamptz not null default now()
+    )`);
   }, 60_000);
 
   it('lists campaigns and their links for the selected reporting period', async () => {
@@ -94,14 +108,20 @@ describe('KOL campaign reporting', () => {
     const campaign = await createKolCampaign(db, { creatorName: 'Receipt Creator', creatorSlug: 'receipt-creator', campaignName: 'Receipt campaign', platform: 'x', linkCode: 'receipt-link', linkLabel: 'Receipt link' }, address);
     expect(await attributeKolSignup(db, address, makeKolCookie(campaign.linkId, now - 2_000), now)).toBe(true);
     await db.query('update kol_attributions set attributed_at = to_timestamp($2 / 1000.0) where address = $1', [address, now - 2_000]);
+    const [attribution] = await db.query<{ attribution_id: string; creator_id: number; campaign_id: number; link_id: number; attributed_at: string }>(
+      'select attribution_id, creator_id, campaign_id, link_id, attributed_at from kol_attributions where address = $1', [address],
+    );
     const fingerprint = builderTraderFingerprint(address, 'worker-only-test-hash-secret-0123456789');
-    await db.query('insert into kol_builder_attribution_fingerprints (attribution_address, trader_fingerprint) values ($1, $2)', [address, fingerprint]);
+    await analyticsDb.query(`insert into kol_builder_attribution_fingerprints
+      (attribution_id, creator_id, campaign_id, link_id, attributed_at, trader_fingerprint)
+      values ($1, $2, $3, $4, $5, $6)`, [attribution.attribution_id, attribution.creator_id,
+      attribution.campaign_id, attribution.link_id, attribution.attributed_at, fingerprint]);
     const occurredAt = new Date(now - 500).toISOString();
-    await db.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
+    await analyticsDb.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
       values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
       on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
     // The worker's stable earning_id primary key makes replayed REST/stream rows idempotent.
-    await db.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
+    await analyticsDb.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
       values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
       on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
     await db.query(`insert into activity_events (at, day, type, address, verified, notional_usd, event_id, source, identity_kind)
@@ -112,11 +132,11 @@ describe('KOL campaign reporting', () => {
       values ($1, $2, 'order_filled', $3, true, 500, 'reported-kol-upper-bound', 'browser_reported', 'wallet_matched')`,
     [upperBound, upperBound.slice(0, 10), address]);
 
-    const summary = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Receipt campaign', period: 'all', receiptMetricsAvailable: true, now: now + 60_000 });
+    const summary = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Receipt campaign', period: 'all', receiptMetricsAvailable: true, now: now + 60_000 }, analyticsDb);
     expect(summary.campaigns[0]).toMatchObject({ reportedFills: 1, reportedVolume: 999, attributedReceiptFills: 1, attributedReceiptVolume: 25, attributedReceiptTraders: 1 });
-    const users = await listKolCampaignUsers(db, campaign.campaignId, 'all', true, now + 60_000);
+    const users = await listKolCampaignUsers(db, campaign.campaignId, 'all', true, { now: now + 60_000 }, analyticsDb);
     expect(users.users[0]).toMatchObject({ wallet: address, reportedFills: 1, reportedVolume: 999, verifiedReceiptFills: 1, verifiedReceiptNotional: 25, creditedDeposits: null, completedWithdrawals: null });
-    const unavailable = await listKolCampaignUsers(db, campaign.campaignId, 'all', false, now + 60_000);
+    const unavailable = await listKolCampaignUsers(db, campaign.campaignId, 'all', false, { now: now + 60_000 });
     expect(unavailable.users[0].verifiedReceiptFills).toBeNull();
     expect(unavailable.source.deposits).toBeNull();
   }, 60_000);

@@ -20,9 +20,11 @@ type CampaignRow = {
   betaAdmissions: number; links: LinkRow[];
 };
 type Creator = { id: number; name: string; slug: string; status: string };
-type Data = { available: boolean; trackingReady: boolean; page: number; pageSize: number; total: number; period: string; attributionWindowDays: number; window: { from: string | null; to: string; timezone: 'UTC'; includesCurrentPartialDay: boolean }; receiptMetrics: { available: boolean; syncedAt: string | null; coverageFrom: string | null; reason: string | null }; campaigns: CampaignRow[]; creators: Creator[] };
+type KolOverview = { id: number; name: string; slug: string; status: string; campaigns: number; codes: number; referredUsers: number; clickRequests: number; betaAdmissions: number; reportedOrders: number; reportedFills: number; reportedVolume: number; verifiedTraders: number | null; verifiedFills: number | null; verifiedVolume: number | null; depositors: null; confirmedDeposits: null; confirmedWithdrawals: null };
+type Data = { available: boolean; trackingReady: boolean; page: number; pageSize: number; total: number; period: string; attributionWindowDays: number; window: { from: string | null; to: string; timezone: 'UTC'; includesCurrentPartialDay: boolean }; receiptMetrics: { available: boolean; syncedAt: string | null; coverageFrom: string | null; reason: string | null }; campaigns: CampaignRow[]; creators: Creator[]; kolOverview: { period: string; window: Data['window']; sources: Record<string, string | null>; kols: KolOverview[] } };
 type ReferredUser = { wallet: string; code: string; linkLabel: string; firstClickAt: string; attributedAt: string; rewardsJoinedAt: string; reportedOrders: number; reportedFills: number; reportedVolume: number; verifiedReceiptFills: number | null; verifiedReceiptNotional: number | null; firstVerifiedFillAt: string | null; lastVerifiedFillAt: string | null; firstDepositAt: null; creditedDeposits: null; completedWithdrawals: null; accountCreatedAt: null };
-type UsersData = { users: ReferredUser[]; receiptMetrics: { available: boolean; reason: string | null }; source: { deposits: null; withdrawals: null; accountCreatedAt: null } };
+type UsersData = { users: ReferredUser[]; page: number; pageSize: number; total: number; window: { from: string | null; to: string; timezone: 'UTC' }; receiptMetrics: { available: boolean; reason: string | null; coverageFrom?: string | null; syncedAt?: string | null }; source: { deposits: null; withdrawals: null; accountCreatedAt: null } };
+type UserActivity = { available: boolean; receiptMetrics: { available: boolean; reason: string | null }; attribution: { wallet: string; creatorId: number; campaignId: number; linkId: number; referralCode: string; firstClickAt: string; attributedAt: string; rewardsJoinedAt: string }; reportedActivity: { id: number; at: string; type: string; market: string | null; side: string | null; notional: number | null; reason: string | null; source: string; identityKind: string }[]; verifiedExecutions: { earningId: string; tradeId: string; orderId: string; instrumentId: number; side: string; notional: number; feeAsset: string; builderFee: number; at: string; source: string }[] | null; fundingActivity: null };
 
 const blank = { creatorId: '', creatorName: '', creatorSlug: '', campaignName: '', platform: 'x', linkCode: '', linkLabel: 'Main link', destinationPath: '/markets' };
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -100,6 +102,7 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
           <span>First-touch attribution · {data.attributionWindowDays}-day window</span><span>·</span>
           <span>Clicks include repeat visits and may include bots; no IP or device identifiers stored</span><span>·</span>
           <span>Rewards joins and beta admissions are tracked separately</span><span>·</span>
+          <span>First authenticated-account attribution is unavailable until Privy subject-to-wallet binding is verified</span><span>·</span>
           <span>Order activity is browser-reported; receipt metrics are builder-attributed only</span><span>·</span>
           <span>Windows use UTC calendar dates and include today so far</span>
         </div>
@@ -111,7 +114,7 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
       <Section title={`Campaigns · ${data.total.toLocaleString()}`} actions={<div className="flex items-center gap-2">
         <label className="relative"><Search aria-hidden="true" size={13} className="absolute left-2 top-2.5 text-text-dim" /><input aria-label="Search KOL campaigns" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { setQuery(search.trim()); setPage(1); } }} placeholder="Search KOL or campaign" className="h-8 w-44 rounded-[var(--radius-control)] border border-white/[0.09] bg-black pl-7 pr-2 text-xs text-white focus-ring" /></label>
         <Button size="sm" variant="ghost" onClick={() => { setQuery(search.trim()); setPage(1); }}>Search</Button>
-        {campaignRows.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-links-${period}.csv`, ['creator', 'creator_id', 'campaign', 'campaign_id', 'campaign_platform', 'link_label', 'link_id', 'referral_id', 'link_platform', 'click_requests', 'rewards_signups', 'browser_reported_order_wallets', 'browser_reported_fills', 'browser_reported_volume_unverified', 'polymarket_builder_receipt_fills', 'polymarket_builder_receipt_notional'], campaignRows.flatMap((c) => c.links.map((l) => [c.creatorName, c.creatorId, c.name, c.id, c.platform, l.label, l.id, l.code, l.platform, l.clicks, l.signups, l.orderWallets, l.reportedFills, l.reportedVolume, data.receiptMetrics.available ? l.attributedReceiptFills : '', data.receiptMetrics.available ? l.attributedReceiptVolume : ''])))}><Download aria-hidden="true" size={13} />Link CSV</Button>}
+        {campaignRows.length > 0 && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-links-${period}.csv`, ['creator', 'creator_id', 'campaign', 'campaign_id', 'campaign_platform', 'link_label', 'link_id', 'referral_code', 'link_platform', 'click_requests', 'rewards_signups', 'browser_reported_order_wallets', 'browser_reported_fills', 'browser_reported_volume_unverified', 'polymarket_builder_receipt_fills', 'polymarket_builder_receipt_notional', 'reported_activity_source', 'reported_activity_status', 'builder_receipt_source', 'builder_receipt_status', 'builder_receipt_coverage_from_utc', 'window_timezone', 'window_start_utc', 'window_end_utc'], campaignRows.flatMap((c) => c.links.map((l) => [c.creatorName, c.creatorId, c.name, c.id, c.platform, l.label, l.id, l.code, l.platform, l.clicks, l.signups, l.orderWallets, l.reportedFills, l.reportedVolume, data.receiptMetrics.available ? l.attributedReceiptFills : '', data.receiptMetrics.available ? l.attributedReceiptVolume : '', 'activity_events:browser_reported', 'unverified', data.receiptMetrics.available ? 'perps_builder_earnings' : '', data.receiptMetrics.available ? 'Polymarket builder-attributed receipts only' : 'unavailable', data.receiptMetrics.coverageFrom ?? '', 'UTC', data.window.from ?? '', data.window.to])))}><Download aria-hidden="true" size={13} />Link CSV</Button>}
       </div>}>
         {campaignRows.length === 0 ? <p className="px-4 py-8 text-center text-sm text-text-muted">No KOL campaigns match this search.</p> : (
           <div className="data-table-scroll">
@@ -138,6 +141,25 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
           <span>Page {data.page} of {Math.max(1, Math.ceil(data.total / data.pageSize))}</span>
           <div className="flex gap-2"><Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</Button><Button size="sm" variant="ghost" disabled={page >= Math.ceil(data.total / data.pageSize)} onClick={() => setPage((p) => p + 1)}>Next</Button></div>
         </div>
+      </Section>
+
+      <Section title={`KOL overview · ${data.kolOverview.kols.length}`} actions={<Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-kol-overview-${period}.csv`, ['kol_id', 'kol_name', 'slug', 'status', 'campaigns', 'codes', 'rewards_joined_wallets', 'click_requests', 'beta_admissions', 'browser_reported_orders', 'browser_reported_fills', 'browser_reported_volume_unverified', 'builder_receipt_traders', 'builder_receipt_fills', 'builder_receipt_notional', 'depositors', 'confirmed_deposits', 'confirmed_withdrawals', 'reported_activity_source', 'reported_activity_status', 'builder_receipt_source', 'builder_receipt_status', 'builder_receipt_coverage_from_utc', 'authenticated_accounts_status', 'deposits_status', 'withdrawals_status', 'window_timezone', 'window_start_utc', 'window_end_utc'], data.kolOverview.kols.map((kol) => [kol.id, kol.name, kol.slug, kol.status, kol.campaigns, kol.codes, kol.referredUsers, kol.clickRequests, kol.betaAdmissions, kol.reportedOrders, kol.reportedFills, kol.reportedVolume, kol.verifiedTraders, kol.verifiedFills, kol.verifiedVolume, 'unavailable', 'unavailable', 'unavailable', 'activity_events:browser_reported', 'unverified', data.receiptMetrics.available ? 'perps_builder_earnings' : '', data.receiptMetrics.available ? 'Polymarket builder-attributed receipts only' : 'unavailable', data.receiptMetrics.coverageFrom ?? '', 'unavailable: Privy subject-to-wallet binding not configured', 'unavailable: no supported campaign-linked settlement source', 'unavailable: no supported campaign-linked settlement source', 'UTC', data.window.from ?? '', data.window.to]))}><Download aria-hidden="true" size={13} />KOL CSV</Button>}>
+        {data.kolOverview.kols.length === 0 ? <p className="px-4 py-6 text-center text-sm text-text-muted">No KOL records.</p> : <div className="data-table-scroll">
+          <table className="data-table w-full min-w-[1050px] text-xs">
+            <thead className="text-text-muted"><tr className="border-b border-border">{['KOL', 'Campaigns', 'Codes', 'Rewards joins', 'Clicks', 'Beta', 'Receipt traders', 'Receipt fills', 'Receipt notional', 'Depositors'].map((h, i) => <th key={h} scope="col" className={`px-3 py-2 font-medium ${i > 0 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <tbody>{data.kolOverview.kols.map((kol) => <tr key={kol.id} className="border-b border-border/60 hover:bg-white/[0.03]">
+              <td className="px-3 py-2"><span className="font-medium">{kol.name}</span><span className="block text-[10px] text-text-dim">{kol.slug} · {kol.status}</span></td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.campaigns}</td><td className="px-3 py-2 text-right tabular-nums">{kol.codes}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.referredUsers.toLocaleString()}</td><td className="px-3 py-2 text-right tabular-nums">{kol.clickRequests.toLocaleString()}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.betaAdmissions.toLocaleString()}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.verifiedTraders == null ? '—' : kol.verifiedTraders.toLocaleString()}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.verifiedFills == null ? '—' : kol.verifiedFills.toLocaleString()}</td>
+              <td className="px-3 py-2 text-right tabular-nums">{kol.verifiedVolume == null ? '—' : fmtUsd(kol.verifiedVolume)}</td>
+              <td className="px-3 py-2 text-right text-text-dim">Unavailable</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">Unique referred users are deduplicated across each KOL’s campaigns. Receipt totals include only Polymarket builder-attributed receipts; depositor and confirmed funding totals are unavailable from an account-wide verified source.</p>
       </Section>
 
       {createOpen && <Dialog open onClose={() => setCreateOpen(false)} title="Create KOL campaign" size="xl">
@@ -177,16 +199,23 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
   const [generated, setGenerated] = useState<{ batchId: number; codes: string[] } | null>(null);
   const [users, setUsers] = useState<UsersData | null>(null);
   const [usersError, setUsersError] = useState<string | null>(null);
+  const [userSearch, setUserSearch] = useState('');
+  const [userQuery, setUserQuery] = useState('');
+  const [userPage, setUserPage] = useState(1);
+  const [activityUser, setActivityUser] = useState<ReferredUser | null>(null);
+  const [activity, setActivity] = useState<UserActivity | null>(null);
+  const [activityBusy, setActivityBusy] = useState(false);
+  const [activityError, setActivityError] = useState<string | null>(null);
   const appOrigin = typeof window === 'undefined' ? '' : window.location.origin;
   useEffect(() => { void request(`/api/admin/kol-campaigns/${campaign.id}/invites`).then((r) => setBatches(r.batches ?? [])).catch(() => setBatches([])); }, [campaign.id]);
   useEffect(() => {
     if (!operator) return;
     let current = true;
-    void request(`/api/admin/kol-campaigns/${campaign.id}/users?period=${encodeURIComponent(period)}`)
+    void request(`/api/admin/kol-campaigns/${campaign.id}/users?period=${encodeURIComponent(period)}&page=${userPage}&pageSize=50&q=${encodeURIComponent(userQuery)}`)
       .then((result) => { if (current) { setUsers(result as UsersData); setUsersError(null); } })
       .catch((error) => { if (current) setUsersError(error instanceof Error ? error.message : 'Could not load referred users.'); });
     return () => { current = false; };
-  }, [campaign.id, operator, period]);
+  }, [campaign.id, operator, period, userPage, userQuery]);
   const toggleLink = async (link: LinkRow) => onMutate(`/api/admin/kol-links/${link.id}`, { label: link.label, code: link.code, platform: link.platform, destinationPath: link.destinationPath, active: !link.active }, link.active ? 'Link paused' : 'Link enabled');
   const toggleCreator = async () => onMutate(`/api/admin/kols/${campaign.creatorId}`, { name: creatorName, status: campaign.creatorStatus === 'active' ? 'paused' : 'active' }, campaign.creatorStatus === 'active' ? 'KOL paused' : 'KOL enabled');
   const saveCampaign = async () => onMutate(`/api/admin/kol-campaigns/${campaign.id}`, { name, platform, status, startsAt: campaign.startsAt, endsAt: campaign.endsAt }, 'Campaign updated');
@@ -222,6 +251,20 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
     } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not disable batch', 'error'); }
     finally { setBatchBusy(false); }
   };
+  const showActivity = async (user: ReferredUser) => {
+    setActivityUser(user); setActivity(null); setActivityError(null); setActivityBusy(true);
+    try {
+      const result = await request(`/api/admin/kol-campaigns/${campaign.id}/users/${encodeURIComponent(user.wallet)}/activity?period=${encodeURIComponent(period)}`) as UserActivity;
+      setActivity(result);
+    } catch (error) { setActivityError(error instanceof Error ? error.message : 'Could not load user activity.'); }
+    finally { setActivityBusy(false); }
+  };
+  const exportUsers = () => {
+    if (!users) return;
+    downloadCsv(`perpsx-kol-${campaign.id}-users-${period}.csv`,
+      ['wallet_operator_only', 'referral_code', 'link_label', 'first_click_utc', 'attributed_utc', 'rewards_joined_utc', 'browser_reported_orders', 'browser_reported_fills', 'browser_reported_volume_unverified', 'builder_receipt_fills', 'builder_receipt_notional', 'first_builder_receipt_utc', 'last_builder_receipt_utc', 'confirmed_deposits', 'completed_withdrawals', 'reported_activity_source', 'reported_activity_status', 'builder_receipt_source', 'builder_receipt_status', 'builder_receipt_coverage_from_utc', 'deposits_status', 'withdrawals_status', 'authenticated_accounts_status', 'window_timezone', 'window_start_utc', 'window_end_utc'],
+      users.users.map((user) => [user.wallet, user.code, user.linkLabel, user.firstClickAt, user.attributedAt, user.rewardsJoinedAt, user.reportedOrders, user.reportedFills, user.reportedVolume, users.receiptMetrics.available ? user.verifiedReceiptFills : '', users.receiptMetrics.available ? user.verifiedReceiptNotional : '', user.firstVerifiedFillAt ?? '', user.lastVerifiedFillAt ?? '', 'unavailable', 'unavailable', 'activity_events:browser_reported', 'unverified', users.receiptMetrics.available ? 'perps_builder_earnings' : '', users.receiptMetrics.available ? 'Polymarket builder-attributed receipts only' : 'unavailable', users.receiptMetrics.coverageFrom ?? '', 'unavailable: no supported referred-account settlement source', 'unavailable: no supported referred-account settlement source', 'unavailable: Privy subject-to-wallet binding not configured', 'UTC', users.window?.from ?? '', users.window?.to ?? '']));
+  };
 
   return <Dialog open onClose={onClose} title={`${campaign.creatorName} · ${campaign.name}`} size="xl">
     <div className="space-y-4 text-sm">
@@ -230,13 +273,14 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
       <Button size="sm" variant="secondary" disabled={!operator || busy || (name === campaign.name && platform === campaign.platform && status === campaign.status)} onClick={() => void saveCampaign()}>Save campaign</Button>
       {operator && <Section title="Attributed users · operator only">
         <div className="space-y-3 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-text-muted">{users ? `${users.total.toLocaleString()} attributed Rewards users · page ${users.page}` : 'Attribution and activity source labels are retained in the export.'}</p><div className="flex gap-2"><Input aria-label="Search referred users" label="" value={userSearch} onChange={(event) => setUserSearch(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { setUserQuery(userSearch.trim()); setUserPage(1); } }} placeholder="Search wallet or code" /><Button size="sm" variant="ghost" onClick={() => { setUserQuery(userSearch.trim()); setUserPage(1); }}>Search</Button><Button size="sm" variant="ghost" disabled={!users || users.users.length === 0} onClick={exportUsers}><Download size={12} />Export page CSV</Button></div></div>
           {usersError && <p role="status" className="text-xs text-amber-100">User analytics unavailable: {usersError}</p>}
           {!users && !usersError && <p className="text-xs text-text-muted">Loading attributed users…</p>}
           {users?.receiptMetrics.available === false && <p className="text-xs text-amber-100">Verified receipt data unavailable: {users.receiptMetrics.reason}. Receipt values are shown as unavailable.</p>}
           {users?.users.length === 0 && <p className="text-xs text-text-muted">No Rewards users are attributed to this campaign in the selected period.</p>}
           {users && users.users.length > 0 && <div className="data-table-scroll max-h-72 rounded-lg border border-border">
             <table className="data-table min-w-[1060px] w-full text-[11px]">
-              <thead className="sticky top-0 bg-surface-2 text-text-muted"><tr>{['Wallet', 'Referral', 'Attributed (UTC)', 'Rewards join (UTC)', 'Reported orders', 'Reported fills', 'Reported volume', 'Receipt fills', 'Receipt notional', 'First / last receipt'].map((heading) => <th key={heading} scope="col" className="px-2 py-2 text-left font-medium">{heading}</th>)}</tr></thead>
+              <thead className="sticky top-0 bg-surface-2 text-text-muted"><tr>{['Wallet', 'Referral', 'Attributed (UTC)', 'Rewards join (UTC)', 'Reported orders', 'Reported fills', 'Reported volume', 'Receipt fills', 'Receipt notional', 'First / last receipt', 'Audit'].map((heading) => <th key={heading} scope="col" className="px-2 py-2 text-left font-medium">{heading}</th>)}</tr></thead>
               <tbody>{users.users.map((user) => <tr key={`${user.wallet}-${user.code}`} className="border-t border-border/60">
                 <td className="px-2 py-2 font-mono">{user.wallet.slice(0, 8)}…{user.wallet.slice(-6)}</td>
                 <td className="px-2 py-2">{user.code}</td>
@@ -248,10 +292,12 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
                 <td className="px-2 py-2">{user.verifiedReceiptFills == null ? '—' : user.verifiedReceiptFills.toLocaleString()}</td>
                 <td className="px-2 py-2">{user.verifiedReceiptNotional == null ? '—' : fmtUsd(user.verifiedReceiptNotional)}</td>
                 <td className="px-2 py-2">{user.firstVerifiedFillAt ? `${new Date(user.firstVerifiedFillAt).toLocaleDateString('en-GB', { timeZone: 'UTC' })} – ${new Date(user.lastVerifiedFillAt!).toLocaleDateString('en-GB', { timeZone: 'UTC' })} UTC` : '—'}</td>
+                <td className="px-2 py-2"><Button size="sm" variant="ghost" onClick={() => void showActivity(user)}>Activity</Button></td>
               </tr>)}</tbody>
             </table>
           </div>}
-          <p className="text-[11px] text-text-dim">Attribution rows are first-touch and immutable. Account creation, credited deposits, and completed withdrawals are unavailable from verified sources in this report; they are not treated as zero. Browser activity is not execution evidence. Up to 500 most recently attributed users are shown.</p>
+          {users && <div className="flex items-center justify-between text-xs"><span className="text-text-dim">Showing {users.users.length} of {users.total.toLocaleString()} matching users. Export includes this page.</span><div className="flex gap-2"><Button size="sm" variant="ghost" disabled={users.page <= 1} onClick={() => setUserPage((page) => Math.max(1, page - 1))}>Previous</Button><Button size="sm" variant="ghost" disabled={users.page * users.pageSize >= users.total} onClick={() => setUserPage((page) => page + 1)}>Next</Button></div></div>}
+          <p className="text-[11px] text-text-dim">Attribution rows are first-touch and immutable. Account creation, credited deposits, and completed withdrawals are unavailable from verified sources in this report; they are not treated as zero. Browser activity is not execution evidence. Results are paginated; search by wallet or referral code.</p>
         </div>
       </Section>}
       <Section title="Private beta admissions">
@@ -287,6 +333,21 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
         <p className="mt-1">Polymarket builder receipts: {campaign.attributedReceiptFills == null ? 'unavailable' : `${campaign.attributedReceiptFills} deduplicated receipts, ${fmtUsd(campaign.attributedReceiptVolume ?? 0)} notional, ${campaign.attributedReceiptTraders} matched trader(s)`}. They include only fills attributed to the configured builder and matched to this campaign’s attributed wallet by worker-generated HMAC fingerprint.</p>
         <p className="mt-1">Deposits and withdrawals are not available from authoritative funding records in this KOL report; no browser-reported transfer is counted as settled funds.</p>
       </div>
+      {activityUser && <Dialog open onClose={() => { setActivityUser(null); setActivity(null); }} title={`User activity · ${activityUser.wallet.slice(0, 8)}…${activityUser.wallet.slice(-6)}`} size="xl">
+        <div className="space-y-3 text-xs">
+          {activityBusy && <p role="status" className="text-text-muted">Loading source records…</p>}
+          {activityError && <p role="alert" className="text-amber-100">Activity records unavailable: {activityError}</p>}
+          {activity && <>
+            <div className="rounded-lg border border-border p-3"><p><strong>Acquisition:</strong> {activity.attribution.referralCode} · campaign #{activity.attribution.campaignId} · link #{activity.attribution.linkId}</p><p className="mt-1 text-text-muted">First click {new Date(activity.attribution.firstClickAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC · attributed {new Date(activity.attribution.attributedAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC · Rewards joined {new Date(activity.attribution.rewardsJoinedAt).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC</p></div>
+            {activity.receiptMetrics.available === false && <p className="text-amber-100">Verified builder receipt source unavailable: {activity.receiptMetrics.reason ?? 'collector or mapping is not current'}.</p>}
+            <div className="flex flex-wrap gap-2"><Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-user-${campaign.id}-reported-activity.csv`, ['event_id', 'event_time_utc', 'event_type', 'market', 'side', 'reported_notional', 'reason', 'source', 'identity_kind'], activity.reportedActivity.map((event) => [event.id, event.at, event.type, event.market, event.side, event.notional, event.reason, event.source, event.identityKind]))}>Export reported events</Button>
+              {activity.verifiedExecutions && <Button size="sm" variant="ghost" onClick={() => downloadCsv(`perpsx-user-${campaign.id}-verified-receipts.csv`, ['earning_id', 'trade_id', 'order_id', 'instrument_id', 'side', 'notional', 'fee_asset', 'builder_fee', 'timestamp_utc', 'source'], activity.verifiedExecutions!.map((event) => [event.earningId, event.tradeId, event.orderId, event.instrumentId, event.side, event.notional, event.feeAsset, event.builderFee, event.at, event.source]))}>Export verified receipts</Button>}</div>
+            <section><h3 className="font-medium">Polymarket builder receipts {activity.verifiedExecutions == null ? '· unavailable' : `· ${activity.verifiedExecutions.length} record(s)`}</h3>{activity.verifiedExecutions?.length ? <div className="max-h-56 overflow-auto rounded-lg border border-border"><table className="data-table w-full min-w-[720px]"><thead className="sticky top-0 bg-surface-2 text-text-muted"><tr>{['UTC time', 'Earning ID', 'Order', 'Market ID', 'Side', 'Notional', 'Builder fee'].map((h) => <th key={h} className="px-2 py-2 text-left">{h}</th>)}</tr></thead><tbody>{activity.verifiedExecutions.map((event) => <tr key={event.earningId} className="border-t border-border/60"><td className="px-2 py-2">{new Date(event.at).toLocaleString('en-GB', { timeZone: 'UTC' })}</td><td className="px-2 py-2 font-mono">{event.earningId}</td><td className="px-2 py-2 font-mono">{event.orderId}</td><td className="px-2 py-2">{event.instrumentId}</td><td className="px-2 py-2">{event.side}</td><td className="px-2 py-2">{fmtUsd(event.notional)}</td><td className="px-2 py-2">{event.builderFee} {event.feeAsset}</td></tr>)}</tbody></table></div> : <p className="mt-2 text-text-muted">No matched builder receipt in this window. This does not establish that the user made no other trades.</p>}</section>
+            <section><h3 className="font-medium">PerpsX browser-reported activity · {activity.reportedActivity.length} event(s)</h3><p className="my-1 text-text-dim">These event reports are not authoritative Polymarket order, execution, or funding records.</p>{activity.reportedActivity.length ? <div className="max-h-48 overflow-auto rounded-lg border border-border">{activity.reportedActivity.map((event) => <div key={event.id} className="grid gap-1 border-b border-border/60 px-2 py-2 sm:grid-cols-[180px_130px_1fr_auto]"><span>{new Date(event.at).toLocaleString('en-GB', { timeZone: 'UTC' })} UTC</span><span>{event.type}</span><span>{event.market ?? '—'}{event.side ? ` · ${event.side}` : ''}{event.reason ? ` · ${event.reason}` : ''}</span><span>{event.notional == null ? '—' : fmtUsd(event.notional)} · reported</span></div>)}</div> : <p className="mt-2 text-text-muted">No reported app events in this window.</p>}</section>
+            <p className="border-t border-border pt-2 text-text-dim">Funding records, private account order states, and account creation date are unavailable from a supported account-wide source. This detail is partial and does not represent all PerpsX trading activity.</p>
+          </>}
+        </div>
+      </Dialog>}
       <div className="flex justify-end"><Button size="sm" variant="ghost" onClick={onClose}>Close</Button></div>
     </div>
   </Dialog>;

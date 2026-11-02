@@ -2,11 +2,11 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { gateAdmin } from '@/lib/server/admin/auth';
 import { audit } from '@/lib/server/admin/controls';
 import { noStore, readJson } from '@/lib/server/rewards/http';
-import { rewardsDb } from '@/lib/server/rewards/postgres';
+import { builderAnalyticsReadDb, rewardsDb } from '@/lib/server/rewards/postgres';
 import { RewardsError } from '@/lib/server/rewards/service';
 import { builderAnalytics } from '@/lib/server/builder-analytics';
 import { readBuilderFee } from '@/lib/server/builder-fee';
-import { createKolCampaign, isKolPeriod, kolAttributionReady, kolReceiptMappingHealth, listKolCampaigns, listKolCreators, type KolCreateInput, type KolPeriod } from '@/lib/server/kol-attribution';
+import { createKolCampaign, isKolPeriod, kolAttributionReady, kolReceiptMappingHealth, listKolCampaigns, listKolCreatorAnalytics, listKolCreators, type KolCreateInput, type KolPeriod } from '@/lib/server/kol-attribution';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,14 +23,34 @@ export async function GET(req: NextRequest) {
   const search = (params.get('q') ?? '').trim().slice(0, 80);
   const db = await rewardsDb();
   const fee = await readBuilderFee();
-  const [analytics, mappingHealth] = await Promise.all([
-    builderAnalytics(db, '7d', Date.now(), fee.active !== null), kolReceiptMappingHealth(db),
+  let receiptDb: Awaited<ReturnType<typeof builderAnalyticsReadDb>> | undefined;
+  let analytics: Awaited<ReturnType<typeof builderAnalytics>> | null = null;
+  let mappingHealth: Awaited<ReturnType<typeof kolReceiptMappingHealth>> = { available: false, syncedAt: null, receiptCoverageFrom: null, reason: 'Dedicated builder analytics read access is not configured.' };
+  try { receiptDb = await builderAnalyticsReadDb(); analytics = await builderAnalytics(receiptDb, '7d', Date.now(), fee.active !== null); mappingHealth = await kolReceiptMappingHealth(receiptDb); } catch { /* Keep funnel metrics available when receipt storage is unavailable. */ }
+  const receiptMetricsAvailable = Boolean(analytics?.receiptMetricsAvailable && mappingHealth.available);
+  const [campaigns, kolOverview, creators] = await Promise.all([
+    listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable }, receiptDb),
+    listKolCreatorAnalytics(db, period, receiptMetricsAvailable, Date.now(), receiptDb),
+    listKolCreators(db),
   ]);
-  const receiptMetricsAvailable = analytics.receiptMetricsAvailable && mappingHealth.available;
-  return NextResponse.json({ available: true, trackingReady: kolAttributionReady(),
+  const reportingWindow = campaigns.window;
+  const metricCatalog = {
+    clickRequests: { definition: 'Redirect requests recorded per UTC day; repeat visits and bots can be included.', source: 'kol_link_click_daily', verificationStatus: 'request_count_not_unique_people', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    rewardsJoins: { definition: 'Wallets with an eligible immutable KOL first-touch attribution and Rewards account.', source: 'kol_attributions + rewards_accounts', verificationStatus: 'database_attribution_record', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    authenticatedAccounts: { definition: 'First authenticated PerpsX accounts attributed to a KOL.', source: null, verificationStatus: 'unavailable', reason: 'Beta authentication is keyed by Privy subject; there is no verified subject-to-wallet attribution binding yet.', window: reportingWindow, freshness: { status: 'unavailable' } },
+    betaAdmissions: { definition: 'Single-use beta invite redemptions linked to the campaign.', source: 'beta_redemptions', verificationStatus: 'database_admission_record', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    browserReportedOrders: { definition: 'Client-reported order events; not exchange-verified executions.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    browserReportedFills: { definition: 'Client-reported fill events; not exchange-verified executions.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    browserReportedVolume: { definition: 'Client-reported notional; not an authoritative financial total.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
+    builderReceiptFills: { definition: 'Deduplicated matched Polymarket builder earning receipts only.', source: receiptMetricsAvailable ? 'perps_builder_earnings' : null, verificationStatus: receiptMetricsAvailable ? 'polymarket_builder_attributed_only' : 'unavailable', window: reportingWindow, coverageFrom: mappingHealth.receiptCoverageFrom, freshness: { asOf: mappingHealth.syncedAt, status: receiptMetricsAvailable ? 'fresh' : 'stale_or_unavailable' } },
+    builderReceiptNotional: { definition: 'Sum of notional on deduplicated matched Polymarket builder earning receipts only.', source: receiptMetricsAvailable ? 'perps_builder_earnings' : null, verificationStatus: receiptMetricsAvailable ? 'polymarket_builder_attributed_only' : 'unavailable', window: reportingWindow, coverageFrom: mappingHealth.receiptCoverageFrom, freshness: { asOf: mappingHealth.syncedAt, status: receiptMetricsAvailable ? 'fresh' : 'stale_or_unavailable' } },
+    deposits: { definition: 'Confirmed funding for referred accounts.', source: null, verificationStatus: 'unavailable', reason: 'No supported campaign-linked, account-wide settlement source is configured.', window: reportingWindow, freshness: { status: 'unavailable' } },
+    withdrawals: { definition: 'Confirmed withdrawals for referred accounts.', source: null, verificationStatus: 'unavailable', reason: 'No supported campaign-linked, account-wide settlement source is configured.', window: reportingWindow, freshness: { status: 'unavailable' } },
+  };
+  return NextResponse.json({ available: true, trackingReady: kolAttributionReady(), metricCatalog,
     receiptMetrics: { available: receiptMetricsAvailable, syncedAt: mappingHealth.syncedAt, coverageFrom: mappingHealth.receiptCoverageFrom,
-      reason: receiptMetricsAvailable ? null : analytics.receiptUnavailableReason ?? mappingHealth.reason },
-    ...await listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable }), creators: await listKolCreators(db) }, { headers: noStore });
+      reason: receiptMetricsAvailable ? null : analytics?.receiptUnavailableReason ?? mappingHealth.reason },
+    ...campaigns, kolOverview, creators }, { headers: noStore });
 }
 
 export async function POST(req: NextRequest) {

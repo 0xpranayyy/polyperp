@@ -30,13 +30,7 @@ type SettledSummary = {
   trader_count: number; active_approval_count: number;
   data: { fee_asset: string; fill_count: number; notional: string; builder_fee: string }[];
 };
-type WsEnvelope = {
-  id?: number;
-  op?: string;
-  data?: { status?: string; error?: string } | Receipt[];
-  ch?: string;
-  sq?: number;
-};
+type WsEnvelope = { id?: number; op?: string; data?: { status?: string; error?: string } | Receipt[]; ch?: string; sq?: number };
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -71,49 +65,52 @@ async function main() {
   if (hashSecret.length < 32) throw new Error('PERPS_BUILDER_TRADER_HASH_SECRET must be at least 32 characters.');
 
   const { db, end } = connectPostgres(databaseUrl, { idleTimeout: 0 });
+  // Read-only app-database connection. Wallet addresses are read only long
+  // enough to derive fingerprints; they are never written to the analytics DB.
+  const kolSourceUrl = process.env.KOL_ATTRIBUTION_READONLY_DATABASE_URL?.trim();
+  const kolSource = kolSourceUrl && !kolSourceUrl.startsWith('pglite:')
+    ? connectPostgres(kolSourceUrl, { idleTimeout: 0 }) : null;
   let stopped = false;
   let syncBusy = false;
   let socket: WebSocket | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let reconnectWake: (() => void) | undefined;
-  let restTimer: ReturnType<typeof setInterval> | undefined;
-  let deepTimer: ReturnType<typeof setInterval> | undefined;
+  const timers: { rest?: ReturnType<typeof setInterval>; deep?: ReturnType<typeof setInterval> } = {};
   const workerId = `${process.pid}-${Date.now()}`;
-  let kolMappingSupported: boolean | null = null;
 
   const syncKolAttributionFingerprints = async () => {
-    if (kolMappingSupported == null) {
-      const [schema] = await db.query<{ supported: boolean }>(
-        `select
-          exists(select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'kol_attributions')
-          and exists(select 1 from information_schema.tables where table_schema = current_schema() and table_name = 'kol_builder_attribution_fingerprints')
-          and exists(select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'perps_builder_ingestion_state' and column_name = 'kol_mapping_synced_at')
-          and exists(select 1 from information_schema.columns where table_schema = current_schema() and table_name = 'perps_builder_ingestion_state' and column_name = 'kol_mapping_error') as supported`,
-      );
-      kolMappingSupported = schema?.supported === true;
-      if (!kolMappingSupported) {
-        console.info(JSON.stringify({ event: 'kol_receipt_mapping_unavailable', reason: 'Builder analytics database does not include the KOL attribution schema.' }));
-      }
-    }
-    if (!kolMappingSupported) return;
-
     try {
-      const attributions = await db.query<{ address: string }>(
-        'select address from kol_attributions order by address',
-      );
-      for (const attribution of attributions) {
-        await db.query(
-          `insert into kol_builder_attribution_fingerprints (attribution_address, trader_fingerprint, synced_at)
-           values ($1, $2, now())
-           on conflict (attribution_address, trader_fingerprint) do update set synced_at = now()`,
-          [attribution.address, builderTraderFingerprint(attribution.address, hashSecret)],
+      if (!kolSource) throw new Error('KOL attribution read-only source is not configured');
+      let cursor: string | null = null;
+      for (;;) {
+        const attributions = await kolSource.db.query<{
+          attribution_id: string; creator_id: number; campaign_id: number; link_id: number; address: string; attributed_at: string;
+        }>(
+          `select attribution_id, creator_id, campaign_id, link_id, address, attributed_at
+             from kol_attributions where ($1::uuid is null or attribution_id > $1::uuid)
+             order by attribution_id limit 1000`, [cursor],
         );
+        if (!attributions.length) break;
+        for (const attribution of attributions) {
+          await db.query(
+            `insert into kol_builder_attribution_fingerprints
+               (attribution_id, creator_id, campaign_id, link_id, attributed_at, trader_fingerprint, synced_at)
+             values ($1, $2, $3, $4, $5, $6, now())
+             on conflict (attribution_id) do nothing`,
+            [attribution.attribution_id, attribution.creator_id, attribution.campaign_id, attribution.link_id,
+              attribution.attributed_at, builderTraderFingerprint(attribution.address, hashSecret)],
+          );
+          cursor = attribution.attribution_id;
+        }
+        if (attributions.length < 1000) break;
       }
-      await db.query('update perps_builder_ingestion_state set kol_mapping_synced_at = now(), kol_mapping_error = null where singleton = true');
-    } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 240) : 'KOL receipt mapping sync failed';
-      await db.query('update perps_builder_ingestion_state set kol_mapping_error = $1 where singleton = true', [message]);
-      console.error(JSON.stringify({ event: 'kol_receipt_mapping_sync_failed', error: message }));
+      await db.query(`update perps_builder_ingestion_state set kol_mapping_synced_at = now(), kol_mapping_error = null,
+        kol_mapping_coverage_start = (select min(attributed_at) from kol_builder_attribution_fingerprints), updated_at = now()
+        where singleton = true`);
+    } catch {
+      // Do not log database exceptions: client libraries may include connection details.
+      await db.query("update perps_builder_ingestion_state set kol_mapping_error = 'KOL attribution synchronization failed' where singleton = true");
+      console.error(JSON.stringify({ event: 'kol_receipt_mapping_sync_failed' }));
     }
   };
 
@@ -133,16 +130,14 @@ async function main() {
          settled_summary_end = coalesce($11::timestamptz, settled_summary_end),
          settled_summary_synced_at = coalesce($12::timestamptz, settled_summary_synced_at),
          settled_summary_as_of_sequence = coalesce($13::bigint, settled_summary_as_of_sequence),
+         receipt_coverage_start = coalesce(receipt_coverage_start, $15::timestamptz),
          last_error = $14, updated_at = now()
        where singleton = true`,
       [builderAddress, patch.wsConnected ?? null, patch.lastWsMessageAt ?? null, patch.lastRestSyncAt ?? null,
         patch.lastDeepReconcileAt ?? null, patch.asOfSequence ?? null, patch.latestReceiptSequence ?? null,
-        // Pass the object through the jsonb parameter serializer exactly once.
-        // Stringifying here makes postgres.js serialize that JSON string again,
-        // storing a JSON scalar instead of the summary object.
-        patch.latestReceiptAt ?? null, patch.settledSummary ?? null,
+        patch.latestReceiptAt ?? null, patch.settledSummary ? JSON.stringify(patch.settledSummary) : null,
         patch.settledSummaryStart ?? null, patch.settledSummaryEnd ?? null, patch.settledSummarySyncedAt ?? null,
-        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null],
+        patch.settledSummaryAsOfSequence ?? null, patch.lastError ?? null, patch.receiptCoverageStart ?? null],
     );
   };
 
@@ -239,6 +234,7 @@ async function main() {
       const syncedAt = new Date().toISOString();
       await saveStatus({
         lastRestSyncAt: syncedAt, asOfSequence, lastDeepReconcileAt: deepDue ? syncedAt : null,
+        receiptCoverageStart: deepDue ? new Date(from).toISOString() : null,
         settledSummary, settledSummaryStart: settledSummary ? new Date(settledSummary.start_timestamp).toISOString() : null,
         settledSummaryEnd: settledSummary ? new Date(settledSummary.end_timestamp).toISOString() : null,
         settledSummarySyncedAt: settledSummary ? syncedAt : null,
@@ -329,8 +325,8 @@ async function main() {
   const requestShutdown = () => {
     if (stopped) return;
     stopped = true;
-    if (restTimer) clearInterval(restTimer);
-    if (deepTimer) clearInterval(deepTimer);
+    if (timers.rest) clearInterval(timers.rest);
+    if (timers.deep) clearInterval(timers.deep);
     if (reconnectTimer) clearTimeout(reconnectTimer);
     reconnectWake?.();
     socket?.close();
@@ -349,8 +345,8 @@ async function main() {
   }
   await saveStatus({ wsConnected: false, lastError: null });
   await reconcile(true);
-  restTimer = setInterval(() => void reconcile(false), POLL_MS);
-  deepTimer = setInterval(() => void reconcile(true), DEEP_RECONCILE_MS);
+  timers.rest = setInterval(() => void reconcile(false), POLL_MS);
+  timers.deep = setInterval(() => void reconcile(true), DEEP_RECONCILE_MS);
   console.info(JSON.stringify({ event: 'builder_worker_started', workerId, builderAddress, pollingMs: POLL_MS }));
 
   let reconnectAttempt = 0;
@@ -385,7 +381,7 @@ async function main() {
   }
   await saveStatus({ wsConnected: false });
   await db.query('select pg_advisory_unlock(hashtext($1))', ['perpsx-builder-earnings-worker']);
-  await end();
+    await Promise.allSettled([end(), kolSource?.end() ?? Promise.resolve()]);
 }
 
 main().catch((error) => {

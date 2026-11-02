@@ -105,7 +105,7 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
         <Section title="Provision the PerpsX receipt collector">
           <div className="space-y-3 p-4">
             <p className="text-xs leading-relaxed text-text-muted">
-              This is an operator setup for the dedicated builder Perps account, not a trader action. Connect the account owner’s wallet, then authorize a Perps proxy session for <span className="font-data">{data?.expectedBuilderAddress ?? 'the configured builder account'}</span>. The collector software uses its credentials only to read and reconcile receipts; it contains no order or transfer operation. The authorization itself grants proxy access, so keep the credentials in the worker secret manager only.
+              This is an operator setup for the dedicated builder Perps account, not a trader action. Connect the account owner’s wallet, then authorize a read-only session for <span className="font-data">{data?.expectedBuilderAddress ?? 'the configured builder account'}</span>. It does not place an order, move funds, change builder fees, or replace your active trading session.
             </p>
             {!workerCredentials ? (
               <div className="space-y-3">

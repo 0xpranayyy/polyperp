@@ -629,19 +629,20 @@ export const MIGRATIONS: Migration[] = [
     `,
   },
   {
-    version: 16,
-    name: 'KOL builder receipt attribution fingerprints',
+    // Version 16 was already consumed in an earlier production build for the
+    // builder analytics schema. Keep the stable app-side attribution key at 17
+    // so databases with that legacy ledger entry still receive this migration.
+    version: 17,
+    name: 'stable KOL attribution identifiers',
     sql: `
-      create table if not exists kol_builder_attribution_fingerprints (
-        attribution_address text not null references kol_attributions(address) on delete cascade,
-        trader_fingerprint text not null check (trader_fingerprint ~ '^[0-9a-f]{64}$'),
-        primary key (attribution_address, trader_fingerprint),
-        unique (trader_fingerprint),
-        synced_at timestamptz not null default now()
-      );
-      alter table perps_builder_ingestion_state add column if not exists kol_mapping_synced_at timestamptz;
-      alter table perps_builder_ingestion_state add column if not exists kol_mapping_error text;
-      alter table perps_builder_ingestion_state add column if not exists receipt_coverage_start timestamptz;
+      -- Stable cross-database key. Wallet addresses stay only in the app database;
+      -- the builder analytics database stores this identifier plus a worker HMAC.
+      alter table kol_attributions add column if not exists attribution_id uuid;
+      update kol_attributions set attribution_id = gen_random_uuid() where attribution_id is null;
+      alter table kol_attributions alter column attribution_id set default gen_random_uuid();
+      alter table kol_attributions alter column attribution_id set not null;
+      create unique index if not exists kol_attributions_attribution_id_unique on kol_attributions(attribution_id);
+      create index if not exists kol_attributions_campaign_attribution on kol_attributions(campaign_id, attributed_at, attribution_id);
     `,
   },
 ];
