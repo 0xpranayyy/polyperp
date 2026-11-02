@@ -2,8 +2,8 @@
 
 /**
  * Reports what happens on PerpsX to /api/activity for the team dashboard.
- * Fire and forget: batched every few seconds, flushed when the tab is hidden,
- * and never throws, so a reporting problem can never affect trading.
+ * Best-effort reporting: batched every few seconds and retained in memory until
+ * the API acknowledges it. A reporting problem can never affect trading.
  * Only event types, markets, sizes and the wallet address are sent.
  */
 export type ActivityEventType =
@@ -29,34 +29,69 @@ export interface ActivityEvent {
 }
 
 const FLUSH_MS = 4_000;
+const MAX_RETRY_MS = 60_000;
 const BATCH = 25;
 const queue = new Map<string, (ActivityEvent & { at: number })[]>();
 let timer: ReturnType<typeof setTimeout> | null = null;
 let listening = false;
+let flushInFlight = false;
+let retryMs = FLUSH_MS;
 
 const ANON = 'anon';
 const finite = (n: number | undefined) => (n != null && Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : undefined);
 
-function post(body: unknown) {
+async function post(body: unknown): Promise<boolean> {
   try {
-    void fetch('/api/activity', {
+    const response = await fetch('/api/activity', {
       method: 'POST',
       credentials: 'same-origin',
       keepalive: true,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
-    }).catch(() => undefined);
-  } catch { /* reporting must never break the app */ }
+    });
+    return response.ok;
+  } catch { return false; /* reporting must never break the app */ }
 }
 
-export function flushActivity() {
+function scheduleFlush(delay: number) {
+  if (timer) clearTimeout(timer);
+  timer = setTimeout(() => { void flushActivity(); }, delay);
+}
+
+function removeAcknowledged(key: string, sent: ActivityEvent[]) {
+  const current = queue.get(key);
+  if (!current) return;
+  const acknowledged = new Set(sent.map((event) => event.eventId));
+  const remaining = current.filter((event) => !acknowledged.has(event.eventId));
+  if (remaining.length) queue.set(key, remaining);
+  else queue.delete(key);
+}
+
+export async function flushActivity(): Promise<void> {
   if (timer) { clearTimeout(timer); timer = null; }
-  for (const [key, events] of queue) {
-    for (let i = 0; i < events.length; i += BATCH) {
-      post({ address: key === ANON ? null : key, events: events.slice(i, i + BATCH) });
+  if (flushInFlight) return;
+  flushInFlight = true;
+  let failed = false;
+  try {
+    for (const [key, events] of [...queue.entries()]) {
+      for (let i = 0; i < events.length; i += BATCH) {
+        const batch = events.slice(i, i + BATCH);
+        const accepted = await post({ address: key === ANON ? null : key, events: batch });
+        if (accepted) removeAcknowledged(key, batch);
+        else failed = true;
+      }
     }
+  } finally {
+    flushInFlight = false;
   }
-  queue.clear();
+  if (failed) {
+    scheduleFlush(retryMs);
+    retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+  } else {
+    retryMs = FLUSH_MS;
+    // Events may have been queued while the previous request was in flight.
+    if (queue.size) scheduleFlush(0);
+  }
 }
 
 export function trackActivity(address: string | null | undefined, event: ActivityEvent) {
@@ -118,7 +153,7 @@ export function trackPositionChanges(address: string | null | undefined, positio
 /** One anonymous page view: no address, cookie or identifier. */
 export function trackPageView() {
   if (typeof window === 'undefined') return;
-  post({ pageView: true });
+  void post({ pageView: true });
 }
 
 /** A short, stable reason code from an error. */

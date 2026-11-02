@@ -15,11 +15,11 @@ const clientIp = (req: NextRequest) => req.headers.get('x-forwarded-for')?.split
  * The app reporting what happens on PerpsX, for the team dashboard.
  * `{ pageView: true }` counts one anonymous page view. `{ address, events }`
  * stores activity for a wallet; it is marked verified only when this browser
- * is signed in as that wallet. Always answers 204 for accepted input so the
- * reporter never retries in a loop.
+ * is signed in as that wallet. A missing database is reported as unavailable
+ * so the browser can retain and retry telemetry rather than silently drop it.
  */
 export async function POST(req: NextRequest) {
-  if (!process.env.DATABASE_URL?.trim()) return new NextResponse(null, { status: 204 });
+  if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ error: 'activity_storage_unavailable' }, { status: 503, headers: noStore });
   try {
     assertSameOrigin(req);
     if (await rateLimited(`activity:${clientIp(req)}`, 120)) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: noStore });

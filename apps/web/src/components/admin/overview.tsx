@@ -23,6 +23,24 @@ interface Overview {
   retention: { week: string; size: number; weeks: (number | null)[] }[];
   verifiedShare: number | null;
 }
+interface BuilderReceipts {
+  available: boolean;
+  receiptMetricsAvailable: boolean;
+  receiptUnavailableReason: string | null;
+  period: Period;
+  generatedAt: string;
+  coverage: 'attributed_receipts_only';
+  metrics: null | {
+    receipts: number;
+    traders: number;
+    notional: number;
+    buyNotional: number;
+    sellNotional: number;
+    builderFeesByAsset: { asset: string; amount: number }[];
+    latestReceiptAt: string | null;
+  };
+  ingestion: { lastRestSyncAt: string | null; sequenceCaughtUp: boolean; latestReceiptSequence: number | null; asOfSequence: number | null };
+}
 
 const EVENT_TEXT: Record<string, string> = {
   wallet_connected: 'Connected a wallet', session_opened: 'Trading session opened or resumed', session_renewed: 'Trading session renewed', session_failed: 'Trading session failed',
@@ -55,6 +73,20 @@ export function ActivityOverview({ adminAddress, isOperator, onOpenUser }: { adm
       const res = await fetch(`/api/admin/activity?period=${period}`, { cache: 'no-store', credentials: 'same-origin' });
       if (!res.ok) throw new Error('Activity unavailable');
       return await res.json() as Overview;
+    },
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    refetchInterval: 30_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+  });
+  const { data: receipts, error: receiptsError, isFetching: receiptsFetching, refetch: refetchReceipts } = useQuery({
+    queryKey: ['admin', adminAddress, 'activity-builder-receipts', period],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/builder-analytics?period=${period}`, { cache: 'no-store', credentials: 'same-origin' });
+      if (!res.ok) throw new Error('Builder receipts unavailable');
+      return await res.json() as BuilderReceipts;
     },
     staleTime: 30_000,
     gcTime: 5 * 60_000,
@@ -101,6 +133,31 @@ export function ActivityOverview({ adminAddress, isOperator, onOpenUser }: { adm
           Orders, fills, volume, deposits and withdrawals here are PerpsX browser reports, not venue or ledger confirmations. A wallet match confirms which signed-in account sent a report; it does not verify execution or settlement. Only Polymarket builder receipts in Attribution confirm attributed fills. Venue-wide open positions and position value remain unavailable. Page loads are anonymous counts, not unique visitors.
           {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked browser reports came from a session signed in as that wallet; this is identity matching, not venue verification.</>}
         </p>
+      </Section>
+
+      <Section title="Verified Polymarket builder receipts">
+        {receiptsFetching && !receipts ? <div className="p-4"><Skeleton className="h-24 w-full" /></div> : receiptsError && !receipts ? (
+          <p className="px-4 py-4 text-sm text-text-muted">Receipt data unavailable. <button className="underline" onClick={() => void refetchReceipts()}>Retry</button></p>
+        ) : !receipts?.available || !receipts?.receiptMetricsAvailable || !receipts.metrics ? (
+          <div className="space-y-2 px-4 py-4">
+            <p className="text-sm text-amber-200">Receipt totals unavailable{receipts?.receiptUnavailableReason ? `: ${receipts.receiptUnavailableReason}` : '. Check worker and database configuration.'}</p>
+            {receipts?.ingestion.lastRestSyncAt && <p className="text-xs text-text-dim">Last REST reconciliation {timeAgo(receipts.ingestion.lastRestSyncAt)} · {receipts.ingestion.sequenceCaughtUp ? 'sequence caught up' : 'sequence behind latest receipt'}</p>}
+          </div>
+        ) : (
+          <>
+            <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+4)]:border-b-0">
+              <ReceiptKpi label="Attributed fill receipts" value={num(receipts.metrics.receipts)} />
+              <ReceiptKpi label="Attributed traders" value={num(receipts.metrics.traders)} />
+              <ReceiptKpi label="Attributed notional" value={fmtUsd(receipts.metrics.notional)} />
+              <ReceiptKpi label="Buy-side notional" value={fmtUsd(receipts.metrics.buyNotional)} />
+              <ReceiptKpi label="Sell-side notional" value={fmtUsd(receipts.metrics.sellNotional)} />
+              <ReceiptKpi label="Builder fees by asset" value={receipts.metrics.builderFeesByAsset.length ? receipts.metrics.builderFeesByAsset.map((fee) => `${fee.amount.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${fee.asset}`).join(' · ') : '—'} />
+            </dl>
+            <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">
+              Polymarket builder receipts only; this is the rolling {period === '24h' ? '24 hours' : period === '7d' ? '7 days' : '30 days'} window, not the complete UTC-day window above and not all PerpsX trades. Last REST reconciliation {receipts.ingestion.lastRestSyncAt ? timeAgo(receipts.ingestion.lastRestSyncAt) : 'not yet synced'}; sequence {receipts.ingestion.sequenceCaughtUp ? 'caught up' : 'behind'}.
+            </p>
+          </>
+        )}
       </Section>
 
       <Section title="Data freshness and coverage">
@@ -174,4 +231,11 @@ export function ActivityOverview({ adminAddress, isOperator, onOpenUser }: { adm
       </Section>
     </div>
   );
+}
+
+function ReceiptKpi({ label, value }: { label: string; value: string }) {
+  return <div className="px-4 py-3">
+    <dt className="text-xs text-text-muted">{label}</dt>
+    <dd className="mt-2 font-data text-lg font-semibold tabular-nums">{value}</dd>
+  </div>;
 }
