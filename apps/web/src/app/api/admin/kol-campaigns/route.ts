@@ -15,6 +15,8 @@ export async function GET(req: NextRequest) {
   const gate = await gateAdmin(req, 'operator');
   if (!gate.ok) return gate.response;
   if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ available: false }, { headers: noStore });
+  let stage = 'rewards_database';
+  try {
   const params = req.nextUrl.searchParams;
   const page = Math.max(1, Math.min(10_000, Number(params.get('page')) || 1));
   const pageSize = Math.max(1, Math.min(50, Number(params.get('pageSize')) || 25));
@@ -22,12 +24,16 @@ export async function GET(req: NextRequest) {
   const period: KolPeriod = isKolPeriod(candidatePeriod) ? candidatePeriod : '30d';
   const search = (params.get('q') ?? '').trim().slice(0, 80);
   const db = await rewardsDb();
-  const fee = await readBuilderFee();
+  // Fee status is only needed to qualify receipt metrics; it must not take the
+  // campaign funnel offline when the unrelated ops-status source is unavailable.
+  let feeActive = false;
+  try { feeActive = (await readBuilderFee()).active !== null; } catch { /* fail closed for verified receipt metrics */ }
   let receiptDb: Awaited<ReturnType<typeof builderAnalyticsReadDb>> | undefined;
   let analytics: Awaited<ReturnType<typeof builderAnalytics>> | null = null;
   let mappingHealth: Awaited<ReturnType<typeof kolReceiptMappingHealth>> = { available: false, syncedAt: null, receiptCoverageFrom: null, reason: 'Dedicated builder analytics read access is not configured.' };
-  try { receiptDb = await builderAnalyticsReadDb(); analytics = await builderAnalytics(receiptDb, '7d', Date.now(), fee.active !== null); mappingHealth = await kolReceiptMappingHealth(receiptDb); } catch { /* Keep funnel metrics available when receipt storage is unavailable. */ }
+  try { receiptDb = await builderAnalyticsReadDb(); analytics = await builderAnalytics(receiptDb, '7d', Date.now(), feeActive); mappingHealth = await kolReceiptMappingHealth(receiptDb); } catch { /* Keep funnel metrics available when receipt storage is unavailable. */ }
   const receiptMetricsAvailable = Boolean(analytics?.receiptMetricsAvailable && mappingHealth.available);
+  stage = 'kol_queries';
   const [campaigns, kolOverview, creators] = await Promise.all([
     listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable }, receiptDb),
     listKolCreatorAnalytics(db, period, receiptMetricsAvailable, Date.now(), receiptDb),
@@ -51,6 +57,15 @@ export async function GET(req: NextRequest) {
     receiptMetrics: { available: receiptMetricsAvailable, syncedAt: mappingHealth.syncedAt, coverageFrom: mappingHealth.receiptCoverageFrom,
       reason: receiptMetricsAvailable ? null : analytics?.receiptUnavailableReason ?? mappingHealth.reason },
     ...campaigns, kolOverview, creators }, { headers: noStore });
+  } catch (error) {
+    const cause = error as { name?: unknown; code?: unknown };
+    console.error('[admin kol analytics]', {
+      stage,
+      errorName: typeof cause?.name === 'string' ? cause.name : 'UnknownError',
+      sqlState: typeof cause?.code === 'string' && /^[0-9A-Z]{5}$/.test(cause.code) ? cause.code : undefined,
+    });
+    return NextResponse.json({ error: 'kol_analytics_temporarily_unavailable', stage }, { status: 503, headers: noStore });
+  }
 }
 
 export async function POST(req: NextRequest) {

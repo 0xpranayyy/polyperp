@@ -18,6 +18,15 @@ function volumeLabel(value: string | number) {
   return amount === 0 ? '$0' : `$${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 }).format(amount)}`;
 }
 
+/** `feeTier` is an index into the current venue schedule. Invalid values must
+ * not be clamped to the highest tier, which can falsely imply enormous volume. */
+export function currentFeeTierIndex(feeTier: number | undefined, tierCount: number): number {
+  return typeof feeTier === 'number' && Number.isInteger(feeTier)
+    && feeTier >= 0 && feeTier < tierCount
+    ? feeTier
+    : -1;
+}
+
 export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
   const [schedule, setSchedule] = useState<PerpsFeeScheduleEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,9 +49,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
 
   const perpsSchedule = schedule?.find((entry) => entry.tiers.length > 0);
   const tiers = perpsSchedule?.tiers ?? [];
-  const currentIndex = typeof feeTier === 'number' && Number.isInteger(feeTier)
-    ? Math.min(Math.max(feeTier, 0), tiers.length - 1)
-    : -1;
+  const currentIndex = currentFeeTierIndex(feeTier, tiers.length);
   const current = currentIndex >= 0 ? tiers[currentIndex] : null;
 
   return (
@@ -55,7 +62,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
         <div className="flex items-center gap-3">
           {current && (
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Your current tier</p>
+              <p className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Current fee schedule</p>
               <p className="mt-1 font-data text-sm font-medium tabular-nums">
                 {volumeLabel(current.minVolume30d)} tier
               </p>
@@ -113,7 +120,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
             </table>
           </div>
           <p className="border-t border-border px-4 py-3 text-[11px] leading-relaxed text-text-dim sm:px-5">
-            Rates and your tier come from Polymarket. A negative maker rate is a maker rebate, not a taker rebate. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> applies to qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
+            Rates and the applicable fee schedule come from Polymarket. Some accounts created during the Perps beta may temporarily receive top-tier rates regardless of trailing 30-day volume, so the highlighted schedule is not proof that this account reached its volume threshold. Polymarket recalculates volume tiers daily in UTC. A negative maker rate is a maker rebate, not a taker rebate. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> applies to qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
           </p>
         </>
       )}

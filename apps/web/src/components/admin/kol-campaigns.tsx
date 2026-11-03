@@ -28,7 +28,7 @@ type UserActivity = { available: boolean; receiptMetrics: { available: boolean; 
 
 const blank = { creatorId: '', creatorName: '', creatorSlug: '', campaignName: '', platform: 'x', linkCode: '', linkLabel: 'Main link', destinationPath: '/markets' };
 const slug = (s: string) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
-const errors: Record<string, string> = { slug_or_code_in_use: 'That KOL URL or code is already taken.', attribution_unavailable: 'Attribution signing is not configured on the server.', forbidden: 'This action needs an operator wallet.', invalid_destination: 'Use a PerpsX path such as /markets or /trade/6.', invalid_date_range: 'End time must be after start time.', reason_required: 'Enter an audit reason of at least five characters.', invalid_batch_size: 'Choose between 1 and 1,000 codes.', invalid_expiry: 'Expiry must be in the future and within 90 days.', link_code_immutable: 'Referral codes cannot be reassigned. Create a new link instead.' };
+const errors: Record<string, string> = { slug_or_code_in_use: 'That KOL URL or code is already taken.', attribution_unavailable: 'Attribution signing is not configured on the server.', forbidden: 'This action needs an operator wallet.', invalid_destination: 'Use a PerpsX path such as /markets or /trade/6.', invalid_date_range: 'End time must be after start time.', reason_required: 'Enter an audit reason of at least five characters.', invalid_batch_size: 'Choose between 1 and 1,000 codes.', invalid_expiry: 'Expiry must be in the future and within 90 days.', link_code_immutable: 'Referral codes cannot be reassigned. Create a new link instead.', kol_analytics_temporarily_unavailable: 'KOL analytics are temporarily unavailable. Retry in a moment.' };
 
 async function request(path: string, method = 'GET', body?: Record<string, unknown>) {
   const res = await fetch(path, { method, cache: 'no-store', credentials: 'same-origin', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -47,15 +47,25 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
   const [editing, setEditing] = useState<CampaignRow | null>(null);
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const q = new URLSearchParams({ page: String(page), pageSize: '25', period, q: query });
       const next = await request(`/api/admin/kol-campaigns?${q}`) as Data;
       setData(next);
+      setLoadError(null);
       setEditing((current) => current ? next.campaigns.find((row) => row.id === current.id) ?? null : null);
       return next;
-    } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not load KOL campaigns', 'error'); return null; }
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Could not load KOL campaigns';
+      setLoadError(message);
+      pushToast(message, 'error');
+      return null;
+    } finally { setLoading(false); }
   }, [page, period, query]);
   useEffect(() => { if (role === 'operator') void load(); }, [load, role]);
 
@@ -81,7 +91,9 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
   };
 
   if (role !== 'operator') return <Card><p className="text-sm text-text-muted">KOL campaign and referred-user analytics are limited to operator accounts.</p></Card>;
-  if (!data) return <Skeleton className="h-64 w-full" />;
+  if (!data && loading) return <Skeleton className="h-64 w-full" />;
+  if (!data && loadError) return <div role="alert"><Card className="space-y-3"><p className="text-sm text-text-muted">{loadError}</p><Button size="sm" variant="ghost" onClick={() => void load()}>Retry</Button></Card></div>;
+  if (!data) return <Card><p className="text-sm text-text-muted">KOL analytics are unavailable.</p></Card>;
   if (!data.available) return <Card><p className="text-sm text-text-muted">KOL attribution needs the database.</p></Card>;
   const operator = role === 'operator';
   const campaignRows = data.campaigns;
