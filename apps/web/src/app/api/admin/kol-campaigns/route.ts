@@ -32,13 +32,31 @@ export async function GET(req: NextRequest) {
   let analytics: Awaited<ReturnType<typeof builderAnalytics>> | null = null;
   let mappingHealth: Awaited<ReturnType<typeof kolReceiptMappingHealth>> = { available: false, syncedAt: null, receiptCoverageFrom: null, reason: 'Dedicated builder analytics read access is not configured.' };
   try { receiptDb = await builderAnalyticsReadDb(); analytics = await builderAnalytics(receiptDb, '7d', Date.now(), feeActive); mappingHealth = await kolReceiptMappingHealth(receiptDb); } catch { /* Keep funnel metrics available when receipt storage is unavailable. */ }
-  const receiptMetricsAvailable = Boolean(analytics?.receiptMetricsAvailable && mappingHealth.available);
+  let receiptMetricsAvailable = Boolean(analytics?.receiptMetricsAvailable && mappingHealth.available);
   stage = 'kol_queries';
-  const [campaigns, kolOverview, creators] = await Promise.all([
-    listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable }, receiptDb),
-    listKolCreatorAnalytics(db, period, receiptMetricsAvailable, Date.now(), receiptDb),
+  let receiptMetricsFailureReason: string | null = null;
+  const loadDashboard = (withReceipts: boolean) => Promise.all([
+    listKolCampaigns(db, { page, pageSize, search, period, receiptMetricsAvailable: withReceipts }, receiptDb),
+    listKolCreatorAnalytics(db, period, withReceipts, Date.now(), receiptDb),
     listKolCreators(db),
   ]);
+  let dashboard: Awaited<ReturnType<typeof loadDashboard>>;
+  try {
+    dashboard = await loadDashboard(receiptMetricsAvailable);
+  } catch (error) {
+    if (!receiptMetricsAvailable) throw error;
+    // Receipt enrichment is optional. A cross-database permission/schema issue
+    // must not take the KOL campaign and code-management dashboard offline.
+    const cause = error as { name?: unknown; code?: unknown };
+    console.error('[admin kol receipt enrichment]', {
+      errorName: typeof cause?.name === 'string' ? cause.name : 'UnknownError',
+      sqlState: typeof cause?.code === 'string' && /^[0-9A-Z]{5}$/.test(cause.code) ? cause.code : undefined,
+    });
+    receiptMetricsFailureReason = 'Verified builder receipt enrichment is unavailable; campaign and referral analytics remain available.';
+    receiptMetricsAvailable = false;
+    dashboard = await loadDashboard(false);
+  }
+  const [campaigns, kolOverview, creators] = dashboard;
   const reportingWindow = campaigns.window;
   const metricCatalog = {
     clickRequests: { definition: 'Redirect requests recorded per UTC day; repeat visits and bots can be included.', source: 'kol_link_click_daily', verificationStatus: 'request_count_not_unique_people', window: reportingWindow, freshness: { asOf: new Date().toISOString(), status: 'database_query' } },
@@ -55,7 +73,7 @@ export async function GET(req: NextRequest) {
   };
   return NextResponse.json({ available: true, trackingReady: kolAttributionReady(), metricCatalog,
     receiptMetrics: { available: receiptMetricsAvailable, syncedAt: mappingHealth.syncedAt, coverageFrom: mappingHealth.receiptCoverageFrom,
-      reason: receiptMetricsAvailable ? null : analytics?.receiptUnavailableReason ?? mappingHealth.reason },
+      reason: receiptMetricsAvailable ? null : receiptMetricsFailureReason ?? analytics?.receiptUnavailableReason ?? mappingHealth.reason },
     ...campaigns, kolOverview, creators }, { headers: noStore });
   } catch (error) {
     const cause = error as { name?: unknown; code?: unknown };

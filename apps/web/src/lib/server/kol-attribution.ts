@@ -38,14 +38,24 @@ export function kolUtcWindow(period: KolPeriod, now = Date.now()) {
 
 export async function kolReceiptMappingHealth(db: Pick<Db, 'query'>, now = Date.now()) {
   try {
-    const [state] = await db.query<{ kol_mapping_synced_at: string | null; kol_mapping_error: string | null; receipt_coverage_start: string | null }>(
-      'select kol_mapping_synced_at, kol_mapping_error, receipt_coverage_start from perps_builder_ingestion_state where singleton = true',
+    const [state] = await db.query<{ kol_mapping_synced_at: string | null; kol_mapping_error: string | null; receipt_coverage_start: string | null; can_read_mapping: boolean; can_read_earnings: boolean }>(
+      `select kol_mapping_synced_at, kol_mapping_error, receipt_coverage_start,
+              coalesce(has_table_privilege(current_user, to_regclass('public.kol_builder_attribution_fingerprints'), 'select'), false) as can_read_mapping,
+              coalesce(has_table_privilege(current_user, to_regclass('public.perps_builder_earnings'), 'select'), false) as can_read_earnings
+         from perps_builder_ingestion_state where singleton = true`,
     );
     const syncedAt = state?.kol_mapping_synced_at ? new Date(state.kol_mapping_synced_at).getTime() : Number.NaN;
     const fresh = Number.isFinite(syncedAt) && now >= syncedAt && now - syncedAt <= 10 * 60_000;
-    return { available: fresh && !state?.kol_mapping_error, syncedAt: Number.isFinite(syncedAt) ? new Date(syncedAt).toISOString() : null,
+    const canReadReceiptTables = state?.can_read_mapping === true && state?.can_read_earnings === true;
+    return { available: Boolean(state) && fresh && !state?.kol_mapping_error && canReadReceiptTables, syncedAt: Number.isFinite(syncedAt) ? new Date(syncedAt).toISOString() : null,
       receiptCoverageFrom: state?.receipt_coverage_start ? new Date(state.receipt_coverage_start).toISOString() : null,
-      reason: state?.kol_mapping_error ? 'The worker could not synchronize KOL-to-receipt fingerprints.' : fresh ? null : 'The worker has not recently synchronized KOL-to-receipt fingerprints.' };
+      reason: state?.kol_mapping_error
+        ? 'The worker could not synchronize KOL-to-receipt fingerprints.'
+        : !state
+          ? 'Builder ingestion health is unavailable; verified receipt metrics are unavailable.'
+          : !canReadReceiptTables
+            ? 'The builder analytics read role cannot read the tables required for KOL receipt matching; verified receipt metrics are unavailable.'
+            : fresh ? null : 'The worker has not recently synchronized KOL-to-receipt fingerprints.' };
   } catch {
     return { available: false, syncedAt: null, receiptCoverageFrom: null, reason: 'KOL receipt matching has not been migrated or synchronized.' };
   }
