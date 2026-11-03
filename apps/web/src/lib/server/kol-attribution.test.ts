@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from './rewards/db';
-import { attributeKolSignup, createKolCampaign, createKolLink, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
+import { attributeKolSignup, createKolCampaign, createKolLink, kolReceiptMappingHealth, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
 import { builderTraderFingerprint } from './builder-trader-fingerprint';
 import { createKolInviteBatch, ensureBetaUser, redeemBetaCode } from './beta/service';
 
@@ -69,6 +69,30 @@ describe('KOL campaign reporting', () => {
       fromDay: '2026-10-24', throughDay: '2026-10-30', timezone: 'UTC', includesCurrentPartialDay: true,
     });
     expect(kolUtcWindow('all', Date.parse('2026-10-30T12:34:56.000Z')).from).toBeNull();
+  });
+
+  it('only enables receipt matching when health is fresh and the read role can select both receipt tables', async () => {
+    const syncedAt = '2026-11-03T10:00:00.000Z';
+    const health = await kolReceiptMappingHealth({ query: async <T,>() => [{
+      kol_mapping_synced_at: syncedAt,
+      kol_mapping_error: null,
+      receipt_coverage_start: '2026-08-01T00:00:00.000Z',
+      can_read_mapping: false,
+      can_read_earnings: true,
+    } as T] }, Date.parse(syncedAt) + 1_000);
+
+    expect(health).toMatchObject({
+      available: false,
+      reason: 'The builder analytics read role cannot read the tables required for KOL receipt matching; verified receipt metrics are unavailable.',
+    });
+  });
+
+  it('does not advertise receipt metrics when no worker health row exists', async () => {
+    const health = await kolReceiptMappingHealth({ query: async <T,>() => [] as T[] });
+    expect(health).toMatchObject({
+      available: false,
+      reason: 'Builder ingestion health is unavailable; verified receipt metrics are unavailable.',
+    });
   });
 
   it('records first touch only while link, campaign, and creator are active; codes cannot be reassigned', async () => {
