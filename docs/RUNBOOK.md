@@ -215,3 +215,10 @@ Mode badalne se pehle login, invite redemption, expired/disabled/exhausted codes
 Operators manage editorial content at `/studio`; public articles are served at `/blog`. Blog records and append-only change snapshots use the existing Neon database through additive schema migration 15. Drafts and scheduled content are excluded from public pages and the sitemap until their UTC publication time. Do not delete blog history rows or manually publish by direct SQL.
 
 Article images require the optional dedicated R2 media configuration documented in `PRODUCTION-ENV.md`. If uploads report media not configured, text publishing remains available; configure the separate bucket and scoped token before enabling uploads. Do not reuse backup bucket settings. The app server proxies uploads after operator authorization, validates MIME signature, and enforces a 4 MB limit.
+
+
+## Affiliate intelligence (disabled by default)
+
+See [the implementation, source-boundary and rollout report](AFFILIATES.md) before enabling this subsystem. Its schema is explicitly applied with `npm run affiliates -- migrate` and is excluded from automatic Rewards migrations. Trading does not depend on the affiliate worker. Rollback disables the flags/stops the worker while retaining audit/ledger records.
+
+For a production-environment build before switching traffic, run `npm run deploy:production -- --skip-domain`. This retains all source/preflight checks and leaves existing aliases in place. Inspect and smoke the staged READY URL, then use `vercel promote <exact-staged-url> --yes` only after release acceptance.

@@ -16,6 +16,7 @@ const ActivityOverview = dynamic(() => import('@/components/admin/overview').the
 const UsersPanel = dynamic(() => import('@/components/admin/users').then((m) => m.UsersPanel));
 const DataPanel = dynamic(() => import('@/components/admin/data').then((m) => m.DataPanel));
 const CampaignsPanel = dynamic(() => import('@/components/admin/campaigns').then((m) => m.CampaignsPanel));
+const AffiliateDashboard = dynamic(() => import('@/components/affiliates/dashboard').then((m) => m.AffiliateDashboard));
 const KolCampaignsPanel = dynamic(() => import('@/components/admin/kol-campaigns').then((m) => m.KolCampaignsPanel));
 const StatusPanel = dynamic(() => import('@/components/admin/status').then((m) => m.StatusPanel));
 const AnnouncementsPanel = dynamic(() => import('@/components/admin/announcements').then((m) => m.AnnouncementsPanel));
@@ -51,7 +52,7 @@ interface SentryData {
 
 const TABS = [
   { id: 'overview', label: 'Overview' }, { id: 'users', label: 'Users' }, { id: 'campaigns', label: 'Email campaigns' }, { id: 'kols', label: 'KOLs' }, { id: 'markets', label: 'Markets' },
-  { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
+  { id: 'affiliates', label: 'Affiliates' }, { id: 'rewards', label: 'Rewards' }, { id: 'system', label: 'System' }, { id: 'status', label: 'Status page' }, { id: 'data', label: 'Data & backups' },
   { id: 'attribution', label: 'Attribution' }, { id: 'announcements', label: 'Announcements' }, { id: 'beta', label: 'Beta access' }, { id: 'controls', label: 'Controls' }, { id: 'audit', label: 'Audit log' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -361,7 +362,7 @@ function AdminPageContent() {
           </div>
 
           <div className="-mx-4 overflow-x-auto px-4 scrollbar-none">
-            <Tabs label="Dashboard section" tabs={TABS.filter((t) => data.role === 'operator' || (t.id !== 'users' && t.id !== 'announcements')).map((t) => ({ id: t.id, label: t.label }))} active={tab === 'users' && data.role !== 'operator' || tab === 'announcements' && data.role !== 'operator' ? 'overview' : tab} onChange={(id) => setTab(id as TabId)} />
+            <Tabs label="Dashboard section" tabs={TABS.filter((t) => (t.id !== 'affiliates' || process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true') && (data.role === 'operator' || (t.id !== 'users' && t.id !== 'announcements'))).map((t) => ({ id: t.id, label: t.label }))} active={tab === 'users' && data.role !== 'operator' || tab === 'announcements' && data.role !== 'operator' ? 'overview' : tab} onChange={(id) => setTab(id as TabId)} />
           </div>
 
           {tab === 'overview' && (
@@ -438,6 +439,8 @@ function AdminPageContent() {
           {tab === 'data' && <AdminErrorBoundary><DataPanel /></AdminErrorBoundary>}
 
           {tab === 'campaigns' && <AdminErrorBoundary><CampaignsPanel role={data.role} /></AdminErrorBoundary>}
+
+          {tab === 'affiliates' && <AdminErrorBoundary><AffiliateDashboard admin operator={data.role === 'operator'} /></AdminErrorBoundary>}
 
           {tab === 'kols' && <AdminErrorBoundary><KolCampaignsPanel role={data.role} /></AdminErrorBoundary>}
 

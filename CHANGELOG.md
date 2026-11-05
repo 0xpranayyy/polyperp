@@ -230,3 +230,14 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - 2026-10-26: Fixed the mobile session indicator getting stuck at “Checking session…” after the wallet signer client timed out. The header now exposes a wallet retry action. Focused tests (19), web typecheck, and diff check passed; live wallet-browser recovery remains to be verified.
 - 2026-10-26: Fixed the trading approval prompt appearing before saved-session restoration completes. Refresh now waits for Privy wallet readiness and resumes valid encrypted Perps credentials without a new signature; near-expiry and venue-rejected credentials are cleared safely. Added focused refresh, expiry, 401, and account-switch regression tests.
 - 2026-10-18: Fixed KOL campaign reporting query parameter bindings and added a regression test. Full tests, typecheck, lint, production build, and read-only Polymarket market-data smoke check pass; merged to `master` as `326a3bd`. Vercel deployment is blocked by an overdue team balance; the public URL remains disabled and migration v8 has not run there.
+
+## 2026-11-05 — Unreleased affiliate intelligence
+
+- Added disabled-by-default partner/admin workspaces, verified first-touch referrals, separate acquisition observations, wallet ownership challenges, source-backed activity reporting, performance targets, an independent receipt worker and auditable commission/payout records. Financial history and payment records require trusted source evidence; production rollout remains gated on build, source coverage and operational acceptance. No production deployment or migration was performed.
+
+- Local verification: 587 tests passed across web/shared/backup, plus final focused accounting/API/restore checks; typecheck/lint/diff check passed. Optimized build remains blocked by workstation disk exhaustion, and live source/payment coverage and authenticated browser acceptance remain unverified.
+
+
+## 2026-11-05 — Production-aligned affiliate release candidate
+
+- Integrated the gated affiliate implementation onto the latest Production source, preserving current trading/funding/fee fixes and SDK versions. Both affiliate flags remain off; this release does not run affiliate migrations, start tracking workers or enable payouts. All 663 combined tests, repository typecheck and lint pass. Added guarded staging of a Production build before alias promotion.

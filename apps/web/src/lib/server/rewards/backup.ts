@@ -1,4 +1,5 @@
 import type { Db } from './db';
+import { migrateAffiliates } from '../affiliates/schema';
 import { MIGRATIONS, runMigrations } from './migrations';
 import { checkRewardsIntegrity, type IntegrityReport } from './integrity';
 
@@ -36,6 +37,7 @@ export interface BackupManifest {
   format: 1;
   createdAt: string;
   schemaVersion: number;
+  affiliateSchemaVersion?: number;
   tables: Record<string, ManifestTable>;
   integrity: { ok: boolean; issues: string[]; accounts: number; ledgerRows: number; ledgerPoints: number };
 }
@@ -129,11 +131,16 @@ export async function createBackup(db: Db, store: BackupStore, now = Date.now(),
       }
       tables[table] = entry;
     }
+    const affiliateVersion = tables.affiliate_schema
+      ? (await tx.query<{v:number}>('select max(version)::int as v from affiliate_schema'))[0]?.v
+      : undefined;
+    if (tables.affiliate_schema && affiliateVersion !== 1) throw new Error('unsupported affiliate backup schema');
     const report: IntegrityReport = await checkRewardsIntegrity(tx, now);
     const manifest: BackupManifest = {
       format: 1,
       createdAt,
       schemaVersion: v.v,
+      ...(affiliateVersion ? { affiliateSchemaVersion: affiliateVersion } : {}),
       tables,
       integrity: { ok: report.ok, issues: report.issues.map((i) => `${i.check}: ${i.count}`), accounts: report.accounts, ledgerRows: report.ledgerRows, ledgerPoints: report.ledgerPoints },
     };
@@ -180,6 +187,16 @@ export async function restoreBackup(db: Db, store: BackupStore, manifestKey: str
   await runMigrations(db, MIGRATIONS.filter((m) => m.version <= manifest.schemaVersion));
   const [existing] = await db.query<{ n: number }>('select count(*)::int as n from rewards_accounts');
   if (existing.n > 0) throw new Error('target database is not empty; restore only into a new, empty database');
+
+  if (manifest.tables.affiliate_schema) {
+    if (manifest.affiliateSchemaVersion !== 1 || manifest.schemaVersion < 14) throw new Error('unsupported affiliate restore schema');
+    const existingAffiliateTables = (await publicTables(db)).filter(t => t.startsWith('affiliate_') && t !== 'affiliate_schema');
+    for (const table of existingAffiliateTables) {
+      const rows = await db.query(`select 1 from public.${ident(table)} limit 1`);
+      if (rows.length) throw new Error('target affiliate database is not empty; restore only into a new, empty database');
+    }
+    await migrateAffiliates(db);
+  }
 
   await db.tx(async (tx) => {
     const tables = Object.keys(manifest.tables);

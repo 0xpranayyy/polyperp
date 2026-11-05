@@ -1,6 +1,8 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { Db } from './db';
 
+let nextSavepoint = 0;
+
 type Queryable = Pick<PGlite, 'query' | 'exec'>;
 
 /** Points are numeric(20,2); read them as numbers, the same as the postgres.js pool. */
@@ -14,7 +16,19 @@ export function wrapPglite(pg: PGlite, inner: Queryable = pg, inTx = false): Db 
       await inner.exec(text);
     },
     tx: async <T,>(fn: (db: Db) => Promise<T>) =>
-      inTx ? fn(db) : pg.transaction((t) => fn(wrapPglite(pg, t as unknown as Queryable, true))),
+      inTx ? (async () => {
+        const name = `rewards_nested_${++nextSavepoint}`;
+        await inner.exec(`SAVEPOINT ${name}`);
+        try {
+          const result = await fn(db);
+          await inner.exec(`RELEASE SAVEPOINT ${name}`);
+          return result;
+        } catch (error) {
+          await inner.exec(`ROLLBACK TO SAVEPOINT ${name}`);
+          await inner.exec(`RELEASE SAVEPOINT ${name}`);
+          throw error;
+        }
+      })() : pg.transaction((t) => fn(wrapPglite(pg, t as unknown as Queryable, true))),
   };
   return db;
 }

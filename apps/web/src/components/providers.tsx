@@ -14,6 +14,7 @@ import { AnalyticsMount } from '@/components/analytics';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
 import { LiquidationWatcher } from '@/components/liquidation-watcher';
+import { AffiliateSync } from '@/components/affiliate-sync';
 import { RewardsSync } from '@/components/rewards-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { PageViewTracker } from '@/components/page-view-tracker';
@@ -63,6 +64,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         <BuilderFeePrompt />
         <PriceAlertWatcher />
         <CloudSyncRunner />
+        <AffiliateSync />
         <OpsBanner />
         <AnalyticsMount />
         <PageViewTracker />

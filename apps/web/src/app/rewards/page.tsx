@@ -116,6 +116,7 @@ export default function RewardsPage() {
         <>
           <h1 className="sr-only">Rewards</h1>
           <RewardsHero profile={profile} />
+          {process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <Link href="/affiliates" className="inline-flex text-sm text-accent underline underline-offset-4">Open affiliate workspace</Link>}
           <RewardsStatsStrip profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <QuestsCard profile={profile} />
