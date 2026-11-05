@@ -18,16 +18,7 @@ function volumeLabel(value: string | number) {
   return amount === 0 ? '$0' : `$${new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 0 }).format(amount)}`;
 }
 
-/** `feeTier` is an index into the current venue schedule. Invalid values must
- * not be clamped to the highest tier, which can falsely imply enormous volume. */
-export function currentFeeTierIndex(feeTier: number | undefined, tierCount: number): number {
-  return typeof feeTier === 'number' && Number.isInteger(feeTier)
-    && feeTier >= 0 && feeTier < tierCount
-    ? feeTier
-    : -1;
-}
-
-export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
+export function PolymarketFeeTiers() {
   const [schedule, setSchedule] = useState<PerpsFeeScheduleEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -49,23 +40,14 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
 
   const perpsSchedule = schedule?.find((entry) => entry.tiers.length > 0);
   const tiers = perpsSchedule?.tiers ?? [];
-  const currentIndex = currentFeeTierIndex(feeTier, tiers.length);
-  const current = currentIndex >= 0 ? tiers[currentIndex] : null;
-
   return (
     <Card padding={false} className="mb-8 overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-5">
         <div>
-          <p className="text-sm font-semibold">Polymarket Perps fee tiers</p>
-          <p className="mt-1 text-xs text-text-muted">Live Perps exchange rates · trailing 30-day volume thresholds</p>
+          <p className="text-sm font-semibold">Polymarket Perps fee schedule</p>
+          <p className="mt-1 text-xs text-text-muted">Polymarket exchange rates · published 30-day volume thresholds</p>
         </div>
         <div className="flex items-center gap-3">
-          {current && (
-            <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Account rate schedule</p>
-              <p className="mt-1 font-data text-sm font-medium tabular-nums">Applied rates</p>
-            </div>
-          )}
           <button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh fee schedule"
             className="focus-ring rounded-lg border border-border p-2 text-text-muted transition-colors hover:text-white disabled:opacity-50">
             <RefreshCw aria-hidden="true" size={14} className={loading ? 'animate-spin' : ''} />
@@ -96,14 +78,10 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
               <tbody className="divide-y divide-border">
                 {tiers.map((tier, index) => {
                   const makerRate = Number(tier.makerFeeRate);
-                  const isCurrent = index === currentIndex;
                   return (
-                    <tr key={`${tier.minVolume30d}-${index}`} className={isCurrent ? 'bg-lime/[0.055]' : ''}>
+                    <tr key={`${tier.minVolume30d}-${index}`}>
                       <th scope="row" className="px-4 py-3 font-data font-medium tabular-nums sm:px-5">
-                        <span className="inline-flex items-center gap-2">
-                          {volumeLabel(tier.minVolume30d)}+
-                          {isCurrent && <span className="rounded-full border border-lime/25 px-2 py-0.5 font-sans text-[10px] font-medium text-lime">Applied rates</span>}
-                        </span>
+                        {volumeLabel(tier.minVolume30d)}+
                       </th>
                       <td className="px-4 py-3 text-right font-data tabular-nums">{ratePercent(tier.takerFeeRate)}</td>
                       <td className="px-4 py-3 text-right font-data tabular-nums sm:px-5">
@@ -118,7 +96,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
             </table>
           </div>
           <p className="border-t border-border px-4 py-3 text-[11px] leading-relaxed text-text-dim sm:px-5">
-            The rates and thresholds come from Polymarket. “Applied rates” marks the schedule index reported for this account; it does not mean the account reached that schedule’s 30-day volume threshold. Polymarket may apply a different schedule to some beta accounts. Volume tiers are recalculated daily in UTC. A negative maker rate is a maker rebate, not a taker fee. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> applies to qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
+            This is Polymarket’s published Perps fee schedule. The volume thresholds describe schedule bands; this table does not report this account’s verified Perps volume or earned tier. Polymarket may apply a different schedule to some beta accounts. Volume tiers are recalculated daily in UTC. A negative maker rate is a maker rebate, not a taker fee. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> is for qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
           </p>
         </>
       )}

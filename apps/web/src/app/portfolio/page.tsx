@@ -108,7 +108,7 @@ export default function PortfolioPage() {
           />
         </div>
 
-        <PolymarketFeeTiers feeTier={wallet?.feeTier} />
+        <PolymarketFeeTiers />
 
         {stats && (
           <Card padding={false} className="mb-8">
