@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { PerpsFeeScheduleEntry } from '@polymarket/client';
-import { Check, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Card } from '@/components/ui';
 
@@ -62,10 +62,8 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
         <div className="flex items-center gap-3">
           {current && (
             <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Current fee schedule</p>
-              <p className="mt-1 font-data text-sm font-medium tabular-nums">
-                {volumeLabel(current.minVolume30d)} tier
-              </p>
+              <p className="text-[10px] uppercase tracking-[0.12em] text-text-dim">Account rate schedule</p>
+              <p className="mt-1 font-data text-sm font-medium tabular-nums">Applied rates</p>
             </div>
           )}
           <button type="button" onClick={() => void load()} disabled={loading} aria-label="Refresh fee schedule"
@@ -90,7 +88,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
             <table className="data-table w-full min-w-[480px] text-left text-xs">
               <thead className="text-text-dim">
                 <tr className="border-b border-border">
-                  <th scope="col" className="px-4 py-3 font-medium sm:px-5">30-day volume</th>
+                  <th scope="col" className="px-4 py-3 font-medium sm:px-5">30-day volume threshold</th>
                   <th scope="col" className="px-4 py-3 text-right font-medium">Taker fee</th>
                   <th scope="col" className="px-4 py-3 text-right font-medium sm:px-5">Maker fee</th>
                 </tr>
@@ -103,8 +101,8 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
                     <tr key={`${tier.minVolume30d}-${index}`} className={isCurrent ? 'bg-lime/[0.055]' : ''}>
                       <th scope="row" className="px-4 py-3 font-data font-medium tabular-nums sm:px-5">
                         <span className="inline-flex items-center gap-2">
-                          {isCurrent && <Check aria-label="Current account tier" size={13} className="text-lime" />}
                           {volumeLabel(tier.minVolume30d)}+
+                          {isCurrent && <span className="rounded-full border border-lime/25 px-2 py-0.5 font-sans text-[10px] font-medium text-lime">Applied rates</span>}
                         </span>
                       </th>
                       <td className="px-4 py-3 text-right font-data tabular-nums">{ratePercent(tier.takerFeeRate)}</td>
@@ -120,7 +118,7 @@ export function PolymarketFeeTiers({ feeTier }: { feeTier?: number }) {
             </table>
           </div>
           <p className="border-t border-border px-4 py-3 text-[11px] leading-relaxed text-text-dim sm:px-5">
-            Rates and the applicable fee schedule come from Polymarket. Some accounts created during the Perps beta may temporarily receive top-tier rates regardless of trailing 30-day volume, so the highlighted schedule is not proof that this account reached its volume threshold. Polymarket recalculates volume tiers daily in UTC. A negative maker rate is a maker rebate, not a taker rebate. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> applies to qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
+            The rates and thresholds come from Polymarket. “Applied rates” marks the schedule index reported for this account; it does not mean the account reached that schedule’s 30-day volume threshold. Polymarket may apply a different schedule to some beta accounts. Volume tiers are recalculated daily in UTC. A negative maker rate is a maker rebate, not a taker fee. PerpsX adds no platform trading fee. The Polymarket <a className="text-text-muted underline underline-offset-2 hover:text-white" href="https://docs.polymarket.com/programs/taker-rebates" target="_blank" rel="noreferrer">Taker Rebate Program</a> applies to qualifying outcome-market trades and is separate from Perps fees; its eligibility and payouts are not shown here.
           </p>
         </>
       )}
