@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 
 const checkOnly = process.argv.includes('--check-only');
+const skipDomain = process.argv.includes('--skip-domain');
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options });
@@ -69,6 +70,6 @@ try {
 console.log(`Production source check passed: clean, pushed ${upstream} ${head.slice(0, 12)} contains current master ${remoteMaster.slice(0, 12)} and READY Production ${deployedSha.slice(0, 12)}.`);
 if (checkOnly) process.exit(0);
 
-const deploy = spawnSync('vercel', ['deploy', '--prod', '--yes'], { stdio: 'inherit' });
+const deploy = spawnSync('vercel', ['deploy', '--prod', '--yes', ...(skipDomain ? ['--skip-domain'] : [])], { stdio: 'inherit' });
 if (deploy.error) refuse(`could not start Vercel deploy: ${deploy.error.message}`);
 process.exit(deploy.status ?? 1);

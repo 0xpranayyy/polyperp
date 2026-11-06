@@ -10,6 +10,7 @@ import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { inviteCodeFromInput } from '@/lib/invite-code-input';
 import { hasCompletedFirstRun } from '@/lib/first-run-onboarding';
 import { useAccountRecovery } from '@/hooks/use-account-recovery';
+import { PartnerReferralCode } from '@/components/affiliates/referral-code';
 import { useStore } from '@/lib/store';
 
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
@@ -198,6 +199,7 @@ export default function InvitePage() {
 
             <div className="min-h-[112px]">
               {state === 'signed_out' && <Button className="w-full justify-center" onClick={() => login()}>Connect wallet <ArrowUpRight size={15} aria-hidden="true" /></Button>}
+              {state === 'signed_out' && process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <PartnerReferralCode />}
               {state === 'loading' && (
                 <div role="status" className="flex min-h-[112px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4">
                   <LoaderCircle className="animate-spin text-brand" size={17} aria-hidden="true" />

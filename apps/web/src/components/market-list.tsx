@@ -21,9 +21,10 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'equity', label: 'Stocks' },
   { id: 'index', label: 'Indices' },
   { id: 'commodity', label: 'Commodities' },
+  { id: 'other', label: 'Other' },
 ];
 
-const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity' };
+const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity', other: 'Other' };
 
 const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className?: string }[] = [
   { key: 'symbol', label: 'Market', align: 'left' },
@@ -114,48 +115,60 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
 
   return (
     <div>
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="-mx-4 overflow-x-auto px-4 scrollbar-none lg:mx-0 lg:px-0">
-          <Tabs
-            label="Market category"
-            active={category}
-            onChange={(id) => setCategory(id as Category)}
-            tabs={CATEGORIES.map((c) => ({ id: c.id, label: `${c.label}${counts[c.id] != null && !loading ? ` · ${counts[c.id] ?? 0}` : ''}` }))}
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-expanded={screenOpen} aria-controls="market-screener" onClick={() => setScreenOpen((o) => !o)}
-            className={clsx('flex h-10 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm transition-colors focus-ring',
-              screenActive ? 'border-brand/40 bg-brand/[0.08] text-white' : 'border-white/[0.09] bg-white/[0.03] text-text-muted hover:text-white')}>
-            <SlidersHorizontal aria-hidden="true" size={14} />Screener{screenActive && <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-label="active" />}
-          </button>
-          <label className="relative flex-1 lg:w-64 lg:flex-none">
-            <span className="sr-only">Search markets</span>
-            <Search aria-hidden="true" size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search markets"
-              className="h-10 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] pl-9 pr-3 text-sm text-white placeholder:text-text-dim transition-[border-color,box-shadow] focus:border-brand/50 focus:shadow-[0_0_0_4px_rgba(201,255,51,0.08)] focus:outline-none"
+      <div className="surface-card mb-3 rounded-2xl border border-white/[0.07] p-3 sm:p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="-mx-3 overflow-x-auto px-3 scrollbar-none sm:-mx-4 sm:px-4 lg:mx-0 lg:px-0">
+            <Tabs
+              label="Market category"
+              active={category}
+              onChange={(id) => setCategory(id as Category)}
+              tabs={CATEGORIES.map((c) => ({ id: c.id, label: `${c.label}${counts[c.id] != null && !loading ? ` · ${counts[c.id] ?? 0}` : ''}` }))}
             />
-          </label>
-          {/* Mobile has no column headers, so sorting lives in a select. */}
-          <label className="lg:hidden">
-            <span className="sr-only">Sort markets</span>
-            <select
-              value={`${sort.key}:${sort.dir}`}
-              onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort({ key: key as SortKey, dir: dir as 'asc' | 'desc' }); }}
-              className="h-10 rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] px-3 text-sm text-white focus:border-brand/50 focus:outline-none"
-            >
-              <option value="volume:desc">Volume</option>
-              <option value="change:desc">Top gainers</option>
-              <option value="change:asc">Top losers</option>
-              <option value="oi:desc">Open interest</option>
-              <option value="funding:desc">Funding</option>
-              <option value="symbol:asc">Name</option>
-            </select>
-          </label>
+          </div>
+          <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 lg:flex lg:items-center">
+            <button type="button" aria-expanded={screenOpen} aria-controls="market-screener" onClick={() => setScreenOpen((o) => !o)}
+              className={clsx('flex h-10 shrink-0 items-center gap-2 rounded-[var(--radius-control)] border px-3 text-sm transition-colors focus-ring',
+                screenActive ? 'border-brand/40 bg-brand/[0.08] text-white' : 'border-white/[0.09] bg-white/[0.03] text-text-muted hover:text-white')}>
+              <SlidersHorizontal aria-hidden="true" size={14} />Screener{screenActive && <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-label="active" />}
+            </button>
+            {/* Mobile has no column headers, so sorting lives beside the screener. */}
+            <label className="col-start-2 row-start-1 lg:hidden">
+              <span className="sr-only">Sort markets</span>
+              <select
+                value={`${sort.key}:${sort.dir}`}
+                onChange={(e) => { const [key, dir] = e.target.value.split(':'); setSort({ key: key as SortKey, dir: dir as 'asc' | 'desc' }); }}
+                className="h-10 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] px-3 text-sm text-white focus:border-brand/50 focus:outline-none"
+              >
+                <option value="volume:desc">Volume</option>
+                <option value="change:desc">Top gainers</option>
+                <option value="change:asc">Top losers</option>
+                <option value="oi:desc">Open interest</option>
+                <option value="funding:desc">Funding</option>
+                <option value="symbol:asc">Name</option>
+              </select>
+            </label>
+            <label className="relative col-span-2 min-w-0 lg:col-span-1 lg:w-64 lg:flex-none">
+              <span className="sr-only">Search markets</span>
+              <Search aria-hidden="true" size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-dim" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name or ticker"
+                className="h-10 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-white/[0.03] pl-9 pr-3 text-sm text-white placeholder:text-text-dim transition-[border-color,box-shadow] focus:border-brand/50 focus:shadow-[0_0_0_4px_rgba(201,255,51,0.08)] focus:outline-none"
+              />
+            </label>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-3 text-xs">
+          <span className="font-medium text-white" role="status" aria-live="polite">
+            {loading && markets.length === 0
+              ? <span className="font-normal text-text-muted">Loading markets…</span>
+              : <>{rows.length} <span className="font-normal text-text-muted">of {markets.length} markets</span></>}
+          </span>
+          {!(loading && markets.length === 0) && <span className="text-right text-text-dim">
+            {screen.preset !== 'none' ? `Ranked: ${PRESETS.find((preset) => preset.id === screen.preset)?.label}` : `Sorted by ${COLUMNS.find((column) => column.key === sort.key)?.label.toLowerCase()}`}
+          </span>}
         </div>
       </div>
 
@@ -217,8 +230,8 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
             : <EmptyState icon={SearchX} title="No markets match" description="Try another name, ticker or category." />}
         </div>
       ) : (
-        <div className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-border">
-          <div role="group" aria-label="Sort markets" className={clsx('hidden sm:grid border-b border-border bg-white/[0.015] py-2.5 pl-11 pr-4', GRID)}>
+        <div className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-white/[0.08] shadow-[0_18px_50px_rgba(0,0,0,0.22)]">
+          <div role="group" aria-label="Sort markets" className={clsx('hidden sm:grid border-b border-white/[0.07] bg-white/[0.025] py-3 pl-11 pr-4', GRID)}>
             {COLUMNS.map((c) => {
               const active = sort.key === c.key;
               const Icon = !active ? ArrowUpDown : sort.dir === 'desc' ? ArrowDown : ArrowUp;
@@ -243,14 +256,14 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
             })}
           </div>
 
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-white/[0.055]">
             {rows.map((m) => {
               const up = m.change24h >= 0;
               const known = m.openPrice24h != null;
               const oi = openInterestNotional(m.openInterest, m.markPrice);
               return (
                 <li key={m.id} className="group relative">
-                  <Link href={`/trade/${m.id}`} className="block py-3 pl-11 pr-4 transition-colors hover:bg-white/[0.025] focus-ring">
+                  <Link href={`/trade/${m.id}`} className="block py-3.5 pl-11 pr-4 transition-colors hover:bg-white/[0.035] focus-ring sm:py-4">
                     {/* Mobile card */}
                     <div className="flex items-center justify-between gap-3 sm:hidden">
                       <div className="flex min-w-0 items-center gap-3">

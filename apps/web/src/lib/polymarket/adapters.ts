@@ -4,10 +4,17 @@ import type { AssetClass, Candle, Fill, FundingPayment, LedgerEntry, Market, Ord
 import { signedFunding } from '@/lib/funding-history';
 
 function mapCategory(c: string): AssetClass {
-  if (c === 'crypto') return 'crypto';
-  if (c === 'equity' || c === 'equities') return 'equity';
-  if (c === 'index' || c === 'indices') return 'index';
-  return 'commodity';
+  switch (c.toLowerCase()) {
+    case 'crypto': return 'crypto';
+    case 'equity':
+    case 'equities':
+    case 'pre_ipo': return 'equity';
+    case 'index':
+    case 'indices': return 'index';
+    case 'commodity':
+    case 'commodities': return 'commodity';
+    default: return 'other';
+  }
 }
 
 /** Optional instrument fields that postdate the pinned SDK's schema. */
@@ -69,6 +76,7 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
     displaySymbol: extras.displaySymbol ?? undefined,
     name: inst.baseAsset,
     assetClass: mapCategory(String(inst.category)),
+    venueCategory: String(inst.category),
     maxLeverage: inst.maxLeverage,
     maintenanceMarginPct: maintenanceMarginRate(inst.maxLeverage),
     // IM is `Notional / configuredLeverage`, so there is no flat market rate.
@@ -87,6 +95,7 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
       : '',
     change24h,
     volume24h: vol,
+    volume24hAvailable: ticker != null && 'volume24h' in ticker && ticker.volume24h != null && Number.isFinite(parseFloat(String(ticker.volume24h))),
     openPrice24h: open > 0 ? open : undefined,
     openInterest: oi,
     takerDelayMs: 0,

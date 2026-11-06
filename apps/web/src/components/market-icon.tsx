@@ -20,6 +20,7 @@ const FALLBACK_TONE: Record<AssetClass, string> = {
   equity: 'bg-sky-300/10 text-sky-200',
   index: 'bg-violet-300/10 text-violet-200',
   commodity: 'bg-orange-300/10 text-orange-200',
+  other: 'bg-white/[0.06] text-text-muted',
 };
 
 /** Normalize the venue ticker format without guessing aliases or market identity. */

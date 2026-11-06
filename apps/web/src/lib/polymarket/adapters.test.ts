@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { PerpsPortfolio } from '@polymarket/client';
-import { mapOrderStatus, portfolioToWallet } from './adapters';
+import type { PerpsInstrument, PerpsPortfolio, PerpsTicker } from '@polymarket/client';
+import { instrumentToMarket, mapOrderStatus, portfolioToWallet } from './adapters';
 
 describe('mapOrderStatus', () => {
   it('preserves future exchange statuses instead of mislabeling them as canceled', () => {
@@ -45,5 +45,30 @@ describe('portfolioToWallet position value', () => {
 
   it('leaves an unavailable aggregate unset instead of turning it into zero', () => {
     expect(portfolioToWallet(portfolio(null)).positionValue).toBeUndefined();
+  });
+});
+
+describe('instrumentToMarket optional ticker data', () => {
+  const instrument = {
+    id: 1, symbol: 'BTC-USD', baseAsset: 'BTC', category: 'crypto', maxLeverage: 50,
+    priceDecimals: 1, quantityDecimals: 3, minNotional: '1', maxMarketNotional: '1000000',
+    maxLimitNotional: '1000000', fundingInterval: '1h', riskTiers: [],
+  } as unknown as PerpsInstrument;
+  const ticker = (extras: Record<string, unknown> = {}) => ({
+    instrumentId: 1, symbol: 'BTC-USD', indexPrice: '100', markPrice: '100', lastPrice: '100', midPrice: '100',
+    openInterest: '0', fundingRate: '0', nextFunding: 0, ...extras,
+  }) as unknown as PerpsTicker;
+
+  it('distinguishes omitted volume from an authoritative zero', () => {
+    expect(instrumentToMarket(instrument, ticker()).volume24hAvailable).toBe(false);
+    expect(instrumentToMarket(instrument, ticker({ volume24h: '0' })).volume24hAvailable).toBe(true);
+  });
+
+  it('preserves newer venue categories without misclassifying them as commodities', () => {
+    expect(instrumentToMarket({ ...instrument, category: 'pre_ipo' } as PerpsInstrument).assetClass).toBe('equity');
+    expect(instrumentToMarket({ ...instrument, category: 'new_category' } as PerpsInstrument)).toMatchObject({
+      assetClass: 'other',
+      venueCategory: 'new_category',
+    });
   });
 });

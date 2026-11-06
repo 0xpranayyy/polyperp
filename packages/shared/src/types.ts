@@ -1,4 +1,4 @@
-export type AssetClass = 'crypto' | 'equity' | 'index' | 'commodity';
+export type AssetClass = 'crypto' | 'equity' | 'index' | 'commodity' | 'other';
 export type OrderSide = 'buy' | 'sell';
 export type OrderType = 'market' | 'limit';
 export type TimeInForce = 'GTC' | 'IOC' | 'FOK';
@@ -40,6 +40,8 @@ export interface Market {
   symbol: string;
   name: string;
   assetClass: AssetClass;
+  /** Exact venue category when it differs from the four primary UI groups. */
+  venueCategory?: string;
   maxLeverage: number;
   /**
    * Flat per-market maintenance rate, `0.5 / maxLeverage` per docs — not a
@@ -56,6 +58,8 @@ export interface Market {
   nextFundingTime: string;
   change24h: number;
   volume24h: number;
+  /** False when the venue ticker omits 24h volume; zero can still be a real value. */
+  volume24hAvailable?: boolean;
   /** 24h session open price for live change recalculation */
   openPrice24h?: number;
   openInterest: number;

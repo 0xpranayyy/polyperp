@@ -1,4 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import { NextResponse, after, type NextRequest } from 'next/server';
 import { BETA_SESSION_COOKIE, betaCookieOptions, betaSessionTtlSeconds, issueBetaSession, verifyPrivyToken } from '@/lib/server/beta/auth';
 import { betaErrorResponse, betaNoStore } from '@/lib/server/beta/http';
 import { betaAccess, ensureBetaUser } from '@/lib/server/beta/service';
@@ -22,6 +22,13 @@ export async function POST(req: NextRequest) {
     const db = await rewardsDb();
     const userId = await ensureBetaUser(db, privySubject);
     const access = await betaAccess(db, userId);
+    if (process.env.AFFILIATES_ENABLED === 'true') {
+      const touch = req.cookies.get('px_kol_first_touch')?.value;
+      if (touch) after(async () => {
+        try { const { recordRegistration } = await import('@/lib/server/affiliates/identity'); await recordRegistration(db, userId, touch); }
+        catch { console.error('[affiliate registration]', { error: 'registration_tracking_failed' }); }
+      });
+    }
     const response = NextResponse.json({ userId, ...access }, { headers: betaNoStore });
     response.cookies.set(BETA_SESSION_COOKIE, await issueBetaSession(userId), betaCookieOptions(betaSessionTtlSeconds()));
     return response;

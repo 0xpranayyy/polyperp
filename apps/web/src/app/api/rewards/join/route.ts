@@ -30,6 +30,6 @@ export const POST = rewardsRoute(async (req) => {
   }
   if (result.created) recordEvent('rewards_join');
   const response = NextResponse.json(result, { headers: noStore });
-  if (req.cookies.has(KOL_COOKIE)) response.cookies.set(KOL_COOKIE, '', { httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 0 });
+  if (process.env.AFFILIATES_ENABLED !== 'true' && req.cookies.has(KOL_COOKIE)) response.cookies.set(KOL_COOKIE, '', { httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 0 });
   return response;
 });

@@ -9,7 +9,7 @@ export const size = OG_SIZE;
 export const contentType = 'image/png';
 export const alt = 'PerpsX market';
 
-const CLASS = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity' } as const;
+const CLASS = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity', other: 'Other' } as const;
 
 function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
   return (

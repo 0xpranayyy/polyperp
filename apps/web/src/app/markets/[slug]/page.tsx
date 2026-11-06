@@ -11,7 +11,7 @@ import { getPublicMarkets } from '@/lib/server/public-markets';
 
 export const revalidate = 300;
 
-const CLASS_NAME: Record<AssetClass, string> = { crypto: 'crypto', equity: 'stock', index: 'index', commodity: 'commodity' };
+const CLASS_NAME: Record<AssetClass, string> = { crypto: 'crypto', equity: 'stock', index: 'index', commodity: 'commodity', other: 'other' };
 
 const ticker = (m: Market) => (m.displaySymbol ?? m.symbol).replace(/-USD$/, '');
 

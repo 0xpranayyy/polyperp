@@ -15,6 +15,7 @@ const CLASS_LABEL: Record<AssetClass, string> = {
   equity: 'Stocks',
   index: 'Indices',
   commodity: 'Commodities',
+  other: 'Other',
 };
 
 export function MarketSwitcher({ market }: { market: Market }) {
