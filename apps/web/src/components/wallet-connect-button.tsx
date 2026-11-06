@@ -14,7 +14,7 @@ import { pushToast } from '@/lib/toast-store';
 const PRIVY_READY_TIMEOUT_MS = 4000;
 
 type WalletConnectButtonProps = {
-  /** Primary pill — use for marketing CTAs */
+  /** Primary rounded-rectangle action — use for marketing CTAs */
   variant?: 'default' | 'primary';
   label?: string;
   className?: string;
@@ -57,8 +57,8 @@ export function WalletConnectButton({
 
   const primaryClass =
     variant === 'primary'
-      ? 'h-8 sm:h-9 px-4 sm:px-5 bg-white text-black hover:bg-white/90 active:scale-[0.98]'
-      : 'px-4 py-2 bg-white text-black hover:bg-white/90';
+      ? 'h-8 sm:h-9 rounded-[var(--radius-control)] px-4 sm:px-5 bg-white text-black hover:bg-white/90 active:scale-[0.98]'
+      : 'rounded-[var(--radius-control)] px-4 py-2 bg-white text-black hover:bg-white/90';
 
   if (!ready && !privyTimedOut) {
     return (
@@ -67,7 +67,7 @@ export function WalletConnectButton({
         disabled
         aria-busy="true"
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full opacity-70 cursor-wait',
+          'inline-flex items-center justify-center text-sm font-medium opacity-70 cursor-wait',
           primaryClass,
           className,
         )}
@@ -83,7 +83,7 @@ export function WalletConnectButton({
         type="button"
         onClick={() => window.location.reload()}
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
+          'inline-flex items-center justify-center text-sm font-medium transition-all duration-300',
           primaryClass,
           className,
         )}
@@ -99,7 +99,7 @@ export function WalletConnectButton({
         type="button"
         onClick={retryWallet}
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-colors hover:bg-white/[0.06]',
+          'inline-flex items-center justify-center text-sm font-medium transition-colors hover:bg-white/[0.06]',
           primaryClass,
           className,
         )}
@@ -112,7 +112,7 @@ export function WalletConnectButton({
   if (authenticated && !token && walletLoading) {
     return (
       <button type="button" disabled aria-busy="true"
-        className={clsx('inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted cursor-wait', primaryClass, className)}>
+        className={clsx('inline-flex items-center justify-center gap-2 text-sm font-medium border border-white/[0.12] text-text-muted cursor-wait', primaryClass, className)}>
         <Spinner size="sm" tone="current" />Preparing wallet…
       </button>
     );
@@ -126,7 +126,7 @@ export function WalletConnectButton({
         disabled={sessionOpenPending || renewing}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium transition-colors hover:bg-white/[0.06] disabled:opacity-50',
-          variant === 'primary' ? 'min-h-[48px] px-8 rounded-full' : 'px-4 py-2 rounded-full',
+          variant === 'primary' ? 'min-h-[48px] px-8' : 'px-4 py-2',
           primaryClass,
           className,
         )}
@@ -143,7 +143,7 @@ export function WalletConnectButton({
         disabled
         aria-busy="true"
         className={clsx(
-          'inline-flex items-center justify-center gap-2 text-sm font-medium rounded-full border border-white/[0.12] text-text-muted cursor-wait',
+          'inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] text-sm font-medium border border-white/[0.12] text-text-muted cursor-wait',
           variant === 'primary' ? 'min-h-[48px] px-8' : 'px-4 py-2',
           className,
         )}
@@ -165,7 +165,7 @@ export function WalletConnectButton({
         onClick={() => void renew()}
         disabled={renewing || sessionOpenPending || !address || !walletReady}
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300 disabled:opacity-50',
+          'inline-flex items-center justify-center text-sm font-medium transition-all duration-300 disabled:opacity-50',
           primaryClass,
           className,
         )}
@@ -181,7 +181,7 @@ export function WalletConnectButton({
         type="button"
         onClick={() => void startLogin()}
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
+          'inline-flex items-center justify-center text-sm font-medium transition-all duration-300',
           primaryClass,
           className,
         )}
@@ -196,7 +196,7 @@ export function WalletConnectButton({
       <Link
         href={DEFAULT_TRADE_HREF}
         className={clsx(
-          'inline-flex items-center justify-center text-sm font-medium rounded-full transition-all duration-300',
+          'inline-flex items-center justify-center text-sm font-medium transition-all duration-300',
           primaryClass,
           className,
         )}
