@@ -86,6 +86,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Added a reusable Polymarket market icon tile with explicit source mappings and an initials fallback across market discovery, selection, ticker, positions, open orders, fills, and order history.
 
 ### Changed
+- Refreshed the Markets overview and filter layout, and aligned wallet connect, retry, session approval, and terminal-entry actions to the shared rounded-rectangle style. Kept pills for status and market filter chips.
 - Fixed a false “Approval needed” state during page refresh: the navbar now waits for wallet access and saved-session checks, and shows retry state for verification failures. Regression tests and the optimized production build pass.
 
 
