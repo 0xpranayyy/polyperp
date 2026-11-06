@@ -21,9 +21,10 @@ const CATEGORIES: { id: Category; label: string }[] = [
   { id: 'equity', label: 'Stocks' },
   { id: 'index', label: 'Indices' },
   { id: 'commodity', label: 'Commodities' },
+  { id: 'other', label: 'Other' },
 ];
 
-const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity' };
+const CLASS_LABEL: Record<AssetClass, string> = { crypto: 'Crypto', equity: 'Stock', index: 'Index', commodity: 'Commodity', other: 'Other' };
 
 const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className?: string }[] = [
   { key: 'symbol', label: 'Market', align: 'left' },

@@ -10,6 +10,7 @@ export type FeatureFlags = {
   rewards: boolean;
   cardOnramp: boolean;
   analytics: boolean;
+  marketsV3: boolean;
 };
 
 // Values must be passed as static `process.env.NEXT_PUBLIC_*` reads: Next.js
@@ -39,6 +40,7 @@ export function getFeatureFlags(): FeatureFlags {
     cardOnramp: envFlag(process.env.NEXT_PUBLIC_FF_CARD_ONRAMP, false),
     // Cookieless Vercel Web Analytics; the privacy policy describes it when on.
     analytics: envFlag(process.env.NEXT_PUBLIC_FF_ANALYTICS, false),
+    marketsV3: envFlag(process.env.NEXT_PUBLIC_FF_MARKETS_V3, false),
   };
 }
 

@@ -1,3 +1,7 @@
+## 2026-11-06 — Markets v3 release
+- Added an opt-in Markets v3 experience with live sortable views, responsive filters, market details, and selected-market history. The feature flag defaults off; activation is controlled separately.
+- Updated Polymarket's client to handle current venue instrument categories and corrected market feed seed recovery.
+
 # Changelog
 
 ## 2026-10-26 — Landing hero redesign

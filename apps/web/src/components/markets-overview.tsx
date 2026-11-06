@@ -11,6 +11,8 @@ import { Skeleton } from '@/components/ui';
 import { fmtPrice, fmtUsd, openInterestNotional } from '@/lib/format-market';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
 import { MarketIcon } from '@/components/market-icon';
+import { getFeatureFlags } from '@/lib/feature-flags';
+import { MarketsV3 } from '@/components/markets-v3';
 
 function Mover({ label, market, tone, loading }: { label: string; market: Market | undefined; tone: 'up' | 'down'; loading: boolean }) {
   const Icon = tone === 'up' ? ArrowUpRight : ArrowDownRight;
@@ -43,6 +45,11 @@ function Mover({ label, market, tone, loading }: { label: string; market: Market
 
 /** The live markets table; `directory` is server-rendered content shown below it. */
 export function MarketsOverview({ directory }: { directory?: ReactNode }) {
+  if (getFeatureFlags().marketsV3) return <MarketsV3 directory={directory} />;
+  return <MarketsOverviewLegacy directory={directory} />;
+}
+
+function MarketsOverviewLegacy({ directory }: { directory?: ReactNode }) {
   // Debounced so sorting a long table does not re-run on every tick.
   const markets = useStableMarkets(1500);
   const [loaded, setLoaded] = useState(markets.length > 0);

@@ -21,6 +21,7 @@ const GROUPS: { cls: AssetClass; title: string }[] = [
   { cls: 'equity', title: 'Stocks' },
   { cls: 'index', title: 'Indices' },
   { cls: 'commodity', title: 'Commodities' },
+  { cls: 'other', title: 'Other' },
 ];
 
 const ticker = (m: Market) => (m.displaySymbol ?? m.symbol).replace(/-USD$/, '');

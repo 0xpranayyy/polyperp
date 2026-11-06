@@ -25,6 +25,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     let delay = BASE_POLL_MS;
     let usingWs = false;
+    let hasMarketSnapshot = false;
     const pending = new Map<string, Market>();
     const feed = useFeedStatus.getState();
 
@@ -45,7 +46,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     };
 
     const ingestTickers = async () => {
-      if (isRateLimited()) return;
+      if (isRateLimited()) return false;
       const client = getPublicClient();
       const [tickers, instruments] = await Promise.all([
         client.fetchPerpsTickers(),
@@ -59,24 +60,29 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         })
         .filter((m): m is Market => m != null);
 
-      if (next.length === 0) return;
+      if (next.length === 0) throw new Error('Polymarket returned no supported instruments with tickers');
 
       const current = useStore.getState().markets;
       if (current.length === 0) {
         setMarkets(next);
         feed.markUpdated();
-        return;
+        hasMarketSnapshot = true;
+        return true;
       }
       queueMarkets(next);
+      hasMarketSnapshot = true;
+      return true;
     };
 
     const schedulePoll = () => {
-      if (ac.signal.aborted || usingWs) return;
+      if (ac.signal.aborted || (usingWs && hasMarketSnapshot) || pollTimer) return;
       pollTimer = setTimeout(async () => {
+        pollTimer = null;
         try {
-          await ingestTickers();
+          const ingested = await ingestTickers();
+          if (!ingested) throw new Error('Market feed retry is rate limited');
           delay = BASE_POLL_MS;
-          feed.setMode('poll');
+          feed.setMode(usingWs ? 'stream' : 'poll');
           setOffline(false);
           setRetrySec(0);
         } catch (err) {
@@ -99,13 +105,20 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         const handle = await client.subscribe([{ topic: 'perps.tickers' as const }]);
         if (ac.signal.aborted) return;
         usingWs = true;
-        feed.setMode('stream');
-        setOffline(false);
-        setRetrySec(0);
         try {
-          await ingestTickers();
-        } catch {
-          /* REST seed optional when WS is live */
+          const ingested = await ingestTickers();
+          if (!ingested) throw new Error('Initial market snapshot is rate limited');
+          feed.setMode('stream');
+          setOffline(false);
+          setRetrySec(0);
+        } catch (err) {
+          // A connected socket without its instrument snapshot cannot populate
+          // any rows. Keep polling the seed endpoint while the socket remains open.
+          feed.setMode('offline');
+          setOffline(true);
+          setRetrySec(Math.ceil(delay / 1000));
+          if (!isRateLimitError(err)) captureException(err, { source: 'market-seed' });
+          schedulePoll();
         }
 
         for await (const event of handle) {
@@ -143,11 +156,17 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         usingWs = false;
-        feed.setMode('poll');
         try {
-          await ingestTickers();
-        } catch {
-          /* poll loop will retry */
+          const ingested = await ingestTickers();
+          if (!ingested) throw new Error('Initial market snapshot is rate limited');
+          feed.setMode('poll');
+          setOffline(false);
+          setRetrySec(0);
+        } catch (err) {
+          feed.setMode('offline');
+          setOffline(true);
+          setRetrySec(Math.ceil(delay / 1000));
+          if (!isRateLimitError(err)) captureException(err, { source: 'market-seed' });
         }
         schedulePoll();
       }
