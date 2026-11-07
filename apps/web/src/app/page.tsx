@@ -48,7 +48,20 @@ const STRUCTURED_DATA = {
   ],
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  if (process.env.NEXT_PUBLIC_HOME_V3 === 'true') {
+    const [{ HomeV3 }, { HOME_FAQ }] = await Promise.all([
+      import('@/features/home-v3/home-v3'),
+      import('@/features/home-v3/model'),
+    ]);
+    const data = {
+      ...STRUCTURED_DATA,
+      '@graph': STRUCTURED_DATA['@graph'].map(item => item['@type'] === 'FAQPage'
+        ? { ...item, mainEntity: HOME_FAQ.map(({ q, a }) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }
+        : item),
+    };
+    return <><JsonLd data={data} /><HomeV3 /></>;
+  }
   return (
     <>
       <JsonLd data={STRUCTURED_DATA} />

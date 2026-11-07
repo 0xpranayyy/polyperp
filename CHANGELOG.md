@@ -246,3 +246,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-11-05 — Production-aligned affiliate release candidate
 
 - Integrated the gated affiliate implementation onto the latest Production source, preserving current trading/funding/fee fixes and SDK versions. Both affiliate flags remain off; this release does not run affiliate migrations, start tracking workers or enable payouts. All 663 combined tests, repository typecheck and lint pass. Added guarded staging of a Production build before alias promotion.
+
+
+## 2026-11-07 — Home v3 opt-in implementation
+- Recreated the homepage handoff in the app with mobile layouts, live venue data, an illustrative leverage demo, terminal tour and accessible FAQ. The new homepage and fee claim flags default off; existing trading flows are unchanged.
+- Missing financial observations show as unavailable; small market quotes retain venue precision instead of rounding to zero.
