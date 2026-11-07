@@ -37,6 +37,7 @@ import {
 } from './model';
 import { useHomeFeed } from './use-home-feed';
 import s from './home-v3.module.css';
+import { PageBackground, HeroBackground } from './background';
 
 const categories = [
   { label: 'Crypto', value: 'crypto' },
@@ -842,8 +843,19 @@ export function HomeV3() {
       data-chrome={mode}
       data-home-v3="true"
     >
-      <section className={s.hero} aria-labelledby="home-v3-title">
-        <div className={s.heroGrid} aria-hidden="true" />
+      <PageBackground />
+      <section
+        className={s.hero}
+        aria-labelledby="home-v3-title"
+        data-demo-tone={
+          (btc ? leverage : requestedLeverage) <= 5
+            ? 'lime'
+            : (btc ? leverage : requestedLeverage) <= 15
+              ? 'amber'
+              : 'red'
+        }
+      >
+        <HeroBackground />
         <LiveChart
           points={points}
           liquidation={estimate?.liquidation}

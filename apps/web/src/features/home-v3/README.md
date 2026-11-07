@@ -6,7 +6,7 @@ The Claude HTML is a visual reference. This feature recreates it in React and sc
 
 - `NEXT_PUBLIC_HOME_V3=true`: opt in to Home v3 at `/`. Absent/false retains the existing homepage and shared footer.
 - `NEXT_PUBLIC_HOME_FEES_CLAIM=true`: separately enables the comparative fee claim. Leave absent/false until product/legal verifies the claim.
-- Both flags are build-time public flags. Rebuild/redeploy to activate or roll back. No production environment configuration has been changed by this implementation.
+- Both flags are build-time public flags. Rebuild/redeploy to activate or roll back. Production activation is managed separately from the default-off source flags.
 - No migration, new package, wallet authorization, or trading change is required.
 
 ## Data and integration
@@ -25,7 +25,7 @@ Outside this folder, `app/page.tsx` selects the opt-in page and matching FAQ sch
 - Fee copy describes applicable venue and builder fees; no unsupported zero-fee promise. Comparative fee cell remains separately gated. Footer links to status instead of asserting operational health.
 - Order-sizing and risk panels are read-only illustrations calculated from BTC metadata. They are not account positions, actionable order tickets, or real alerts. Keyboard highlights do not intercept browser/global command shortcuts; Cmd-K remains the shared palette. Shortcut descriptions follow the current terminal.
 - Mobile/tablet below 900px and reduced-motion mode show all three tour steps/cards in reading order, without sticky scrolling. Mobile custody nodes stack. FAQ opens the first question initially and allows one open item.
-- Custody connectors and onboarding mini-previews are schematic illustrations, with no fake wallet balances or actionable account controls. Background uses scoped radial fields and a hero grid without fixed animated blur/noise layers. No new global styles, dependencies, API client, socket, shared trading component or authentication flow.
+- Custody connectors and onboarding mini-previews are schematic illustrations, with no fake wallet balances or actionable account controls. The background follows the reference’s nine lime/teal glow fields, edge grid, hero dots, beam and text scrim. Desktop adds three drifting filter-free glow layers, a floor grid, light lines and subtle grain; below900px the fixed atmosphere, extra aurora and grain are hidden while the static colour field is retained. Reduced motion stops decorative movement. No new global styles, dependencies, API client, socket, shared trading component or authentication flow.
 
 ## Verification and release
 
@@ -39,3 +39,7 @@ Before activation: hosted Preview visual acceptance, mobile Lighthouse compariso
 - Production-mode browser checks passed 320/360/390/430/768/1024/1440px, clipping, slider, filters, single-open FAQ, reduced motion and no page errors. Final safe-area spacing preserves the shell inset; physical-phone acceptance is pending.
 - Local mobile Lighthouse before the final data-format/safe-area refinements: performance 73, accessibility 100, CLS 0.001. Flag-off baseline: 61 / 100 / 0.145. The performance85 target and hosted-preview/phone acceptance are not certified.
 - Existing shared local activity/announcements endpoints return503 without a database; no new feature write requests were introduced.
+
+### Background fidelity correction
+
+The initial implementation incorrectly reduced the handoff’s nine-colour field to four muted gradients, then replaced those with two faint fields on mobile. The correction restores the original colour values, positions and fade stops, plus the missing decorative grid/dot/light layers. Only decoration and layering change; market data, demo calculations, navigation and trading behavior remain unchanged. Lightweight static desktop/390px browser previews, CSS parsing, isolated background JSX rendering and targeted ESLint passed. No local Next build or full test rerun was started for this visual correction.
