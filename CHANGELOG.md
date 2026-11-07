@@ -251,3 +251,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-11-07 — Home v3 opt-in implementation
 - Recreated the homepage handoff in the app with mobile layouts, live venue data, an illustrative leverage demo, terminal tour and accessible FAQ. The new homepage and fee claim flags default off; existing trading flows are unchanged.
 - Missing financial observations show as unavailable; small market quotes retain venue precision instead of rounding to zero.
+
+
+## 2026-11-07 — Home v3 background fidelity correction
+- Restored the Claude handoff’s lime/teal colour fields, edge grid, hero dots, light beam and desktop atmosphere. Mobile retains the full static colour field while fixed decorative motion stays off.

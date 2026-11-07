@@ -25,11 +25,52 @@
   isolation: isolate;
   overflow: clip;
   background:
-    radial-gradient(ellipse 900px 700px at 90% 5%, #53651755, transparent),
-    radial-gradient(ellipse 1000px 800px at 0 25%, #1b665744, transparent),
-    radial-gradient(ellipse 900px 800px at 100% 45%, #5e741733, transparent),
-    radial-gradient(ellipse 1000px 1000px at 0 72%, #1e776033, transparent),
-    #030403;
+    radial-gradient(
+      900px 700px at 85% 4%,
+      rgba(198, 244, 50, 0.28),
+      transparent 70%
+    ),
+    radial-gradient(
+      1000px 800px at 5% 14%,
+      rgba(40, 170, 130, 0.34),
+      transparent 70%
+    ),
+    radial-gradient(
+      900px 700px at 95% 26%,
+      rgba(198, 244, 50, 0.22),
+      transparent 70%
+    ),
+    radial-gradient(
+      1100px 800px at 10% 38%,
+      rgba(40, 170, 130, 0.3),
+      transparent 70%
+    ),
+    radial-gradient(
+      900px 700px at 80% 50%,
+      rgba(198, 244, 50, 0.22),
+      transparent 70%
+    ),
+    radial-gradient(
+      1000px 800px at 15% 62%,
+      rgba(40, 170, 130, 0.3),
+      transparent 70%
+    ),
+    radial-gradient(
+      900px 700px at 90% 74%,
+      rgba(198, 244, 50, 0.2),
+      transparent 70%
+    ),
+    radial-gradient(
+      1000px 800px at 8% 86%,
+      rgba(40, 170, 130, 0.28),
+      transparent 70%
+    ),
+    radial-gradient(
+      1400px 700px at 50% 100%,
+      rgba(198, 244, 50, 0.3),
+      transparent 70%
+    ),
+    #020302;
   color: #f5f5f4;
   font-family: HomeGeist, Arial, sans-serif;
   font-weight: 400;
@@ -90,13 +131,12 @@
 .heroGrid {
   position: absolute;
   inset: 0;
-  z-index: -1;
   pointer-events: none;
   background-image:
-    linear-gradient(#ffffff05 1px, transparent 1px),
-    linear-gradient(90deg, #ffffff05 1px, transparent 1px);
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 80px 80px;
-  mask-image: linear-gradient(#000, transparent);
+  mask-image: radial-gradient(80% 70% at 60% 35%, #000 20%, transparent 80%);
 }
 .heroTop {
   display: flex;
@@ -1634,12 +1674,6 @@
     font-size: 9px;
     gap: 12px;
   }
-  .home {
-    background:
-      radial-gradient(ellipse 500px 600px at 100% 2%, #52691433, transparent),
-      radial-gradient(ellipse 450px 800px at 0 35%, #1c675633, transparent),
-      #030403;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .home *,
@@ -2277,5 +2311,269 @@
 @media (max-width: 899px), (prefers-reduced-motion: reduce) {
   .tourPair > .tourPanel {
     transform: none;
+  }
+}
+
+/* Claude handoff background: preserve its colour field on mobile too. */
+.home > section,
+.home > footer,
+.home > .tickers {
+  position: relative;
+  z-index: 1;
+}
+.pageBackground {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+.pageBackground *,
+.heroBackground * {
+  pointer-events: none;
+}
+.edgeGrid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 80px 80px;
+  mask-image: linear-gradient(
+    90deg,
+    #000,
+    transparent 30%,
+    transparent 70%,
+    #000
+  );
+}
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  opacity: 0.65;
+}
+.atmosphereLime,
+.atmosphereTeal,
+.atmosphereOlive {
+  position: absolute;
+  display: block;
+  border-radius: 50%;
+  will-change: transform;
+}
+.atmosphereLime {
+  left: 50%;
+  top: -20%;
+  width: 70vw;
+  height: 60vw;
+  background: radial-gradient(
+    closest-side,
+    rgba(198, 244, 50, 0.26),
+    rgba(198, 244, 50, 0.06) 60%,
+    transparent
+  );
+  animation: backgroundDriftOne 24s ease-in-out infinite;
+}
+.atmosphereTeal {
+  left: -20%;
+  top: 35%;
+  width: 65vw;
+  height: 60vw;
+  background: radial-gradient(
+    closest-side,
+    rgba(40, 150, 120, 0.32),
+    rgba(40, 150, 120, 0.06) 60%,
+    transparent
+  );
+  animation: backgroundDriftTwo 30s ease-in-out infinite;
+}
+.atmosphereOlive {
+  right: -25%;
+  bottom: -30%;
+  width: 60vw;
+  height: 50vw;
+  background: radial-gradient(
+    closest-side,
+    rgba(120, 180, 40, 0.22),
+    transparent
+  );
+  animation: backgroundDriftOne 34s ease-in-out infinite reverse;
+}
+.floorGrid {
+  position: absolute;
+  left: -50%;
+  right: -50%;
+  bottom: -10%;
+  height: 55%;
+  transform: perspective(600px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  background-image:
+    linear-gradient(rgba(198, 244, 50, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(198, 244, 50, 0.16) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(transparent, #000 40%, #000 70%, transparent);
+  opacity: 0.55;
+}
+.atmosphereGrid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 80px 80px;
+  mask-image: radial-gradient(70% 55% at 50% 30%, #000, transparent);
+}
+.lightLineLeft,
+.lightLineRight {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+.lightLineLeft {
+  left: 18%;
+  background: linear-gradient(
+    transparent,
+    rgba(198, 244, 50, 0.25),
+    transparent
+  );
+}
+.lightLineRight {
+  right: 18%;
+  background: linear-gradient(
+    transparent,
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+}
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    130% 100% at 50% 45%,
+    transparent 50%,
+    rgba(0, 0, 0, 0.75)
+  );
+}
+.backgroundGrain {
+  position: absolute;
+  inset: 0;
+  opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+.heroBackground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.heroAurora {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      ellipse 450px 350px at 72% 35%,
+      rgba(198, 244, 50, 0.16),
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse 380px 320px at 12% 60%,
+      rgba(64, 140, 120, 0.14),
+      transparent 75%
+    ),
+    radial-gradient(
+      ellipse 350px 250px at 95% 95%,
+      rgba(198, 244, 50, 0.1),
+      transparent 75%
+    );
+}
+.heroRiskGlow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    60% 50% at 75% 55%,
+    var(--hero-risk-glow, rgba(198, 244, 50, 0.1)),
+    transparent 70%
+  );
+}
+.hero[data-demo-tone='amber'] {
+  --hero-risk-glow: rgba(245, 184, 61, 0.1);
+}
+.hero[data-demo-tone='red'] {
+  --hero-risk-glow: rgba(255, 90, 95, 0.1);
+}
+.heroDots {
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+  background-image: radial-gradient(
+    rgba(255, 255, 255, 0.18) 1px,
+    transparent 1.2px
+  );
+  background-size: 24px 24px;
+  mask-image: radial-gradient(40% 40% at 85% 20%, #000, transparent 75%);
+}
+.heroBeam {
+  position: absolute;
+  left: 50%;
+  top: -30%;
+  width: 140%;
+  height: 90%;
+  transform: translateX(-50%);
+  opacity: 0.75;
+  background: conic-gradient(
+    from 180deg at 50% 0%,
+    transparent 160deg,
+    rgba(198, 244, 50, 0.07) 175deg,
+    rgba(255, 255, 255, 0.05) 180deg,
+    rgba(198, 244, 50, 0.07) 185deg,
+    transparent 200deg
+  );
+}
+.heroScrim {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 62%;
+  background: radial-gradient(
+    70% 80% at 20% 100%,
+    rgba(3, 3, 3, 0.92),
+    rgba(3, 3, 3, 0.5) 50%,
+    transparent 80%
+  );
+}
+@keyframes backgroundDriftOne {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-8%, 6%) scale(1.15);
+  }
+}
+@keyframes backgroundDriftTwo {
+  0%,
+  100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(10%, -8%) scale(0.9);
+  }
+}
+@media (max-width: 899px) {
+  .atmosphere,
+  .heroAurora,
+  .backgroundGrain {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atmosphereLime,
+  .atmosphereTeal,
+  .atmosphereOlive {
+    animation: none;
+    will-change: auto;
   }
 }
