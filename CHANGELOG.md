@@ -255,3 +255,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## 2026-11-07 — Home v3 background fidelity correction
 - Restored the Claude handoff’s lime/teal colour fields, edge grid, hero dots, light beam and desktop atmosphere. Mobile retains the full static colour field while fixed decorative motion stays off.
+
+
+## 2026-11-08 — Receipt collector recovery (unreleased)
+- Added paced startup retries for rejected/temporarily unavailable builder authentication instead of exhausting host restarts, with shutdown cleanup and account verification preserved.
+- Corrected stale green REST coverage and outdated zero-fee dashboard copy; added credential-renewal guidance for operators and viewers.

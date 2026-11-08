@@ -78,11 +78,15 @@ export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAna
   const sequenceCaughtUp = asOfSequence != null && (latestReceiptSequence == null || asOfSequence >= latestReceiptSequence);
   const restSyncAgeMs = now - restSyncMs;
   const collectorFresh = Boolean(state?.configured && Number.isFinite(restSyncMs)
-    && restSyncAgeMs >= 0 && restSyncAgeMs <= 10 * 60_000 && !state.last_error && sequenceCaughtUp);
-  const receiptMetricsAvailable = attributionActive && collectorFresh;
+    && restSyncAgeMs >= 0 && restSyncAgeMs <= 10 * 60_000 && !state.last_error);
+  const authenticationRequired = /HTTP (401|403)\b/.test(state?.last_error ?? '');
+  const restCoverageComplete = collectorFresh && sequenceCaughtUp;
+  const receiptMetricsAvailable = attributionActive && restCoverageComplete;
   const receiptUnavailableReason = !attributionActive
-    ? 'PerpsX builder attribution is not active; zero-fee orders are not confirmed as tagged.'
-    : !sequenceCaughtUp ? 'The REST receipt index has not caught up with the newest stream sequence.'
+    ? 'PerpsX builder attribution is not active.'
+    : authenticationRequired ? 'The collector credentials were rejected by Polymarket. An operator must renew them in the worker secret manager and restart the collector.'
+      : !state?.configured ? 'The receipt collector has not authenticated or is not configured.'
+      : !sequenceCaughtUp ? 'The REST receipt index has not caught up with the newest stream sequence.'
       : !collectorFresh ? 'The receipt collector is not configured or its latest reconciliation is stale.' : null;
 
   let reconciliation: { asset: string; receiptFills: number; summaryFills: number; receiptFees: number; summaryFees: number; difference: number }[] = [];
@@ -130,6 +134,9 @@ export async function builderAnalytics(db: Pick<Db, 'query'>, period: BuilderAna
       asOfSequence: state?.as_of_sequence == null ? null : Number(state.as_of_sequence),
       latestReceiptSequence: state?.latest_receipt_sequence == null ? null : Number(state.latest_receipt_sequence),
       sequenceCaughtUp,
+      collectorFresh,
+      restCoverageComplete,
+      authenticationRequired,
       latestReceiptAt: state?.latest_receipt_at ?? null,
       lastError: state?.last_error ?? null,
     },

@@ -5,6 +5,7 @@
  * It never places orders or signs transactions.
  */
 import { connectPostgres } from '../apps/web/src/lib/server/rewards/postgres-client';
+import { BuilderApiError, verifyBuilderWithRecovery } from '../apps/web/src/lib/server/builder-worker-recovery';
 import { builderTraderFingerprint } from '../apps/web/src/lib/server/builder-trader-fingerprint';
 
 const PERPS_API = 'https://api.perpetuals.polymarket.com';
@@ -167,7 +168,7 @@ async function main() {
   const apiHeaders = { 'POLYMARKET-PROXY': proxy, 'POLYMARKET-SECRET': secret };
   const apiJson = async <T,>(url: URL): Promise<T> => {
     const response = await fetch(url, { headers: apiHeaders, signal: AbortSignal.timeout(20_000), cache: 'no-store' });
-    if (!response.ok) throw new Error(`Polymarket Perps API returned HTTP ${response.status}.`);
+    if (!response.ok) throw new BuilderApiError(response.status);
     return await response.json() as T;
   };
 
@@ -337,51 +338,66 @@ async function main() {
   const [lock] = await db.query<{ locked: boolean }>('select pg_try_advisory_lock(hashtext($1)) as locked', ['perpsx-builder-earnings-worker']);
   if (!lock?.locked) throw new Error('Another PerpsX builder earnings worker already holds the database lock.');
   try {
-    await verifyAccount();
-  } catch (error) {
-    const detail = error instanceof Error ? error.message.slice(0, 240) : 'Builder account verification failed.';
-    await db.query('update perps_builder_ingestion_state set configured = false, ws_connected = false, last_error = $1, updated_at = now() where singleton = true', [detail]);
-    throw error;
-  }
-  await saveStatus({ wsConnected: false, lastError: null });
-  await reconcile(true);
-  timers.rest = setInterval(() => void reconcile(false), POLL_MS);
-  timers.deep = setInterval(() => void reconcile(true), DEEP_RECONCILE_MS);
-  console.info(JSON.stringify({ event: 'builder_worker_started', workerId, builderAddress, pollingMs: POLL_MS }));
-
-  let reconnectAttempt = 0;
-  while (!stopped) {
-    try {
-      const result = await runSocket();
-      reconnectAttempt = result.lifetimeMs > 60_000 ? 0 : reconnectAttempt + 1;
-      if (result.subscribed) await reconcile(true);
-    }
-    catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 240) : 'Unknown WebSocket error';
-      await saveStatus({ wsConnected: false, lastError: message });
-      if (!stopped) console.error(JSON.stringify({ event: 'builder_stream_disconnected', error: message }));
-      reconnectAttempt += 1;
-    }
-    socket = null;
-    if (!stopped) {
-      const backoff = Math.min(60_000, 1_000 * 2 ** Math.min(reconnectAttempt, 6)) + Math.floor(Math.random() * 500);
-      await new Promise<void>((resolve) => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          reconnectTimer = undefined;
-          reconnectWake = undefined;
-          resolve();
-        };
+    const verified = await verifyBuilderWithRecovery({
+      verify: verifyAccount,
+      stopped: () => stopped,
+      wait: (milliseconds) => new Promise<void>((resolve) => {
+        const finish = () => { reconnectTimer = undefined; reconnectWake = undefined; resolve(); };
         reconnectWake = finish;
-        reconnectTimer = setTimeout(finish, backoff);
-      });
+        reconnectTimer = setTimeout(finish, milliseconds);
+      }),
+      failed: async (error, retryMs) => {
+        const detail = error instanceof BuilderApiError ? error.message : 'Builder account verification failed.';
+        await db.query('update perps_builder_ingestion_state set configured = false, ws_connected = false, last_error = $1, updated_at = now() where singleton = true', [detail]);
+        console.error(JSON.stringify({ event: 'builder_account_verification_failed', error: detail, retryMs }));
+      },
+    });
+    if (!verified) return;
+    await saveStatus({ wsConnected: false, lastError: null });
+    await reconcile(true);
+    timers.rest = setInterval(() => void reconcile(false), POLL_MS);
+    timers.deep = setInterval(() => void reconcile(true), DEEP_RECONCILE_MS);
+    console.info(JSON.stringify({ event: 'builder_worker_started', workerId, builderAddress, pollingMs: POLL_MS }));
+
+    let reconnectAttempt = 0;
+    while (!stopped) {
+      try {
+        const result = await runSocket();
+        reconnectAttempt = result.lifetimeMs > 60_000 ? 0 : reconnectAttempt + 1;
+        if (result.subscribed) await reconcile(true);
+      }
+      catch (error) {
+        const message = error instanceof Error ? error.message.slice(0, 240) : 'Unknown WebSocket error';
+        await saveStatus({ wsConnected: false, lastError: message });
+        if (!stopped) console.error(JSON.stringify({ event: 'builder_stream_disconnected', error: message }));
+        reconnectAttempt += 1;
+      }
+      socket = null;
+      if (!stopped) {
+        const backoff = Math.min(60_000, 1_000 * 2 ** Math.min(reconnectAttempt, 6)) + Math.floor(Math.random() * 500);
+        await new Promise<void>((resolve) => {
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            reconnectTimer = undefined;
+            reconnectWake = undefined;
+            resolve();
+          };
+          reconnectWake = finish;
+          reconnectTimer = setTimeout(finish, backoff);
+        });
+      }
+    }
+  } finally {
+    requestShutdown();
+    try {
+      await db.query('update perps_builder_ingestion_state set ws_connected = false, updated_at = now() where singleton = true');
+      await db.query('select pg_advisory_unlock(hashtext($1))', ['perpsx-builder-earnings-worker']);
+    } finally {
+      await Promise.allSettled([end(), kolSource?.end() ?? Promise.resolve()]);
     }
   }
-  await saveStatus({ wsConnected: false });
-  await db.query('select pg_advisory_unlock(hashtext($1))', ['perpsx-builder-earnings-worker']);
-    await Promise.allSettled([end(), kolSource?.end() ?? Promise.resolve()]);
 }
 
 main().catch((error) => {
