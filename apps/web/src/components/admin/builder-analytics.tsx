@@ -20,7 +20,7 @@ interface Data {
   generatedAt: string;
   coverage: 'attributed_receipts_only';
   metrics: { receipts: number; traders: number; notional: number; buyNotional: number; sellNotional: number; builderFeesByAsset: { asset: string; amount: number }[]; latestReceiptAt: string | null } | null;
-  ingestion: { builderAddress: string | null; configured: boolean; wsConnected: boolean; lastWsMessageAt: string | null; lastRestSyncAt: string | null; lastDeepReconcileAt: string | null; asOfSequence: number | null; latestReceiptSequence: number | null; sequenceCaughtUp: boolean; latestReceiptAt: string | null; lastError: string | null };
+  ingestion: { builderAddress: string | null; configured: boolean; wsConnected: boolean; lastWsMessageAt: string | null; lastRestSyncAt: string | null; lastDeepReconcileAt: string | null; asOfSequence: number | null; latestReceiptSequence: number | null; sequenceCaughtUp: boolean; collectorFresh: boolean; restCoverageComplete: boolean; authenticationRequired: boolean; latestReceiptAt: string | null; lastError: string | null };
   earningsSummary: null | { syncedAt: string | null; start: string | null; end: string | null; asOfSequence: number | null; traderCount: number; activeApprovalCount: number; reconciliation: { asset: string; receiptFills: number; summaryFills: number; receiptFees: number; summaryFees: number; difference: number }[] };
 }
 
@@ -137,13 +137,13 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
       )}
 
       <Section title="Polymarket Perps builder receipts">
-        {!data?.receiptMetricsAvailable && <p role="status" className="border-b border-amber-300/20 bg-amber-300/[0.04] px-4 py-3 text-xs text-amber-200">{data?.receiptUnavailableReason ?? 'Receipt totals are unavailable until attribution and the receipt collector are confirmed active.'} PerpsX fees remain at zero; this panel will show attributed receipts only after a supported attribution path is confirmed and active.</p>}
+        {!data?.receiptMetricsAvailable && <p role="status" className="border-b border-amber-300/20 bg-amber-300/[0.04] px-4 py-3 text-xs text-amber-200">{data?.receiptUnavailableReason ?? 'Receipt totals are unavailable until attribution and the receipt collector are confirmed active.'} Totals remain unavailable until attribution and fresh receipt reconciliation are verified.</p>}
         {!m && !data ? <div className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3"><Skeleton className="h-16" /><Skeleton className="h-16" /><Skeleton className="h-16" /></div> : m ? (
           <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border lg:[&>div:nth-child(n+7)]:border-b-0">
             {tiles.map((tile) => <div key={tile.label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{tile.label}</dt><dd className="mt-1 truncate font-data text-lg font-semibold tabular-nums">{tile.value}</dd><dd className="truncate text-[11px] text-text-dim">{tile.hint}</dd></div>)}
           </dl>
         ) : <dl className="grid grid-cols-2 divide-border sm:grid-cols-3 lg:grid-cols-6 [&>div]:border-b [&>div]:border-border">
-          {['Attributed notional', 'Fill receipts', 'Attributed traders', 'Builder fees', 'Buy-side notional', 'Sell-side notional'].map((label) => <div key={label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{label}</dt><dd className="mt-1 font-data text-lg font-semibold tabular-nums">—</dd><dd className="text-[11px] text-text-dim">Unavailable until attribution is confirmed active</dd></div>)}
+          {['Attributed notional', 'Fill receipts', 'Attributed traders', 'Builder fees', 'Buy-side notional', 'Sell-side notional'].map((label) => <div key={label} className="min-w-0 px-4 py-3.5"><dt className="truncate text-xs text-text-muted">{label}</dt><dd className="mt-1 font-data text-lg font-semibold tabular-nums">—</dd><dd className="text-[11px] text-text-dim">Unavailable until attribution and collector health are verified</dd></div>)}
         </dl>}
         {error && data && <p role="status" className="border-t border-amber-300/20 px-4 py-2 text-[11px] text-amber-200">Refresh failed. Showing the last successful update.</p>}
         <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">These are Polymarket receipts for orders attributed to the PerpsX builder. They do not represent all PerpsX orders or total venue volume. Buy and sell totals describe receipt sides and should not be added together as unique matched-market volume.</p>
@@ -156,9 +156,10 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
           <div><p className="text-xs text-text-muted">Last stream receipt</p><p className="mt-1 text-sm tabular-nums">{i?.lastWsMessageAt ? timeAgo(i.lastWsMessageAt) : 'No stream receipt yet'}</p></div>
           <div><p className="text-xs text-text-muted">Last deep backfill</p><p className="mt-1 text-sm tabular-nums">{i?.lastDeepReconcileAt ? timeAgo(i.lastDeepReconcileAt) : 'Not yet completed'}</p></div>
           <div><p className="text-xs text-text-muted">Indexed sequence</p><p className="mt-1 font-data text-sm tabular-nums">{i?.asOfSequence == null ? '—' : number(i.asOfSequence)}</p></div>
-          <div><p className="text-xs text-text-muted">REST index coverage</p><p className={clsx('mt-1 text-sm', i?.sequenceCaughtUp ? 'text-green' : 'text-amber-200')}>{i?.sequenceCaughtUp ? 'Caught up' : `Behind latest receipt${i?.latestReceiptSequence == null ? '' : ` · ${number(i.latestReceiptSequence)}`}`}</p></div>
+          <div><p className="text-xs text-text-muted">REST index coverage</p><p className={clsx('mt-1 text-sm', i?.restCoverageComplete ? 'text-green' : 'text-amber-200')}>{i?.restCoverageComplete ? 'Caught up · fresh' : i?.authenticationRequired ? 'Authentication required' : !i?.collectorFresh ? 'Unverified · collector stale or unavailable' : `Behind latest receipt${i?.latestReceiptSequence == null ? '' : ` · ${number(i.latestReceiptSequence)}`}`}</p></div>
         </div>
-        {!i?.configured && <p className="border-t border-border px-4 py-3 text-xs text-amber-200">The collector has not authenticated. Configure its worker-only Perps credentials and confirm they belong to the registered builder account.</p>}
+        {i?.authenticationRequired && <p className="border-t border-border px-4 py-3 text-xs text-amber-200">Polymarket rejected the collector credentials. {isOperator ? 'Use the provisioning section above to renew them once, update the Fly worker secrets directly, and restart the collector.' : 'Ask a team operator with the builder owner wallet to renew the worker credentials.'} Do not paste secrets into chat. A matching historical summary does not confirm current collection.</p>}
+        {!i?.configured && !i?.authenticationRequired && <p className="border-t border-border px-4 py-3 text-xs text-amber-200">The collector has not authenticated. Configure its worker-only Perps credentials and confirm they belong to the registered builder account.</p>}
         {i?.lastError && <p className="border-t border-border px-4 py-3 text-xs text-red">Latest collector error: {i.lastError}</p>}
       </Section>
 

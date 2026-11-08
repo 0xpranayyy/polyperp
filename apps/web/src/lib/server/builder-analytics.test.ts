@@ -116,4 +116,30 @@ describe('builder receipt analytics', () => {
     expect(uninitialized.metrics).toBeNull();
     expect(uninitialized.ingestion.sequenceCaughtUp).toBe(false);
   });
+
+  it('does not label an old matching sequence as fresh coverage', async () => {
+    await db.query('update perps_builder_ingestion_state set last_rest_sync_at = $1, as_of_sequence = 40, latest_receipt_sequence = 40 where singleton = true', [new Date(NOW - 2 * 24 * 60 * 60_000).toISOString()]);
+    const result = await builderAnalytics(db, '7d', NOW, true);
+    expect(result.ingestion.sequenceCaughtUp).toBe(true);
+    expect(result.ingestion.collectorFresh).toBe(false);
+    expect(result.ingestion.restCoverageComplete).toBe(false);
+    expect(result.metrics).toBeNull();
+  });
+
+  it('prioritizes rejected-credential recovery over lag and keeps totals unavailable', async () => {
+    await db.query("update perps_builder_ingestion_state set configured = false, as_of_sequence = 40, latest_receipt_sequence = 41, last_error = 'Polymarket Perps API returned HTTP 401.' where singleton = true");
+    const result = await builderAnalytics(db, '7d', NOW, true);
+    expect(result.ingestion.authenticationRequired).toBe(true);
+    expect(result.ingestion.restCoverageComplete).toBe(false);
+    expect(result.receiptUnavailableReason).toMatch(/renew.*restart/);
+    expect(result.metrics).toBeNull();
+  });
+
+  it('reports fresh coverage independently from attribution being enabled', async () => {
+    const result = await builderAnalytics(db, '7d', NOW, false);
+    expect(result.ingestion.restCoverageComplete).toBe(true);
+    expect(result.ingestion.authenticationRequired).toBe(false);
+    expect(result.metrics).toBeNull();
+  });
+
 });

@@ -222,3 +222,17 @@ Article images require the optional dedicated R2 media configuration documented 
 See [the implementation, source-boundary and rollout report](AFFILIATES.md) before enabling this subsystem. Its schema is explicitly applied with `npm run affiliates -- migrate` and is excluded from automatic Rewards migrations. Trading does not depend on the affiliate worker. Rollback disables the flags/stops the worker while retaining audit/ledger records.
 
 For a production-environment build before switching traffic, run `npm run deploy:production -- --skip-domain`. This retains all source/preflight checks and leaves existing aliases in place. Inspect and smoke the staged READY URL, then use `vercel promote <exact-staged-url> --yes` only after release acceptance.
+
+
+## Receipt collector HTTP 401/403 recovery
+
+A healthy website does not imply a healthy receipt collector. On 8 November 2026 the collector stopped after repeated startup HTTP 401 failures exhausted Fly's ten automatic restart attempts. Rejected credentials can be expired or revoked; a restart with the same rejected credentials does not renew them.
+
+The recovery implementation keeps the process alive and marks authentication unavailable while retrying rejected credentials at five-minute intervals. Temporary API/rate-limit/network failures retry after one minute. Account mismatches and unsupported responses still fail closed. No receipts are ingested before account verification. This behavior requires deploying the updated worker image; deploying the web app alone does not update Fly.
+
+1. In Admin → Attribution, inspect the actual last error and last reconciliation. A matching old summary or equal old sequences do not prove fresh coverage.
+2. A team operator with the registered builder owner's wallet must coordinate replacement of any unlabelled proxy in use. Create worker credentials once and move proxy/secret directly into the Fly secret manager. Never paste them into chat, source or logs. Preserve the database URLs, configured builder account and stable trader hash secret. No builder fee change is needed.
+3. Restart the intended primary worker after updating credentials. Keep the standby stopped. Verify successful account authentication, overlapping REST/deep backfill, sequence catch-up and fresh summary reconciliation before publishing data. Do not interpret an unverified interval as zero volume.
+4. Record the expiry shown by credential provisioning and renew before it. A process retry cannot mint new owner-authorized credentials. A cancelled/invalid owner authorization must remain an actionable operator issue.
+
+The dashboard now distinguishes historical sequence parity from fresh REST coverage and provides explicit credential-recovery guidance. It makes no fixed claim that configured builder fees are zero.
