@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { BETA_SESSION_COOKIE, readBetaSession } from '@/lib/server/beta/auth';
 import { betaErrorResponse, betaNoStore } from '@/lib/server/beta/http';
-import { redeemBetaCode } from '@/lib/server/beta/service';
+import { BetaError, redeemBetaCode } from '@/lib/server/beta/service';
+import { resolveKolLink } from '@/lib/server/kol-attribution';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { rateLimited } from '@/lib/server/rate-limit';
 import { assertSameOrigin, readJson } from '@/lib/server/rewards/http';
@@ -20,8 +21,18 @@ export async function POST(req: NextRequest) {
     if (await rateLimited(`beta-redeem:${userId}`, 8)) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: betaNoStore });
     const body = await readJson(req);
     if (typeof body.code !== 'string' || body.code.length > 80) return NextResponse.json({ error: 'invite_invalid' }, { status: 400, headers: betaNoStore });
-    const result = await redeemBetaCode(await rewardsDb(), userId, body.code);
-    return NextResponse.json(result, { headers: betaNoStore });
+    const db = await rewardsDb();
+    try {
+      const result = await redeemBetaCode(db, userId, body.code);
+      return NextResponse.json(result, { headers: betaNoStore });
+    } catch (error) {
+      // Tracking slugs are not beta admission codes. Return a useful message
+      // instead of making an active KOL code look broken.
+      if (error instanceof BetaError && error.code === 'invite_invalid' && await resolveKolLink(db, body.code)) {
+        return NextResponse.json({ error: 'kol_tracking_code_not_beta_invite' }, { status: 400, headers: betaNoStore });
+      }
+      throw error;
+    }
   } catch (error) {
     if (error instanceof RewardsError) return NextResponse.json({ error: error.code }, { status: error.status, headers: betaNoStore });
     return betaErrorResponse(error);
