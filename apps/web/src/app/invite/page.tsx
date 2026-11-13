@@ -19,6 +19,7 @@ const MESSAGES: Record<string, string> = {
   invite_expired: 'That invite has expired. Ask the person who sent it for a current code.',
   invite_disabled: 'That invite has been disabled. Ask the PerpsX team for help.',
   invite_exhausted: 'That invite has reached its use limit. Ask for another code.',
+  kol_tracking_code_not_beta_invite: 'That is a KOL tracking code, not a beta access code. Open the KOL invite link they shared, or ask them for a beta access link.',
   rewards_referral_not_beta: 'That is a Rewards referral link. It tracks Rewards enrollment but does not grant private-beta access. Ask for a single-use beta invite link.',
   access_revoked: 'This PerpsX account has been revoked. You can still withdraw funds and reduce open positions.',
   beta_unavailable: 'Beta access could not be checked. Try again shortly.',
@@ -118,6 +119,15 @@ export default function InvitePage() {
     const rawInput = code.trim();
     try {
       const pastedUrl = new URL(rawInput, window.location.origin);
+      const localPath = pastedUrl.pathname.match(/^\/r\/([a-z0-9-]+)\/?$/i);
+      if (localPath) {
+        // Rebuild on this origin; never navigate to an arbitrary pasted host.
+        const invite = pastedUrl.searchParams.get('invite');
+        const target = new URL(`/r/${encodeURIComponent(localPath[1])}`, window.location.origin);
+        if (invite && /^[A-Za-z0-9-]{12,64}$/.test(invite)) target.searchParams.set('invite', invite);
+        window.location.assign(target.toString());
+        return;
+      }
       if (pastedUrl.searchParams.has('ref') && !pastedUrl.searchParams.has('code')) {
         setMessage(MESSAGES.rewards_referral_not_beta);
         return;
@@ -208,7 +218,7 @@ export default function InvitePage() {
               )}
               {state === 'needs_invite' && (
                 <div className="space-y-3">
-                  <Input label="Invite code or link" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste your code or invite link" onKeyDown={(event) => { if (event.key === 'Enter') void redeem(); }} />
+                  <Input label="Beta access code or PerpsX invite link" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste your beta code or KOL invite link" maxLength={500} onKeyDown={(event) => { if (event.key === 'Enter') void redeem(); }} />
                   <Button className="w-full justify-center" loading={busy} onClick={() => void redeem()}>Redeem invite <ArrowRight size={15} aria-hidden="true" /></Button>
                 </div>
               )}

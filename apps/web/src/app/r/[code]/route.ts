@@ -36,7 +36,12 @@ export async function GET(req: NextRequest, context: { params: Promise<{ code: s
       }
       catch { console.error('[affiliate visitor]', { error: 'visitor_record_failed' }); }
     }
-    const destination = new URL(link.destinationPath, req.url);
+    // Batch onboarding links carry a single-use beta code through the KOL
+    // redirect. Set the first-touch cookie before signup/redeem begins.
+    const betaCode = req.nextUrl.searchParams.get('invite');
+    const destination = betaCode && /^[A-Za-z0-9-]{12,64}$/.test(betaCode)
+      ? new URL(`/invite?code=${encodeURIComponent(betaCode)}`, req.url)
+      : new URL(link.destinationPath, req.url);
     const response = NextResponse.redirect(destination, 302);
     response.headers.set('Cache-Control', 'no-store');
     if (visitor) response.cookies.set(VISITOR_COOKIE, visitor, { httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
