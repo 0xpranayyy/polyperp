@@ -119,6 +119,43 @@ describe('beta invitations and entitlements', () => {
     await expect(redeemBetaCode(db, afterDisable, batch.codes[1])).rejects.toMatchObject({ code: 'invite_disabled' });
   });
 
+  it('creates one capped, campaign-tracked KOL onboarding code and preserves admission counts', async () => {
+    const [creator] = await db.query<{ id: number }>("insert into kol_creators (name, slug, created_by) values ('Cohort KOL', 'cohort-kol', $1) returning id", [OP]);
+    const [campaign] = await db.query<{ id: number }>("insert into kol_campaigns (creator_id, name, platform, created_by) values ($1, 'Launch cohort', 'x', $2) returning id", [creator.id, OP]);
+    const [link] = await db.query<{ id: number }>("insert into kol_links (campaign_id, code, label, platform, created_by) values ($1, 'cohort-kol-main', 'Main', 'x', $2) returning id", [campaign.id, OP]);
+    const batch = await db.tx((tx) => createKolInviteBatch(tx, OP, {
+      campaignId: Number(campaign.id), linkId: Number(link.id), count: 3, expiresAt: null, reason: 'KOL cohort', mode: 'shared',
+    }));
+
+    expect(batch).toMatchObject({ mode: 'shared', count: 3, codeCount: 1, maxRedemptions: 3, linkId: Number(link.id) });
+    expect(batch.codes).toHaveLength(1);
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([
+      { id: batch.batchId, mode: 'shared', count: 1, codeCount: 1, maxRedemptions: 3, redeemed: 0, available: 3, linkId: Number(link.id) },
+    ]);
+
+    for (const id of ['cohort-a', 'cohort-b']) await redeemBetaCode(db, await user(id), batch.codes[0]);
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([
+      { id: batch.batchId, redeemed: 2, available: 1, maxRedemptions: 3 },
+    ]);
+    await db.tx((tx) => disableKolInviteBatch(tx, batch.batchId));
+    expect(await listKolInviteBatches(db, Number(campaign.id))).toMatchObject([
+      { id: batch.batchId, redeemed: 2, available: 0, maxRedemptions: 3 },
+    ]);
+    await expect(redeemBetaCode(db, await user('cohort-c'), batch.codes[0])).rejects.toMatchObject({ code: 'invite_disabled' });
+  });
+
+  it('rejects fractional KOL invite counts and paused tracking links', async () => {
+    const [creator] = await db.query<{ id: number }>("insert into kol_creators (name, slug, created_by) values ('Paused KOL', 'paused-kol', $1) returning id", [OP]);
+    const [campaign] = await db.query<{ id: number }>("insert into kol_campaigns (creator_id, name, platform, created_by) values ($1, 'Paused link cohort', 'x', $2) returning id", [creator.id, OP]);
+    const [link] = await db.query<{ id: number }>("insert into kol_links (campaign_id, code, label, platform, active, created_by) values ($1, 'paused-kol-main', 'Main', 'x', false, $2) returning id", [campaign.id, OP]);
+    await expect(db.tx((tx) => createKolInviteBatch(tx, OP, {
+      campaignId: Number(campaign.id), linkId: Number(link.id), count: 1.5, expiresAt: null, reason: 'KOL cohort', mode: 'shared',
+    }))).rejects.toMatchObject({ code: 'invalid_batch_size' });
+    await expect(db.tx((tx) => createKolInviteBatch(tx, OP, {
+      campaignId: Number(campaign.id), linkId: Number(link.id), count: 1, expiresAt: null, reason: 'KOL cohort', mode: 'shared',
+    }))).rejects.toMatchObject({ code: 'kol_link_not_found' });
+  });
+
   it('keeps revoked users revoked in public mode and preserves entitlements on rollback', async () => {
     const account = await user('revoked');
     await grantUserAccess(db, OP, account);
