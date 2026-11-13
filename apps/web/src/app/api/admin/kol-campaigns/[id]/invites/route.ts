@@ -39,12 +39,15 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     const body = await req.json();
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
     const db = await rewardsDb();
+    const mode = body.mode === undefined ? 'single_use' : body.mode;
+    if (mode !== 'single_use' && mode !== 'shared') throw new BetaError('invalid_invite_mode', 400);
     const result = await db.tx(async (tx) => {
       const value = await createKolInviteBatch(tx, gate.address, {
-      campaignId: await campaignId(ctx), linkId: body.linkId == null || body.linkId === '' ? null : Number(body.linkId),
-      count: Number(body.count), expiresAt: typeof body.expiresAt === 'string' && body.expiresAt ? body.expiresAt : null, reason,
+        campaignId: await campaignId(ctx), linkId: body.linkId == null || body.linkId === '' ? null : Number(body.linkId),
+        count: Number(body.count), expiresAt: typeof body.expiresAt === 'string' && body.expiresAt ? body.expiresAt : null, reason,
+        mode,
       });
-      await audit(tx, gate.address, 'kol_invite_batch_created', { reason, batchId: value.batchId, campaignId: value.campaignId, linkId: value.linkId, count: value.count, expiresAt: value.expiresAt });
+      await audit(tx, gate.address, 'kol_invite_batch_created', { reason, batchId: value.batchId, campaignId: value.campaignId, linkId: value.linkId, mode: value.mode, codeCount: value.codeCount, maxRedemptions: value.maxRedemptions, expiresAt: value.expiresAt });
       return value;
     });
     return NextResponse.json(result, { headers: betaNoStore });
@@ -72,10 +75,10 @@ export async function PATCH(req: NextRequest, ctx: { params: Promise<{ id: strin
       const [batch] = await tx.query('select id from kol_invite_batches where id = $1 and campaign_id = $2 for update', [bodyId, id]);
       if (!batch) throw new BetaError('kol_batch_not_found', 404);
       const count = await disableKolInviteBatch(tx, bodyId);
-      await audit(tx, gate.address, 'kol_invite_batch_disabled', { reason, batchId: bodyId, disabledUnusedCodes: count });
+      await audit(tx, gate.address, 'kol_invite_batch_disabled', { reason, batchId: bodyId, disabledCodes: count });
       return count;
     });
-    return NextResponse.json({ ok: true, disabledUnusedCodes: changed }, { headers: betaNoStore });
+    return NextResponse.json({ ok: true, disabledCodes: changed }, { headers: betaNoStore });
   } catch (error) {
     return NextResponse.json({ error: error instanceof BetaError ? error.code : 'beta_action_failed' }, { status: error instanceof BetaError ? error.status : 503, headers: betaNoStore });
   }

@@ -10,7 +10,7 @@ import { pushToast } from '@/lib/toast-store';
 import { Section } from './shared';
 
 type LinkRow = { id: number; code: string; label: string; platform: string; destinationPath: string; active: boolean; clicks: number; signups: number; orderWallets: number; reportedFills: number; reportedVolume: number; attributedReceiptFills: number | null; attributedReceiptVolume: number | null; betaAdmissions: number; createdAt: string };
-type InviteBatch = { id: number; count: number; redeemed: number; available: number; linkId: number | null; expiresAt: string | null; createdAt: string };
+type InviteBatch = { id: number; count: number; codeCount: number; maxRedemptions: number; mode: 'single_use' | 'shared'; redeemed: number; available: number; linkId: number | null; expiresAt: string | null; createdAt: string };
 type CampaignRow = {
   id: number; creatorId: number; creatorName: string; creatorSlug: string; creatorStatus: string;
   name: string; platform: string; status: string; startsAt: string | null; endsAt: string | null; createdAt: string;
@@ -208,12 +208,13 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
   const [newLink, setNewLink] = useState({ code: '', label: '', platform: campaign.platform, destinationPath: '/invite' });
   const [adding, setAdding] = useState(false);
   const [batches, setBatches] = useState<InviteBatch[]>([]);
-  const [batchCount, setBatchCount] = useState('10');
+  const [batchCount, setBatchCount] = useState('100');
+  const [batchMode, setBatchMode] = useState<'shared' | 'single_use'>('shared');
   const [batchLinkId, setBatchLinkId] = useState(() => String(campaign.links.find((link) => link.active)?.id ?? ''));
-  const [batchExpiry, setBatchExpiry] = useState(() => { const date = new Date(Date.now() + 7 * 86400_000); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 16); });
-  const [batchReason, setBatchReason] = useState('');
+  const [batchExpiry, setBatchExpiry] = useState('');
+  const [batchReason, setBatchReason] = useState('KOL onboarding cohort');
   const [batchBusy, setBatchBusy] = useState(false);
-  const [generated, setGenerated] = useState<{ batchId: number; codes: string[]; linkCode: string | null } | null>(null);
+  const [generated, setGenerated] = useState<{ batchId: number; mode: 'shared' | 'single_use'; maxRedemptions: number; codes: string[]; linkCode: string | null } | null>(null);
   const [users, setUsers] = useState<UsersData | null>(null);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [userSearch, setUserSearch] = useState('');
@@ -247,26 +248,26 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
   const copy = async (url: string) => { try { await navigator.clipboard.writeText(url); pushToast('Link copied', 'success'); } catch { pushToast(url, 'info'); } };
   const createBatch = async () => {
     const selectedLink = batchLinkId ? campaign.links.find((link) => String(link.id) === batchLinkId && link.active) : null;
-    if (batchLinkId && !selectedLink) { pushToast('Choose an active KOL tracking link, then try again.', 'error'); return; }
+    if (!selectedLink) { pushToast('Choose an active KOL tracking link so admissions are attributed to this campaign.', 'error'); return; }
     setBatchBusy(true);
     try {
       const result = await request(`/api/admin/kol-campaigns/${campaign.id}/invites`, 'POST', {
-        count: Number(batchCount), linkId: batchLinkId || null, expiresAt: batchExpiry ? new Date(batchExpiry).toISOString() : null, reason: batchReason,
-      }) as { batchId: number; codes: string[] };
-      setGenerated({ ...result, linkCode: selectedLink?.code ?? null }); setBatchReason('');
+        mode: batchMode, count: Number(batchCount), linkId: Number(batchLinkId), expiresAt: batchExpiry ? new Date(batchExpiry).toISOString() : null, reason: batchReason,
+      }) as { batchId: number; mode: 'shared' | 'single_use'; maxRedemptions: number; codes: string[] };
+      setGenerated({ ...result, linkCode: selectedLink?.code ?? null });
       setBatches((await request(`/api/admin/kol-campaigns/${campaign.id}/invites`)).batches ?? []);
-      await onChanged(); pushToast('Single-use beta codes created. Copy or download them now.', 'success');
+      await onChanged(); pushToast(result.mode === 'shared' ? 'Shareable KOL onboarding link created.' : 'Single-use onboarding links created.', 'success');
     } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not create beta invite batch', 'error'); }
     finally { setBatchBusy(false); }
   };
   const disableBatch = async (batch: InviteBatch) => {
-    const reason = window.prompt('Reason for disabling unused codes (at least 5 characters)');
+    const reason = window.prompt('Reason for disabling remaining invites (at least 5 characters)');
     if (!reason || reason.trim().length < 5) return;
     setBatchBusy(true);
     try {
       await request(`/api/admin/kol-campaigns/${campaign.id}/invites`, 'PATCH', { batchId: batch.id, reason });
       setBatches((await request(`/api/admin/kol-campaigns/${campaign.id}/invites`)).batches ?? []);
-      pushToast('Unused codes disabled. Redeemed admissions remain active.', 'success');
+      pushToast('Remaining admissions disabled. Existing beta access remains active.', 'success');
     } catch (e) { pushToast(e instanceof Error ? e.message : 'Could not disable batch', 'error'); }
     finally { setBatchBusy(false); }
   };
@@ -321,27 +322,28 @@ function CampaignDetail({ campaign, period, operator, busy, onClose, onMutate, o
       </Section>}
       <Section title="Private beta admissions">
         <div className="space-y-3 p-3">
-          <p className="text-xs text-text-muted">KOL tracking slugs record referral attribution; they do not grant beta access. Generate single-use beta codes and select an active KOL tracking link to create a combined onboarding URL.</p>
-          {operator && <><div className="grid gap-2 sm:grid-cols-4">
-            <Input label="Codes in batch" type="number" min="1" max="1000" value={batchCount} onChange={(e) => setBatchCount(e.target.value)} />
-            <label className="block text-xs text-text-muted">KOL tracking link<select aria-label="KOL tracking link" value={batchLinkId} onChange={(e) => setBatchLinkId(e.target.value)} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring"><option value="">No KOL tracking</option>{campaign.links.filter((link) => link.active).map((link) => <option key={link.id} value={link.id}>{link.label} · {link.code}</option>)}</select></label>
-            <Input label="Expires at (default 7 days)" type="datetime-local" value={batchExpiry} onChange={(e) => setBatchExpiry(e.target.value)} />
-            <Input label="Audit reason" value={batchReason} onChange={(e) => setBatchReason(e.target.value)} maxLength={500} placeholder="Beta cohort / campaign" />
-          </div><Button size="sm" loading={batchBusy} disabled={!operator || Number(batchCount) < 1 || Number(batchCount) > 1000 || batchReason.trim().length < 5} onClick={() => void createBatch()}><Plus size={13} />Generate single-use codes</Button></>}
-          {generated && <div className="space-y-2 rounded-xl border border-lime-300/20 bg-lime-300/[0.04] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium">Batch #{generated.batchId} · codes shown once</p><Button size="sm" variant="secondary" onClick={() => downloadCsv(`perpsx-kol-beta-batch-${generated.batchId}.csv`, ['campaign', 'link', 'code', 'invite_url'], generated.codes.map((code) => [campaign.name, generated.linkCode ?? '', code, onboardingUrl(code, generated.linkCode, appOrigin)]))}><Download size={13} />Download CSV</Button></div>
-            {generated.codes.map((code, index) => <div key={code} className="flex items-center justify-between gap-2 text-xs"><span className="font-mono text-lime-100">{index + 1}. {code}</span><Button size="sm" variant="ghost" onClick={() => void copy(onboardingUrl(code, generated.linkCode, appOrigin))}><Copy size={12} />Copy onboarding link</Button></div>)}
-            <p className="text-[11px] text-text-muted">Share the generated onboarding URL. It opens the beta code and records the KOL tracking click first. A KOL tracking slug alone is not a beta access code.</p>
+          <div className="rounded-lg border border-lime-300/15 bg-lime-300/[0.035] p-3"><p className="text-sm font-medium text-white">One shareable link for this KOL</p><p className="mt-1 text-xs leading-relaxed text-text-muted">Generate one beta invite with a fixed admission limit and attach it to an active tracking link. The KOL shares one URL; it records visits, carries the invite through sign-in, and attributes successful admissions to this campaign. The link stays active until its cap is reached or you disable it.</p></div>
+          {operator && <><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            <label className="block text-xs text-text-muted">Invite format<select aria-label="Invite format" value={batchMode} onChange={(e) => setBatchMode(e.target.value as 'shared' | 'single_use')} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring"><option value="shared">One cohort link</option><option value="single_use">Individual links</option></select></label>
+            <Input label={batchMode === 'shared' ? 'Admission limit (1–1,000)' : 'Individual invites (1–1,000)'} type="number" min="1" max="1000" value={batchCount} onChange={(e) => setBatchCount(e.target.value)} />
+            <label className="block text-xs text-text-muted">KOL tracking link<select aria-label="KOL tracking link" value={batchLinkId} onChange={(e) => setBatchLinkId(e.target.value)} className="mt-1 h-9 w-full rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-sm text-white focus-ring"><option value="">Select an active link</option>{campaign.links.filter((link) => link.active).map((link) => <option key={link.id} value={link.id}>{link.label} · {link.code}</option>)}</select></label>
+            <Input label="Expiry (optional)" type="datetime-local" value={batchExpiry} onChange={(e) => setBatchExpiry(e.target.value)} />
+            <Input label="Audit reason" value={batchReason} onChange={(e) => setBatchReason(e.target.value)} maxLength={500} placeholder="KOL onboarding cohort" />
+          </div><Button size="sm" loading={batchBusy} disabled={!operator || !batchLinkId || !campaign.links.some((link) => link.active && String(link.id) === batchLinkId) || !Number.isInteger(Number(batchCount)) || Number(batchCount) < 1 || Number(batchCount) > 1000 || batchReason.trim().length < 5} onClick={() => void createBatch()}><Plus size={13} />{batchMode === 'shared' ? 'Create KOL onboarding link' : 'Generate individual invite links'}</Button></>}
+          {generated && <div className="space-y-2 rounded-xl border border-lime-300/20 bg-lime-300/[0.04] p-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs font-medium">{generated.mode === 'shared' ? `One cohort link · up to ${generated.maxRedemptions} admissions` : `Batch #${generated.batchId} · ${generated.codes.length} individual codes`} · copy now</p><Button size="sm" variant="secondary" onClick={() => downloadCsv(`perpsx-kol-beta-batch-${generated.batchId}.csv`, ['campaign', 'tracking_link', 'code', 'invite_url'], generated.codes.map((code) => [campaign.name, generated.linkCode ?? '', code, onboardingUrl(code, generated.linkCode, appOrigin)]))}><Download size={13} />Download CSV</Button></div>
+            {generated.codes.map((code, index) => <div key={code} className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-mono text-lime-100">{generated.mode === 'shared' ? 'KOL share link' : `Invite ${index + 1}`} · code shown once</span><Button size="sm" variant="ghost" onClick={() => void copy(onboardingUrl(code, generated.linkCode, appOrigin))}><Copy size={12} />Copy onboarding URL</Button></div>)}
+            <p className="text-[11px] text-text-muted">This URL records the KOL tracking click, carries the beta code through sign-in, and opens the code prefilled for redemption. The code is stored as a hash and cannot be recovered after this view closes; create a replacement if it is lost.</p>
           </div>}
-          <div className="divide-y divide-border rounded-lg border border-border">{batches.length === 0 ? <p className="p-3 text-xs text-text-dim">No beta invite batches yet.</p> : batches.map((batch) => <div key={batch.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"><span>Batch #{batch.id} · {batch.redeemed}/{batch.count} redeemed · {batch.available} available{batch.expiresAt ? ` · expires ${new Date(batch.expiresAt).toLocaleDateString()}` : ''}</span><Button size="sm" variant="ghost" disabled={!operator || batchBusy || batch.available === 0} onClick={() => void disableBatch(batch)}>Disable unused</Button></div>)}</div>
+          <div className="divide-y divide-border rounded-lg border border-border">{batches.length === 0 ? <p className="p-3 text-xs text-text-dim">No beta invite batches yet.</p> : batches.map((batch) => <div key={batch.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"><span>Batch #{batch.id} · {batch.mode === 'shared' ? 'cohort link' : `${batch.codeCount} individual links`} · {batch.redeemed}/{batch.maxRedemptions} admissions · {batch.available} available{batch.expiresAt ? ` · expires ${new Date(batch.expiresAt).toLocaleDateString()}` : ''}</span><Button size="sm" variant="ghost" disabled={!operator || batchBusy || batch.available === 0} onClick={() => void disableBatch(batch)}>Disable remaining</Button></div>)}</div>
           <p className="text-[11px] text-text-dim">Beta admissions attributed to this campaign: {campaign.betaAdmissions.toLocaleString()}. Codes are stored as hashes and cannot be retrieved after this screen closes.</p>
         </div>
       </Section>
-      <Section title={`Tracking links (${campaign.links.length})`}>
+      <Section title={`Tracking-only links (${campaign.links.length})`}>
         {campaign.links.map((link) => {
           const url = `${appOrigin}/r/${link.code}`;
           return <div key={link.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-3 py-2 last:border-0">
-            <div className="min-w-0"><p className="font-medium">{link.label} <span className="ml-1 text-[10px] text-text-dim">ID {link.id} · {link.platform} · {link.active ? 'active' : 'paused'}</span></p><a href={url} target="_blank" rel="noreferrer" className="break-all font-data text-[11px] text-text-muted underline-offset-2 hover:underline">{url}<ExternalLink aria-hidden="true" size={10} className="ml-1 inline" /></a><p className="text-[10px] text-text-dim">Destination {link.destinationPath} · {link.clicks.toLocaleString()} click requests · {link.signups} Rewards joins · {link.betaAdmissions} beta admissions · {link.orderWallets} wallets with browser-reported orders · {link.reportedFills} browser-reported fills · {fmtUsd(link.reportedVolume)} reported volume · {link.attributedReceiptFills == null ? '—' : link.attributedReceiptFills} attributed receipts / {link.attributedReceiptVolume == null ? '—' : fmtUsd(link.attributedReceiptVolume)} notional</p></div>
-            <div className="flex gap-1"><Button size="sm" variant="ghost" aria-label={`Copy ${link.label} link`} onClick={() => void copy(url)}><Copy aria-hidden="true" size={13} /></Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleLink(link)}>{link.active ? <><Pause aria-hidden="true" size={12} />Pause</> : <><Play aria-hidden="true" size={12} />Enable</>}</Button></div>
+            <div className="min-w-0"><p className="font-medium">{link.label} <span className="ml-1 text-[10px] text-text-dim">ID {link.id} · {link.platform} · {link.active ? 'active' : 'paused'}</span></p><a href={url} target="_blank" rel="noreferrer" className="break-all font-data text-[11px] text-text-muted underline-offset-2 hover:underline">{url}<ExternalLink aria-hidden="true" size={10} className="ml-1 inline" /></a><p className="text-[10px] text-text-dim">Tracking only · does not grant beta access · destination {link.destinationPath} · {link.clicks.toLocaleString()} click requests · {link.signups} Rewards joins · {link.betaAdmissions} beta admissions · {link.orderWallets} wallets with browser-reported orders · {link.reportedFills} browser-reported fills · {fmtUsd(link.reportedVolume)} reported volume · {link.attributedReceiptFills == null ? '—' : link.attributedReceiptFills} attributed receipts / {link.attributedReceiptVolume == null ? '—' : fmtUsd(link.attributedReceiptVolume)} notional</p></div>
+            <div className="flex gap-1"><Button size="sm" variant="secondary" onClick={() => void copy(url)}><Copy aria-hidden="true" size={13} />Copy tracking link</Button><Button size="sm" variant="ghost" disabled={!operator || busy} onClick={() => void toggleLink(link)}>{link.active ? <><Pause aria-hidden="true" size={12} />Pause</> : <><Play aria-hidden="true" size={12} />Enable</>}</Button></div>
           </div>;
         })}
         <div className="grid gap-2 border-t border-border p-3 sm:grid-cols-[1fr_1fr_0.7fr_1fr_auto]"><Input label="KOL tracking slug" value={newLink.code} onChange={(e) => setNewLink((v) => ({ ...v, code: slug(e.target.value) }))} maxLength={40} placeholder="creator-telegram" /><Input label="Placement label" value={newLink.label} onChange={(e) => setNewLink((v) => ({ ...v, label: e.target.value }))} maxLength={80} placeholder="Telegram bio" /><Input label="Platform" value={newLink.platform} onChange={(e) => setNewLink((v) => ({ ...v, platform: e.target.value.toLowerCase() }))} maxLength={40} placeholder="telegram" /><Input label="Destination" value={newLink.destinationPath} onChange={(e) => setNewLink((v) => ({ ...v, destinationPath: e.target.value }))} maxLength={300} /><Button size="sm" className="self-end" loading={adding} disabled={!operator || !newLink.code || !newLink.label || !newLink.platform} onClick={() => void addLink()}><Plus aria-hidden="true" size={13} />Add link</Button></div>

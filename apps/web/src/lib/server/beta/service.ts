@@ -215,9 +215,12 @@ export async function createAdminInvite(db: Db, actor: string, input: { maxRedem
 
 export async function createKolInviteBatch(db: Db, actor: string, input: {
   campaignId: number; linkId: number | null; count: number; expiresAt: string | null; reason: string;
+  mode?: 'single_use' | 'shared';
 }) {
-  const campaignId = Math.floor(input.campaignId);
-  const count = Math.floor(input.count);
+  const campaignId = Number(input.campaignId);
+  const count = Number(input.count);
+  const mode = input.mode ?? 'single_use';
+  if (mode !== 'single_use' && mode !== 'shared') throw new BetaError('invalid_invite_mode', 400);
   if (!Number.isSafeInteger(campaignId) || campaignId < 1) throw new BetaError('kol_campaign_not_found', 404);
   if (!Number.isInteger(count) || count < 1 || count > 1000) throw new BetaError('invalid_batch_size', 400);
   if (input.reason.trim().length < 5) throw new BetaError('reason_required', 400);
@@ -228,42 +231,50 @@ export async function createKolInviteBatch(db: Db, actor: string, input: {
       throw new BetaError('invalid_expiry', 400);
     }
   }
-  const [campaign] = await db.query('select id from kol_campaigns where id = $1', [campaignId]);
+  const [campaign] = await db.query(`select id from kol_campaigns where id = $1 and status = 'active'
+      and (starts_at is null or starts_at <= now()) and (ends_at is null or ends_at > now())`, [campaignId]);
   if (!campaign) throw new BetaError('kol_campaign_not_found', 404);
   if (input.linkId !== null) {
-    const [link] = await db.query('select id from kol_links where id = $1 and campaign_id = $2', [input.linkId, campaignId]);
+    const [link] = await db.query('select id from kol_links where id = $1 and campaign_id = $2 and active = true', [input.linkId, campaignId]);
     if (!link) throw new BetaError('kol_link_not_found', 404);
+  } else if (mode === 'shared') {
+    throw new BetaError('kol_link_not_found', 404);
   }
   const [batch] = await db.query<{ id: number }>(`insert into kol_invite_batches
       (campaign_id, link_id, created_by, audit_reason, expires_at) values ($1,$2,$3,$4,$5) returning id`,
       [campaignId, input.linkId, actor, input.reason.trim().slice(0, 500), expiresAt?.toISOString() ?? null]);
   if (!batch) throw new BetaError('beta_unavailable', 503);
   const codes: string[] = [];
-  for (let i = 0; i < count; i++) {
+  const codeCount = mode === 'shared' ? 1 : count;
+  const maxRedemptions = mode === 'shared' ? count : 1;
+  for (let i = 0; i < codeCount; i++) {
     const code = makeCode();
     await db.query(`insert into beta_invite_codes
         (code_hash, kind, max_redemptions, expires_at, created_by, kol_batch_id)
-        values ($1,'admin',1,$2,$3,$4)`, [hashCode(code), expiresAt?.toISOString() ?? null, actor, batch.id]);
+        values ($1,'admin',$2,$3,$4,$5)`, [hashCode(code), maxRedemptions, expiresAt?.toISOString() ?? null, actor, batch.id]);
     codes.push(code);
   }
   await recordAppActivity(db, { type: 'invite_created', ref: `kol-invite-batch:${batch.id}` });
-  return { batchId: Number(batch.id), campaignId, linkId: input.linkId, count, expiresAt: expiresAt?.toISOString() ?? null, codes };
+  return { batchId: Number(batch.id), campaignId, linkId: input.linkId, mode, count, codeCount, maxRedemptions, expiresAt: expiresAt?.toISOString() ?? null, codes };
 }
 
 export async function listKolInviteBatches(db: Db, campaignId: number) {
   const rows = await db.query<Record<string, unknown>>(`select b.id, b.campaign_id, b.link_id, b.created_by, b.expires_at, b.created_at,
-      count(i.id)::int as code_count, count(i.id) filter (where i.redeemed_count > 0)::int as redeemed,
-      count(i.id) filter (where i.disabled_at is null and (i.expires_at is null or i.expires_at > now()) and i.redeemed_count < i.max_redemptions)::int as available
+      count(i.id)::int as code_count, coalesce(sum(i.redeemed_count), 0)::int as redeemed,
+      coalesce(sum(greatest(i.max_redemptions - i.redeemed_count, 0)) filter (where i.disabled_at is null and (i.expires_at is null or i.expires_at > now())), 0)::int as available,
+      coalesce(sum(i.max_redemptions), 0)::int as max_redemptions,
+      case when coalesce(max(i.max_redemptions), 1) > 1 then 'shared' else 'single_use' end as mode
     from kol_invite_batches b left join beta_invite_codes i on i.kol_batch_id = b.id
     where b.campaign_id = $1 group by b.id order by b.created_at desc limit 100`, [campaignId]);
   return rows.map((r) => ({ id: Number(r.id), campaignId: Number(r.campaign_id), linkId: r.link_id === null ? null : Number(r.link_id),
     createdBy: r.created_by, expiresAt: r.expires_at ? new Date(r.expires_at as string).toISOString() : null,
-    createdAt: new Date(r.created_at as string).toISOString(), count: Number(r.code_count), redeemed: Number(r.redeemed), available: Number(r.available) }));
+    createdAt: new Date(r.created_at as string).toISOString(), count: Number(r.code_count), codeCount: Number(r.code_count),
+    maxRedemptions: Number(r.max_redemptions), mode: r.mode as 'single_use' | 'shared', redeemed: Number(r.redeemed), available: Number(r.available) }));
 }
 
 export async function disableKolInviteBatch(db: Db, batchId: number) {
   const rows = await db.query(`update beta_invite_codes set disabled_at = coalesce(disabled_at, now())
-    where kol_batch_id = $1 and redeemed_count = 0 returning id`, [batchId]);
+    where kol_batch_id = $1 and disabled_at is null and redeemed_count < max_redemptions returning id`, [batchId]);
   return rows.length;
 }
 
