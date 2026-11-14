@@ -32,7 +32,7 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ id: string 
     return NextResponse.json({ available: true, metricCatalog: {
       rewardsAttribution: { definition: 'Immutable first-touch KOL attribution for a Rewards wallet.', source: 'kol_attributions', verificationStatus: 'database_first_touch_record', window },
       rewardsJoin: { definition: 'Rewards account joined for the referred wallet.', source: 'rewards_accounts', verificationStatus: 'database_join_record', window },
-      authenticatedAccounts: { definition: 'First authenticated PerpsX accounts attributed to this campaign.', source: null, verificationStatus: 'unavailable', reason: 'Beta authentication is keyed by Privy subject; there is no verified subject-to-wallet attribution binding yet.', window },
+      authenticatedAccounts: { definition: 'New authenticated PerpsX accounts with an eligible signed KOL first-touch link, recorded on first account creation after this metric was introduced.', source: 'kol_registrations', verificationStatus: 'first_party_account_registration', reason: 'Does not count Polymarket account creation and has no historical backfill.', window },
       browserReportedOrders: { definition: 'Client-reported order events; not exchange-verified executions.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window },
       browserReportedFills: { definition: 'Client-reported fill events; not exchange-verified executions.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window },
       browserReportedVolume: { definition: 'Client-reported notional; not an authoritative financial total.', source: 'activity_events:browser_reported', verificationStatus: 'unverified', window },

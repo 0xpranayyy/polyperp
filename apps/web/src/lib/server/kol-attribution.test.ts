@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from './rewards/db';
-import { attributeKolSignup, createKolCampaign, createKolLink, kolReceiptMappingHealth, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
+import { attributeKolSignup, createKolCampaign, createKolLink, kolReceiptMappingHealth, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, recordKolRegistration, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
 import { builderTraderFingerprint } from './builder-trader-fingerprint';
 import { createKolInviteBatch, ensureBetaUser, redeemBetaCode } from './beta/service';
 
@@ -124,6 +124,22 @@ describe('KOL campaign reporting', () => {
     expect(await attributeKolSignup(db, `0x${'d'.repeat(40)}`, cookie, now)).toBe(false);
     await expect(updateKolLink(db, campaign.linkId, { code: 'different-link', label: 'Eligibility link', platform: 'x', destinationPath: '/markets', active: true })).rejects.toMatchObject({ code: 'link_code_immutable' });
   });
+
+  it('records a newly authenticated PerpsX account once from an eligible signed first-touch link', async () => {
+    const now = Date.now();
+    const creatorWallet = `0x${'7'.repeat(40)}`;
+    const campaign = await createKolCampaign(db, {
+      creatorName: 'Registration Creator', creatorSlug: 'registration-creator',
+      campaignName: 'Registration campaign', platform: 'x', linkCode: 'registration-link', linkLabel: 'Registration link',
+    }, creatorWallet);
+    const userId = await ensureBetaUser(db, `did:privy:kol-registration-${now}`);
+    const cookie = makeKolCookie(campaign.linkId, now - 1_000);
+
+    expect(await recordKolRegistration(db, userId, cookie, now)).toBe(true);
+    expect(await recordKolRegistration(db, userId, cookie, now)).toBe(false);
+    const report = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Registration campaign', period: 'all', now: now + 60_000 });
+    expect(report.campaigns[0]).toMatchObject({ authenticatedAccounts: 1, links: [{ authenticatedAccounts: 1 }] });
+  }, 60_000);
 
   it('keeps browser reports reported and only matches deduplicated Polymarket receipts by worker fingerprint', async () => {
     const address = `0x${'e'.repeat(40)}`;

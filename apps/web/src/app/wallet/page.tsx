@@ -20,8 +20,6 @@ import { CardOnramp } from '@/components/funding/card-onramp';
 import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
 import { formatEther } from 'viem';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
-import { renewPolymarketSession, setupPolymarketWallet } from '@/lib/polymarket/session';
-import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { BridgeDeposit } from '@/components/funding/bridge-deposit';
 import { WithdrawExternal } from '@/components/funding/withdraw-external';
 import { OperationCard } from '@/components/funding/operation-card';
@@ -51,40 +49,6 @@ function statusBadge(status?: LedgerEntry['status']) {
  * could create Polymarket wallets): create the Polymarket wallet and switch the
  * session to it. Funds in the old wallet stay there until moved.
  */
-function UpgradeToPolymarketWallet() {
-  const { walletClient } = usePolymarketWalletClient();
-  const [busy, setBusy] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const run = async () => {
-    if (!walletClient) return;
-    setBusy(true);
-    try {
-      const { wallet } = await setupPolymarketWallet(walletClient, setMsg);
-      setMsg('Switching your session…');
-      await renewPolymarketSession(walletClient, wallet);
-      pushToast('Switched to your Polymarket wallet. Move pUSD from your old wallet to fund it.', 'success');
-      window.location.reload();
-    } catch (e) {
-      pushToast(e instanceof Error ? e.message : 'Could not set up the Polymarket wallet', 'error');
-      setMsg(null);
-    } finally {
-      setBusy(false);
-    }
-  };
-  if (dismissed) return null;
-  return (
-    <details className="mt-3 border-t border-white/[0.08] pt-3">
-      <summary className="cursor-pointer text-xs text-text-muted underline decoration-white/20 underline-offset-4 hover:text-white">Want to use a Polymarket Deposit Wallet instead?</summary>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <p className="w-full text-xs text-text-dim">This switches your Perps wallet. Funds in your current wallet stay there and must be moved separately.</p>
-        <Button size="sm" variant="secondary" loading={busy} onClick={() => void run()}>{busy ? (msg ?? 'Setting up…') : 'Set up Polymarket wallet'}</Button>
-        <button type="button" onClick={() => setDismissed(true)} className="px-2 py-1 text-xs text-text-dim hover:text-white">Hide</button>
-      </div>
-    </details>
-  );
-}
-
 function MethodSwitch({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; label: string }[] }) {
   return (
     <div className="mb-5">
@@ -412,7 +376,7 @@ export default function WalletPage() {
                     lowPolBalance ? 'border-amber-400/25 bg-amber-400/[0.05] text-amber-100/90' : 'border-white/[0.07] text-text-muted')}>
                     <p>Depositing from this wallet is a Polygon transaction and uses POL for network gas. Trading and withdrawals do not need gas.</p>
                     {pol != null && <p className="mt-1.5">Polygon balance: <span className="font-data tabular-nums text-white">{Number(formatEther(pol)).toLocaleString(undefined, { maximumFractionDigits: 4 })} POL</span>{lowPolBalance && ' · Add POL before depositing from this wallet.'}</p>}
-                    {setupAvailable && <UpgradeToPolymarketWallet />}
+                    <a className="mt-2 inline-flex min-h-11 items-center underline underline-offset-4 hover:text-white" href="https://polymarket.com?via=perpsxdex" target="_blank" rel="noopener noreferrer">Create or finish your Polymarket account ↗</a>
                   </div>
                 )}
                 <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit' || !directDepositFitsBalance} onClick={() => void handleDeposit()}>

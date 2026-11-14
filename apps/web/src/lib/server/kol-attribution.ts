@@ -102,6 +102,8 @@ export async function listKolCreatorAnalytics(db: Db, period: KolPeriod, receipt
     `select k.id, k.name, k.slug, k.status,
        (select count(*)::int from kol_campaigns c where c.creator_id = k.id) as campaigns,
        (select count(*)::int from kol_links l join kol_campaigns c on c.id = l.campaign_id where c.creator_id = k.id) as codes,
+       (select count(*)::int from kol_registrations r where r.creator_id = k.id
+         and ($1::timestamptz is null or r.registered_at >= $1) and r.registered_at < $2) as authenticated_accounts,
        (select count(distinct a.address)::int from kol_attributions a where a.creator_id = k.id
          and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2) as referred_users,
        (select coalesce(sum(d.clicks), 0)::int from kol_link_click_daily d join kol_links l on l.id = d.link_id join kol_campaigns c on c.id = l.campaign_id
@@ -127,6 +129,7 @@ export async function listKolCreatorAnalytics(db: Db, period: KolPeriod, receipt
     kols: rows.map((row) => ({
       id: numeric(row.id), name: String(row.name), slug: String(row.slug), status: String(row.status),
       campaigns: numeric(row.campaigns), codes: numeric(row.codes), referredUsers: numeric(row.referred_users),
+      authenticatedAccounts: numeric(row.authenticated_accounts),
       clickRequests: numeric(row.click_requests), betaAdmissions: numeric(row.beta_admissions),
       reportedOrders: numeric(row.reported_orders), reportedFills: numeric(row.reported_fills), reportedVolume: numeric(row.reported_volume),
       verifiedTraders: receiptMetricsAvailable ? numeric(receipts.get(String(row.id))?.traders) : null,
@@ -173,6 +176,28 @@ export function readKolCookie(raw: string | undefined, now = Date.now()): { link
   const linkId = Number(match[1]);
   if (!Number.isSafeInteger(linkId) || clickedAt > now || now - clickedAt > MAX_AGE_MS) return null;
   return { linkId, clickedAt };
+}
+
+/** Records first-touch only for an eligible newly authenticated PerpsX account. */
+export async function recordKolRegistration(db: Db, userId: string, rawCookie: string | undefined, now = Date.now()): Promise<boolean> {
+  const touch = readKolCookie(rawCookie, now);
+  if (!touch) return false;
+  const rows = await db.query<{ user_id: string }>(
+    `insert into kol_registrations (user_id, creator_id, campaign_id, link_id, first_click_at, registered_at)
+     select u.id, c.creator_id, c.id, l.id, to_timestamp($3::double precision / 1000), u.created_at
+       from beta_users u
+       join kol_links l on l.id = $2 and l.active = true
+       join kol_campaigns c on c.id = l.campaign_id and c.status = 'active'
+       join kol_creators k on k.id = c.creator_id and k.status = 'active'
+      where u.id = $1::uuid and u.erased_at is null
+        and u.created_at >= to_timestamp($3::double precision / 1000)
+        and u.created_at <= to_timestamp($3::double precision / 1000) + interval '30 days'
+        and (c.starts_at is null or c.starts_at <= u.created_at)
+        and (c.ends_at is null or c.ends_at > u.created_at)
+     on conflict (user_id) do nothing returning user_id`,
+    [userId, touch.linkId, touch.clickedAt],
+  );
+  return rows.length > 0;
 }
 
 function validateSlug(value: unknown, field: string): string {
@@ -322,6 +347,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
             c.name, c.platform, c.status, c.starts_at, c.ends_at, c.created_at,
             coalesce(clicks.value, 0) as clicks,
             coalesce(signups.value, 0) as signups,
+            coalesce(registrations.value, 0) as authenticated_accounts,
             coalesce(connected.value, 0) as connected_wallets,
             coalesce(orders.value, 0) as order_wallets,
             coalesce(fills.traders, 0) as reported_fill_wallets,
@@ -336,6 +362,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
      left join lateral (select sum(d.clicks) as value from kol_links l join kol_link_click_daily d on d.link_id = l.id
        where l.campaign_id = c.id and ($6::text is null or d.day >= $6) and d.day <= $7) clicks on true
      left join lateral (select count(*) as value from kol_attributions a where a.campaign_id = c.id and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2) signups on true
+     left join lateral (select count(*) as value from kol_registrations r where r.campaign_id = c.id and ($1::timestamptz is null or r.registered_at >= $1) and r.registered_at < $2) registrations on true
      left join lateral (select count(distinct a.address) as value from kol_attributions a join activity_events e on e.address = a.address
        where a.campaign_id = c.id and e.source = 'browser_reported' and e.verified and e.type = 'wallet_connected' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)) connected on true
      left join lateral (select count(distinct a.address) as value from kol_attributions a join activity_events e on e.address = a.address
@@ -349,6 +376,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
      left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'label', l.label, 'platform', l.platform,
        'destinationPath', l.destination_path, 'active', l.active, 'clicks', coalesce(d.value, 0), 'createdAt', l.created_at,
        'signups', (select count(*) from kol_attributions a where a.link_id = l.id and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2),
+       'authenticatedAccounts', (select count(*) from kol_registrations r where r.link_id = l.id and ($1::timestamptz is null or r.registered_at >= $1) and r.registered_at < $2),
        'orderWallets', (select count(distinct a.address) from kol_attributions a join activity_events e on e.address = a.address
          where a.link_id = l.id and e.source = 'browser_reported' and e.verified and e.type = 'order_placed' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)),
        'reportedFills', (select count(*) from kol_attributions a join activity_events e on e.address = a.address
@@ -394,6 +422,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
       startsAt: r.starts_at ? new Date(r.starts_at as string).toISOString() : null,
       endsAt: r.ends_at ? new Date(r.ends_at as string).toISOString() : null,
       createdAt: new Date(r.created_at as string).toISOString(), clicks: numeric(r.clicks), signups: numeric(r.signups),
+      authenticatedAccounts: numeric(r.authenticated_accounts),
       connectedWallets: numeric(r.connected_wallets), orderWallets: numeric(r.order_wallets), reportedFillWallets: numeric(r.reported_fill_wallets),
       reportedFills: numeric(r.reported_fills), reportedVolume: numeric(r.reported_volume),
       attributedReceiptTraders: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.traders) : null,

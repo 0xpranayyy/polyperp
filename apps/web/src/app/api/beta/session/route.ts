@@ -6,6 +6,7 @@ import { rewardsDb } from '@/lib/server/rewards/postgres';
 import { rateLimited } from '@/lib/server/rate-limit';
 import { RewardsError } from '@/lib/server/rewards/service';
 import { assertSameOrigin } from '@/lib/server/rewards/http';
+import { KOL_COOKIE, recordKolRegistration } from '@/lib/server/kol-attribution';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,11 @@ export async function POST(req: NextRequest) {
     const privySubject = await verifyPrivyToken(token);
     const db = await rewardsDb();
     const userId = await ensureBetaUser(db, privySubject);
+    const kolTouch = req.cookies.get(KOL_COOKIE)?.value;
+    if (kolTouch) after(async () => {
+      try { await recordKolRegistration(db, userId, kolTouch); }
+      catch { console.error('[KOL registration]', { error: 'registration_tracking_failed' }); }
+    });
     const access = await betaAccess(db, userId);
     if (process.env.AFFILIATES_ENABLED === 'true') {
       const touch = req.cookies.get('px_kol_first_touch')?.value;

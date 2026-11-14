@@ -208,7 +208,10 @@ export default function InvitePage() {
             </div>
 
             <div className="min-h-[112px]">
-              {state === 'signed_out' && <Button className="w-full justify-center" onClick={() => login()}>Connect wallet <ArrowUpRight size={15} aria-hidden="true" /></Button>}
+              {state === 'signed_out' && <div className="space-y-3">
+                <Button className="w-full justify-center" onClick={() => login()}>Connect wallet <ArrowUpRight size={15} aria-hidden="true" /></Button>
+                <a href="https://polymarket.com?via=perpsxdex" target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-white/[0.1] text-sm text-text-muted transition hover:border-white/20 hover:text-white focus-ring">New to Polymarket? Create your account <ArrowUpRight size={14} aria-hidden="true" /></a>
+              </div>}
               {state === 'signed_out' && process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <PartnerReferralCode />}
               {state === 'loading' && (
                 <div role="status" className="flex min-h-[112px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4">
