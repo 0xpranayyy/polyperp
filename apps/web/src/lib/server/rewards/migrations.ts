@@ -645,6 +645,26 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists kol_attributions_campaign_attribution on kol_attributions(campaign_id, attributed_at, attribution_id);
     `,
   },
+  {
+    version: 18,
+    name: 'KOL authenticated account registrations',
+    sql: `
+      -- A first-touch registration is keyed to the authenticated PerpsX account,
+      -- not a wallet address. This is an additive funnel metric; no historical
+      -- account rows are backfilled or reassigned.
+      create table if not exists kol_registrations (
+        user_id uuid primary key references beta_users(id) on delete restrict,
+        creator_id bigint not null references kol_creators(id) on delete restrict,
+        campaign_id bigint not null references kol_campaigns(id) on delete restrict,
+        link_id bigint not null references kol_links(id) on delete restrict,
+        first_click_at timestamptz not null,
+        registered_at timestamptz not null
+      );
+      create index if not exists kol_registrations_campaign_registered on kol_registrations(campaign_id, registered_at desc);
+      create index if not exists kol_registrations_creator_registered on kol_registrations(creator_id, registered_at desc);
+      create index if not exists kol_registrations_link_registered on kol_registrations(link_id, registered_at desc);
+    `,
+  },
 ];
 
 export interface MigrationResult {
