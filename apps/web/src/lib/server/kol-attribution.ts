@@ -72,6 +72,12 @@ async function receiptRollups(db: ReceiptDb | undefined, dimension: ReceiptDimen
   const rows = await db.query<Record<string, unknown>>(
     `select m.${column}::text as key, count(distinct e.trader_fingerprint)::int as traders,
        count(distinct e.earning_id)::int as fills, coalesce(sum(e.notional), 0)::text as notional,
+       count(distinct e.earning_id) filter (where e.buy)::int as buy_fills,
+       count(distinct e.earning_id) filter (where not e.buy)::int as sell_fills,
+       coalesce(sum(e.notional) filter (where e.buy), 0)::text as buy_notional,
+       coalesce(sum(e.notional) filter (where not e.buy), 0)::text as sell_notional,
+       count(distinct e.earning_id) filter (where e.liquidity_side = 'maker')::int as maker_fills,
+       count(distinct e.earning_id) filter (where e.liquidity_side = 'taker')::int as taker_fills,
        coalesce((select jsonb_agg(jsonb_build_object('asset', fees.fee_asset, 'amount', fees.amount) order by fees.fee_asset)
          from (select e2.fee_asset, sum(e2.builder_fee)::text as amount from kol_builder_attribution_fingerprints m2
            join perps_builder_earnings e2 on e2.trader_fingerprint = m2.trader_fingerprint
@@ -411,6 +417,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
         ...link,
         attributedReceiptFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.fills) : null,
         attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.notional) : null,
+        attributedReceiptBuyFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.buy_fills) : null,
+        attributedReceiptSellFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.sell_fills) : null,
+        attributedReceiptBuyNotional: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.buy_notional) : null,
+        attributedReceiptSellNotional: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.sell_notional) : null,
+        attributedReceiptMakerFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.maker_fills) : null,
+        attributedReceiptTakerFills: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.taker_fills) : null,
         attributedReceiptBuilderFeesByAsset: options.receiptMetricsAvailable ? linkReceipts.get(String(link.id))?.builder_fees_by_asset ?? [] : null,
         attributedReceiptActiveFillDays: options.receiptMetricsAvailable ? numeric(linkReceipts.get(String(link.id))?.active_days) : null,
         firstAttributedReceiptAt: options.receiptMetricsAvailable ? linkReceipts.get(String(link.id))?.first_fill_at ?? null : null,
@@ -428,6 +440,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
       attributedReceiptTraders: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.traders) : null,
       attributedReceiptFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.fills) : null,
       attributedReceiptVolume: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.notional) : null,
+      attributedReceiptBuyFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.buy_fills) : null,
+      attributedReceiptSellFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.sell_fills) : null,
+      attributedReceiptBuyNotional: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.buy_notional) : null,
+      attributedReceiptSellNotional: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.sell_notional) : null,
+      attributedReceiptMakerFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.maker_fills) : null,
+      attributedReceiptTakerFills: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.taker_fills) : null,
       attributedReceiptBuilderFeesByAsset: options.receiptMetricsAvailable ? campaignReceipts.get(String(r.id))?.builder_fees_by_asset ?? [] : null,
       attributedReceiptActiveFillDays: options.receiptMetricsAvailable ? numeric(campaignReceipts.get(String(r.id))?.active_days) : null,
       firstAttributedReceiptAt: options.receiptMetricsAvailable ? campaignReceipts.get(String(r.id))?.first_fill_at ?? null : null,
@@ -495,6 +513,12 @@ export async function listKolCampaignUsers(db: Db, campaignId: number, period: K
       reportedOrders: numeric(r.reported_orders), reportedFills: numeric(r.reported_fills), reportedVolume: numeric(r.reported_volume),
       verifiedReceiptFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.fills) : null,
       verifiedReceiptNotional: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.notional) : null,
+      verifiedReceiptBuyFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.buy_fills) : null,
+      verifiedReceiptSellFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.sell_fills) : null,
+      verifiedReceiptBuyNotional: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.buy_notional) : null,
+      verifiedReceiptSellNotional: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.sell_notional) : null,
+      verifiedReceiptMakerFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.maker_fills) : null,
+      verifiedReceiptTakerFills: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.taker_fills) : null,
       verifiedBuilderFeesByAsset: receiptMetricsAvailable ? receipts.get(String(r.attribution_id))?.builder_fees_by_asset ?? [] : null,
       verifiedActiveFillDays: receiptMetricsAvailable ? numeric(receipts.get(String(r.attribution_id))?.active_days) : null,
       firstVerifiedFillAt: receiptMetricsAvailable && receipts.get(String(r.attribution_id))?.first_fill_at ? new Date(receipts.get(String(r.attribution_id))?.first_fill_at as string).toISOString() : null,
@@ -523,7 +547,7 @@ export async function listKolUserActivity(db: Db, campaignId: number, address: s
       [normalized, attribution.attributed_at, window.to, window.from],
     ),
     receiptMetricsAvailable && receiptDb ? receiptDb.query<Record<string, unknown>>(
-      `select e.earning_id, e.trade_id, e.order_id, e.instrument_id, e.buy, e.notional, e.fee_asset, e.builder_fee, e.occurred_at
+      `select e.earning_id, e.trade_id, e.order_id, e.instrument_id, e.buy, e.liquidity_side, e.notional, e.fee_asset, e.builder_fee, e.occurred_at
          from kol_builder_attribution_fingerprints f join perps_builder_earnings e on e.trader_fingerprint = f.trader_fingerprint
         where f.attribution_id = $1 and e.occurred_at >= $2 and e.occurred_at < $3 and ($4::timestamptz is null or e.occurred_at >= $4)
         order by e.occurred_at desc, e.earning_id desc limit 200`,
@@ -544,6 +568,7 @@ export async function listKolUserActivity(db: Db, campaignId: number, address: s
       reason: row.reason ?? null, source: 'browser_reported', identityKind: String(row.identity_kind ?? 'wallet_matched') })),
     verifiedExecutions: receiptMetricsAvailable ? receipts.map((row) => ({ earningId: String(row.earning_id), tradeId: String(row.trade_id),
       orderId: String(row.order_id), instrumentId: numeric(row.instrument_id), side: row.buy ? 'buy' : 'sell',
+      liquiditySide: row.liquidity_side === 'maker' || row.liquidity_side === 'taker' ? row.liquidity_side : 'unknown',
       notional: numeric(row.notional), feeAsset: String(row.fee_asset), builderFee: numeric(row.builder_fee),
       at: new Date(row.occurred_at as string).toISOString(), source: 'polymarket_builder_receipt' })) : null,
     fundingActivity: null,

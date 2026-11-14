@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createTestDb } from '@/test/pglite-db';
 import type { Db } from './rewards/db';
-import { attributeKolSignup, createKolCampaign, createKolLink, kolReceiptMappingHealth, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, makeKolCookie, recordKolRegistration, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
+import { attributeKolSignup, createKolCampaign, createKolLink, kolReceiptMappingHealth, kolUtcWindow, listKolCampaignUsers, listKolCampaigns, listKolUserActivity, makeKolCookie, recordKolRegistration, updateKolCampaign, updateKolCreator, updateKolLink } from './kol-attribution';
 import { builderTraderFingerprint } from './builder-trader-fingerprint';
 import { createKolInviteBatch, ensureBetaUser, redeemBetaCode } from './beta/service';
 
@@ -160,6 +160,11 @@ describe('KOL campaign reporting', () => {
     await analyticsDb.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
       values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
       on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
+    // A second receipt from the same trade stays a separate execution receipt,
+    // with independent side and liquidity-side metrics.
+    await analyticsDb.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
+      values ('earning-kol-2', 'trade-1', 'order-2', 1, $1, false, 'maker', 15, 0.02, 0.02, 0.02, 0.0004, 'pUSD', 100, 0.15, 2, $2)
+      on conflict (earning_id) do nothing`, [fingerprint, occurredAt]);
     // The worker's stable earning_id primary key makes replayed REST/stream rows idempotent.
     await analyticsDb.query(`insert into perps_builder_earnings (earning_id, trade_id, order_id, instrument_id, trader_fingerprint, buy, liquidity_side, notional, builder_fee, fee, total_fee, fee_rate, fee_asset, price, quantity, sequence, occurred_at)
       values ('earning-kol-1', 'trade-1', 'order-1', 1, $1, true, 'taker', 25, 0.01, 0.01, 0.01, 0.0004, 'pUSD', 100, 0.25, 1, $2)
@@ -173,9 +178,14 @@ describe('KOL campaign reporting', () => {
     [upperBound, upperBound.slice(0, 10), address]);
 
     const summary = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Receipt campaign', period: 'all', receiptMetricsAvailable: true, now: now + 60_000 }, analyticsDb);
-    expect(summary.campaigns[0]).toMatchObject({ reportedFills: 1, reportedVolume: 999, attributedReceiptFills: 1, attributedReceiptVolume: 25, attributedReceiptTraders: 1 });
+    expect(summary.campaigns[0]).toMatchObject({ reportedFills: 1, reportedVolume: 999, attributedReceiptFills: 2, attributedReceiptVolume: 40, attributedReceiptTraders: 1, attributedReceiptBuyFills: 1, attributedReceiptSellFills: 1, attributedReceiptBuyNotional: 25, attributedReceiptSellNotional: 15, attributedReceiptMakerFills: 1, attributedReceiptTakerFills: 1 });
     const users = await listKolCampaignUsers(db, campaign.campaignId, 'all', true, { now: now + 60_000 }, analyticsDb);
-    expect(users.users[0]).toMatchObject({ wallet: address, reportedFills: 1, reportedVolume: 999, verifiedReceiptFills: 1, verifiedReceiptNotional: 25, creditedDeposits: null, completedWithdrawals: null });
+    expect(users.users[0]).toMatchObject({ wallet: address, reportedFills: 1, reportedVolume: 999, verifiedReceiptFills: 2, verifiedReceiptNotional: 40, verifiedReceiptBuyFills: 1, verifiedReceiptSellFills: 1, verifiedReceiptBuyNotional: 25, verifiedReceiptSellNotional: 15, verifiedReceiptMakerFills: 1, verifiedReceiptTakerFills: 1, creditedDeposits: null, completedWithdrawals: null });
+    const activity = await listKolUserActivity(db, campaign.campaignId, address, 'all', true, now + 60_000, analyticsDb);
+    expect(activity?.verifiedExecutions).toHaveLength(2);
+    expect(activity?.verifiedExecutions?.map((receipt) => [receipt.side, receipt.liquiditySide, receipt.tradeId])).toEqual([
+      ['sell', 'maker', 'trade-1'], ['buy', 'taker', 'trade-1'],
+    ]);
     const unavailable = await listKolCampaignUsers(db, campaign.campaignId, 'all', false, { now: now + 60_000 });
     expect(unavailable.users[0].verifiedReceiptFills).toBeNull();
     expect(unavailable.source.deposits).toBeNull();
