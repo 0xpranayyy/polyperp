@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Copy, Download, ExternalLink, Pause, Play, Plus, Search } from 'lucide-react';
 import { Button, Card, Input, Skeleton } from '@/components/ui';
 import { Dialog } from '@/components/ui/dialog';
@@ -108,7 +109,8 @@ export function KolCampaignsPanel({ role }: { role: 'operator' | 'viewer' }) {
       <Card className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="font-medium">KOL campaigns</p><p className="mt-1 text-xs text-text-muted">Manage hundreds of creators, campaigns, custom referral IDs, and post-level links.</p></div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link href="/admin/kols" className="inline-flex h-9 items-center rounded-[var(--radius-control)] border border-white/[0.09] px-3 text-xs text-text-muted transition-colors hover:border-white/20 hover:text-white">Open dedicated workspace</Link>
             <select aria-label="Attribution reporting period" value={period} onChange={(e) => { setPeriod(e.target.value); setPage(1); }} className="h-9 rounded-[var(--radius-control)] border border-white/[0.09] bg-black px-2 text-xs text-white focus-ring">
               <option value="7d">7 days</option><option value="30d">30 days</option><option value="90d">90 days</option><option value="all">All time</option>
             </select>
