@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { rateLimited } from '@/lib/server/rate-limit';
-import { makeKolCookie, readKolCookie, KOL_COOKIE, resolveKolLink, incrementKolClick, safeKolDestination } from '@/lib/server/kol-attribution';
+import { makeKolCookie, readKolCookie, KOL_COOKIE, KOL_INVITATION_COOKIE, resolveKolLink, incrementKolClick, safeKolDestination } from '@/lib/server/kol-attribution';
 import { VISITOR_COOKIE, recordVisitor } from '@/lib/server/affiliates/visitors';
 import { rewardsDb } from '@/lib/server/rewards/postgres';
 
@@ -43,6 +43,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ code: s
 
     const current = readKolCookie(req.cookies.get(KOL_COOKIE)?.value);
     const nextCookie = current ? null : makeKolCookie(link.id);
+    // Keep the immutable first-touch cookie for signup attribution, but let the
+    // welcome page identify the valid KOL link most recently opened in this browser.
+    const invitationCookie = makeKolCookie(link.id);
     const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
     const ip = forwarded || req.headers.get('x-real-ip');
     let countable = !ip;
@@ -80,6 +83,9 @@ export async function GET(req: NextRequest, context: { params: Promise<{ code: s
     response.headers.set('Cache-Control', 'no-store');
     if (visitor) response.cookies.set(VISITOR_COOKIE, visitor, { httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60 });
     if (nextCookie) response.cookies.set(KOL_COOKIE, nextCookie, {
+      httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60,
+    });
+    response.cookies.set(KOL_INVITATION_COOKIE, invitationCookie, {
       httpOnly: true, secure: req.nextUrl.protocol === 'https:', sameSite: 'lax', path: '/', maxAge: 30 * 24 * 60 * 60,
     });
     return response;

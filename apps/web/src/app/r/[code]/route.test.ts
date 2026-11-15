@@ -13,6 +13,7 @@ const mock = vi.hoisted(() => ({
 
 vi.mock('@/lib/server/kol-attribution', () => ({
   KOL_COOKIE: 'px_kol',
+  KOL_INVITATION_COOKIE: 'px_kol_context',
   makeKolCookie: mock.makeCookie,
   readKolCookie: mock.readCookie,
   resolveKolLink: mock.resolve,
@@ -66,5 +67,15 @@ describe('KOL invite redirect', () => {
     expect(location.searchParams.get('next')).toBe('/trade/6');
     expect(location.searchParams.get('code')).toBe('BACKUP-CODE-1234');
     expect(response.cookies.get('px_kol')?.value).toBe('signed-cookie');
+    expect(response.cookies.get('px_kol_context')?.value).toBe('signed-cookie');
+  });
+
+  it('keeps existing first-touch attribution but refreshes the current-link identity', async () => {
+    mock.resolve.mockResolvedValue({ id: 99, destinationPath: '/markets' });
+    mock.readCookie.mockReturnValue({ linkId: 42, clickedAt: Date.now() - 1000 });
+    const response = await GET(new NextRequest('https://perpsx.test/r/another-kol'), { params: Promise.resolve({ code: 'another-kol' }) });
+    expect(response.cookies.get('px_kol')).toBeUndefined();
+    expect(response.cookies.get('px_kol_context')?.value).toBe('signed-cookie');
+    expect(mock.makeCookie).toHaveBeenCalledWith(99);
   });
 });

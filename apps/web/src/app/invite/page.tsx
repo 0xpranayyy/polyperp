@@ -17,7 +17,7 @@ import { POLYMARKET_ACCOUNT_URL, POLYMARKET_PERPS_URL } from '@/lib/polymarket-o
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
 type InviteSource = 'kol' | 'rewards' | 'invite' | null;
 type KolLinkStatus = 'checking' | 'verified' | 'ineligible' | 'invalid' | 'temporarily_unavailable' | 'unverified';
-type Invitation = { inviter: string; eligible: boolean };
+type Invitation = { inviter: string; eligible: boolean; firstTouchInviter?: string | null; firstTouchDiffers?: boolean };
 const MESSAGES: Record<string, string> = {
   invite_invalid: 'That invite code is not valid. Check the code and try again.',
   invite_expired: 'That invite has expired. Ask the person who sent it for a current code.',
@@ -58,9 +58,15 @@ type PassPanelProps = { source: InviteSource; invitation: Invitation | null; rew
 function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPanelProps) {
   let inviterMessage: string | null = null;
   if (source === 'kol' && invitation) {
-    inviterMessage = invitation.eligible
-      ? invitation.inviter + ' invited you to PerpsX. Eligible new accounts receive beta access after sign-in.'
-      : invitation.inviter + ' shared a PerpsX link, but this invite is no longer eligible for automatic beta access. You can still use a current backup beta code.';
+    if (invitation.firstTouchDiffers) {
+      inviterMessage = 'This link is from ' + invitation.inviter + ', but this browser’s original signup credit is with ' + (invitation.firstTouchInviter || 'an earlier invite') + ' and will not be replaced. ' + (invitation.eligible
+        ? 'Eligible new accounts receive beta access after sign-in.'
+        : 'Beta access follows the original invite; you can still use a current backup beta code.');
+    } else {
+      inviterMessage = invitation.eligible
+        ? invitation.inviter + ' invited you to PerpsX. Eligible new accounts receive beta access after sign-in.'
+        : invitation.inviter + ' shared a PerpsX link, but this invite is no longer eligible for automatic beta access. You can still use a current backup beta code.';
+    }
   } else if (source === 'kol' && linkStatus === 'invalid') {
     inviterMessage = 'This invite link format is not valid. Check the link or ask the creator for a current one.';
   } else if (source === 'kol' && linkStatus === 'ineligible') {
