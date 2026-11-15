@@ -1,0 +1,248 @@
+@font-face {
+  font-family: 'Invite Geist';
+  src: url('./fonts/geist-400.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist';
+  src: url('./fonts/geist-500.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist';
+  src: url('./fonts/geist-600.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist';
+  src: url('./fonts/geist-700.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist Mono';
+  src: url('./fonts/geist-mono-400.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist Mono';
+  src: url('./fonts/geist-mono-500.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Invite Geist Mono';
+  src: url('./fonts/geist-mono-600.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+.page {
+  --lime: #c6fe3c;
+  --lime-light: #d9ff78;
+  --ink: #050605;
+  --card: #0a0c09;
+  --pass: #0e110c;
+  --text: #edeff3;
+  --muted: #a6ac9f;
+  --faint: #8d9486;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: calc(100svh - 5rem);
+  flex-direction: column;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: var(--ink);
+  color: var(--text);
+  font-family: 'Invite Geist', Geist, system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+.page *, .page *::before, .page *::after { box-sizing: border-box; }
+.atmosphere {
+  position: absolute;
+  z-index: -1;
+  top: -520px;
+  left: 50%;
+  width: min(1500px, 140vw);
+  height: 1000px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(150,205,30,.26), rgba(150,205,30,.07) 55%, rgba(150,205,30,0));
+}
+.dotField {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 720px;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(237,239,243,.13) 1px, transparent 1.4px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 55% 70% at 50% 0%, #000, transparent 75%);
+  mask-image: radial-gradient(ellipse 55% 70% at 50% 0%, #000, transparent 75%);
+}
+.nav {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 24px clamp(20px, 4vw, 40px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.brand { display: inline-flex; min-width: 0; align-items: center; gap: 12px; color: var(--text); text-decoration: none; }
+.brand:hover { color: #fff; }
+.logo { display: block; width: 40px; height: 40px; object-fit: contain; filter: drop-shadow(0 6px 14px rgba(0,0,0,.6)); }
+.brandName { font-size: 20px; font-weight: 600; letter-spacing: -.03em; white-space: nowrap; }
+.brandName span { color: var(--lime); }
+.betaTag { padding: 3px 7px; border: 1px solid rgba(198,254,60,.4); border-radius: 5px; background: rgba(198,254,60,.07); color: var(--lime); font-family: 'Invite Geist Mono', monospace; font-size: 10px; font-weight: 500; letter-spacing: .16em; }
+.ui { transition: transform .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, color .18s ease; }
+.ui:focus-visible, .page a:focus-visible { outline: 2px solid var(--lime); outline-offset: 3px; }
+.navButton { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 999px; background: rgba(255,255,255,.03); color: var(--text); font: 500 14px 'Invite Geist', Geist, system-ui, sans-serif; cursor: pointer; }
+.navButton:hover { background: rgba(255,255,255,.06); }
+.hero { position: relative; z-index: 2; display: flex; width: 100%; max-width: 980px; margin: 0 auto; padding: clamp(36px, 6vw, 72px) 20px 0; flex-direction: column; align-items: center; gap: 26px; text-align: center; }
+.heroPill { display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px; border: 1px solid rgba(198,254,60,.32); border-radius: 999px; background: rgba(198,254,60,.06); box-shadow: inset 0 1px 0 rgba(255,255,255,.06), 0 0 30px -6px rgba(198,254,60,.35); color: var(--lime); font-family: 'Invite Geist Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: .2em; }
+.pulse { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--lime); box-shadow: 0 0 10px var(--lime); }
+.hero h1 { margin: 0; font-size: clamp(48px, 8.2vw, 112px); font-weight: 600; line-height: .92; letter-spacing: -.065em; }
+.hero h1 span { background: linear-gradient(180deg, #fff 20%, #a9aea6); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero h1 em { background: linear-gradient(180deg, #e4ff9a, var(--lime) 55%, #8fc21c); -webkit-background-clip: text; background-clip: text; color: transparent; font-style: normal; filter: drop-shadow(0 0 34px rgba(198,254,60,.28)); }
+.hero p { max-width: 520px; margin: 0; color: var(--muted); font-size: 18px; line-height: 1.6; }
+.access { position: relative; z-index: 1; width: 100%; flex: 1; padding: clamp(40px, 5vw, 64px) clamp(16px, 4vw, 40px) 0; }
+.horizon { position: absolute; z-index: -1; top: 190px; left: 50%; width: 2600px; height: 2600px; transform: translateX(-50%); border-radius: 50%; pointer-events: none; background: radial-gradient(ellipse 34% 12% at 50% 0%, rgba(198,254,60,.20), rgba(198,254,60,0)), #070907; box-shadow: 0 -40px 140px -30px rgba(198,254,60,.28), inset 0 1px 0 rgba(198,254,60,.75); }
+.glow { position: absolute; z-index: -1; top: 150px; left: 50%; width: min(760px, 100vw); height: 90px; transform: translateX(-50%); border-radius: 50%; background: rgba(198,254,60,.35); filter: blur(60px); pointer-events: none; }
+.inviteCard { position: relative; z-index: 2; max-width: 940px; margin: 0 auto; padding: 1px; overflow: hidden; border-radius: 28px; background: rgba(255,255,255,.1); box-shadow: 0 50px 100px -30px rgba(0,0,0,.9), 0 0 0 8px rgba(255,255,255,.02); }
+.beam { position: absolute; top: 50%; left: 50%; width: 1800px; height: 1800px; margin: -900px 0 0 -900px; background: conic-gradient(from 0deg, rgba(198,254,60,0) 0deg, rgba(198,254,60,0) 285deg, rgba(198,254,60,.9) 345deg, #fff 358deg, rgba(198,254,60,0) 360deg); }
+.cardInner { position: relative; display: flex; overflow: hidden; border-radius: 27px; background: var(--card); }
+.passPanel { position: relative; display: flex; min-width: 0; min-height: 400px; flex: 1 1 300px; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; padding: 30px; border-right: 1px solid rgba(255,255,255,.07); background: radial-gradient(120% 90% at 0% 0%, rgba(198,254,60,.20), rgba(198,254,60,0) 60%), repeating-linear-gradient(135deg, rgba(255,255,255,.028) 0 1px, rgba(255,255,255,0) 1px 10px), var(--pass); }
+.passShine { position: absolute; z-index: 1; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,.07), rgba(255,255,255,0)); pointer-events: none; }
+.passWatermark { position: absolute; right: -54px; bottom: -54px; width: 270px; height: 270px; opacity: .11; filter: drop-shadow(0 0 40px rgba(198,254,60,.35)); }
+.passWatermark img { width: 100%; height: 100%; object-fit: contain; }
+.passTop, .passBottom, .invitedBy { position: relative; z-index: 2; }
+.passTop { display: flex; flex-direction: column; gap: 18px; }
+.passEyebrow, .passLabel { margin: 0; color: var(--lime); font-family: 'Invite Geist Mono', monospace; font-size: 11px; font-weight: 500; letter-spacing: .22em; }
+.passTop h2 { margin: 0; font-size: 52px; font-weight: 600; line-height: .94; letter-spacing: -.06em; }
+.invitedBy { display: flex; max-width: 260px; flex-direction: column; gap: 5px; padding: 12px 14px; border: 1px solid rgba(198,254,60,.18); border-radius: 12px; background: rgba(0,0,0,.25); }
+.invitedBy span { color: var(--lime); font-family: 'Invite Geist Mono', monospace; font-size: 9px; letter-spacing: .16em; }
+.invitedBy strong { overflow-wrap: anywhere; font-size: 15px; font-weight: 500; }
+.invitedBy small { color: var(--muted); font-size: 12px; }
+.passBottom { display: flex; max-width: 220px; flex-direction: column; gap: 14px; }
+.passBottom > div { display: flex; flex-direction: column; gap: 3px; }
+.passLabel { color: #9ba293; font-size: 10px; letter-spacing: .18em; }
+.passBottom strong { font-size: 15px; font-weight: 500; }
+.passMessage { position: relative; z-index: 2; margin: 0; color: #c2c9b8; font-size: 12px; line-height: 1.55; }
+.actionPanel { display: flex; min-width: 0; flex: 1.25 1 360px; flex-direction: column; gap: 18px; padding: 30px; background: linear-gradient(180deg, rgba(255,255,255,.025), rgba(255,255,255,0)); }
+.actionPanel h2 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.03em; }
+.actionSub { margin: 6px 0 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.connectButton, .redeemButton { display: flex; min-height: 56px; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 16px; background: linear-gradient(180deg, var(--lime-light), var(--lime) 60%); color: #0a0c06; font: 600 16px 'Invite Geist', Geist, system-ui, sans-serif; cursor: pointer; box-shadow: 0 14px 36px -12px rgba(198,254,60,.65), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(0,0,0,.12); }
+.connectButton { width: 100%; }
+.connectButton:hover, .redeemButton:hover { transform: translateY(-2px); box-shadow: 0 22px 50px -14px rgba(198,254,60,.75), inset 0 1px 0 rgba(255,255,255,.65), inset 0 -2px 0 rgba(0,0,0,.12); }
+.connectButton:active, .redeemButton:active { transform: translateY(0); }
+.statusBox { display: flex; min-height: 56px; align-items: center; gap: 10px; padding: 12px 15px; border: 1px solid rgba(255,255,255,.09); border-radius: 14px; background: rgba(255,255,255,.025); color: var(--muted); font-size: 13px; }
+.spinner { animation: px-spin .9s linear infinite; }
+.codeForm { display: flex; flex-direction: column; gap: 8px; }
+.codeForm label { color: #d3d7ce; font-size: 13px; font-weight: 500; }
+.codeRow { display: flex; min-width: 0; gap: 8px; }
+.codeInput { min-width: 0; height: 50px; flex: 1; padding: 0 16px; border: 1px solid rgba(255,255,255,.1); border-radius: 14px; outline: none; background: rgba(0,0,0,.5); box-shadow: inset 0 2px 6px rgba(0,0,0,.5); color: var(--text); font: 14px 'Invite Geist Mono', monospace; letter-spacing: .06em; }
+.codeInput::placeholder { color: #73796f; }
+.codeInput:focus { border-color: rgba(198,254,60,.7); box-shadow: 0 0 0 4px rgba(198,254,60,.12), inset 0 2px 6px rgba(0,0,0,.5); }
+.redeemButton { min-height: 50px; padding: 0 20px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px; background: rgba(255,255,255,.04); box-shadow: inset 0 1px 0 rgba(255,255,255,.06); color: var(--text); font-size: 14px; font-weight: 500; }
+.redeemButton:hover { border-color: rgba(198,254,60,.55); background: rgba(198,254,60,.07); box-shadow: none; }
+.redeemButton:disabled { cursor: wait; opacity: .65; }
+.inputHint { color: var(--faint); font-size: 12px; line-height: 1.5; }
+.secondaryButton { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border: 1px solid rgba(255,255,255,.14); border-radius: 14px; background: rgba(255,255,255,.04); color: var(--text); text-decoration: none; font-weight: 500; }
+.secondaryButton:hover { border-color: rgba(198,254,60,.55); background: rgba(198,254,60,.07); }
+.message { margin: 0; padding: 12px 14px; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; background: rgba(255,255,255,.025); color: var(--muted); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.messageWarn { border-color: rgba(255,193,90,.2); background: rgba(255,193,90,.05); color: #edc982; }
+.recoveryBox { margin-top: auto; padding-top: 16px; border-top: 1px solid rgba(255,255,255,.08); }
+.recoveryBox > strong { font-size: 12px; font-weight: 500; }
+.recoveryBox p, .recoveryBox small { color: var(--faint); font-size: 11px; line-height: 1.55; }
+.recoveryBox p { margin: 6px 0 8px; }
+.recoveryActions { display: flex; flex-wrap: wrap; gap: 4px; }
+.recoveryActions button { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: 12px 'Invite Geist', Geist, system-ui, sans-serif; cursor: pointer; }
+.recoveryActions button:hover { background: rgba(255,255,255,.05); color: var(--text); }
+.guide { position: relative; z-index: 2; width: 100%; margin: auto 0 0; overflow: hidden; border: 1px solid rgba(255,255,255,.08); border-radius: 16px; background: rgba(255,255,255,.025); box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+.guideToggle { display: flex; width: 100%; min-height: 62px; align-items: center; gap: 12px; padding: 12px 16px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.guideToggle:hover { background: rgba(255,255,255,.035); }
+.guideToggle > span:first-child { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.guideToggle strong { color: var(--text); font-size: 14px; font-weight: 500; }
+.guideToggle small { color: #9ba293; font-size: 12px; }
+.guideChevron { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border: 1px solid rgba(198,254,60,.3); border-radius: 9px; background: rgba(198,254,60,.06); color: var(--lime); transition: transform .18s ease; }
+.guideChevronOpen { transform: rotate(180deg); }
+.guideContent { padding: 4px 16px 16px; border-top: 1px solid rgba(255,255,255,.07); animation: px-rise .24s ease both; }
+.guideContent[hidden] { display: none; }
+.guideContent ol { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.guideContent li { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+.guideContent li:last-child { border-bottom: 0; }
+.stepNumber { flex: none; color: var(--lime); font: 500 11px 'Invite Geist Mono', monospace; }
+.stepCopy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 2px; }
+.stepCopy strong { color: var(--text); font-size: 13px; font-weight: 500; }
+.stepCopy small { color: #9ba293; font-size: 12px; line-height: 1.45; }
+.openLink { display: inline-flex; height: 32px; flex: none; align-items: center; gap: 4px; padding: 0 10px; border: 1px solid rgba(255,255,255,.14); border-radius: 9px; color: var(--text); font-size: 12px; font-weight: 500; text-decoration: none; }
+.openLink svg { color: var(--lime); }
+.openLink:hover { border-color: rgba(198,254,60,.55); background: rgba(198,254,60,.07); }
+.guideContent > p { margin: 10px 0 0; color: var(--faint); font-size: 11px; line-height: 1.5; }
+.marquee { position: relative; z-index: 2; max-width: 940px; margin: 56px auto 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.marqueeTrack { display: flex; width: max-content; animation: px-marquee 26s linear infinite; }
+.marqueeGroup { display: flex; align-items: center; gap: 36px; padding-right: 36px; color: var(--muted); font: 500 12px 'Invite Geist Mono', monospace; letter-spacing: .24em; white-space: nowrap; }
+.marqueeItem { display: inline-flex; align-items: center; gap: 36px; }
+.marqueeItem i { width: 6px; height: 6px; transform: rotate(45deg); background: var(--lime); }
+.footer { position: relative; z-index: 2; max-width: 560px; margin: 40px auto 0; padding: 0 0 48px; color: var(--faint); font-size: 12px; line-height: 1.6; text-align: center; }
+.rise { animation: px-rise .7s cubic-bezier(.2,.7,.2,1) both; }
+.breathe { animation: px-breathe 5s ease-in-out infinite; }
+.shine { animation: px-shine 4.5s ease-in-out infinite; }
+.beam { animation: px-spin 7s linear infinite; }
+@keyframes px-spin { to { transform: rotate(360deg); } }
+@keyframes px-marquee { to { transform: translateX(-50%); } }
+@keyframes px-breathe { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes px-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes px-shine { 0% { transform: translateX(-130%) skewX(-20deg); } 55%,100% { transform: translateX(330%) skewX(-20deg); } }
+
+@media (max-width: 700px) {
+  .nav { padding-top: 18px; padding-bottom: 18px; }
+  .hero { gap: 20px; padding-top: 42px; }
+  .hero h1 { font-size: clamp(45px, 12vw, 64px); }
+  .hero p { max-width: 360px; font-size: 16px; }
+  .access { padding-top: 40px; }
+  .cardInner { flex-direction: column; }
+  .passPanel { min-height: 340px; flex-basis: auto; border-right: 0; border-bottom: 1px solid rgba(255,255,255,.07); padding: 24px; }
+  .passTop h2 { font-size: 46px; }
+  .actionPanel { flex-basis: auto; padding: 24px; }
+  .marquee { margin-top: 42px; }
+  .marqueeGroup, .marqueeItem { gap: 24px; }
+  .marqueeGroup { padding-right: 24px; font-size: 11px; }
+  .marqueeItem { gap: 24px; }
+  .footer { margin-top: 32px; padding-bottom: 36px; }
+}
+@media (max-width: 420px) {
+  .brand { gap: 8px; }
+  .logo { width: 34px; height: 34px; }
+  .brandName { font-size: 18px; }
+  .navButton { min-height: 38px; padding: 0 13px; }
+  .heroPill { max-width: 100%; padding: 8px 12px; font-size: 9px; letter-spacing: .15em; }
+  .codeRow { flex-wrap: wrap; }
+  .codeInput { flex-basis: 150px; }
+  .redeemButton { padding: 0 16px; }
+  .guideContent li { gap: 8px; }
+  .stepCopy strong { font-size: 12px; }
+  .stepCopy small { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .beam, .marqueeTrack, .breathe, .rise, .shine, .spinner, .guideContent { animation: none !important; transition: none !important; }
+}
