@@ -12,11 +12,9 @@ export async function GET(req: NextRequest) {
     if (!touch) return NextResponse.json({ invitation: null }, { headers });
     const [row] = await (await rewardsReadDb()).query<{
       creator: string;
-      campaign: string;
-      link_label: string;
       eligible: boolean;
     }>(
-      `select k.name as creator, c.name as campaign, l.label as link_label,
+      `select k.name as creator,
               (l.active and c.status = 'active' and k.status = 'active'
                and (c.starts_at is null or c.starts_at <= now())
                and (c.ends_at is null or c.ends_at > now())) as eligible
@@ -28,8 +26,6 @@ export async function GET(req: NextRequest) {
     );
     const invitation = row ? {
       inviter: row.creator,
-      campaign: row.campaign,
-      linkLabel: row.link_label,
       eligible: row.eligible,
     } : null;
     return NextResponse.json({ invitation, verified: Boolean(row) }, { headers });
