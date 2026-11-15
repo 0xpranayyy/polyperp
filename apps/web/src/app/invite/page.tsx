@@ -16,6 +16,7 @@ import { POLYMARKET_ACCOUNT_URL, POLYMARKET_PERPS_URL } from '@/lib/polymarket-o
 
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
 type InviteSource = 'kol' | 'rewards' | 'invite' | null;
+type KolLinkStatus = 'checking' | 'verified' | 'ineligible' | 'invalid' | 'temporarily_unavailable' | 'unverified';
 type Invitation = { inviter: string; campaign: string; linkLabel: string; eligible: boolean };
 const MESSAGES: Record<string, string> = {
   invite_invalid: 'That invite code is not valid. Check the code and try again.',
@@ -53,15 +54,21 @@ function Hero() {
   );
 }
 
-type PassPanelProps = { source: InviteSource; invitation: Invitation | null; rewardsCode: string | null; code: string; linkUnavailable: boolean };
-function PassPanel({ source, invitation, rewardsCode, code, linkUnavailable }: PassPanelProps) {
+type PassPanelProps = { source: InviteSource; invitation: Invitation | null; rewardsCode: string | null; code: string; linkStatus: KolLinkStatus };
+function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPanelProps) {
   let inviterMessage: string | null = null;
   if (source === 'kol' && invitation) {
     inviterMessage = invitation.eligible
       ? invitation.inviter + ' invited you' + (invitation.campaign ? ' through ' + invitation.campaign : '') + '. This link tracks the campaign and eligible new accounts receive beta access after sign-in.'
       : invitation.inviter + ' shared a PerpsX link, but this campaign is no longer eligible for automatic beta access. You can still use a current backup beta code.';
-  } else if (source === 'kol' && linkUnavailable) {
-    inviterMessage = 'This creator link is invalid, paused, or expired, so it cannot grant automatic beta access. Ask the creator for a current link or backup beta code.';
+  } else if (source === 'kol' && linkStatus === 'invalid') {
+    inviterMessage = 'This invite link format is not valid. Check the link or ask the creator for a current one.';
+  } else if (source === 'kol' && linkStatus === 'ineligible') {
+    inviterMessage = 'This creator link is paused or outside its campaign dates, so it cannot grant automatic beta access. Ask the creator for a current link or backup beta code.';
+  } else if (source === 'kol' && linkStatus === 'temporarily_unavailable') {
+    inviterMessage = 'We could not verify this creator link right now. Try again, or sign in and use a backup beta code if you have one.';
+  } else if (source === 'kol' && linkStatus === 'unverified') {
+    inviterMessage = 'This page does not have a verified creator link. Open the original invite URL in this browser, then sign in.';
   } else if (source === 'kol') {
     inviterMessage = 'You opened a PerpsX creator link. Its signed attribution is being checked; sign in in this same browser so the invite can be matched.';
   } else if (source === 'rewards' && rewardsCode) {
@@ -77,7 +84,7 @@ function PassPanel({ source, invitation, rewardsCode, code, linkUnavailable }: P
         <p className={styles.passEyebrow}>PERPSX · BETA PASS</p>
         <h2>You&apos;re<br />invited.</h2>
         {source === 'kol' && invitation && <div className={styles.invitedBy}><span>INVITED BY</span><strong>{invitation.inviter}</strong>{invitation.campaign && <small>{invitation.campaign}</small>}</div>}
-        {source === 'kol' && !invitation && <div className={styles.invitedBy}><span>INVITE LINK</span><strong>{linkUnavailable ? 'Unavailable' : 'Checking link'}</strong></div>}
+        {source === 'kol' && !invitation && <div className={styles.invitedBy}><span>INVITE LINK</span><strong>{linkStatus === 'checking' ? 'Checking link' : linkStatus === 'temporarily_unavailable' ? 'Verification delayed' : linkStatus === 'invalid' ? 'Invalid link' : linkStatus === 'ineligible' ? 'Not active' : 'Not verified'}</strong></div>}
         {source === 'rewards' && rewardsCode && <div className={styles.invitedBy}><span>REWARDS REFERRAL</span><strong>{rewardsCode}</strong></div>}
       </div>
       <div className={styles.passBottom}>
@@ -93,9 +100,9 @@ type ActionPanelProps = {
   state: State; message: string; code: string; setCode: (code: string) => void; busy: boolean;
   onConnect: () => void; onRedeem: () => void; authenticated: boolean; appToken: string | null;
   onSwitchWallet: () => void; onLogout: () => void; onDisconnect: () => void;
-  guideOpen: boolean; onGuideToggle: () => void;
+  guideOpen: boolean; onGuideToggle: () => void; onRetryKolLink: () => void; linkStatus: KolLinkStatus;
 };
-function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem, authenticated, appToken, onSwitchWallet, onLogout, onDisconnect, guideOpen, onGuideToggle }: ActionPanelProps) {
+function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem, authenticated, appToken, onSwitchWallet, onLogout, onDisconnect, guideOpen, onGuideToggle, onRetryKolLink, linkStatus }: ActionPanelProps) {
   return (
     <section className={styles.actionPanel} aria-labelledby="invite-action-title">
       <div>
@@ -114,6 +121,7 @@ function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem,
       </form>}
       {state === 'recovery' && <a className={styles.secondaryButton + ' ' + styles.ui} href="/beta/recovery">Open account recovery <ArrowRight size={15} aria-hidden="true" /></a>}
       {state === 'error' && <button className={styles.secondaryButton + ' ' + styles.ui} type="button" onClick={() => window.location.reload()}>Check again <ArrowRight size={15} aria-hidden="true" /></button>}
+      {sourceKolNeedsRetry(linkStatus) && <button className={styles.secondaryButton + ' ' + styles.ui} type="button" onClick={onRetryKolLink}>Retry invite verification <ArrowRight size={15} aria-hidden="true" /></button>}
       {state === 'active' && <div role="status" className={styles.statusBox}><CircleCheck size={18} aria-hidden="true" /><span>Access confirmed. Opening PerpsX…</span></div>}
       {message && <p role="status" aria-live="polite" className={styles.message + ((state === 'error' || state === 'recovery') ? ' ' + styles.messageWarn : '')}>{message}</p>}
       <PolymarketGuide open={guideOpen} onToggle={onGuideToggle} />
@@ -131,14 +139,18 @@ function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem,
   );
 }
 
+function sourceKolNeedsRetry(status: KolLinkStatus) {
+  return status === 'temporarily_unavailable';
+}
+
 type InviteCardProps = PassPanelProps & ActionPanelProps;
 function InviteCard(props: InviteCardProps) {
-  const { source, invitation, rewardsCode, code, linkUnavailable, ...actionProps } = props;
+  const { source, invitation, rewardsCode, code, linkStatus, ...actionProps } = props;
   return <div className={styles.inviteCard + ' ' + styles.rise}>
     <div className={styles.beam} aria-hidden="true" />
     <div className={styles.cardInner}>
-      <PassPanel source={source} invitation={invitation} rewardsCode={rewardsCode} code={code} linkUnavailable={linkUnavailable} />
-      <ActionPanel {...actionProps} code={code} />
+      <PassPanel source={source} invitation={invitation} rewardsCode={rewardsCode} code={code} linkStatus={linkStatus} />
+      <ActionPanel {...actionProps} code={code} linkStatus={linkStatus} />
     </div>
   </div>;
 }
@@ -180,27 +192,40 @@ export default function InvitePage() {
   const [source, setSource] = useState<InviteSource>(null);
   const [invitation, setInvitation] = useState<Invitation | null>(null);
   const [rewardsCode, setRewardsCode] = useState<string | null>(null);
-  const [linkUnavailable, setLinkUnavailable] = useState(false);
+  const [linkStatus, setLinkStatus] = useState<KolLinkStatus>('checking');
+  const [retryLink, setRetryLink] = useState<string | null>(null);
+  const [inviteQueryReady, setInviteQueryReady] = useState(false);
+  const [kolLookupAllowed, setKolLookupAllowed] = useState(true);
+  const [retryVerification, setRetryVerification] = useState(0);
   const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setCode(params.get('code') ?? '');
     setSource(params.get('source') === 'kol' ? 'kol' : params.get('source') === 'rewards' || params.has('ref') ? 'rewards' : 'invite');
-    setLinkUnavailable(params.get('status') === 'unavailable');
+    const initialStatus = params.get('status');
+    setLinkStatus(initialStatus === 'invalid' ? 'invalid' : initialStatus === 'ineligible' ? 'ineligible' : initialStatus === 'temporarily_unavailable' || initialStatus === 'unavailable' ? 'temporarily_unavailable' : 'checking');
+    setKolLookupAllowed(initialStatus !== 'invalid' && initialStatus !== 'ineligible');
+    const retry = params.get('retryLink');
+    setRetryLink(retry && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/i.test(retry) ? retry : null);
     captureReferral(window.location.search);
     setRewardsCode(pendingReferral());
+    setInviteQueryReady(true);
   }, []);
 
   useEffect(() => {
-    if (source !== 'kol') return;
+    if (!inviteQueryReady || source !== 'kol' || !kolLookupAllowed) return;
     const controller = new AbortController();
     void fetch('/api/kol/invitation', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
-      .then((response) => response.ok ? response.json() : null)
-      .then((data) => { if (!controller.signal.aborted) setInvitation(data?.invitation ?? null); })
-      .catch(() => { if (!controller.signal.aborted) setInvitation(null); });
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('verification_unavailable')))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setInvitation(data?.invitation ?? null);
+        setLinkStatus(data?.unavailable ? 'temporarily_unavailable' : data?.invitation ? (data.invitation.eligible ? 'verified' : 'ineligible') : 'unverified');
+      })
+      .catch(() => { if (!controller.signal.aborted) { setInvitation(null); setLinkStatus('temporarily_unavailable'); } });
     return () => controller.abort();
-  }, [source]);
+  }, [inviteQueryReady, source, kolLookupAllowed, retryVerification]);
 
   useEffect(() => {
     if (ready) return;
@@ -326,7 +351,7 @@ export default function InvitePage() {
           invitation={invitation}
           rewardsCode={rewardsCode}
           code={code}
-          linkUnavailable={linkUnavailable}
+          linkStatus={linkStatus}
           state={state}
           message={message}
           setCode={setCode}
@@ -340,6 +365,14 @@ export default function InvitePage() {
           onDisconnect={() => void disconnectWallet()}
           guideOpen={guideOpen}
           onGuideToggle={() => setGuideOpen((current) => !current)}
+          onRetryKolLink={() => {
+            if (retryLink) window.location.assign(`/r/${encodeURIComponent(retryLink)}`);
+            else {
+              setInvitation(null);
+              setLinkStatus('checking');
+              setRetryVerification((attempt) => attempt + 1);
+            }
+          }}
         />
         <AssetMarquee />
         <p className={styles.footer}>Private beta. Invite only. Trades run on Polymarket Perps.</p>

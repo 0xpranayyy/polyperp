@@ -188,22 +188,34 @@ export function readKolCookie(raw: string | undefined, now = Date.now()): { link
 export async function recordKolRegistration(db: Db, userId: string, rawCookie: string | undefined, now = Date.now()): Promise<boolean> {
   const touch = readKolCookie(rawCookie, now);
   if (!touch) return false;
-  const rows = await db.query<{ user_id: string }>(
-    `insert into kol_registrations (user_id, creator_id, campaign_id, link_id, first_click_at, registered_at)
-     select u.id, c.creator_id, c.id, l.id, to_timestamp($3::double precision / 1000), u.created_at
-       from beta_users u
-       join kol_links l on l.id = $2 and l.active = true
-       join kol_campaigns c on c.id = l.campaign_id and c.status = 'active'
-       join kol_creators k on k.id = c.creator_id and k.status = 'active'
-      where u.id = $1::uuid and u.erased_at is null
-        and u.created_at >= to_timestamp($3::double precision / 1000)
-        and u.created_at <= to_timestamp($3::double precision / 1000) + interval '30 days'
-        and (c.starts_at is null or c.starts_at <= u.created_at)
-        and (c.ends_at is null or c.ends_at > u.created_at)
-     on conflict (user_id) do nothing returning user_id`,
-    [userId, touch.linkId, touch.clickedAt],
-  );
-  return rows.length > 0;
+  return db.tx(async (tx) => {
+    const rows = await tx.query<{ user_id: string }>(
+      `insert into kol_registrations (user_id, creator_id, campaign_id, link_id, first_click_at, registered_at)
+       select u.id, c.creator_id, c.id, l.id, to_timestamp($3::double precision / 1000), u.created_at
+         from beta_users u
+         join kol_links l on l.id = $2 and l.active = true
+         join kol_campaigns c on c.id = l.campaign_id and c.status = 'active'
+         join kol_creators k on k.id = c.creator_id and k.status = 'active'
+        where u.id = $1::uuid and u.erased_at is null
+          and u.created_at >= to_timestamp($3::double precision / 1000)
+          and u.created_at <= to_timestamp($3::double precision / 1000) + interval '30 days'
+          and (c.starts_at is null or c.starts_at <= u.created_at)
+          and (c.ends_at is null or c.ends_at > u.created_at)
+       on conflict (user_id) do nothing returning user_id`,
+      [userId, touch.linkId, touch.clickedAt],
+    );
+    if (!rows.length) return false;
+
+    // A validated, eligible KOL link is itself a beta admission. Keep this in
+    // the same transaction as first-touch registration; never replace a
+    // pre-existing or revoked entitlement.
+    await tx.query(
+      `insert into beta_entitlements (user_id, status, source)
+       values ($1, 'active', 'invite') on conflict (user_id) do nothing`,
+      [userId],
+    );
+    return true;
+  });
 }
 
 function validateSlug(value: unknown, field: string): string {

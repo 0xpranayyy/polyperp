@@ -14,23 +14,25 @@ export async function GET(req: NextRequest) {
       creator: string;
       campaign: string;
       link_label: string;
+      eligible: boolean;
     }>(
-      `select k.name as creator, c.name as campaign, l.label as link_label
+      `select k.name as creator, c.name as campaign, l.label as link_label,
+              (l.active and c.status = 'active' and k.status = 'active'
+               and (c.starts_at is null or c.starts_at <= now())
+               and (c.ends_at is null or c.ends_at > now())) as eligible
          from kol_links l
          join kol_campaigns c on c.id = l.campaign_id
          join kol_creators k on k.id = c.creator_id
-        where l.id = $1 and l.active = true and c.status = 'active' and k.status = 'active'
-          and (c.starts_at is null or c.starts_at <= now())
-          and (c.ends_at is null or c.ends_at > now())`,
+        where l.id = $1`,
       [touch.linkId],
     );
     const invitation = row ? {
       inviter: row.creator,
       campaign: row.campaign,
       linkLabel: row.link_label,
-      eligible: true,
+      eligible: row.eligible,
     } : null;
-    return NextResponse.json({ invitation }, { headers });
+    return NextResponse.json({ invitation, verified: Boolean(row) }, { headers });
   } catch {
     // A failed attribution lookup must not block sign-in or trading access.
     return NextResponse.json({ invitation: null, unavailable: true }, { headers });

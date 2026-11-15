@@ -23,10 +23,10 @@ export async function POST(req: NextRequest) {
     const db = await rewardsDb();
     const userId = await ensureBetaUser(db, privySubject);
     const kolTouch = req.cookies.get(KOL_COOKIE)?.value;
-    if (kolTouch) after(async () => {
+    if (kolTouch) {
       try { await recordKolRegistration(db, userId, kolTouch); }
       catch { console.error('[KOL registration]', { error: 'registration_tracking_failed' }); }
-    });
+    }
     const access = await betaAccess(db, userId);
     if (process.env.AFFILIATES_ENABLED === 'true') {
       const touch = req.cookies.get('px_kol_first_touch')?.value;
