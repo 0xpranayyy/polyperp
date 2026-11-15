@@ -4,6 +4,8 @@ import type { Db } from './rewards/db';
 import { RewardsError } from './rewards/service';
 
 export const KOL_COOKIE = 'px_kol_first_touch';
+/** The most recently opened valid KOL link, used only to identify that link in the welcome UI. */
+export const KOL_INVITATION_COOKIE = 'px_kol_invitation_context';
 export const KOL_ATTRIBUTION_DAYS = 30;
 const MAX_AGE_MS = KOL_ATTRIBUTION_DAYS * 24 * 60 * 60 * 1000;
 const SLUG = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
