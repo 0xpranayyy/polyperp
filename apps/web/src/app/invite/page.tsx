@@ -17,7 +17,7 @@ import { POLYMARKET_ACCOUNT_URL, POLYMARKET_PERPS_URL } from '@/lib/polymarket-o
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
 type InviteSource = 'kol' | 'rewards' | 'invite' | null;
 type KolLinkStatus = 'checking' | 'verified' | 'ineligible' | 'invalid' | 'temporarily_unavailable' | 'unverified';
-type Invitation = { inviter: string; campaign: string; linkLabel: string; eligible: boolean };
+type Invitation = { inviter: string; eligible: boolean };
 const MESSAGES: Record<string, string> = {
   invite_invalid: 'That invite code is not valid. Check the code and try again.',
   invite_expired: 'That invite has expired. Ask the person who sent it for a current code.',
@@ -59,8 +59,8 @@ function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPa
   let inviterMessage: string | null = null;
   if (source === 'kol' && invitation) {
     inviterMessage = invitation.eligible
-      ? invitation.inviter + ' invited you' + (invitation.campaign ? ' through ' + invitation.campaign : '') + '. This link tracks the campaign and eligible new accounts receive beta access after sign-in.'
-      : invitation.inviter + ' shared a PerpsX link, but this campaign is no longer eligible for automatic beta access. You can still use a current backup beta code.';
+      ? invitation.inviter + ' invited you to PerpsX. Eligible new accounts receive beta access after sign-in.'
+      : invitation.inviter + ' shared a PerpsX link, but this invite is no longer eligible for automatic beta access. You can still use a current backup beta code.';
   } else if (source === 'kol' && linkStatus === 'invalid') {
     inviterMessage = 'This invite link format is not valid. Check the link or ask the creator for a current one.';
   } else if (source === 'kol' && linkStatus === 'ineligible') {
@@ -83,7 +83,7 @@ function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPa
       <div className={styles.passTop}>
         <p className={styles.passEyebrow}>PERPSX · BETA PASS</p>
         <h2>You&apos;re<br />invited.</h2>
-        {source === 'kol' && invitation && <div className={styles.invitedBy}><span>INVITED BY</span><strong>{invitation.inviter}</strong>{invitation.campaign && <small>{invitation.campaign}</small>}</div>}
+        {source === 'kol' && invitation && <div className={styles.invitedBy}><span>INVITED BY</span><strong>{invitation.inviter}</strong></div>}
         {source === 'kol' && !invitation && <div className={styles.invitedBy}><span>INVITE LINK</span><strong>{linkStatus === 'checking' ? 'Checking link' : linkStatus === 'temporarily_unavailable' ? 'Verification delayed' : linkStatus === 'invalid' ? 'Invalid link' : linkStatus === 'ineligible' ? 'Not active' : 'Not verified'}</strong></div>}
         {source === 'rewards' && rewardsCode && <div className={styles.invitedBy}><span>REWARDS REFERRAL</span><strong>{rewardsCode}</strong></div>}
       </div>

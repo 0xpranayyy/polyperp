@@ -10,14 +10,14 @@ import { GET } from './route';
 beforeEach(() => {
   vi.clearAllMocks();
   mock.readCookie.mockReturnValue({ linkId: 42 });
-  mock.db.mockResolvedValue({ query: vi.fn().mockResolvedValue([{ creator: 'Creator', campaign: 'Launch', link_label: 'Main', eligible: true }]) });
+  mock.db.mockResolvedValue({ query: vi.fn().mockResolvedValue([{ creator: 'Creator', campaign: 'Private campaign', link_label: 'Private link', eligible: true }]) });
 });
 
 describe('KOL invitation lookup', () => {
   it('returns server-resolved inviter and eligibility from the signed cookie', async () => {
     const response = await GET(new NextRequest('https://perpsx.test/api/kol/invitation', { headers: { cookie: 'px_kol=signed' } }));
     expect(await response.json()).toEqual({
-      invitation: { inviter: 'Creator', campaign: 'Launch', linkLabel: 'Main', eligible: true },
+      invitation: { inviter: 'Creator', eligible: true },
       verified: true,
     });
     expect(response.headers.get('cache-control')).toContain('no-store');
