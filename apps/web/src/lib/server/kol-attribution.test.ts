@@ -137,8 +137,32 @@ describe('KOL campaign reporting', () => {
 
     expect(await recordKolRegistration(db, userId, cookie, now)).toBe(true);
     expect(await recordKolRegistration(db, userId, cookie, now)).toBe(false);
+    const entitlement = await db.query<{ status: string; source: string }>(
+      'select status, source from beta_entitlements where user_id = $1', [userId],
+    );
+    expect(entitlement).toEqual([{ status: 'active', source: 'invite' }]);
     const report = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Registration campaign', period: 'all', now: now + 60_000 });
     expect(report.campaigns[0]).toMatchObject({ authenticatedAccounts: 1, links: [{ authenticatedAccounts: 1 }] });
+  }, 60_000);
+
+  it('does not reactivate a revoked beta entitlement while recording KOL attribution', async () => {
+    const now = Date.now();
+    const creatorWallet = `0x${'8'.repeat(40)}`;
+    const campaign = await createKolCampaign(db, {
+      creatorName: 'Revoked Registration Creator', creatorSlug: 'revoked-registration-creator',
+      campaignName: 'Revoked registration campaign', platform: 'x', linkCode: 'revoked-registration-link', linkLabel: 'Revoked registration link',
+    }, creatorWallet);
+    const userId = await ensureBetaUser(db, `did:privy:kol-registration-revoked-${now}`);
+    await db.query(
+      `insert into beta_entitlements (user_id, status, source, revoked_at, revoked_reason)
+       values ($1, 'revoked', 'operator', now(), 'test revocation')`, [userId],
+    );
+    const cookie = makeKolCookie(campaign.linkId, now - 1_000);
+
+    expect(await recordKolRegistration(db, userId, cookie, now)).toBe(true);
+    expect(await db.query<{ status: string; source: string }>(
+      'select status, source from beta_entitlements where user_id = $1', [userId],
+    )).toEqual([{ status: 'revoked', source: 'operator' }]);
   }, 60_000);
 
   it('keeps browser reports reported and only matches deduplicated Polymarket receipts by worker fingerprint', async () => {

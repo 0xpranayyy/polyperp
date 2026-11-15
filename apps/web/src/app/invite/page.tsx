@@ -2,29 +2,184 @@
 
 import { useEffect, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { ArrowRight, ArrowUpRight, CircleCheck, KeyRound, LoaderCircle, LogOut, ShieldCheck, UserRound } from 'lucide-react';
-import { Button, Card, Input } from '@/components/ui';
-import { BrandMark } from '@/components/brand/logo';
+import Image from 'next/image';
+import { ArrowRight, ArrowUpRight, ChevronDown, CircleCheck, LoaderCircle, LogOut, UserRound } from 'lucide-react';
+import styles from './invite.module.css';
 import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { inviteCodeFromInput } from '@/lib/invite-code-input';
 import { hasCompletedFirstRun } from '@/lib/first-run-onboarding';
 import { useAccountRecovery } from '@/hooks/use-account-recovery';
-import { PartnerReferralCode } from '@/components/affiliates/referral-code';
 import { useStore } from '@/lib/store';
+import { captureReferral, pendingReferral } from '@/lib/rewards-client';
+import { POLYMARKET_ACCOUNT_URL, POLYMARKET_PERPS_URL } from '@/lib/polymarket-onboarding';
 
 type State = 'loading' | 'signed_out' | 'needs_invite' | 'active' | 'recovery' | 'error';
+type InviteSource = 'kol' | 'rewards' | 'invite' | null;
+type KolLinkStatus = 'checking' | 'verified' | 'ineligible' | 'invalid' | 'temporarily_unavailable' | 'unverified';
+type Invitation = { inviter: string; campaign: string; linkLabel: string; eligible: boolean };
 const MESSAGES: Record<string, string> = {
   invite_invalid: 'That invite code is not valid. Check the code and try again.',
   invite_expired: 'That invite has expired. Ask the person who sent it for a current code.',
   invite_disabled: 'That invite has been disabled. Ask the PerpsX team for help.',
   invite_exhausted: 'That invite has reached its use limit. Ask for another code.',
-  kol_tracking_code_not_beta_invite: 'That is a KOL tracking code, not a beta access code. Open the KOL invite link they shared, or ask them for a beta access link.',
+  invite_busy: 'This invite is being redeemed right now. Wait a moment and try again.',
   rewards_referral_not_beta: 'That is a Rewards referral link. It tracks Rewards enrollment but does not grant private-beta access. Ask for a single-use beta invite link.',
+  kol_tracking_code_not_beta_invite: 'That is a KOL tracking link, not a backup beta code. Open the link and finish sign-in in the same browser for priority access, or enter a one-time backup beta code here.',
   access_revoked: 'This PerpsX account has been revoked. You can still withdraw funds and reduce open positions.',
   beta_unavailable: 'Beta access could not be checked. Try again shortly.',
   rate_limited: 'Too many attempts. Wait a few minutes before trying again.',
 };
+
+function Nav({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <header className={styles.nav}>
+      <a className={styles.brand} href="#top" aria-label="PerpsX invite home">
+        <Image src="/brand/perpsx-invite-logo.webp" alt="" width={40} height={40} priority className={styles.logo} />
+        <span className={styles.brandName}>Perps<span>X</span></span>
+        <span className={styles.betaTag}>BETA</span>
+      </a>
+      <button className={styles.navButton + ' ' + styles.ui} onClick={onSignIn} type="button">Sign in</button>
+    </header>
+  );
+}
+
+function Hero() {
+  return (
+    <section className={styles.hero + ' ' + styles.rise}>
+      <div className={styles.heroPill}><span className={styles.pulse + ' ' + styles.breathe} />PRIVATE BETA · INVITE ACCESS</div>
+      <h1><span>Perps on Polymarket.</span><br /><em>One terminal.</em></h1>
+      <p>Crypto, stocks, indices and commodities. All in one place.</p>
+    </section>
+  );
+}
+
+type PassPanelProps = { source: InviteSource; invitation: Invitation | null; rewardsCode: string | null; code: string; linkStatus: KolLinkStatus };
+function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPanelProps) {
+  let inviterMessage: string | null = null;
+  if (source === 'kol' && invitation) {
+    inviterMessage = invitation.eligible
+      ? invitation.inviter + ' invited you' + (invitation.campaign ? ' through ' + invitation.campaign : '') + '. This link tracks the campaign and eligible new accounts receive beta access after sign-in.'
+      : invitation.inviter + ' shared a PerpsX link, but this campaign is no longer eligible for automatic beta access. You can still use a current backup beta code.';
+  } else if (source === 'kol' && linkStatus === 'invalid') {
+    inviterMessage = 'This invite link format is not valid. Check the link or ask the creator for a current one.';
+  } else if (source === 'kol' && linkStatus === 'ineligible') {
+    inviterMessage = 'This creator link is paused or outside its campaign dates, so it cannot grant automatic beta access. Ask the creator for a current link or backup beta code.';
+  } else if (source === 'kol' && linkStatus === 'temporarily_unavailable') {
+    inviterMessage = 'We could not verify this creator link right now. Try again, or sign in and use a backup beta code if you have one.';
+  } else if (source === 'kol' && linkStatus === 'unverified') {
+    inviterMessage = 'This page does not have a verified creator link. Open the original invite URL in this browser, then sign in.';
+  } else if (source === 'kol') {
+    inviterMessage = 'You opened a PerpsX creator link. Its signed attribution is being checked; sign in in this same browser so the invite can be matched.';
+  } else if (source === 'rewards' && rewardsCode) {
+    inviterMessage = 'Rewards referral ' + rewardsCode + ' will be kept for your first Rewards enrollment. It does not grant private-beta access.';
+  } else if (source === 'invite' && code) {
+    inviterMessage = 'A beta code is separate from KOL attribution and Rewards referrals. It does not confirm that a Polymarket account was created.';
+  }
+  return (
+    <section className={styles.passPanel} aria-label="PerpsX beta pass">
+      <div className={styles.passShine + ' ' + styles.shine} aria-hidden="true" />
+      <div className={styles.passWatermark} aria-hidden="true"><Image src="/brand/perpsx-invite-logo.webp" alt="" width={260} height={260} /></div>
+      <div className={styles.passTop}>
+        <p className={styles.passEyebrow}>PERPSX · BETA PASS</p>
+        <h2>You&apos;re<br />invited.</h2>
+        {source === 'kol' && invitation && <div className={styles.invitedBy}><span>INVITED BY</span><strong>{invitation.inviter}</strong>{invitation.campaign && <small>{invitation.campaign}</small>}</div>}
+        {source === 'kol' && !invitation && <div className={styles.invitedBy}><span>INVITE LINK</span><strong>{linkStatus === 'checking' ? 'Checking link' : linkStatus === 'temporarily_unavailable' ? 'Verification delayed' : linkStatus === 'invalid' ? 'Invalid link' : linkStatus === 'ineligible' ? 'Not active' : 'Not verified'}</strong></div>}
+        {source === 'rewards' && rewardsCode && <div className={styles.invitedBy}><span>REWARDS REFERRAL</span><strong>{rewardsCode}</strong></div>}
+      </div>
+      <div className={styles.passBottom}>
+        <div><span className={styles.passLabel}>ACCESS</span><strong>Invite only</strong></div>
+        <div><span className={styles.passLabel}>VENUE</span><strong>Polymarket Perps</strong></div>
+      </div>
+      {inviterMessage && <p className={styles.passMessage}>{inviterMessage}</p>}
+    </section>
+  );
+}
+
+type ActionPanelProps = {
+  state: State; message: string; code: string; setCode: (code: string) => void; busy: boolean;
+  onConnect: () => void; onRedeem: () => void; authenticated: boolean; appToken: string | null;
+  onSwitchWallet: () => void; onLogout: () => void; onDisconnect: () => void;
+  guideOpen: boolean; onGuideToggle: () => void; onRetryKolLink: () => void; linkStatus: KolLinkStatus;
+};
+function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem, authenticated, appToken, onSwitchWallet, onLogout, onDisconnect, guideOpen, onGuideToggle, onRetryKolLink, linkStatus }: ActionPanelProps) {
+  return (
+    <section className={styles.actionPanel} aria-labelledby="invite-action-title">
+      <div>
+        <h2 id="invite-action-title">Accept your invite</h2>
+        <p className={styles.actionSub}>Connect your wallet to get in.</p>
+      </div>
+      {state === 'signed_out' && <button className={styles.connectButton + ' ' + styles.ui} type="button" onClick={onConnect}>Connect wallet <ArrowRight size={17} aria-hidden="true" /></button>}
+      {state === 'loading' && <div role="status" className={styles.statusBox}><LoaderCircle className={styles.spinner} size={18} aria-hidden="true" /><span>Checking your access…</span></div>}
+      {state === 'needs_invite' && <form className={styles.codeForm} onSubmit={(event) => { event.preventDefault(); onRedeem(); }}>
+        <label htmlFor="px-invite-code">Invite code</label>
+        <div className={styles.codeRow}>
+          <input id="px-invite-code" className={styles.codeInput + ' ' + styles.ui} autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Enter code" maxLength={500} />
+          <button className={styles.redeemButton + ' ' + styles.ui} type="submit" disabled={busy}>{busy ? <LoaderCircle className={styles.spinner} size={16} aria-hidden="true" /> : 'Redeem'}</button>
+        </div>
+        <span className={styles.inputHint}>Invite links apply automatically when you connect.</span>
+      </form>}
+      {state === 'recovery' && <a className={styles.secondaryButton + ' ' + styles.ui} href="/beta/recovery">Open account recovery <ArrowRight size={15} aria-hidden="true" /></a>}
+      {state === 'error' && <button className={styles.secondaryButton + ' ' + styles.ui} type="button" onClick={() => window.location.reload()}>Check again <ArrowRight size={15} aria-hidden="true" /></button>}
+      {sourceKolNeedsRetry(linkStatus) && <button className={styles.secondaryButton + ' ' + styles.ui} type="button" onClick={onRetryKolLink}>Retry invite verification <ArrowRight size={15} aria-hidden="true" /></button>}
+      {state === 'active' && <div role="status" className={styles.statusBox}><CircleCheck size={18} aria-hidden="true" /><span>Access confirmed. Opening PerpsX…</span></div>}
+      {message && <p role="status" aria-live="polite" className={styles.message + ((state === 'error' || state === 'recovery') ? ' ' + styles.messageWarn : '')}>{message}</p>}
+      <PolymarketGuide open={guideOpen} onToggle={onGuideToggle} />
+      {(authenticated || appToken) && <div className={styles.recoveryBox}>
+        <strong>Wallet &amp; account recovery</strong>
+        <p>If access checking or sign-in is stuck, switch accounts or sign out here. This does not revoke a Polymarket trading key.</p>
+        <div className={styles.recoveryActions}>
+          <button type="button" onClick={onSwitchWallet}><UserRound size={14} aria-hidden="true" />Switch wallet</button>
+          <button type="button" onClick={onLogout}><LogOut size={14} aria-hidden="true" />Log out</button>
+          <button type="button" onClick={onDisconnect}><LogOut size={14} aria-hidden="true" />Disconnect wallet</button>
+        </div>
+        <small>Revoke trading authorization separately in Settings → Privacy.</small>
+      </div>}
+    </section>
+  );
+}
+
+function sourceKolNeedsRetry(status: KolLinkStatus) {
+  return status === 'temporarily_unavailable';
+}
+
+type InviteCardProps = PassPanelProps & ActionPanelProps;
+function InviteCard(props: InviteCardProps) {
+  const { source, invitation, rewardsCode, code, linkStatus, ...actionProps } = props;
+  return <div className={styles.inviteCard + ' ' + styles.rise}>
+    <div className={styles.beam} aria-hidden="true" />
+    <div className={styles.cardInner}>
+      <PassPanel source={source} invitation={invitation} rewardsCode={rewardsCode} code={code} linkStatus={linkStatus} />
+      <ActionPanel {...actionProps} code={code} linkStatus={linkStatus} />
+    </div>
+  </div>;
+}
+
+function PolymarketGuide({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <section className={styles.guide}>
+      <button className={styles.guideToggle + ' ' + styles.ui} type="button" aria-expanded={open} aria-controls="px-guide-content" onClick={onToggle}>
+        <span><strong>New to Polymarket Perps?</strong><small>Set it up first. It takes 3 steps.</small></span>
+        <span className={styles.guideChevron + (open ? ' ' + styles.guideChevronOpen : '')}><ChevronDown size={16} aria-hidden="true" /></span>
+      </button>
+      <div id="px-guide-content" className={styles.guideContent} hidden={!open}>
+        <ol>
+          <li><span className={styles.stepNumber}>01</span><span className={styles.stepCopy}><strong>Create a Polymarket account</strong><small>Opens in a new tab.</small></span><a className={styles.openLink + ' ' + styles.ui} href={POLYMARKET_ACCOUNT_URL} target="_blank" rel="noopener noreferrer">Open <ArrowUpRight size={13} aria-hidden="true" /></a></li>
+          <li><span className={styles.stepNumber}>02</span><span className={styles.stepCopy}><strong>Activate Perps</strong><small>Open any market and follow the prompts.</small></span><a className={styles.openLink + ' ' + styles.ui} href={POLYMARKET_PERPS_URL} target="_blank" rel="noopener noreferrer">Open <ArrowUpRight size={13} aria-hidden="true" /></a></li>
+          <li><span className={styles.stepNumber}>03</span><span className={styles.stepCopy}><strong>Come back and connect</strong><small>Use the same browser.</small></span></li>
+        </ol>
+        <p>PerpsX can&apos;t check your Polymarket setup. Nothing here signs, moves funds or trades.</p>
+      </div>
+    </section>
+  );
+}
+
+function AssetMarquee() {
+  const labels = ['CRYPTO', 'EQUITIES', 'INDICES', 'COMMODITIES', 'ONE TERMINAL', 'POLYMARKET PERPS'];
+  return <div className={styles.marquee} aria-label="Crypto, equities, indices, commodities. One terminal. Polymarket Perps.">
+    <div className={styles.marqueeTrack} aria-hidden="true">{[0, 1].map((copy) => <div className={styles.marqueeGroup} key={copy}>{labels.map((label, index) => <span className={styles.marqueeItem} key={label}><span>{label}</span>{index < labels.length - 1 && <i />}</span>)}</div>)}</div>
+  </div>;
+}
 
 export default function InvitePage() {
   const { authenticated, ready, login } = usePrivy();
@@ -34,10 +189,43 @@ export default function InvitePage() {
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [source, setSource] = useState<InviteSource>(null);
+  const [invitation, setInvitation] = useState<Invitation | null>(null);
+  const [rewardsCode, setRewardsCode] = useState<string | null>(null);
+  const [linkStatus, setLinkStatus] = useState<KolLinkStatus>('checking');
+  const [retryLink, setRetryLink] = useState<string | null>(null);
+  const [inviteQueryReady, setInviteQueryReady] = useState(false);
+  const [kolLookupAllowed, setKolLookupAllowed] = useState(true);
+  const [retryVerification, setRetryVerification] = useState(0);
+  const [guideOpen, setGuideOpen] = useState(false);
 
   useEffect(() => {
-    setCode(new URLSearchParams(window.location.search).get('code') ?? '');
+    const params = new URLSearchParams(window.location.search);
+    setCode(params.get('code') ?? '');
+    setSource(params.get('source') === 'kol' ? 'kol' : params.get('source') === 'rewards' || params.has('ref') ? 'rewards' : 'invite');
+    const initialStatus = params.get('status');
+    setLinkStatus(initialStatus === 'invalid' ? 'invalid' : initialStatus === 'ineligible' ? 'ineligible' : initialStatus === 'temporarily_unavailable' || initialStatus === 'unavailable' ? 'temporarily_unavailable' : 'checking');
+    setKolLookupAllowed(initialStatus !== 'invalid' && initialStatus !== 'ineligible');
+    const retry = params.get('retryLink');
+    setRetryLink(retry && /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/i.test(retry) ? retry : null);
+    captureReferral(window.location.search);
+    setRewardsCode(pendingReferral());
+    setInviteQueryReady(true);
   }, []);
+
+  useEffect(() => {
+    if (!inviteQueryReady || source !== 'kol' || !kolLookupAllowed) return;
+    const controller = new AbortController();
+    void fetch('/api/kol/invitation', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal })
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error('verification_unavailable')))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        setInvitation(data?.invitation ?? null);
+        setLinkStatus(data?.unavailable ? 'temporarily_unavailable' : data?.invitation ? (data.invitation.eligible ? 'verified' : 'ineligible') : 'unverified');
+      })
+      .catch(() => { if (!controller.signal.aborted) { setInvitation(null); setLinkStatus('temporarily_unavailable'); } });
+    return () => controller.abort();
+  }, [inviteQueryReady, source, kolLookupAllowed, retryVerification]);
 
   useEffect(() => {
     if (ready) return;
@@ -119,17 +307,16 @@ export default function InvitePage() {
     const rawInput = code.trim();
     try {
       const pastedUrl = new URL(rawInput, window.location.origin);
-      const localPath = pastedUrl.pathname.match(/^\/r\/([a-z0-9-]+)\/?$/i);
-      if (localPath) {
-        // Rebuild on this origin; never navigate to an arbitrary pasted host.
-        const invite = pastedUrl.searchParams.get('invite');
-        const target = new URL(`/r/${encodeURIComponent(localPath[1])}`, window.location.origin);
-        if (invite && /^[A-Za-z0-9-]{12,64}$/.test(invite)) target.searchParams.set('invite', invite);
-        window.location.assign(target.toString());
-        return;
-      }
       if (pastedUrl.searchParams.has('ref') && !pastedUrl.searchParams.has('code')) {
         setMessage(MESSAGES.rewards_referral_not_beta);
+        return;
+      }
+      const route = pastedUrl.pathname.match(/^\/r\/([a-z0-9_-]+)\/?$/i);
+      if (route) {
+        const destination = new URL(`/r/${encodeURIComponent(route[1])}`, window.location.origin);
+        const invite = pastedUrl.searchParams.get('invite');
+        if (invite && /^[A-Za-z0-9-]{12,64}$/.test(invite)) destination.searchParams.set('invite', invite);
+        window.location.assign(`${destination.pathname}${destination.search}`);
         return;
       }
     } catch { /* Treat non-URL input as a code below. */ }
@@ -151,103 +338,45 @@ export default function InvitePage() {
   };
 
   return (
-    <main className="relative isolate min-h-[calc(100svh-5rem)] overflow-hidden px-4 py-8 sm:px-6 sm:py-10">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_14%_32%,rgba(190,255,35,0.12),transparent_39%),radial-gradient(ellipse_at_88%_68%,rgba(112,139,62,0.08),transparent_34%)]" />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 opacity-[0.11] [background-image:linear-gradient(rgba(255,255,255,.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.035)_1px,transparent_1px)] [background-size:72px_72px] [mask-image:linear-gradient(to_bottom,transparent,black_16%,black_84%,transparent)]" />
-      <div className="mx-auto grid min-h-[min(680px,calc(100svh-7rem))] max-w-6xl items-center gap-7 sm:grid-cols-[minmax(0,1fr)_minmax(280px,0.9fr)] sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)] lg:gap-14">
-        <section className="mx-auto w-full max-w-xl sm:mx-0">
-          <div className="mb-7 flex flex-col items-start gap-4 sm:mb-8">
-            <BrandMark size="sm" />
-            <div className="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-brand">
-              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-brand shadow-[0_0_10px_rgba(190,255,35,.65)]" />Private beta · Invite access
-            </div>
-          </div>
-          <h1 className="max-w-[12ch] text-balance text-[2.4rem] font-semibold leading-[0.99] tracking-[-0.055em] text-white sm:text-[2.7rem] lg:text-[3.55rem]">
-            Perpetual markets. One workspace.
-          </h1>
-          <p className="mt-4 max-w-lg text-[15px] leading-6 text-text-muted sm:mt-5 sm:text-base sm:leading-7">
-            Trade crypto, equities, indices and commodities through Polymarket Perps.
-          </p>
-          <ul aria-label="Available market categories" className="mt-6 flex flex-wrap gap-2">
-            {['Crypto', 'Equities', 'Indices', 'Commodities'].map((asset) => (
-              <li key={asset} className="rounded-full border border-white/[0.09] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-white/70">{asset}</li>
-            ))}
-          </ul>
-          <div className="mt-7 grid max-w-lg grid-cols-2 border-y border-white/[0.09] py-3.5 sm:mt-8">
-            <div className="pr-4">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">Access</p>
-              <p className="mt-1.5 text-sm font-medium text-white">Invite only</p>
-            </div>
-            <div className="border-l border-white/[0.09] pl-5">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-text-dim">Venue</p>
-              <p className="mt-1.5 text-sm font-medium text-white">Polymarket Perps</p>
-            </div>
-          </div>
-        </section>
-
-        <Card className="relative mx-auto w-full max-w-[480px] overflow-hidden !rounded-[1.5rem] !border-white/[0.1] !bg-[#0d0e0b]/95 !p-0 shadow-[0_30px_100px_-48px_rgba(0,0,0,.95),0_0_60px_-40px_rgba(190,255,35,.18)]">
-          <div aria-hidden="true" className="h-px w-full bg-gradient-to-r from-transparent via-brand/70 to-transparent" />
-          <div className="space-y-5 p-5 sm:space-y-6 sm:p-6 lg:space-y-7 lg:p-8">
-            <div className="flex items-start justify-between gap-4">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-brand/20 bg-brand/[0.08] text-brand">
-                {state === 'active' ? <CircleCheck size={19} aria-hidden="true" /> : <KeyRound size={19} aria-hidden="true" />}
-              </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 py-1 text-[10px] font-medium text-text-muted">
-                <ShieldCheck size={12} aria-hidden="true" className="text-brand" />Secure access
-              </span>
-            </div>
-
-            <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-brand">PerpsX beta</p>
-              <h2 className="mt-2 text-[1.55rem] font-semibold leading-tight tracking-[-0.04em] text-white sm:text-[1.8rem]">
-                {state === 'recovery' ? 'Account recovery' : state === 'active' ? 'Access confirmed' : 'Access by invitation'}
-              </h2>
-              <p className="mt-2 text-[13px] leading-5 text-text-muted sm:text-sm sm:leading-6">
-                {state === 'signed_out' ? 'Connect your wallet to check access or enter your invite code.' : state === 'needs_invite' ? 'Your access is checked automatically after sign-in. Enter a private invite code only if this account has not been admitted yet.' : 'Your PerpsX access is being checked.'}
-              </p>
-            </div>
-
-            <div className="min-h-[112px]">
-              {state === 'signed_out' && <div className="space-y-3">
-                <Button className="w-full justify-center" onClick={() => login()}>Connect wallet <ArrowUpRight size={15} aria-hidden="true" /></Button>
-                <a href="https://polymarket.com?via=perpsxdex" target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-white/[0.1] text-sm text-text-muted transition hover:border-white/20 hover:text-white focus-ring">New to Polymarket? Create your account <ArrowUpRight size={14} aria-hidden="true" /></a>
-              </div>}
-              {state === 'signed_out' && process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <PartnerReferralCode />}
-              {state === 'loading' && (
-                <div role="status" className="flex min-h-[112px] items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] px-4">
-                  <LoaderCircle className="animate-spin text-brand" size={17} aria-hidden="true" />
-                  <span className="text-sm text-text-muted">Checking your access…</span>
-                </div>
-              )}
-              {state === 'needs_invite' && (
-                <div className="space-y-3">
-                  <Input label="Beta access code or PerpsX invite link" autoComplete="off" value={code} onChange={(event) => setCode(event.target.value)} placeholder="Paste your beta code or KOL invite link" maxLength={500} onKeyDown={(event) => { if (event.key === 'Enter') void redeem(); }} />
-                  <Button className="w-full justify-center" loading={busy} onClick={() => void redeem()}>Redeem invite <ArrowRight size={15} aria-hidden="true" /></Button>
-                </div>
-              )}
-              {state === 'recovery' && <Button asChild className="w-full justify-center"><a href="/beta/recovery">Open account recovery <ArrowRight size={15} aria-hidden="true" /></a></Button>}
-              {state === 'error' && <Button variant="secondary" className="w-full justify-center" onClick={() => window.location.reload()}>Check again <ArrowRight size={15} aria-hidden="true" /></Button>}
-              {message && <p role="status" aria-live="polite" className={`mt-3 rounded-xl border px-3.5 py-3 text-sm leading-5 ${state === 'error' || state === 'recovery' ? 'border-amber-300/20 bg-amber-300/[0.05] text-amber-100/80' : 'border-white/[0.08] bg-white/[0.025] text-text-muted'}`}>{message}</p>}
-            </div>
-
-            <div className="border-t border-white/[0.08] pt-4">
-              <p className="text-xs leading-5 text-text-dim">Don’t have a code? Ask the person who invited you. Access is currently limited to invited users.</p>
-              {(authenticated || appToken) && (
-                <div className="mt-4 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3">
-                  <p className="text-xs font-medium text-white">Wallet &amp; account recovery</p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-text-dim">If access checking or sign-in is stuck, switch accounts or sign out here. This does not revoke a Polymarket trading key.</p>
-                  <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-3">
-                    <button type="button" onClick={() => void switchWallet()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><UserRound aria-hidden="true" size={14} />Switch wallet</button>
-                    <button type="button" onClick={() => void logoutOfPerpsX()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><LogOut aria-hidden="true" size={14} />Log out</button>
-                    <button type="button" onClick={() => void disconnectWallet()} className="flex min-h-11 items-center justify-center gap-2 rounded-lg px-2 text-xs text-text-muted hover:bg-white/[0.05] hover:text-white focus-ring"><LogOut aria-hidden="true" size={14} />Disconnect wallet</button>
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-text-dim">Revoke trading authorization separately in Settings → Privacy.</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </Card>
-      </div>
+    <main id="top" className={styles.page}>
+      <div aria-hidden="true" className={styles.atmosphere} />
+      <div aria-hidden="true" className={styles.dotField} />
+      <Nav onSignIn={() => void login()} />
+      <Hero />
+      <section id="access" className={styles.access} aria-label="Invite access">
+        <div aria-hidden="true" className={styles.horizon} />
+        <div aria-hidden="true" className={styles.glow + ' ' + styles.breathe} />
+        <InviteCard
+          source={source}
+          invitation={invitation}
+          rewardsCode={rewardsCode}
+          code={code}
+          linkStatus={linkStatus}
+          state={state}
+          message={message}
+          setCode={setCode}
+          busy={busy}
+          onConnect={() => void login()}
+          onRedeem={() => void redeem()}
+          authenticated={authenticated}
+          appToken={appToken}
+          onSwitchWallet={() => void switchWallet()}
+          onLogout={() => void logoutOfPerpsX()}
+          onDisconnect={() => void disconnectWallet()}
+          guideOpen={guideOpen}
+          onGuideToggle={() => setGuideOpen((current) => !current)}
+          onRetryKolLink={() => {
+            if (retryLink) window.location.assign(`/r/${encodeURIComponent(retryLink)}`);
+            else {
+              setInvitation(null);
+              setLinkStatus('checking');
+              setRetryVerification((attempt) => attempt + 1);
+            }
+          }}
+        />
+        <AssetMarquee />
+        <p className={styles.footer}>Private beta. Invite only. Trades run on Polymarket Perps.</p>
+      </section>
     </main>
   );
 }
