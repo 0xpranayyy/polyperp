@@ -665,6 +665,20 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists kol_registrations_link_registered on kol_registrations(link_id, registered_at desc);
     `,
   },
+  {
+    version: 19,
+    name: 'record KOL link beta admissions',
+    sql: `
+      -- Link-based admissions were previously indistinguishable from other
+      -- invite entitlements in beta_entitlements. Record only new grants from
+      -- this point forward; do not infer or rewrite historical admissions.
+      alter table kol_registrations add column if not exists beta_admitted_at timestamptz;
+      create index if not exists kol_registrations_beta_admitted_campaign
+        on kol_registrations(campaign_id, beta_admitted_at desc) where beta_admitted_at is not null;
+      create index if not exists kol_registrations_beta_admitted_link
+        on kol_registrations(link_id, beta_admitted_at desc) where beta_admitted_at is not null;
+    `,
+  },
 ];
 
 export interface MigrationResult {

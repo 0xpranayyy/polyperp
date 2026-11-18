@@ -142,7 +142,9 @@ describe('KOL campaign reporting', () => {
     );
     expect(entitlement).toEqual([{ status: 'active', source: 'invite' }]);
     const report = await listKolCampaigns(db, { page: 1, pageSize: 25, search: 'Registration campaign', period: 'all', now: now + 60_000 });
-    expect(report.campaigns[0]).toMatchObject({ authenticatedAccounts: 1, links: [{ authenticatedAccounts: 1 }] });
+    expect(report.campaigns[0]).toMatchObject({ authenticatedAccounts: 1, betaAdmissions: 1, links: [{ authenticatedAccounts: 1, betaAdmissions: 1 }] });
+    expect(await db.query<{ beta_admitted_at: Date | null }>('select beta_admitted_at from kol_registrations where user_id = $1', [userId]))
+      .toEqual([{ beta_admitted_at: expect.any(Date) }]);
   }, 60_000);
 
   it('does not reactivate a revoked beta entitlement while recording KOL attribution', async () => {
@@ -163,6 +165,8 @@ describe('KOL campaign reporting', () => {
     expect(await db.query<{ status: string; source: string }>(
       'select status, source from beta_entitlements where user_id = $1', [userId],
     )).toEqual([{ status: 'revoked', source: 'operator' }]);
+    expect(await db.query<{ beta_admitted_at: Date | null }>('select beta_admitted_at from kol_registrations where user_id = $1', [userId]))
+      .toEqual([{ beta_admitted_at: null }]);
   }, 60_000);
 
   it('keeps browser reports reported and only matches deduplicated Polymarket receipts by worker fingerprint', async () => {
