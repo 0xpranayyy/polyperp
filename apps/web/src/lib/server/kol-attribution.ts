@@ -116,9 +116,14 @@ export async function listKolCreatorAnalytics(db: Db, period: KolPeriod, receipt
          and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2) as referred_users,
        (select coalesce(sum(d.clicks), 0)::int from kol_link_click_daily d join kol_links l on l.id = d.link_id join kol_campaigns c on c.id = l.campaign_id
          where c.creator_id = k.id and ($3::text is null or d.day >= $3) and d.day <= $4) as click_requests,
-       (select count(*)::int from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id join kol_invite_batches b on b.id = i.kol_batch_id
-         where b.campaign_id in (select id from kol_campaigns where creator_id = k.id)
-         and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2))) as beta_admissions,
+       (select count(distinct admissions.user_id)::int from (
+          select r.user_id, r.redeemed_at as admitted_at from beta_redemptions r
+            join beta_invite_codes i on i.id = r.invite_id join kol_invite_batches b on b.id = i.kol_batch_id
+            where b.campaign_id in (select id from kol_campaigns where creator_id = k.id)
+          union all
+          select r.user_id, r.beta_admitted_at as admitted_at from kol_registrations r
+            where r.creator_id = k.id and r.beta_admitted_at is not null
+        ) admissions where ($1::timestamptz is null or admissions.admitted_at >= $1) and admissions.admitted_at < $2) as beta_admissions,
        (select count(*)::int from activity_events e join kol_attributions a on a.address = e.address
          where a.creator_id = k.id and e.source = 'browser_reported' and e.verified and e.type = 'order_placed'
          and e.at >= a.attributed_at and ($1::timestamptz is null or e.at >= $1) and e.at < $2) as reported_orders,
@@ -211,11 +216,18 @@ export async function recordKolRegistration(db: Db, userId: string, rawCookie: s
     // A validated, eligible KOL link is itself a beta admission. Keep this in
     // the same transaction as first-touch registration; never replace a
     // pre-existing or revoked entitlement.
-    await tx.query(
+    const entitlement = await tx.query<{ user_id: string }>(
       `insert into beta_entitlements (user_id, status, source)
-       values ($1, 'active', 'invite') on conflict (user_id) do nothing`,
+       values ($1, 'active', 'invite') on conflict (user_id) do nothing returning user_id`,
       [userId],
     );
+    if (entitlement.length) {
+      await tx.query(
+        `update kol_registrations set beta_admitted_at = to_timestamp($2::double precision / 1000)
+         where user_id = $1::uuid and beta_admitted_at is null`,
+        [userId, now],
+      );
+    }
     return true;
   });
 }
@@ -391,8 +403,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
        from kol_attributions a join activity_events e on e.address = a.address
        where a.campaign_id = c.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)) fills on true
      ${receiptLateral}
-     left join lateral (select count(*) as value from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
-       join kol_invite_batches b on b.id = i.kol_batch_id where b.campaign_id = c.id and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2))) beta_admissions on true
+     left join lateral (select count(distinct admissions.user_id) as value from (
+       select r.user_id, r.redeemed_at as admitted_at from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
+         join kol_invite_batches b on b.id = i.kol_batch_id where b.campaign_id = c.id
+       union all
+       select r.user_id, r.beta_admitted_at as admitted_at from kol_registrations r where r.campaign_id = c.id and r.beta_admitted_at is not null
+     ) admissions where ($1::timestamptz is null or admissions.admitted_at >= $1) and admissions.admitted_at < $2) beta_admissions on true
      left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'label', l.label, 'platform', l.platform,
        'destinationPath', l.destination_path, 'active', l.active, 'clicks', coalesce(d.value, 0), 'createdAt', l.created_at,
        'signups', (select count(*) from kol_attributions a where a.link_id = l.id and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2),
@@ -404,8 +420,12 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
        'reportedVolume', (select coalesce(sum(e.notional_usd), 0) from kol_attributions a join activity_events e on e.address = a.address
          where a.link_id = l.id and e.source = 'browser_reported' and e.verified and e.type = 'order_filled' and e.at >= a.attributed_at and e.at < $2 and ($1::timestamptz is null or e.at >= $1)),
        ${linkReceiptColumns}
-       'betaAdmissions', (select count(*) from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
-         join kol_invite_batches b on b.id = i.kol_batch_id where b.link_id = l.id and ($1::timestamptz is null or (r.redeemed_at >= $1 and r.redeemed_at < $2)))
+       'betaAdmissions', (select count(distinct admissions.user_id) from (
+         select r.user_id, r.redeemed_at as admitted_at from beta_redemptions r join beta_invite_codes i on i.id = r.invite_id
+           join kol_invite_batches b on b.id = i.kol_batch_id where b.link_id = l.id
+         union all
+         select r.user_id, r.beta_admitted_at as admitted_at from kol_registrations r where r.link_id = l.id and r.beta_admitted_at is not null
+       ) admissions where ($1::timestamptz is null or admissions.admitted_at >= $1) and admissions.admitted_at < $2)
        )
        order by l.id) as items from kol_links l left join lateral (
          select sum(clicks) as value from kol_link_click_daily where link_id = l.id
