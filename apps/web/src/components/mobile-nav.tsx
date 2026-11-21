@@ -23,8 +23,9 @@ export function MobileNav() {
   if (mode !== 'app') return null;
 
   return (
-    <nav aria-label="Primary mobile" className="pointer-events-none md:hidden fixed bottom-0 inset-x-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)]">
-      <div className="pointer-events-auto mx-auto grid h-[3.75rem] max-w-[34rem] grid-cols-6 items-stretch rounded-2xl border border-white/[0.11] bg-[#101112]/95 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.48)] backdrop-blur-2xl">
+    <nav aria-label="Primary mobile" className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:hidden">
+      <div className="pointer-events-auto relative mx-auto grid h-[3.75rem] max-w-[34rem] grid-cols-6 items-stretch rounded-full border border-white/[0.14] bg-[linear-gradient(180deg,rgba(35,38,42,0.82),rgba(12,13,15,0.86))] p-1 shadow-[0_10px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[linear-gradient(180deg,rgba(35,38,42,0.68),rgba(12,13,15,0.74))]">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
         {links.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href !== '/markets' && pathname.startsWith(href.split('/')[1] ? `/${href.split('/')[1]}` : href));
           return (
@@ -32,12 +33,15 @@ export function MobileNav() {
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
+              title={label}
               className={clsx(
-                'relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium leading-none transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-lime-300',
-                active ? 'bg-white/[0.09] text-lime-300' : 'text-white/55 active:bg-white/[0.06] active:text-white/90',
+                'relative isolate flex min-w-0 flex-col items-center justify-center gap-[3px] rounded-full text-[9px] font-semibold leading-none tracking-[0.01em] transition-[background-color,color,box-shadow,transform] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-lime-300 motion-reduce:transition-none min-[390px]:text-[10px]',
+                active
+                  ? 'bg-[linear-gradient(180deg,rgba(201,255,43,0.16),rgba(201,255,43,0.07))] text-[#d7ff65] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_20px_rgba(190,255,40,0.08)]'
+                  : 'text-white/60 hover:bg-white/[0.06] hover:text-white/90 active:scale-[0.97]',
               )}
             >
-              <Icon aria-hidden="true" size={18} strokeWidth={active ? 2.25 : 1.8} />
+              <Icon aria-hidden="true" className="shrink-0" size={20} strokeWidth={active ? 2.15 : 1.9} />
               <span className="max-w-full truncate">{label}</span>
             </Link>
           );
