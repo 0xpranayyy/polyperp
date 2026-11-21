@@ -464,7 +464,7 @@ export function MarketsV3({ directory }: { directory?: ReactNode }) {
   const chipLabel = chip ? CHIPS.find((item) => item.id === chip)?.label : null;
 
   return (
-    <div className="mx-auto max-w-[1560px] overflow-x-clip px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 md:pb-10 lg:px-8">
+    <div className="mx-auto max-w-[1560px] overflow-x-clip px-4 pb-0 pt-4 sm:px-6 sm:pt-6 md:pb-10 lg:px-8">
       <PriceStrip markets={markets} onSelect={selectMarket} />
       <main className="flex flex-col gap-5 pt-6 sm:pt-8">
         <header className="flex flex-wrap items-end justify-between gap-4">

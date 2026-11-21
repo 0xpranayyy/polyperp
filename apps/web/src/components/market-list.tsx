@@ -231,7 +231,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
         </div>
       ) : (
         <div className="surface-card overflow-hidden rounded-[var(--radius-panel)] border border-white/[0.08] shadow-[0_18px_50px_rgba(0,0,0,0.22)]">
-          <div role="group" aria-label="Sort markets" className={clsx('hidden sm:grid border-b border-white/[0.07] bg-white/[0.025] py-3 pl-11 pr-4', GRID)}>
+          <div role="group" aria-label="Sort markets" className={clsx('hidden md:grid border-b border-white/[0.07] bg-white/[0.025] py-3 pl-11 pr-4', GRID)}>
             {COLUMNS.map((c) => {
               const active = sort.key === c.key;
               const Icon = !active ? ArrowUpDown : sort.dir === 'desc' ? ArrowDown : ArrowUp;
@@ -265,7 +265,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                 <li key={m.id} className="group relative">
                   <Link href={`/trade/${m.id}`} className="block py-3.5 pl-11 pr-4 transition-colors hover:bg-white/[0.035] focus-ring sm:py-4">
                     {/* Mobile card */}
-                    <div className="flex items-center justify-between gap-3 sm:hidden">
+                    <div className="flex items-center justify-between gap-3 md:hidden">
                       <div className="flex min-w-0 items-center gap-3">
                         <MarketIcon market={m} size="lg" />
                         <div className="min-w-0">
@@ -280,7 +280,7 @@ export function MarketList({ markets, loading = false }: { markets: Market[]; lo
                       </div>
                     </div>
                     {/* Desktop row */}
-                    <div className={clsx('hidden sm:grid', GRID)}>
+                    <div className={clsx('hidden md:grid', GRID)}>
                       <div className="flex min-w-0 items-center gap-3">
                         <MarketIcon market={m} size="lg" />
                         <div className="min-w-0">

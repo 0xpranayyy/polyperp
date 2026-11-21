@@ -82,7 +82,7 @@ export default function PortfolioPage() {
 
   return (
     <AccountPageGate state={account} connectTitle="Connect to see your portfolio" connectDescription="Open positions, profit and loss, and account value from your Polymarket Perps account.">
-      <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in">
+      <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-0 md:pb-8 animate-fade-in">
         <PageHeader
           title="Portfolio"
           eyebrow="Account"

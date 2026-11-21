@@ -74,7 +74,7 @@ function MarketsOverviewLegacy({ directory }: { directory?: ReactNode }) {
   ];
 
   return (
-    <div className="mx-auto max-w-[1320px] px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pt-8 md:pb-10 animate-fade-in">
+    <div className="mx-auto max-w-[1320px] px-4 pb-0 pt-5 sm:px-6 sm:pt-8 md:pb-10 animate-fade-in">
       <section aria-labelledby="markets-title" className="relative isolate overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-[#080908] p-5 sm:p-7 lg:p-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_82%_0%,rgba(201,255,51,0.09),transparent_44%),linear-gradient(135deg,rgba(255,255,255,0.025),transparent_58%)]" />
         <div className="flex flex-wrap items-start justify-between gap-5">
