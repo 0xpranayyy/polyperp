@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { ArrowRight, ArrowUpRight, ChevronDown, CircleCheck, LoaderCircle, LogOut, UserRound } from 'lucide-react';
 import styles from './invite.module.css';
 import { setBetaClientStatus } from '@/lib/beta-client';
+import { loadBetaAccess } from '@/lib/beta-access';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
 import { inviteCodeFromInput } from '@/lib/invite-code-input';
 import { hasCompletedFirstRun } from '@/lib/first-run-onboarding';
@@ -188,7 +189,7 @@ function AssetMarquee() {
 }
 
 export default function InvitePage() {
-  const { authenticated, ready, login } = usePrivy();
+  const { authenticated, ready, login, getAccessToken } = usePrivy();
   const { logoutOfPerpsX, disconnectWallet, switchWallet } = useAccountRecovery();
   const appToken = useStore((store) => store.token);
   const [state, setState] = useState<State>('loading');
@@ -250,19 +251,11 @@ export default function InvitePage() {
       return;
     }
     let live = true;
+    const controller = new AbortController();
     const check = async () => {
       try {
-        let response: Response | null = null;
-        let data: { error?: string; entitled?: boolean; recoveryOnly?: boolean; inviteRequired?: boolean; revoked?: boolean; referral?: { allowance: number; used: number; remaining: number; code: string | null } } = {};
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          response = await fetch('/api/beta/me', { credentials: 'same-origin', cache: 'no-store' });
-          data = await response.json().catch(() => ({}));
-          if (response.status !== 401 || !live) break;
-          await new Promise((resolve) => window.setTimeout(resolve, 500));
-        }
-        if (!live || !response) return;
-        if (response.status === 401) throw new Error('beta_unavailable');
-        if (!response.ok) throw new Error(data.error ?? 'beta_unavailable');
+        const data = await loadBetaAccess(fetch, getAccessToken, controller.signal);
+        if (!live) return;
         if (data.entitled) {
           setBetaClientStatus('active');
           setState('active');
@@ -287,8 +280,8 @@ export default function InvitePage() {
       }
     };
     void check();
-    return () => { live = false; };
-  }, [authenticated, ready]);
+    return () => { live = false; controller.abort(); };
+  }, [authenticated, ready, getAccessToken]);
 
   useEffect(() => {
     const queryError = new URLSearchParams(window.location.search).get('error');
