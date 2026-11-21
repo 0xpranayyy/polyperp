@@ -14,7 +14,7 @@ export default function OpenOrdersPage() {
 
   return (
     <AccountPageGate state={account} connectTitle="Connect to see your open orders" connectDescription="Resting orders on your Polymarket Perps account.">
-      <div className="mx-auto max-w-[1100px] animate-fade-in px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 md:pb-8 sm:pt-8">
+      <div className="mx-auto max-w-[1100px] animate-fade-in px-4 pb-0 pt-5 md:pb-8 sm:pt-8">
         <PageHeader title="Open orders" description="Orders resting on Polymarket Perps until they fill or are cancelled."
           actions={<Button asChild size="sm"><Link href={DEFAULT_TRADE_HREF}>The Terminal<ArrowUpRight aria-hidden="true" size={14} /></Link></Button>} />
         <AccountActivityTabs active="open" />

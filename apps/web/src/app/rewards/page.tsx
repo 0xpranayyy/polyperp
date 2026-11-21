@@ -109,7 +109,7 @@ export default function RewardsPage() {
   const showProfile = status === 'joined' && profile && (!connected || connected === sessionAddress);
 
   return (
-    <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8 animate-fade-in space-y-4">
+    <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-0 md:pb-8 animate-fade-in space-y-4">
       <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Trading-volume points and trading-based referral credits are paused during the private beta while fill ownership verification is completed. Existing Rewards history is retained and has not been recalculated.</Card></div>
       {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Beta access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
       {showProfile ? (

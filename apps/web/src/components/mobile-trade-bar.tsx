@@ -33,15 +33,15 @@ export function MobileTradeBar({ ticketId }: { ticketId: string }) {
   return (
     <div
       aria-hidden={ticketVisible}
-      className={`xl:hidden fixed inset-x-0 z-40 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] md:bottom-[env(safe-area-inset-bottom)] border-t border-border bg-bg/95 px-3 py-2 transition-transform duration-200 ${ticketVisible ? 'pointer-events-none translate-y-full opacity-0' : ''}`}
+      className={`xl:hidden pointer-events-none fixed inset-x-0 z-40 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] md:bottom-[env(safe-area-inset-bottom)] px-3 transition-[transform,opacity] duration-200 ${ticketVisible ? 'pointer-events-none translate-y-full opacity-0' : ''}`}
     >
-      <div className="mx-auto grid max-w-[600px] grid-cols-2 gap-2">
+      <div className="pointer-events-auto mx-auto grid max-w-[34rem] grid-cols-2 gap-2 rounded-2xl border border-white/[0.11] bg-[#101112]/95 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
         <button type="button" tabIndex={ticketVisible ? -1 : 0} onClick={() => open('buy')}
-          className="h-11 rounded-[var(--radius-control)] bg-green text-[15px] font-semibold text-black focus-ring active:brightness-95">
+          className="h-11 rounded-xl bg-green text-[15px] font-semibold text-black transition-[filter,transform] hover:brightness-105 focus-ring active:scale-[0.99] active:brightness-95">
           Long
         </button>
         <button type="button" tabIndex={ticketVisible ? -1 : 0} onClick={() => open('sell')}
-          className="h-11 rounded-[var(--radius-control)] bg-red text-[15px] font-semibold text-black focus-ring active:brightness-95">
+          className="h-11 rounded-xl bg-red text-[15px] font-semibold text-black transition-[filter,transform] hover:brightness-105 focus-ring active:scale-[0.99] active:brightness-95">
           Short
         </button>
       </div>

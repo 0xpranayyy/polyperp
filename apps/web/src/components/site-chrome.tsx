@@ -45,7 +45,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
       className={clsx(
         'min-h-screen outline-none',
         mode === 'hidden' || mode === 'app' ? 'pt-0' : 'pt-[calc(5rem+20px+env(safe-area-inset-top))]',
-        mode === 'app' && pathname !== '/studio' ? 'pb-16 md:pb-0' : 'pb-0',
+        mode === 'app' && pathname !== '/studio' && !pathname.startsWith('/trade/') ? 'pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0' : 'pb-0',
       )}
     >
       {children}
