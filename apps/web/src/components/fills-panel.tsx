@@ -132,7 +132,7 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
       ) : (
         <div className="max-h-[360px] overflow-auto">
           <div className="grid min-w-[740px] grid-cols-[0.8fr_1.4fr_0.8fr_0.7fr_1fr_0.7fr_1fr] gap-2 border-b border-border px-3 py-2 text-xs text-text-dim">
-            <span>Side</span><span>Market</span><span className="text-right">Price</span><span className="text-right">Size</span><span className="text-right">Order</span><span className="text-right">Fee</span><span className="text-right">Time</span>
+            <span>Side</span><span>Market</span><span className="text-right">Price</span><span className="text-right">Size</span><span className="text-right">Order</span><span className="text-right">Total fee</span><span className="text-right">Time</span>
           </div>
           {fills.map((fill) => {
             const market = markets.find((item) => item.id === fill.marketId);
@@ -150,7 +150,9 @@ export function FillsPanel({ marketId, priceDecimals = 2 }: { marketId?: string;
               <span className="text-right tabular-nums">{fmtPrice(fill.price, decimalsFor(fill.marketId) ?? priceDecimals)}</span>
               <span className="text-right tabular-nums text-text-muted">{fill.size.toFixed(4)}</span>
               <span className="truncate text-right tabular-nums text-text-dim" title={fill.orderId}>{fill.orderId || '—'}</span>
-              <span className="text-right tabular-nums text-text-dim">${(fill.totalFee ?? fill.fee).toFixed(4)}</span>
+              <span className="text-right tabular-nums text-text-dim" title={`Polymarket: $${fill.fee.toFixed(4)} · PerpsX: $${(fill.builderFee ?? 0).toFixed(4)}`}>
+                ${(fill.totalFee ?? fill.fee).toFixed(4)}
+              </span>
               <span className="text-right tabular-nums text-text-dim">{formatTime(fill.timestamp)}</span>
             </div>;
           })}

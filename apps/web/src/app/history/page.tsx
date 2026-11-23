@@ -23,6 +23,11 @@ import { AccountActivityTabs } from '@/components/account/account-activity-tabs'
 const PAGE = 100;
 type SideFilter = 'all' | 'buy' | 'sell';
 
+function feeUsd(value: number | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return `$${value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+}
+
 function groupByDay<T extends { timestamp: string }>(rows: T[]): { day: string; rows: T[] }[] {
   const out: { day: string; rows: T[] }[] = [];
   for (const r of rows) {
@@ -117,7 +122,7 @@ export default function HistoryPage() {
   const summary = {
     fills: filteredFills.length,
     volume: filteredFills.reduce((s, f) => s + Math.abs(f.size * f.price), 0),
-    fees: filteredFills.reduce((s, f) => s + (f.fee || 0), 0),
+    fees: filteredFills.reduce((s, f) => s + (f.totalFee ?? f.fee ?? 0), 0),
     funding: filteredFunding.reduce((s, p) => s + p.amount, 0),
   };
   const fundingSummary = summarizeFunding(filteredFunding);
@@ -132,8 +137,8 @@ export default function HistoryPage() {
     if (tab === 'fills') {
       downloadCsv(
         `perpsx-fills-${stamp}.csv`,
-        ['id', 'market', 'side', 'size', 'price', 'fee', 'maker', 'timestamp'],
-        filteredFills.map((f) => [f.id, symbol(f.marketId), f.side, f.size, f.price, f.fee, f.isMaker, f.timestamp]),
+        ['id', 'market', 'side', 'size', 'price', 'polymarket_fee', 'perpsx_builder_fee', 'total_fee', 'maker', 'timestamp'],
+        filteredFills.map((f) => [f.id, symbol(f.marketId), f.side, f.size, f.price, f.fee, f.builderFee ?? 0, f.totalFee ?? f.fee, f.isMaker, f.timestamp]),
       );
     } else {
       downloadCsv(
@@ -212,7 +217,7 @@ export default function HistoryPage() {
             {[
               { label: 'Fills', value: historyLoading ? null : summary.fills.toLocaleString() },
               { label: 'Volume', value: historyLoading ? null : usd(summary.volume) },
-              { label: 'Fees paid', value: historyLoading ? null : usd(summary.fees) },
+              { label: 'Total fees paid', value: historyLoading ? null : usd(summary.fees) },
               { label: `Net funding, ${fundingRangeLabel}`, value: fundingLoading ? null : signedUsdPrecise(summary.funding), tone: summary.funding > 0 ? 'text-green' : summary.funding < 0 ? 'text-red' : '' },
             ].map(({ label, value, tone }) => (
               <div key={label} className="px-4 py-3.5">
@@ -277,9 +282,9 @@ export default function HistoryPage() {
                 : <EmptyState icon={Percent} title={`No funding payments in the last ${fundingDays} days`} description="Funding is paid or received while you hold an open position. Try a longer range." />
           ) : tab === 'fills' ? (
             <>
-              <div className="hidden md:grid grid-cols-[1.4fr_0.7fr_1fr_1fr_1fr_0.9fr_0.7fr_0.8fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
+              <div className="hidden md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
                 <span>Market</span><span>Side</span><span className="text-right">Size</span><span className="text-right">Price</span>
-                <span className="text-right">Notional</span><span className="text-right">Fee</span><span className="text-center">Role</span><span className="text-right">Time</span>
+                <span className="text-right">Notional</span><span className="text-right">Polymarket fee</span><span className="text-right">PerpsX fee</span><span className="text-right">Total fees</span><span className="text-center">Role</span><span className="text-right">Time</span>
               </div>
               {groupByDay(filteredFills.slice(0, limit)).map((g) => (
                 <section key={g.day} aria-label={g.day}>
@@ -292,7 +297,7 @@ export default function HistoryPage() {
                       const priceText = `$${fmtPrice(f.price, m?.priceDecimals ?? 2)}`;
                       const time = new Date(f.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
                       return (
-                        <li key={f.id} className="px-4 py-3 text-sm transition-colors hover:bg-white/[0.02] md:grid md:grid-cols-[1.4fr_0.7fr_1fr_1fr_1fr_0.9fr_0.7fr_0.8fr] md:items-center md:gap-3">
+                        <li key={f.id} className="px-4 py-3 text-sm transition-colors hover:bg-white/[0.02] md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] md:items-center md:gap-3">
                           {/* Mobile layout */}
                           <div className="flex items-center justify-between gap-3 md:hidden">
                             <div className="flex min-w-0 items-center gap-2.5">
@@ -301,8 +306,9 @@ export default function HistoryPage() {
                             </div>
                             <span className="text-micro text-text-dim">{time}</span>
                           </div>
-                          <p className="mt-1 flex justify-between font-data text-xs text-text-muted tabular-nums md:hidden">
-                            <span>{sizeText} @ {priceText}</span><span>Fee {usd(f.fee)} · {f.isMaker ? 'Maker' : 'Taker'}</span>
+                          <p className="mt-1 flex flex-wrap justify-between gap-x-3 gap-y-1 font-data text-xs text-text-muted tabular-nums md:hidden">
+                            <span>{sizeText} @ {priceText} · {f.isMaker ? 'Maker' : 'Taker'}</span>
+                            <span className="w-full">Fees: Polymarket {feeUsd(f.fee)} · PerpsX {feeUsd(f.builderFee)} · Total {feeUsd(f.totalFee ?? f.fee)}</span>
                           </p>
                           {/* Desktop layout */}
                           <span className="hidden truncate font-medium md:block">{symbol(f.marketId)}</span>
@@ -310,7 +316,9 @@ export default function HistoryPage() {
                           <span className="hidden text-right font-data tabular-nums md:block">{sizeText}</span>
                           <span className="hidden text-right font-data tabular-nums md:block">{priceText}</span>
                           <span className="hidden text-right font-data tabular-nums text-text-muted md:block">{usd(Math.abs(f.size * f.price))}</span>
-                          <span className="hidden text-right font-data tabular-nums text-text-muted md:block">{usd(f.fee)}</span>
+                          <span className="hidden text-right font-data tabular-nums text-text-muted md:block">{feeUsd(f.fee)}</span>
+                          <span className="hidden text-right font-data tabular-nums text-text-muted md:block">{feeUsd(f.builderFee)}</span>
+                          <span className="hidden text-right font-data tabular-nums text-text-muted md:block">{feeUsd(f.totalFee ?? f.fee)}</span>
                           <span className="hidden text-center md:block"><span className="rounded-full border border-white/[0.08] px-2 py-0.5 text-[10px] text-text-muted">{f.isMaker ? 'Maker' : 'Taker'}</span></span>
                           <span className="hidden text-right text-xs text-text-dim md:block" title={new Date(f.timestamp).toLocaleString()}>{time}</span>
                         </li>

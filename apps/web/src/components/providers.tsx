@@ -6,7 +6,6 @@ import { polygon } from 'viem/chains';
 import { EVM_CHAINS } from '@/lib/bridge/evm';
 import { AutoCancelGuard } from '@/components/auto-cancel-guard';
 import { WalletSetupPrompt } from '@/components/wallet-setup-prompt';
-import { BuilderFeePrompt } from '@/components/builder-fee-prompt';
 import { PriceAlertWatcher } from '@/components/price-alert-watcher';
 import { CloudSyncRunner } from '@/components/cloud-sync-runner';
 import { OpsBanner } from '@/components/ops-banner';
@@ -61,7 +60,6 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
         <LiquidationWatcher />
         <AutoCancelGuard />
         <WalletSetupPrompt />
-        <BuilderFeePrompt />
         <PriceAlertWatcher />
         <CloudSyncRunner />
         <AffiliateSync />

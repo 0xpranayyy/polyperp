@@ -22,6 +22,9 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
+import { TradingError } from '@/lib/trading-errors';
+import { approveBuilderFee, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { getActiveSession } from '@/lib/polymarket/session';
 
 type AmountMode = 'usd' | 'size';
 
@@ -79,6 +82,10 @@ export function TradePanel({
     ? (side === 'buy' ? s.orderBook.asks[0]?.price : s.orderBook.bids[0]?.price)
     : undefined));
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [feeApprovalNeeded, setFeeApprovalNeeded] = useState(false);
+  const [feeApprovalBusy, setFeeApprovalBusy] = useState(false);
+  const [feeApprovalError, setFeeApprovalError] = useState<string | null>(null);
+  const builderFeeSettings = useBuilderFee((s) => s.settings);
   const submitInFlight = useRef(false);
   const [useTpSl, setUseTpSl] = useState(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
@@ -96,6 +103,11 @@ export function TradePanel({
       setMarginMode(s.defaultMarginMode);
     });
   }, [token]);
+
+  useEffect(() => {
+    setFeeApprovalNeeded(false);
+    setFeeApprovalError(null);
+  }, [address, token]);
 
   useEffect(() => {
     if (!orderPrefill) return;
@@ -173,6 +185,8 @@ export function TradePanel({
     setLoading(true);
     setError('');
     setLastFill(null);
+    setFeeApprovalNeeded(false);
+    setFeeApprovalError(null);
     try {
       const orderReq = {
         marketId: market.id,
@@ -198,10 +212,37 @@ export function TradePanel({
       await refreshPositions();
       await refreshFills();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Order failed');
+      if (e instanceof TradingError && e.code === 'FEE_APPROVAL') {
+        setConfirmOpen(false);
+        setFeeApprovalNeeded(true);
+        setFeeApprovalError(null);
+      } else {
+        setError(e instanceof Error ? e.message : 'Order failed');
+      }
     } finally {
       submitInFlight.current = false;
       setLoading(false);
+    }
+  };
+
+  const approveFee = async () => {
+    const session = getActiveSession();
+    if (!session) {
+      setFeeApprovalError('Your Polymarket trading session is not open. Reconnect and try again.');
+      return;
+    }
+    setFeeApprovalBusy(true);
+    setFeeApprovalError(null);
+    try {
+      await approveBuilderFee(session);
+      setFeeApprovalNeeded(false);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : '';
+      setFeeApprovalError(/reject|denied|cancel/i.test(message)
+        ? 'Wallet approval was cancelled. No order was placed and no fee was charged.'
+        : 'Wallet approval could not be completed. No order was placed and no fee was charged. You can try again when ready.');
+    } finally {
+      setFeeApprovalBusy(false);
     }
   };
 
@@ -474,6 +515,24 @@ export function TradePanel({
             </div>
           )}
         </div>
+
+        {builderFeeSettings && (
+          <p className="text-micro leading-relaxed text-text-dim">
+            PerpsX fee {formatFeeRate(builderFeeSettings.feeRate)} on filled notional, plus Polymarket&apos;s fee. <Link href="/legal/fees" className="underline underline-offset-2 hover:text-white">Fees</Link>
+          </p>
+        )}
+
+        {feeApprovalNeeded && builderFeeSettings && (
+          <div className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-2/40 p-3" role="group" aria-label="PerpsX fee approval">
+            <p className="text-xs leading-relaxed text-text-muted">
+              PerpsX fee: <span className="font-medium text-white">{formatFeeRate(builderFeeSettings.feeRate)}</span> of filled notional, in addition to Polymarket&apos;s fee. See the <Link href="/legal/fees" className="underline underline-offset-2 hover:text-white">Fees page</Link>. Your order has not been sent.
+            </p>
+            {feeApprovalError && <p className="text-xs text-text-muted" role="status">{feeApprovalError}</p>}
+            <Button variant="secondary" size="sm" className="w-full" loading={feeApprovalBusy} disabled={feeApprovalBusy} onClick={() => void approveFee()}>
+              {feeApprovalBusy ? 'Waiting for wallet approval…' : 'Approve fee in wallet'}
+            </Button>
+          </div>
+        )}
 
         {error && <p className="text-xs text-red">{error}</p>}
         {lastFill && <p className="text-xs text-green">{lastFill}</p>}
