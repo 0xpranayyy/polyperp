@@ -128,7 +128,6 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
       throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
     }
     if (builderFeeGate === 'approval-required') {
-      useBuilderFee.setState({ promptOpen: true, dismissed: false });
       throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
     }
     throw new TradingError('Builder approval status could not be verified', 'BUILDER_APPROVAL_STATUS');
@@ -314,7 +313,9 @@ export const api = {
     // Fill history is paged; getFills loads at most FILLS_PAGE_CAP of the newest
     // fills, so counts and fees describe those fills, not the account lifetime.
     const fills = await api.getFills(token);
-    const totalFees = fills.reduce((s, f) => s + (f.fee || 0), 0);
+    // `fee` is Polymarket's venue fee; the user's full execution cost also
+    // includes the builder fee when present.
+    const totalFees = fills.reduce((s, f) => s + (f.totalFee ?? f.fee ?? 0), 0);
 
     return {
       balance: parseFloat(String(portfolio.margin.totalAccountValue)),
