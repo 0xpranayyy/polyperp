@@ -63,13 +63,13 @@ export function MarketSwitcher({ market }: { market: Market }) {
   };
 
   return (
-    <div className="relative min-w-0" ref={rootRef}>
+    <div className="relative min-w-0 max-w-[calc(100vw-10rem)] xl:max-w-none" ref={rootRef}>
       <button
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        className="flex items-center gap-2 min-w-0 px-3 py-2 rounded-[var(--radius-control)] border border-border bg-surface-2 hover:border-border-hover transition-colors focus-ring"
+        className="flex min-w-0 items-center gap-2 rounded-[var(--radius-control)] border border-border bg-surface-2 px-2.5 py-2 transition-colors hover:border-border-hover focus-ring xl:px-3"
       >
         <MarketIcon market={market} size="sm" />
         <div className="min-w-0 text-left">

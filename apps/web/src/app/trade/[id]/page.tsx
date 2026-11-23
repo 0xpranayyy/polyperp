@@ -34,6 +34,7 @@ import { GripVertical, Star } from 'lucide-react';
 import { normalizeChartCandles, type ChartDataSnapshot } from '@/lib/chart-data';
 import { filterByMarket } from '@/lib/market-scope';
 import { DEFAULT_TERMINAL_LAYOUT, REORDERABLE_TERMINAL_PANELS, fitTerminalWidths, hasSavedTerminalLayout, loadTerminalLayout, moveTerminalPanel, saveTerminalLayout, type TerminalPanel } from '@/lib/terminal-layout';
+import type { Market } from '@polyperp/shared';
 
 const DEPTH_POLL_MS = 30_000;
 const ACCOUNT_POLL_MS = 45_000;
@@ -445,6 +446,9 @@ export default function TradePage() {
 
   const gap = compact ? 'gap-2' : 'gap-3';
   const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
+  const mobileFavorites = watchlistHydrated
+    ? watchlist.filter((id) => id !== market.id).map((id) => markets.find((item) => item.id === id)).filter((item): item is Market => Boolean(item))
+    : [];
 
   const watchlistPanel = (
           <aside
@@ -453,7 +457,7 @@ export default function TradePage() {
             onDrop={(event) => dropPanel('watchlist', event)}
             onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
             style={{ width: desktopLayout ? `${fittedWidths.watchlist}px` : undefined, order: panelOrder('watchlist') }}
-            className={clsx('relative flex min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none h-12 flex-row rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:h-full xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden', draggingPanel === 'watchlist' && 'opacity-60', dropTarget === 'watchlist' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+            className={clsx('relative hidden min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:flex xl:h-full xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden', draggingPanel === 'watchlist' && 'opacity-60', dropTarget === 'watchlist' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
           >
             <div
               role="separator"
@@ -481,7 +485,6 @@ export default function TradePage() {
             <div className="flex shrink-0 items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.035] p-1.5 xl:w-full xl:justify-between xl:p-2">
               <div className="flex min-w-0 items-center gap-2 xl:flex-1">
                 <MarketIcon market={market} className="h-7 w-7 shrink-0 rounded-md" />
-                <span className="text-[11px] font-semibold xl:hidden">{market.symbol}</span>
                 <div className="hidden min-w-0 xl:block">
                   <p className="truncate text-[11px] font-semibold text-white">{market.symbol}</p>
                   <p className="font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(market.markPrice, market.priceDecimals ?? 2)}</p>
@@ -520,7 +523,6 @@ export default function TradePage() {
                       </div>
                       <p className="mt-0.5 truncate font-data text-[10px] tabular-nums text-text-dim">${fmtPrice(favorite.markPrice, favorite.priceDecimals ?? 2)}</p>
                     </div>
-                    <span className="xl:hidden">{favorite.symbol}</span>
                   </Link>
                   <button
                     type="button"
@@ -534,9 +536,6 @@ export default function TradePage() {
                 </div>
               );
             })}
-            {watchlistHydrated && watchlist.filter((id) => id !== market.id).length === 0 && (
-              <span className="flex items-center px-2 text-[11px] text-text-dim whitespace-nowrap xl:hidden">Star tickers to pin them here</span>
-            )}
           </aside>
   );
 
@@ -551,6 +550,25 @@ export default function TradePage() {
       <h1 className="sr-only">{market.symbol} perpetual futures — The Terminal</h1>
 
       <MarketHeader market={market} />
+
+      {mobileFavorites.length > 0 && (
+        <nav aria-label="Favorite markets" className="mt-2.5 flex gap-2 overflow-x-auto scrollbar-none pb-0.5 xl:hidden">
+          {mobileFavorites.map((favorite) => (
+            <Link
+              key={favorite.id}
+              href={`/trade/${favorite.id}`}
+              className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.025] px-2.5 text-xs font-medium text-text-muted transition-colors active:bg-white/[0.07] active:text-white focus-ring"
+              aria-label={`Switch to ${favorite.symbol}, ${favorite.change24h >= 0 ? 'up' : 'down'} ${Math.abs(favorite.change24h).toFixed(1)} percent`}
+            >
+              <MarketIcon market={favorite} className="h-6 w-6 rounded-md" />
+              <span>{favorite.symbol}</span>
+              <span className={clsx('font-data tabular-nums', favorite.change24h >= 0 ? 'text-green' : 'text-red')}>
+                {favorite.change24h >= 0 ? '+' : ''}{favorite.change24h.toFixed(1)}%
+              </span>
+            </Link>
+          ))}
+        </nav>
+      )}
 
       {/* Mobile remains a single scrolling stack. Desktop separates the left
           chart workspace from the pinned order-ticket column. */}

@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { Star } from 'lucide-react';
 import type { Market } from '@polyperp/shared';
 import { MarketSwitcher } from '@/components/market-switcher';
 import { PriceAlertButton } from '@/components/price-alert-button';
 import { useFundingClock } from '@/hooks/use-funding-clock';
+import { useWatchlist } from '@/lib/watchlist';
 import {
   fmtFundingRate,
   fmtPrice,
@@ -34,6 +36,8 @@ function useTickFlash(price: number) {
  */
 export function MarketHeader({ market }: { market: Market }) {
   const now = useFundingClock();
+  const starred = useWatchlist((s) => s.ids.includes(market.id));
+  const toggleWatchlist = useWatchlist((s) => s.toggle);
   const flash = useTickFlash(market.markPrice);
   const hasChange = market.openPrice24h != null;
   const up = market.change24h >= 0;
@@ -55,19 +59,29 @@ export function MarketHeader({ market }: { market: Market }) {
 
   return (
     <section aria-label={`${market.symbol} market`} className="terminal-panel relative overflow-visible">
-      <div className="flex flex-col gap-3 p-2.5 sm:p-3 xl:flex-row xl:items-center xl:gap-5">
-        <div className="flex items-center justify-between gap-3 xl:justify-start xl:gap-5">
-          <div className="flex items-center gap-2">
+      <div className="flex flex-col gap-2.5 p-3 sm:p-3 xl:flex-row xl:items-center xl:gap-5">
+        <div className="flex min-w-0 flex-col gap-2.5 xl:flex-row xl:items-center xl:justify-between xl:gap-5">
+          <div className="flex min-w-0 items-center gap-2">
             <MarketSwitcher market={market} />
             <PriceAlertButton market={market} />
+            <button
+              type="button"
+              onClick={() => toggleWatchlist(market.id)}
+              aria-pressed={starred}
+              aria-label={starred ? `Remove ${market.symbol} from favorites` : `Add ${market.symbol} to favorites`}
+              title={starred ? 'Remove from favorites' : 'Add to favorites'}
+              className={clsx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.025] transition-colors focus-ring', starred ? 'text-amber-300' : 'text-text-dim hover:text-white')}
+            >
+              <Star aria-hidden="true" size={16} fill={starred ? 'currentColor' : 'none'} />
+            </button>
           </div>
-          <div className="flex items-center gap-2.5 text-right xl:text-left">
+          <div className="flex min-w-0 items-end justify-between gap-2 xl:items-center xl:justify-start xl:gap-2.5">
             <div className="min-w-0">
-              <span className="mb-0.5 block text-[9px] font-semibold uppercase tracking-[0.14em] text-text-dim">Mark price</span>
+              <span className="mb-1 block text-[9px] font-semibold uppercase tracking-[0.14em] text-text-dim xl:mb-0.5">Mark price</span>
               <p
                 key={flash?.n ?? 0}
                 className={clsx(
-                  'font-data text-xl sm:text-[1.65rem] font-semibold tracking-tight tabular-nums leading-none',
+                  'font-data text-[1.65rem] sm:text-[1.8rem] xl:text-[1.65rem] font-semibold tracking-tight tabular-nums leading-none',
                   flash?.dir === 'up' && 'price-flash-up',
                   flash?.dir === 'down' && 'price-flash-down',
                 )}
@@ -90,12 +104,12 @@ export function MarketHeader({ market }: { market: Market }) {
 
         <div className="hidden xl:block h-9 w-px bg-border" aria-hidden />
 
-        <dl tabIndex={0} className="focus-ring flex min-w-0 flex-1 gap-1 overflow-x-auto scrollbar-none pr-6 [mask-image:linear-gradient(to_right,#000_85%,transparent)] xl:pr-0 xl:[mask-image:none] xl:justify-between">
+        <dl tabIndex={0} aria-label="Market statistics" className="focus-ring grid min-w-0 grid-cols-3 gap-1 xl:flex xl:flex-1 xl:justify-between">
           {stats.map((s) => (
-            <div key={s.label} className="shrink-0 rounded-[calc(var(--radius-control)-4px)] px-2.5 py-1.5 xl:px-2">
-              <dt className="text-[11px] text-text-dim whitespace-nowrap">{s.label}</dt>
+            <div key={s.label} className="min-w-0 rounded-lg border border-white/[0.055] bg-white/[0.02] px-2 py-1.5 xl:shrink-0 xl:border-0 xl:bg-transparent xl:px-2 xl:py-1.5">
+              <dt className="truncate text-[10px] text-text-dim xl:text-[11px] xl:whitespace-nowrap">{s.label}</dt>
               <dd className={clsx(
-                'mt-0.5 font-data text-[13px] font-medium tabular-nums whitespace-nowrap',
+                'mt-0.5 truncate font-data text-[11px] font-medium tabular-nums sm:text-xs xl:text-[13px] xl:whitespace-nowrap',
                 s.tone === 'up' ? 'text-green' : s.tone === 'down' ? 'text-red' : 'text-white',
               )}>
                 {s.value}
