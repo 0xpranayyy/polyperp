@@ -66,7 +66,7 @@ function JoinPanel() {
     <Card className="!p-6 sm:!p-8">
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">PerpsX Rewards</h1>
       <p className="mt-3 max-w-xl text-text-muted">
-        Rewards enrollment is available during the private beta. Trading-volume points and trading-based referral credits are paused while we verify that each fill belongs to the wallet claiming it. Joining takes one wallet signature. No transaction, no gas.
+        Trading-volume points, quests, achievements and trading-based referral credits are temporarily paused while we finish matching fills to the account that traded. Joining takes one wallet signature. No transaction, no gas.
       </p>
       {referral && <p className="mt-3 text-sm text-text-muted">Referral code <span className="font-mono text-white">{referral}</span> will be applied when you join.</p>}
       <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -110,8 +110,8 @@ export default function RewardsPage() {
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-0 md:pb-8 animate-fade-in space-y-4">
-      <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Trading-volume points and trading-based referral credits are paused during the private beta while fill ownership verification is completed. Existing Rewards history is retained and has not been recalculated.</Card></div>
-      {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Beta access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
+      <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Fill-based points, quests, achievements and trading-based referral credits are paused until fills can be independently matched to the trading account. Existing Rewards history is retained and has not been recalculated.</Card></div>
+      {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">PerpsX trading access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
       {showProfile ? (
         <>
           <h1 className="sr-only">Rewards</h1>
@@ -143,7 +143,7 @@ export default function RewardsPage() {
       ) : (
         <>
           {recoveryOnly ? (
-            <Card><EmptyState title="Rewards is read-only" description="This account has no Rewards profile to show. An active PerpsX beta invitation is required to join." /></Card>
+            <Card><EmptyState title="Rewards is read-only" description="This account has no Rewards profile to show. Active PerpsX trading access is required to join." /></Card>
           ) : (
             <>
               <JoinPanel />

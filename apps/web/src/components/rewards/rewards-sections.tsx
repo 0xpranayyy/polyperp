@@ -403,7 +403,7 @@ export function HowPointsWork() {
           <li>Trade on <span className="text-white font-medium">{REWARDS_CONFIG.streakBonusFromDay}+ days in a row</span> for a daily streak bonus of up to {REWARDS_CONFIG.streakBonusCap} points.</li>
           <li>Three <span className="text-white font-medium">daily quests</span> and one-off <span className="text-white font-medium">achievements</span> add bonus points.</li>
           <li>Seasons run weekly from Monday 00:00 UTC. Lifetime points set your tier.</li>
-          <li>Trading-volume point sync is paused during the private beta. Polymarket&apos;s public trade record does not identify the wallet that made a fill.</li>
+          <li>Fill-based points and achievements are paused until PerpsX can independently match each fill to the trading account. The public trade record confirms a fill but does not identify the account that made it.</li>
         </ul>
         <div>
           <table className="data-table w-full text-sm">
