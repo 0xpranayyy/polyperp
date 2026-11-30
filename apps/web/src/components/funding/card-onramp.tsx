@@ -28,7 +28,7 @@ export function CardOnramp({ onDone }: { onDone: () => void }) {
     if (!address) return;
     setBusy(true);
     try {
-      await fundWallet(address, { chain: polygon, asset: 'USDC', amount });
+      await fundWallet({ address, options: { chain: polygon, asset: 'USDC', amount } });
       setStarted(true);
     } catch (e) {
       pushToast(e instanceof Error ? e.message : 'The card purchase could not start', 'error');
