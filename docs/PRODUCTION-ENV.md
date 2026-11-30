@@ -19,7 +19,8 @@ Without these, the app does not work or a launch-critical feature is off.
 | `POLYMARKET_BUILDER_CODE` | Public builder code | Same page | A Production variable exists; the separate Perps builder-address flow is configured independently |
 | `REWARDS_JWT_SECRET` | Signs wallet sign-in cookies | `openssl rand -base64 48` | 32+ characters; rotating it signs everyone out |
 | `DATABASE_URL` | Postgres for Rewards, email, sync, audit | Vercel Marketplace → Neon | Never `pglite:` in production |
-| `GEO_BLOCKED_COUNTRIES` | Blocked jurisdictions (ISO codes, comma separated) | **Counsel** + Polymarket's restricted list | Empty blocks nothing. Current page middleware is not an order-level control; validate order gating before allowing Perps access from any restricted jurisdiction. |
+| `GEO_BLOCKED_COUNTRIES` | Extra full-block country restrictions (ISO codes, comma separated) | Counsel | Polymarket's current full-block and close-only Perps policy is built in; this variable can only add restrictions. |
+| `GEO_CLOSE_ONLY_COUNTRIES` / `GEO_CLOSE_ONLY_REGIONS` | Extra close-only jurisdictions | Counsel | Built-in policy also blocks funding and checks Polymarket's live `/api/geoblock` endpoint before each order. Close-only users may reduce exposure and cancel, but cannot open new positions. |
 
 External bridge withdrawals use the Builder relayer only for Polymarket Deposit Wallet accounts when the three Builder credentials and funding-session secret are configured. That covers relayer gas for the pUSD transfer to the bridge; it does not remove Polygon network gas. Direct EOAs see a POL estimate and must have enough POL. Safe/Proxy relaying is not enabled unless separate official Relayer API credentials and a reviewed server-side signing path are configured. The PerpsX Builder Code is attribution and does not sponsor gas.
 
@@ -32,7 +33,7 @@ External bridge withdrawals use the Builder relayer only for Polymarket Deposit 
 | `EMAIL_REPLY_TO` | Optional: a monitored inbox |
 | `CRON_SECRET` | `openssl rand -hex 24`. Price-alert emails while the app is closed |
 
-Price-alert emails run from Vercel Cron every 5 minutes (`apps/web/vercel.json`, Pro plan). Vercel sends `Authorization: Bearer $CRON_SECRET` itself and crons work behind Deployment Protection; nothing else to set up.
+Price-alert emails run every 30 minutes and status history is sampled hourly (`apps/web/vercel.json`, Pro plan). Vercel sends `Authorization: Bearer $CRON_SECRET` itself and crons work behind Deployment Protection; alert delivery can be delayed up to 30 minutes.
 
 ## 3. Operations and team
 

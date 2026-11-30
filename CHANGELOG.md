@@ -86,10 +86,12 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## [Unreleased]
 
 ### Added
+- Added an operator-audited public beta-mode switch. PerpsX now enforces Polymarket's published geographic full-block and close-only policy and checks Polymarket's live geoblock endpoint before orders. Terms/onboarding link Polymarket's Terms; close-only access preserves reductions and cancellations.
 - Added a wallet-scoped first-run guide after beta admission. Progress resumes across refreshes; risk and terms acknowledgements remain required, and the guide does not place trades or move funds.
 - Added a reusable Polymarket market icon tile with explicit source mappings and an initials fallback across market discovery, selection, ticker, positions, open orders, fills, and order history.
 
 ### Changed
+- Reduced Neon-backed cron wakeups to every 30 minutes for price alerts and hourly for status history; public status runs a live check when its hourly history sample is stale.
 - Refreshed the Markets overview and filter layout, and aligned wallet connect, retry, session approval, and terminal-entry actions to the shared rounded-rectangle style. Kept pills for status and market filter chips.
 - Fixed a false “Approval needed” state during page refresh: the navbar now waits for wallet access and saved-session checks, and shows retry state for verification failures. Regression tests and the optimized production build pass.
 

@@ -128,7 +128,7 @@ export interface PublicStatus {
 
 /**
  * Everything the public page and /api/status show. `latest` comes from the
- * recorded checks; when those are missing or stale (the 5-minute job is not
+ * recorded checks; when those are missing or stale (the hourly job is not
  * running yet), `liveChecks` supplies the current state, which is never
  * written to history.
  */

@@ -2,7 +2,7 @@
  * Status page model, shared by the server and the page. Pure functions only.
  *
  * A component's state combines three sources, worst wins:
- *   1. the latest automated check (every 5 minutes; stale after 15),
+ *   1. the latest recorded automated check (hourly; stale after 15 minutes),
  *   2. PerpsX's own pause switches (a deliberate pause is shown as paused),
  *   3. open incidents the team posts from /admin.
  */

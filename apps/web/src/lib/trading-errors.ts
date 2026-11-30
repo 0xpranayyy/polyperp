@@ -11,6 +11,7 @@ export type TradingErrorCode =
   | 'RATE_LIMIT'
   | 'PAUSED'
   | 'RESTRICTED'
+  | 'GEO_RESTRICTED'
   | 'FEE_APPROVAL'
   | 'BUILDER_APPROVAL_STATUS'
   | 'ATTRIBUTION_UNAVAILABLE'
@@ -35,6 +36,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },
   PAUSED: { title: 'New orders are paused', detail: 'PerpsX has temporarily paused new orders. Closing positions and cancelling orders still work.', action: 'Check the notice at the top of the page and try again later.', retryable: false },
   RESTRICTED: { title: 'This wallet is restricted on PerpsX', detail: 'New positions cannot be opened from this wallet here. Closing positions, cancelling orders and withdrawing still work.', action: 'Contact the PerpsX team if you think this is a mistake.', retryable: false },
+  GEO_RESTRICTED: { title: 'Order unavailable in this location', detail: 'Polymarket geographic rules do not allow this order from your current location. Some regions are close-only and can reduce existing exposure.', action: 'Review Polymarket’s geographic restrictions. Do not use a VPN to bypass them.', retryable: false },
   FEE_APPROVAL: { title: 'PerpsX fee approval needed', detail: 'This order was not sent. Review the fee in the order ticket or Settings → Trading and approve it before placing a new position.', action: 'Closing positions and cancelling orders remain available.', retryable: false },
   BUILDER_APPROVAL_STATUS: { title: 'Could not verify builder approval', detail: 'PerpsX could not confirm the current approval with Polymarket, so this order was not sent.', action: 'Refresh account status and try again. Closing positions and reducing exposure still work.', retryable: true },
   ATTRIBUTION_UNAVAILABLE: { title: 'New orders temporarily paused', detail: 'PerpsX could not verify builder attribution, so this order was not sent. Your existing positions are unaffected.', action: 'Try again when PerpsX attribution status is available. Closing positions and reducing exposure still work.', retryable: true },

@@ -24,10 +24,16 @@ Check the live state at `/api/ops/status`. To resume, set the items to `false` (
 
 Polymarket stays reachable directly at polymarket.com, so a pause never traps a user's funds.
 
+## Geographic restrictions
+
+- The middleware and order client mirror Polymarket Perps' published geographic policy. Fully blocked jurisdictions cannot use trading/funding pages. Close-only jurisdictions can retain the trade interface to reduce exposure, but funding is blocked and each order is checked against Polymarket's live `https://polymarket.com/api/geoblock` endpoint. Cancellations remain available.
+- The in-code country/region snapshot must be reviewed against [Polymarket's geographic restrictions](https://docs.polymarket.com/api-reference/geoblock) before every Production release; operator environment variables may add restrictions but must not override Polymarket's rules. An unknown location or failed live check blocks order submission.
+- Do not advise users to use a VPN to bypass restrictions. Report false positives to Polymarket support and keep trading paused for the affected jurisdiction until its status is clear.
+
 ## Status page and uptime monitoring
 
 - **Public page:** `/status` (linked in the footer). Shows trading (Polymarket Perps), wallet setup (relayer), the Polygon network and the PerpsX database, each with 90-day uptime bars, plus open and recent incidents. Pause switches appear there automatically (for example "Trading: Paused by PerpsX").
-- **History:** Vercel Cron calls `/api/cron/status` every 5 minutes (`CRON_SECRET`) and stores daily counts per component (`status_daily`, kept 120 days) and the latest result (`status_latest`). Until it runs, the page shows a live check and "No history yet". Like the other crons, it cannot reach the app while Vercel Password Protection is on.
+- **History:** Vercel Cron calls `/api/cron/status` hourly (`CRON_SECRET`) and stores daily counts per component (`status_daily`, kept 120 days) and the latest result (`status_latest`). Until it runs, the page shows a live check and "No history yet". Like the other crons, it cannot reach the app while Vercel Password Protection is on.
 - **Incidents:** `/admin` → Status page. Operators publish an incident (title, impact, affected components, first update), post updates, and resolve it; everything is public and written to the audit log. Post one whenever users are affected, and for planned maintenance (impact "maintenance").
 - **JSON:** `/api/status` (public summary) and `/api/health` (200 whenever the app is serving; no dependency checks).
 

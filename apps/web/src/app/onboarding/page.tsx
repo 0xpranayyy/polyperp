@@ -117,7 +117,7 @@ export default function OnboardingPage() {
             </label>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-2 p-3 text-sm leading-5 text-text-muted">
               <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-1" />
-              <span>I agree to the <a href="/legal/terms" target="_blank" rel="noreferrer" className="text-white underline">Terms</a>, <a href="/legal/privacy" target="_blank" rel="noreferrer" className="text-white underline">Privacy Policy</a>, and <a href="/legal/cookies" target="_blank" rel="noreferrer" className="text-white underline">Cookie &amp; Storage Policy</a>.</span>
+              <span>I agree to the <a href="/legal/terms" target="_blank" rel="noreferrer" className="text-white underline">PerpsX Terms</a> and <a href="https://polymarket.com/tos" target="_blank" rel="noreferrer" className="text-white underline">Polymarket Terms of Use</a>, and have read the <a href="/legal/privacy" target="_blank" rel="noreferrer" className="text-white underline">Privacy Policy</a> and <a href="/legal/cookies" target="_blank" rel="noreferrer" className="text-white underline">Cookie &amp; Storage Policy</a>.</span>
             </label>
           </div>}
 

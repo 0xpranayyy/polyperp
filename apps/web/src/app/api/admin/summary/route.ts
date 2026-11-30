@@ -5,7 +5,7 @@ import { gateAdmin } from '@/lib/server/admin/auth';
 import { controlsConfigured } from '@/lib/server/admin/controls';
 import { readOpsFlags } from '@/lib/server/ops';
 import { readBuilderFee } from '@/lib/server/builder-fee';
-import { parseCountryList } from '@/lib/geo';
+import { parseCountryList, POLYMARKET_CLOSE_ONLY_COUNTRIES, POLYMARKET_FULL_BLOCK_COUNTRIES } from '@/lib/geo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -27,7 +27,10 @@ export async function GET(req: NextRequest) {
     builderFee,
     controlsConfigured: controlsConfigured(),
     config: configChecklist(),
-    geo: { blocked: [...parseCountryList(process.env.GEO_BLOCKED_COUNTRIES)] },
+    geo: {
+      blocked: [...new Set([...POLYMARKET_FULL_BLOCK_COUNTRIES, ...parseCountryList(process.env.GEO_BLOCKED_COUNTRIES)])],
+      closeOnly: [...new Set([...POLYMARKET_CLOSE_ONLY_COUNTRIES, ...parseCountryList(process.env.GEO_CLOSE_ONLY_COUNTRIES)])],
+    },
     deployment: {
       environment: process.env.VERCEL_ENV ?? (process.env.NODE_ENV === 'production' ? 'local production build' : 'local development'),
       commit: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? null,

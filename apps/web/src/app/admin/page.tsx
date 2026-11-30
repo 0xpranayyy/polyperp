@@ -35,7 +35,7 @@ interface Summary {
   builderFee: { active: { feeRate: string; required: boolean } | null; off: string | null };
   controlsConfigured: boolean;
   config: { key: string; label: string; ok: boolean }[];
-  geo: { blocked: string[] };
+  geo: { blocked: string[]; closeOnly: string[] };
   deployment: { environment: string; commit: string | null; branch: string | null; region: string | null; version: string | null };
   generatedAt: number;
 }
@@ -542,7 +542,7 @@ function AdminPageContent() {
                   <Tile label="Environment" value={data.deployment.environment} />
                   <Tile label="Commit" value={data.deployment.commit ?? '—'} sub={data.deployment.branch ?? undefined} />
                   <Tile label="Region" value={data.deployment.region ?? '—'} />
-                  <Tile label="Blocked countries" value={data.geo.blocked.length ? String(data.geo.blocked.length) : 'None'} sub={data.geo.blocked.join(', ') || 'Set GEO_BLOCKED_COUNTRIES'} tone={data.geo.blocked.length ? undefined : 'warn'} />
+                  <Tile label="Polymarket geo policy" value={`${data.geo.blocked.length} blocked · ${data.geo.closeOnly.length} close-only`} sub="Live order check + policy snapshot" />
                 </dl>
               </Section>
             </>

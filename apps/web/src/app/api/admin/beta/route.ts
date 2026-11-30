@@ -81,10 +81,10 @@ export async function POST(req: NextRequest) {
           break;
         }
         case 'set_mode': {
-          if (body.mode !== 'INVITE_ONLY') throw new BetaError('public_mode_disabled', 403);
-          await setLaunchMode(tx, gate.address, 'INVITE_ONLY');
-          output = { ...output, mode: 'INVITE_ONLY' };
-          detail = { ...detail, mode: 'INVITE_ONLY' };
+          if (body.mode !== 'INVITE_ONLY' && body.mode !== 'PUBLIC') throw new BetaError('invalid_launch_mode', 400);
+          await setLaunchMode(tx, gate.address, body.mode);
+          output = { ...output, mode: body.mode };
+          detail = { ...detail, mode: body.mode };
           break;
         }
         default: throw new BetaError('unknown_action', 400);
