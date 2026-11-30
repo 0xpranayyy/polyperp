@@ -12,7 +12,6 @@ Sentry.init({
   dsn: dsn || undefined,
   enabled: !!dsn && process.env.VERCEL_ENV === 'production',
   environment: process.env.VERCEL_ENV || process.env.NODE_ENV,
-  sendDefaultPii: false,
   tracesSampleRate: 0,
   maxBreadcrumbs: 30,
   beforeSend: (event) => scrubServerEvent(event),
