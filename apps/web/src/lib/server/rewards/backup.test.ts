@@ -104,6 +104,27 @@ describe('logical backup and restore', () => {
     expect(refs.n).toBe(2);
   }, 60_000);
 
+  it('recreates backed-up builder mapping tables whose schema migration came later', async () => {
+    const oldSchemaSource = await freshDb();
+    await oldSchemaSource.query(`insert into kol_builder_attribution_fingerprints
+      (attribution_id, creator_id, campaign_id, link_id, attributed_at, trader_fingerprint)
+      values ($1, 1, 1, 1, $2, $3)`, [
+      '00000000-0000-4000-8000-000000000020', new Date(NOW).toISOString(), 'a'.repeat(64),
+    ]);
+    const expected = await snapshot(oldSchemaSource);
+    const store = memoryStore();
+    const { manifestKey, manifest } = await createBackup(oldSchemaSource, store, NOW);
+    // This models the production backup: the table was created by a separate
+    // worker migration, so the manifest's app schema version predates it.
+    manifest.schemaVersion = 19;
+    await store.put(manifestKey, JSON.stringify(manifest), 'application/json');
+
+    const target = wrapPglite(new PGlite());
+    const result = await restoreBackup(target, store, manifestKey);
+    expect(result.integrity.ok).toBe(true);
+    expect(await snapshot(target)).toEqual(expected);
+  }, 60_000);
+
   it('keeps the append-only rules and id sequences working after a restore', async () => {
     const store = memoryStore();
     const { manifestKey } = await createBackup(source, store, NOW);

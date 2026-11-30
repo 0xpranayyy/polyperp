@@ -17,7 +17,7 @@ describe('KOL campaign reporting', () => {
     // The receipt store is a separate database in production. Keep the test
     // boundary explicit even though both test databases use the same fixture
     // schema.
-    await analyticsDb.exec(`create table kol_builder_attribution_fingerprints (
+    await analyticsDb.exec(`create table if not exists kol_builder_attribution_fingerprints (
       attribution_id uuid primary key,
       creator_id bigint not null,
       campaign_id bigint not null,

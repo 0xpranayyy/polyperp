@@ -13,6 +13,8 @@ export interface Migration {
   version: number;
   name: string;
   sql: string;
+  /** Tables this migration creates that may already appear in older logical backups. */
+  restorePrerequisiteTables?: string[];
 }
 
 /** Postgres advisory lock key for migrations ("PXMIGRAT" as a number). */
@@ -677,6 +679,31 @@ export const MIGRATIONS: Migration[] = [
         on kol_registrations(campaign_id, beta_admitted_at desc) where beta_admitted_at is not null;
       create index if not exists kol_registrations_beta_admitted_link
         on kol_registrations(link_id, beta_admitted_at desc) where beta_admitted_at is not null;
+    `,
+  },
+  {
+    version: 20,
+    name: 'builder analytics KOL attribution fingerprints',
+    restorePrerequisiteTables: ['kol_builder_attribution_fingerprints'],
+    sql: `
+      -- This receipt mapping is maintained by the separate builder analytics
+      -- worker. Keep its exact schema in the app migrations too so logical
+      -- restores can recreate the relation before loading its backed-up rows.
+      create table if not exists kol_builder_attribution_fingerprints (
+        attribution_id uuid primary key,
+        creator_id bigint not null,
+        campaign_id bigint not null,
+        link_id bigint not null,
+        attributed_at timestamptz not null,
+        trader_fingerprint text not null unique check (trader_fingerprint ~ '^[0-9a-f]{64}$'),
+        synced_at timestamptz not null default now()
+      );
+      create index if not exists kol_builder_attribution_campaign_at
+        on kol_builder_attribution_fingerprints(campaign_id, attributed_at);
+      create index if not exists kol_builder_attribution_creator_at
+        on kol_builder_attribution_fingerprints(creator_id, attributed_at);
+      create index if not exists kol_builder_attribution_link_at
+        on kol_builder_attribution_fingerprints(link_id, attributed_at);
     `,
   },
 ];

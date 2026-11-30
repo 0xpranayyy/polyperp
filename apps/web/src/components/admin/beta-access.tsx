@@ -83,7 +83,11 @@ export function BetaAccessPanel() {
       {data?.role === 'operator' && data.mode === 'PUBLIC' && <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" disabled={!canAct} onClick={() => void act('set_mode', { mode: 'INVITE_ONLY' })}>Restore invite-only access</Button>
       </div>}
-      <p className="text-[11px] leading-5 text-text-dim">New access is controlled by private invite codes. Public access cannot be enabled from this screen.</p>
+      {data?.role === 'operator' && data.mode === 'INVITE_ONLY' && <div className="space-y-2">
+        <p className="text-[11px] leading-5 text-text-dim">Public mode lets any eligible signed-in user use PerpsX, subject to Polymarket geographic restrictions. Existing revocations remain in force. The change is recorded in the operator audit log.</p>
+        <Button size="sm" variant="secondary" disabled={!canAct || reason.trim().length < 5} onClick={() => void act('set_mode', { mode: 'PUBLIC' })}>Open public access</Button>
+      </div>}
+      {data?.role !== 'operator' && <p className="text-[11px] leading-5 text-text-dim">New access is controlled by private invite codes.</p>}
       {data?.role === 'operator' && <Input label="Audit reason for the next change (required)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this access change needed?" />}
     </Card>
 

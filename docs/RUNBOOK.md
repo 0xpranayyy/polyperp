@@ -24,10 +24,16 @@ Check the live state at `/api/ops/status`. To resume, set the items to `false` (
 
 Polymarket stays reachable directly at polymarket.com, so a pause never traps a user's funds.
 
+## Geographic restrictions
+
+- The middleware and order client mirror Polymarket Perps' published geographic policy. Fully blocked jurisdictions cannot use trading/funding pages. Close-only jurisdictions can retain the trade interface to reduce exposure, but funding is blocked and each order is checked against Polymarket's live `https://polymarket.com/api/geoblock` endpoint. Cancellations remain available.
+- The in-code country/region snapshot must be reviewed against [Polymarket's geographic restrictions](https://docs.polymarket.com/api-reference/geoblock) before every Production release; operator environment variables may add restrictions but must not override Polymarket's rules. An unknown location or failed live check blocks order submission.
+- Do not advise users to use a VPN to bypass restrictions. Report false positives to Polymarket support and keep trading paused for the affected jurisdiction until its status is clear.
+
 ## Status page and uptime monitoring
 
 - **Public page:** `/status` (linked in the footer). Shows trading (Polymarket Perps), wallet setup (relayer), the Polygon network and the PerpsX database, each with 90-day uptime bars, plus open and recent incidents. Pause switches appear there automatically (for example "Trading: Paused by PerpsX").
-- **History:** Vercel Cron calls `/api/cron/status` every 5 minutes (`CRON_SECRET`) and stores daily counts per component (`status_daily`, kept 120 days) and the latest result (`status_latest`). Until it runs, the page shows a live check and "No history yet". Like the other crons, it cannot reach the app while Vercel Password Protection is on.
+- **History:** Vercel Cron calls `/api/cron/status` hourly (`CRON_SECRET`) and stores daily counts per component (`status_daily`, kept 120 days) and the latest result (`status_latest`). Until it runs, the page shows a live check and "No history yet". Like the other crons, it cannot reach the app while Vercel Password Protection is on.
 - **Incidents:** `/admin` → Status page. Operators publish an incident (title, impact, affected components, first update), post updates, and resolve it; everything is public and written to the audit log. Post one whenever users are affected, and for planned maintenance (impact "maintenance").
 - **JSON:** `/api/status` (public summary) and `/api/health` (200 whenever the app is serving; no dependency checks).
 
@@ -121,9 +127,9 @@ Three layers protect the database (Rewards, email subscriptions, synced preferen
 
 1. **Neon point-in-time restore**, 7 days on the Launch plan. Neon → Branches → Restore. Restore into a new branch first, check it, then switch. The `main` branch is protected.
 2. **Daily backup to Cloudflare R2**, run by the separate Vercel project `perpsx-backup` (`apps/backup`, cron 02:30 UTC → `/api/backup`). It exports every table with the read-only `backup_reader` role in one consistent snapshot, as chunks of Postgres's own JSON with a SHA-256 each, writes `manifest.json` last, then reads every object back and compares. Bucket `perpsx-db-backups`: private, lock rule makes everything under `daily/` undeletable for 90 days, lifecycle removes it after 120. Not encrypted by us (owner decision, 2026-10-12); R2 encrypts at rest and the token is limited to the bucket. Backups contain email addresses: treat the bucket and any downloaded file as personal data.
-3. **Daily restore drill** (same project, 04:00 UTC → `/api/drill`): restores the newest backup into an empty in-memory Postgres, checks checksums, row counts and `rewards:verify`, and fails if the newest backup is over 30 hours old. This is also the alarm for a backup that silently did not run.
+3. **Daily restore drill** (same project, 04:00 UTC → `/api/drill`): restores the newest backup into an empty in-memory Postgres, checks checksums, row counts and `rewards:verify`, and fails if the newest backup is over 30 hours old. Restore prerequisites include versioned definitions for separately provisioned tables such as `kol_builder_attribution_fingerprints`, which can appear in backups whose manifest predates that app migration. This is also the alarm for a backup that silently did not run.
 
-Failures of either job email `ALERT_EMAIL` (via Resend). Vercel → `perpsx-backup` → Logs shows every run. Environment of that project: `DATABASE_URL` (backup_reader, direct host), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ALERT_EMAIL`. The project has no git deployments; deploy it with `vercel deploy --prod` from `apps/backup`.
+Failures of either job email `ALERT_EMAIL` (via Resend). Vercel → `perpsx-backup` → Logs shows every run. Environment of that project: `DATABASE_URL` (backup_reader, direct host), `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `CRON_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `ALERT_EMAIL`. The project has no git deployments and its Vercel Root Directory is `apps/backup`; run `vercel deploy --prod --project perpsx-backup --yes` from the repository root. Deploying from `apps/backup` makes the CLI resolve the project root twice.
 
 The GitHub workflows (`db-backup.yml`, `db-restore-drill.yml`) do the same with `pg_dump` but cannot run while the GitHub account has unpaid Actions billing.
 
@@ -164,7 +170,7 @@ Run it after every migration, after every restore, and monthly. If it fails: pau
 
 **What is not in the database:** positions, balances, orders and trade history live on Polymarket and are never lost by a PerpsX outage. Browser-only data (journal notes without sync, chart drawings, alerts) lives on the user's device unless they turn on sync.
 
-## Invite-only beta: founder and operator guide
+## Access mode: operator guide
 
 Yeh gate sirf PerpsX app ka access control karta hai. Yeh Polymarket ko directly use karne se kisi ko nahi rok sakta, aur PerpsX funds custody nahi karta. Beta invite sirf app access deta hai—Rewards points, tokens, commission ya payout nahi. Existing Rewards program alag aur unchanged hai. Beta access ke liye waitlist ya email collection nahi hai.
 
@@ -173,8 +179,8 @@ Yeh gate sirf PerpsX app ka access control karta hai. Yeh Polymarket ko directly
 1. `DATABASE_URL` ko team ke Postgres database par set karo. `NEXT_PUBLIC_PRIVY_APP_ID` wahi Privy app hona chahiye jo site use karti hai.
 2. Production ke liye `BETA_SESSION_KEY` mein kam se kam 32 random bytes ka server-only secret set karo aur use stable rakho. Legacy `BETA_SESSION_SECRET` fallback hai. Key badalne se active sessions invalidate aur stored referral codes unreadable ho sakte hain. Secret ko repo, browser variable, chat ya is document mein kabhi mat daalo.
 3. Beta invite manager wallet ko `BETA_OPERATOR_ADDRESSES` mein rakho. Isse sirf Beta access controls par write permission milegi; baaki `/admin` read-only rahega. Existing team controls ke liye `ADMIN_ADDRESSES` aur `OPERATOR_ADDRESSES` alag hain. Privy sign-in se admin rights nahi milte; admin wallet se SIWE sign-in bhi chahiye.
-4. Intended database par `apps/web` se `npm run rewards:migrate` chalao. `schema_migrations` mein version 11 verify karo; allowed admin se sign in karke `/api/admin/beta` check karo. App database kholte waqt migration ensure bhi karta hai, lekin real launch se pehle migration explicitly apply aur verify karo.
-5. Launch mode `INVITE_ONLY` rakho. Naye database mein yahi default hai. Is release mein public mode kholne ka dashboard/API control disabled hai.
+4. Intended database par `apps/web` se `npm run rewards:migrate` chalao. `schema_migrations` mein current release ka latest version (is release mein 20) verify karo; allowed admin se sign in karke `/api/admin/beta` check karo. App database kholte waqt migration ensure bhi karta hai, lekin real launch se pehle migration explicitly apply aur verify karo.
+5. Launch mode `INVITE_ONLY` rakho jab tak reviewed production release aur launch gates complete na hon. Naye database mein yahi default hai.
 
 ### Ek tester ko access dena
 
@@ -200,7 +206,7 @@ Tester pehle sign in kar chuka hai par link kho gaya ho, toh woh `/invite` par d
 
 ### Launch mode
 
-Yeh deployment invite-only hi rahega. Public access ke liye alag reviewed release, access-flow verification aur launch approval chahiye; is beta panel ya API se public mode enable nahi ho sakta.
+Public launch ke liye pehle reviewed PR merge karo, required preview/recovery/legal gates verify karo, phir runbook ka guarded Production deploy aur smoke checks complete karo. Uske baad authorized beta operator `/admin` → **Beta access** mein audit reason likh kar **Open public access** select kar sakta hai. API same-origin aur operator checks enforce karta hai, aur change append-only admin audit log mein record hota hai. Public mode naye eligible signed-in users ko access deta hai; explicitly revoked accounts revoked hi rehte hain. Polymarket geographic restrictions apply, as described above.
 
 Mode badalne se pehle login, invite redemption, expired/disabled/exhausted codes, simultaneous redemption, self-referral rejection, operator authorization, recovery withdrawal, order cancellation, audit records aur database backup verify karo. Support coverage aur Sentry/status monitoring tayyar rakho. Funds move karne wale test ke liye production wallet use mat karo. Live funding/withdrawal test ke liye operator se specific wallet aur amount pehle agree hona chahiye.
 

@@ -185,6 +185,14 @@ export async function restoreBackup(db: Db, store: BackupStore, manifestKey: str
   if (manifest.schemaVersion > latest) throw new Error(`backup schema ${manifest.schemaVersion} is newer than this code (${latest})`);
 
   await runMigrations(db, MIGRATIONS.filter((m) => m.version <= manifest.schemaVersion));
+  // Some relations (such as builder analytics) were added outside the app's
+  // migration stream and can therefore exist in backups stamped with an older
+  // schema version. Apply only the additive migrations that provide those
+  // backed-up relations before loading their rows; all other newer migrations
+  // still run after the snapshot is loaded below.
+  const restorePrerequisites = MIGRATIONS.filter((m) => m.version > manifest.schemaVersion
+    && m.restorePrerequisiteTables?.some((table) => Object.hasOwn(manifest.tables, table)));
+  if (restorePrerequisites.length) await runMigrations(db, restorePrerequisites);
   const [existing] = await db.query<{ n: number }>('select count(*)::int as n from rewards_accounts');
   if (existing.n > 0) throw new Error('target database is not empty; restore only into a new, empty database');
 

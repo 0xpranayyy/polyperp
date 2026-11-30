@@ -15,10 +15,11 @@
     "@polymarket/bindings": "0.16.0",
     "@polymarket/client": "0.17.0",
     "@polyperp/shared": "*",
-    "@privy-io/react-auth": "^2.12.2",
+    "@privy-io/react-auth": "3.52.1",
     "@react-email/components": "1.0.12",
     "@react-email/render": "2.1.0",
-    "@sentry/nextjs": "10.75.2",
+    "@sentry/nextjs": "^10.78.0",
+    "@stripe/stripe-js": "^1.54.2",
     "@tanstack/react-query": "^5.64.2",
     "@tiptap/extension-image": "^3.32.0",
     "@tiptap/extension-link": "^3.32.0",
@@ -32,7 +33,7 @@
     "lightweight-charts": "^4.2.2",
     "lucide-react": "^0.469.0",
     "marked": "^18.0.14",
-    "next": "15.5.28",
+    "next": "^15.5.29",
     "postgres": "^3.4.9",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
@@ -55,6 +56,6 @@
     "fake-indexeddb": "^6.2.6",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

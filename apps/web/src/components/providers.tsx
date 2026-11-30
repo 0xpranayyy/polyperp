@@ -45,7 +45,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
           accentColor: '#ffffff',
         },
         embeddedWallets: {
-          createOnLogin: 'users-without-wallets',
+          ethereum: { createOnLogin: 'users-without-wallets' },
         },
         defaultChain: polygon,
         // Polygon stays the default (the Perps session signs there). The other

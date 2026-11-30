@@ -144,7 +144,7 @@ export function StatusPanel({ role }: { role: 'operator' | 'viewer' }) {
 
   return (
     <div className="space-y-5">
-      <p className="text-xs text-text-muted">Everything here is public on <a href="/status" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-white">/status</a>. Automated checks run every 5 minutes; post an incident when users are affected or for planned maintenance. Pause switches also show there.</p>
+      <p className="text-xs text-text-muted">Everything here is public on <a href="/status" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-white">/status</a>. Checks are recorded hourly; the public page runs a live check when the latest record is stale. Post an incident when users are affected or for planned maintenance. Pause switches also show there.</p>
       {role === 'operator' && <Section title="New incident"><NewIncident onDone={() => void load()} /></Section>}
       <Section title={`Open incidents (${open.length})`}>
         {open.length ? <ul className="divide-y divide-border">{open.map(card)}</ul> : <p className="px-4 py-3 text-sm text-text-muted">None. The status page shows all systems from the automated checks.</p>}

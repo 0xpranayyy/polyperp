@@ -40,6 +40,7 @@ import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
 import { assertBetaClientAction } from '@/lib/beta-client';
+import { isGeoOrderAllowed } from '@/lib/geo';
 import {
   FundingOutcomeError,
   assertFundingWallet,
@@ -57,6 +58,37 @@ let marketsCache: Market[] = [];
 let marketsCacheAt = 0;
 let marketsInflight: Promise<Market[]> | null = null;
 const MARKETS_CACHE_MS = 10_000;
+
+async function assertGeoOrderAllowed(reduceOnly: boolean): Promise<void> {
+  let localAccess: string;
+  try {
+    const localResponse = await fetch('/api/geo/status', { cache: 'no-store', credentials: 'same-origin' });
+    if (!localResponse.ok) throw new Error('local_geo_check_failed');
+    const local = await localResponse.json() as { access?: string };
+    localAccess = local.access ?? 'unknown';
+  } catch {
+    throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
+  }
+  if (!isGeoOrderAllowed({ access: localAccess as 'allowed' | 'close_only' | 'blocked' | 'unknown', reduceOnly })) {
+    throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
+  }
+  try {
+    const polymarketResponse = await fetch('https://polymarket.com/api/geoblock', {
+      cache: 'no-store', mode: 'cors', signal: AbortSignal.timeout(5_000),
+    });
+    if (!polymarketResponse.ok) throw new Error('polymarket_geo_check_failed');
+    const polymarket = await polymarketResponse.json() as { blocked?: boolean; country?: string; region?: string };
+    if (typeof polymarket.blocked !== 'boolean' || !/^[A-Z]{2}$/i.test(polymarket.country ?? '')) throw new Error('invalid_geoblock_response');
+    if (!isGeoOrderAllowed({ access: localAccess as 'allowed' | 'close_only' | 'blocked' | 'unknown',
+      polymarketBlocked: polymarket.blocked, country: polymarket.country, region: polymarket.region, reduceOnly })) {
+      throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
+    }
+  } catch (error) {
+    if (error instanceof TradingError && error.code === 'GEO_RESTRICTED') throw error;
+    if (localAccess === 'close_only' && reduceOnly) return;
+    throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
+  }
+}
 
 async function loadMarkets(force = false): Promise<Market[]> {
   const now = Date.now();
@@ -607,6 +639,7 @@ export const api = {
   }) => {
     const session = requireSession();
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
+    await assertGeoOrderAllowed(input.reduceOnly);
     if (marketsCache.length === 0) await loadMarkets(true);
     const market = marketById(input.marketId);
     const pd = market.priceDecimals ?? 2;
@@ -644,6 +677,7 @@ export const api = {
     let orderCommandSent = false;
     try {
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
+      await assertGeoOrderAllowed(order.reduceOnly ?? false);
       if (marketsCache.length === 0) await loadMarkets(true);
       const market = marketById(order.marketId);
 
@@ -714,6 +748,7 @@ export const api = {
       // Recheck after all preflight reads/configuration and immediately before
       // crossing the point where the exchange may accept the order.
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
+      await assertGeoOrderAllowed(order.reduceOnly ?? false);
       orderCommandSent = true;
       const { order: perpsOrder } = hasTpSl
         ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)

@@ -37,7 +37,7 @@ export function configChecklist(): { key: string; label: string; ok: boolean }[]
     { key: 'db', label: 'Database', ok: has('DATABASE_URL') && !process.env.DATABASE_URL!.startsWith('pglite:') },
     { key: 'redis', label: 'Shared rate limits (Upstash)', ok: (has('UPSTASH_REDIS_REST_URL') && has('UPSTASH_REDIS_REST_TOKEN')) || (has('KV_REST_API_URL') && has('KV_REST_API_TOKEN')) },
     { key: 'edge', label: 'Instant pause switches (Edge Config)', ok: has('EDGE_CONFIG') },
-    { key: 'geo', label: 'Blocked jurisdictions list', ok: has('GEO_BLOCKED_COUNTRIES') },
+    { key: 'geo', label: 'Polymarket geoblock check and policy snapshot', ok: true },
     { key: 'sentry', label: 'Error reporting (Sentry DSN)', ok: has('SENTRY_DSN') || has('NEXT_PUBLIC_SENTRY_DSN') },
     { key: 'backups', label: 'Backup status (BACKUP_STATUS_URL + token)', ok: has('BACKUP_STATUS_URL') && has('BACKUP_STATUS_TOKEN') },
     { key: 'sentry-read', label: 'Error dashboard (Sentry read token)', ok: has('SENTRY_READ_TOKEN') || (process.env.SENTRY_AUTH_TOKEN?.trim().startsWith('sntryu_') ?? false) },

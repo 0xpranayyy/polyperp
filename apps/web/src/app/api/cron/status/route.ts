@@ -18,7 +18,7 @@ function authorized(req: NextRequest): boolean {
 
 /**
  * Records one round of dependency checks for the status page history. Runs
- * every 5 minutes from Vercel Cron with `Authorization: Bearer $CRON_SECRET`.
+ * hourly from Vercel Cron with `Authorization: Bearer $CRON_SECRET`.
  */
 export async function GET(req: NextRequest) {
   if (!authorized(req)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });

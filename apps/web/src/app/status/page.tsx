@@ -147,7 +147,7 @@ export default async function StatusPage() {
       </section>
 
       <footer className="mt-10 border-t border-border pt-5 text-xs leading-relaxed text-text-dim">
-        <p>Checks run every 5 minutes from PerpsX&apos;s servers. A component is slow when it takes over 1.5 seconds to answer, and down when it fails twice in a row. Times are UTC.</p>
+        <p>Checks are recorded hourly; when the latest record is older than 15 minutes, this page runs a live check that is not added to uptime history. A component is slow when it takes over 1.5 seconds to answer, and down when it fails twice in a row. Times are UTC.</p>
         {monitor && <p className="mt-2">Independent uptime monitor: <a href={monitor} className="text-text-muted underline underline-offset-2 hover:text-white">{monitor.replace(/^https?:\/\//, '')}</a></p>}
       </footer>
     </div>
