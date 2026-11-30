@@ -5,6 +5,7 @@ import { ArrowUpRight } from 'lucide-react';
 import type { Candle, Market, OrderBook } from '@polyperp/shared';
 import { Skeleton } from '@/components/ui';
 import { fmtUsd, openInterestNotional } from '@/lib/format-market';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { TerminalPreview } from './terminal-preview';
 
 type HeroLine = { d: string; rising: boolean; opacity: number };
@@ -110,7 +111,7 @@ export function LandingHero({
               Trade perpetual futures across crypto, stocks, indices, and commodities. Powered by Polymarket Perps.
             </p>
             <div className="px-hero__actions">
-              <Link href="/invite" className="px-hero__primary">Enter beta <ArrowUpRight aria-hidden="true" size={17} /></Link>
+              <Link href={DEFAULT_TRADE_HREF} className="px-hero__primary">Start trading <ArrowUpRight aria-hidden="true" size={17} /></Link>
               <Link href="/markets" className="px-hero__secondary">Browse markets</Link>
             </div>
             <dl className="px-hero__figures">

@@ -228,10 +228,10 @@ export function MarketingNav() {
                 </kbd>
               </button>
               <Link
-                href="/invite"
+                href={DEFAULT_TRADE_HREF}
                 className="inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-full bg-brand px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus-ring"
               >
-                Enter beta <ArrowUpRight aria-hidden="true" size={15} />
+                Start trading <ArrowUpRight aria-hidden="true" size={15} />
               </Link>
               <button
                 type="button"
