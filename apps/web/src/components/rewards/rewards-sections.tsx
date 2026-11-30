@@ -15,7 +15,7 @@ export function RewardsReferralCard({ profile }: { profile: RewardsProfile }) {
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(referralUrl());
-      setNotice('Rewards referral link copied. It does not grant private-beta access.');
+      setNotice('Rewards referral link copied. It tracks Rewards enrollment only.');
     } catch {
       setNotice('Could not copy the link. Select the referral code below and share it manually.');
     }
@@ -43,7 +43,7 @@ export function RewardsReferralCard({ profile }: { profile: RewardsProfile }) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Invite traders</h2>
-          <p className="mt-1 text-xs leading-relaxed text-text-muted">Rewards referral link. It tracks Rewards enrollment and does not unlock the private beta.</p>
+          <p className="mt-1 text-xs leading-relaxed text-text-muted">Rewards referral link. It tracks Rewards enrollment and does not grant trading access.</p>
         </div>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-black/20 p-2.5">
@@ -59,7 +59,7 @@ export function RewardsReferralCard({ profile }: { profile: RewardsProfile }) {
         <div><dt className="text-xs text-text-muted">Rewards sign-ups</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{profile.referrals.count.toLocaleString()}</dd></div>
         <div><dt className="text-xs text-text-muted">Referral points recorded</dt><dd className="mt-1 text-lg font-semibold tabular-nums">{fmtPts(profile.referrals.points)}</dd></div>
       </dl>
-      <p className="mt-3 text-[11px] leading-relaxed text-text-dim">Trading-based referral credits are paused. Existing recorded points remain unchanged. To grant beta access, share a single-use code from Profile.</p>
+      <p className="mt-3 text-[11px] leading-relaxed text-text-dim">Trading-based referral credits are paused. Existing recorded points remain unchanged.</p>
       {notice && <p className="mt-3 text-xs text-text-muted" role="status" aria-live="polite">{notice}</p>}
     </Card>
   );
@@ -206,7 +206,7 @@ export function BetaInvitesCard() {
         </span>
         <span className="min-w-0">
           <span className="block text-sm font-semibold text-white">Beta invites</span>
-          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage your remaining single-use private-beta invites in Profile.</span>
+          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage your remaining access invites in Profile.</span>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-lime-200 transition-colors group-hover:text-white">
@@ -374,7 +374,7 @@ export function RecentActivity({ profile }: { profile: RewardsProfile }) {
     <Card padding={false}>
       <h2 className="text-sm font-semibold px-4 pt-4 pb-3">Recent points</h2>
       {profile.recent.length === 0 ? (
-        <EmptyState title="No points yet" description="Trade on PerpsX and your points appear here within a minute." />
+        <EmptyState title="No points yet" description="Points appear here for eligible PerpsX fills after Polymarket receipt sync." />
       ) : (
         <ul className="divide-y divide-border">
           {rows.map((r, i) => (
@@ -403,7 +403,7 @@ export function HowPointsWork() {
           <li>Trade on <span className="text-white font-medium">{REWARDS_CONFIG.streakBonusFromDay}+ days in a row</span> for a daily streak bonus of up to {REWARDS_CONFIG.streakBonusCap} points.</li>
           <li>Three <span className="text-white font-medium">daily quests</span> and one-off <span className="text-white font-medium">achievements</span> add bonus points.</li>
           <li>Seasons run weekly from Monday 00:00 UTC. Lifetime points set your tier.</li>
-          <li>Fill-based points and achievements are paused until PerpsX can independently match each fill to the trading account. The public trade record confirms a fill but does not identify the account that made it.</li>
+          <li>Only Polymarket builder receipts matched to your Rewards wallet count. A nonzero PerpsX builder-fee approval is required for attribution; orders without it still trade but do not earn Rewards points.</li>
         </ul>
         <div>
           <table className="data-table w-full text-sm">

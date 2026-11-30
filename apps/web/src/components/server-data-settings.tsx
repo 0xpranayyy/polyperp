@@ -47,7 +47,7 @@ export function ServerDataSettings() {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs leading-relaxed text-text-muted">Download includes Rewards, beta access and referral details, email settings, synced preferences, activity and campaign attribution. Deletion removes your identifiable account data and disables your referral code. Minimal pseudonymous redemption and security audit records may remain for integrity; backups expire within 120 days. Your Polymarket positions and funds are not affected.</p>
+      <p className="text-xs leading-relaxed text-text-muted">Download includes Rewards, PerpsX access and referral details, email settings, synced preferences, activity and campaign attribution. Deletion removes your identifiable account data and disables your referral code. Minimal pseudonymous redemption and security audit records may remain for integrity; backups expire within 120 days. Your Polymarket positions and funds are not affected.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="secondary" loading={busy === 'download'} onClick={() => void download()}><Download aria-hidden="true" size={14} />Download my data</Button>
         {!confirm
@@ -57,7 +57,7 @@ export function ServerDataSettings() {
               <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             </>}
       </div>
-      {confirm && <p className="text-xs text-amber-300">This permanently removes PerpsX records linked to this wallet and beta identity, including Rewards history, beta entitlement, email and synced data. Your referral code stops working. Minimal pseudonymous beta redemption and security audit records may remain; deleted backup copies expire within 120 days. This cannot be undone and does not affect positions or funds held with Polymarket.</p>}
+      {confirm && <p className="text-xs text-amber-300">This permanently removes PerpsX records linked to this wallet and PerpsX account identity, including Rewards history, access entitlement, email and synced data. Your referral code stops working. Minimal pseudonymous access-code redemption and security audit records may remain; deleted backup copies expire within 120 days. This cannot be undone and does not affect positions or funds held with Polymarket.</p>}
     </div>
   );
 }

@@ -86,6 +86,9 @@ export async function betaAccess(db: Db, userId: string): Promise<BetaAccess> {
 
 export async function betaProfile(db: Db, userId: string) {
   const access = await betaAccess(db, userId);
+  if (access.mode === 'PUBLIC') {
+    return { ...access, referral: { allowance: 0, used: 0, remaining: 0, codes: [], code: null } };
+  }
   if (access.entitled) await db.tx((tx) => ensureReferralAllowanceAndCodes(tx, userId, null, true));
   const [allowanceRows, codeRows] = await Promise.all([
     db.query<{ allowance: number; used: number }>('select allowance, used from beta_referral_allowances where user_id = $1', [userId]),

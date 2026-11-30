@@ -46,7 +46,7 @@ export function effectiveBuilderFeeRate(settings: PerpsBuilderFeeSettings | null
   return Math.min(configured, maximum);
 }
 
-/** "0.0002" → "0.02%". */
+/** "0.0003" → "0.03%". */
 export function formatFeeRate(rate: string | number): string {
   const pct = Number(rate) * 100;
   return `${pct.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}%`;

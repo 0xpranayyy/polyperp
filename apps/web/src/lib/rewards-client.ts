@@ -4,7 +4,6 @@ import { create } from 'zustand';
 import { getAddress, type WalletClient } from 'viem';
 import { polygon } from 'viem/chains';
 import { createSiweMessage } from 'viem/siwe';
-import type { Fill } from '@polyperp/shared';
 import { getFeatureFlags } from '@/lib/feature-flags';
 
 /** Mirrors the server's `RewardsProfile`; kept structural so client bundles never import server code. */
@@ -80,8 +79,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const REF_KEY = 'px_rw_ref';
-const syncedKey = (address: string) => `px_rw_synced:${address.toLowerCase()}`;
-const MAX_SYNCED_KEYS = 600;
 
 function storageGet(key: string): string | null {
   try { return window.localStorage.getItem(key); } catch { return null; }
@@ -102,7 +99,15 @@ export function captureReferral(search: string): void {
 export const pendingReferral = () => storageGet(REF_KEY);
 /** A referral applies once, to the first wallet that joins from this browser. */
 export const clearReferral = () => storageSet(REF_KEY, null);
-/** Rewards referral links only record Rewards attribution; they never grant beta access. */
+/** Remove the obsolete cache of browser-claimed fills from older Rewards builds. */
+export function clearLegacySyncedFills(): void {
+  try {
+    const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i))
+      .filter((key): key is string => key?.startsWith('px_rw_synced:') === true);
+    for (const key of keys) window.localStorage.removeItem(key);
+  } catch { /* local storage may be disabled */ }
+}
+/** Rewards referral links only record Rewards attribution; they never grant trading access. */
 export function rewardsReferralUrl(origin: string, code: string): string {
   return `${origin.replace(/\/+$/, '')}/?ref=${encodeURIComponent(code)}`;
 }
@@ -110,44 +115,14 @@ export function rewardsReferralUrl(origin: string, code: string): string {
 /** Same shortening the server applies to public leaderboard addresses. */
 export const shortAddress = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-export const fillKey = (f: { tradeId: string; side: string }) => `${f.tradeId}:${f.side}`;
-
-export function loadSyncedKeys(address: string): Set<string> {
-  try {
-    const raw = storageGet(syncedKey(address));
-    return new Set(raw ? (JSON.parse(raw) as string[]) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-export function saveSyncedKeys(address: string, keys: Set<string>): void {
-  storageSet(syncedKey(address), JSON.stringify([...keys].slice(-MAX_SYNCED_KEYS)));
-}
-
-/** Store fill → the claim shape the ingest route accepts. */
-export function fillToClaim(f: Fill) {
-  return {
-    tradeId: f.tradeId ?? f.id,
-    instrumentId: Number(f.marketId),
-    side: f.side,
-    price: f.price,
-    quantity: f.size,
-    timestamp: Date.parse(f.timestamp),
-    isMaker: f.isMaker,
-    isLiquidation: f.isLiquidation ?? false,
-    isSettlement: f.isSettlement ?? false,
-  };
-}
-
 export const rewardsApi = {
   me: () => call<{ authenticated: boolean; address?: string; profile?: RewardsProfile | null }>('me'),
   leaderboard: (scope: 'season' | 'all') =>
     call<{ scope: string; season: string; rows: LeaderboardRow[] }>(`leaderboard?scope=${scope}`),
   join: (body: { referralCode?: string | null; tradingAccount?: string | null }) =>
     call<{ created: boolean; referralCode: string; referralResult: RewardsReferralResult }>('join', { method: 'POST', body: JSON.stringify(body) }),
-  postFills: (fills: ReturnType<typeof fillToClaim>[]) =>
-    call<IngestResult>('fills', { method: 'POST', body: JSON.stringify({ fills }) }),
+  syncBuilderReceipts: () =>
+    call<IngestResult>('fills', { method: 'POST', body: JSON.stringify({}) }),
   leave: () => call<{ ok: true }>('me', { method: 'DELETE' }),
   signOut: () => call<{ ok: true }>('session', { method: 'DELETE' }),
 

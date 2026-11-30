@@ -706,6 +706,28 @@ export const MIGRATIONS: Migration[] = [
         on kol_builder_attribution_fingerprints(link_id, attributed_at);
     `,
   },
+  {
+    version: 21,
+    name: 'key reward fills by verified receipt',
+    sql: `
+      select set_config('${ERASURE_SETTING}', 'on', true);
+      alter table rewards_fills add column if not exists receipt_id text;
+      update rewards_fills set receipt_id = trade_id || ':' || side where receipt_id is null;
+      alter table rewards_fills alter column receipt_id set default '';
+      alter table rewards_fills alter column receipt_id set not null;
+      alter table rewards_fills drop constraint if exists rewards_fills_pkey;
+      alter table rewards_fills add constraint rewards_fills_pkey primary key (receipt_id);
+      create index if not exists rewards_fills_trade_side on rewards_fills(trade_id, side);
+      create or replace function rewards_fill_receipt_id_default() returns trigger language plpgsql as $$
+      begin
+        if new.receipt_id = '' then new.receipt_id := new.trade_id || ':' || new.side; end if;
+        return new;
+      end $$;
+      drop trigger if exists rewards_fill_receipt_id_default on rewards_fills;
+      create trigger rewards_fill_receipt_id_default before insert on rewards_fills
+        for each row execute function rewards_fill_receipt_id_default();
+    `,
+  },
 ];
 
 export interface MigrationResult {

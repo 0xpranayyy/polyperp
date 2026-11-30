@@ -50,7 +50,7 @@ function ShareInviteButton({ value, label }: { value: string; label: string }) {
         setError(false);
         try {
           if (typeof navigator.share === 'function') {
-            await navigator.share({ title: 'PerpsX private beta invite', text: 'Use this single-use link to request PerpsX beta access.', url: value });
+            await navigator.share({ title: 'PerpsX invite', text: 'Use this single-use link to request PerpsX access.', url: value });
           } else {
             await navigator.clipboard.writeText(value);
             pushToast(`${label} link copied`, 'success');
@@ -86,6 +86,7 @@ export default function ProfilePage() {
   const [tradingAccount, setTradingAccount] = useState<string | null>(null);
   const [betaReferral, setBetaReferral] = useState<{ allowance: number; used: number; remaining: number; codes: { id: number; status: string; code: string | null; expiresAt: string | null }[]; code?: string | null } | null>(null);
   const [betaInviteState, setBetaInviteState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [betaMode, setBetaMode] = useState<'INVITE_ONLY' | 'PUBLIC' | 'UNKNOWN'>('UNKNOWN');
 
   const loadBetaInvites = useCallback(async (signal?: AbortSignal) => {
     setBetaInviteState('loading');
@@ -99,6 +100,7 @@ export default function ProfilePage() {
       if (!response?.ok) throw new Error('beta_profile_unavailable');
       const data = await response.json();
       if (!data?.authenticated || !data?.referral) throw new Error('beta_profile_unavailable');
+      setBetaMode(data.mode === 'PUBLIC' ? 'PUBLIC' : 'INVITE_ONLY');
       setBetaReferral(data.referral);
       setBetaInviteState('ready');
     } catch {
@@ -247,31 +249,31 @@ export default function ProfilePage() {
         </Link>
       )}
 
-      <div id="beta-invites" className="scroll-mt-32">
+      {betaMode !== 'PUBLIC' && <div id="beta-invites" className="scroll-mt-32">
       {betaInviteState === 'loading' && (
-        <div role="status"><Card className="mb-4 flex items-center gap-3"><Spinner size="sm" /><span className="text-sm text-text-muted">Loading your beta invites…</span></Card></div>
+        <div role="status"><Card className="mb-4 flex items-center gap-3"><Spinner size="sm" /><span className="text-sm text-text-muted">Loading your invites…</span></Card></div>
       )}
       {betaInviteState === 'error' && (
         <Card className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div><h3 className="text-sm font-semibold">Beta invites unavailable</h3><p className="mt-1 text-xs text-text-muted">Your invite status could not be loaded. No codes were changed.</p></div>
+          <div><h3 className="text-sm font-semibold">Invites unavailable</h3><p className="mt-1 text-xs text-text-muted">Your invite status could not be loaded. No codes were changed.</p></div>
           <Button variant="secondary" size="sm" onClick={() => void loadBetaInvites()}>Retry</Button>
         </Card>
       )}
       {betaInviteState === 'ready' && betaReferral && betaReferral.allowance > 0 && (
         <Card className="mb-4 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">{betaReferral.remaining} of {betaReferral.allowance} invitations remaining. Invites grant app access only; there are no points or payouts.</p></div>
+            <div><h3 className="text-sm font-semibold">Access invites</h3><p className="mt-1 text-xs text-text-muted">{betaReferral.remaining} of {betaReferral.allowance} invitations remaining. Invites grant app access only; they do not award points or payouts.</p></div>
           </div>
           {(betaReferral.codes ?? []).map((invite, index) => {
             const link = invite.code ? `${window.location.origin}/invite?code=${encodeURIComponent(invite.code)}` : null;
-            return <div key={invite.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"><div className="min-w-0"><p className="text-[11px] capitalize text-text-dim">Invite {index + 1} · {invite.status}{invite.expiresAt ? ` · expires ${new Date(invite.expiresAt).toLocaleDateString()}` : ''}</p>{link ? <p className="truncate break-all font-mono text-xs text-text-muted">{link}</p> : <p className="text-xs text-text-muted">This single-use code is {invite.status}.</p>}</div>{link && <div className="flex shrink-0 items-center"><CopyButton value={link} label={`beta invite ${index + 1}`} /><ShareInviteButton value={link} label={`beta invite ${index + 1}`} /></div>}</div>;
+            return <div key={invite.id} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2"><div className="min-w-0"><p className="text-[11px] capitalize text-text-dim">Invite {index + 1} · {invite.status}{invite.expiresAt ? ` · expires ${new Date(invite.expiresAt).toLocaleDateString()}` : ''}</p>{link ? <p className="truncate break-all font-mono text-xs text-text-muted">{link}</p> : <p className="text-xs text-text-muted">This single-use code is {invite.status}.</p>}</div>{link && <div className="flex shrink-0 items-center"><CopyButton value={link} label={`invite ${index + 1}`} /><ShareInviteButton value={link} label={`invite ${index + 1}`} /></div>}</div>;
           })}
         </Card>
       )}
       {betaInviteState === 'ready' && betaReferral && betaReferral.allowance === 0 && (
-        <Card className="mb-4"><h3 className="text-sm font-semibold">Private beta invites</h3><p className="mt-1 text-xs text-text-muted">No beta invites are currently available for this account.</p></Card>
+        <Card className="mb-4"><h3 className="text-sm font-semibold">Access invites</h3><p className="mt-1 text-xs text-text-muted">No invites are currently available for this account.</p></Card>
       )}
-      </div>
+      </div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">
         {/* Display name */}

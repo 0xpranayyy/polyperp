@@ -70,6 +70,8 @@ try {
 console.log(`Production source check passed: clean, pushed ${upstream} ${head.slice(0, 12)} contains current master ${remoteMaster.slice(0, 12)} and READY Production ${deployedSha.slice(0, 12)}.`);
 if (checkOnly) process.exit(0);
 
-const deploy = spawnSync('vercel', ['deploy', '--prod', '--yes', ...(skipDomain ? ['--skip-domain'] : [])], { stdio: 'inherit' });
+// A clean release worktree may not have .vercel/project.json. Pin the existing
+// project so Vercel cannot create an unintended project during deployment.
+const deploy = spawnSync('vercel', ['deploy', '--project', 'perpsx', '--prod', '--yes', ...(skipDomain ? ['--skip-domain'] : [])], { stdio: 'inherit' });
 if (deploy.error) refuse(`could not start Vercel deploy: ${deploy.error.message}`);
 process.exit(deploy.status ?? 1);

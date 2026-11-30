@@ -25,7 +25,7 @@ export default async function BetaRecoveryPage() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Account recovery</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">{inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
-          <p className="mt-2 text-sm leading-6 text-text-muted">{inviteRequired ? 'This account has not been admitted to the private beta. Until an invite is redeemed, you cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.' : 'Beta access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
+          <p className="mt-2 text-sm leading-6 text-text-muted">{inviteRequired ? 'This account needs an access invite before it can open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.' : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
         </div>
         {inviteRequired && <Button asChild variant="secondary" className="w-full"><Link href="/invite">Redeem an invite code</Link></Button>}
         <div className="grid gap-2 sm:grid-cols-2">

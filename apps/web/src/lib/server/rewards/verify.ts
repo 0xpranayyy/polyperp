@@ -3,6 +3,8 @@ import type { AssetClass } from '@polyperp/shared';
 /** A fill as reported by the trader's browser. Nothing here is trusted until verified. */
 export interface ClaimedFill {
   tradeId: string;
+  /** Stable Polymarket builder earning id; present only for server-sourced receipts. */
+  receiptId?: string;
   instrumentId: number;
   side: 'buy' | 'sell';
   price: number;
@@ -24,7 +26,8 @@ export interface TradeVerifier {
   assetClass(instrumentId: number): Promise<AssetClass | null>;
 }
 
-export const fillKey = (f: Pick<ClaimedFill, 'tradeId' | 'side'>) => `${f.tradeId}:${f.side}`;
+export const fillKey = (f: Pick<ClaimedFill, 'tradeId' | 'side'> & Partial<Pick<ClaimedFill, 'receiptId'>>) =>
+  f.receiptId ? `receipt:${f.receiptId}` : `${f.tradeId}:${f.side}`;
 
 /** Public trade as returned by `listPerpsTrades`, reduced to what we compare. */
 export interface PublicTrade {

@@ -307,6 +307,7 @@ function parseClaim(raw: unknown): (ClaimedFill & { isLiquidation: boolean; isSe
   const r = raw as Record<string, unknown>;
   const tradeId = typeof r.tradeId === 'string' || typeof r.tradeId === 'number' ? String(r.tradeId) : '';
   if (!/^[0-9A-Za-z_-]{1,64}$/.test(tradeId)) return null;
+  const receiptId = typeof r.receiptId === 'string' && r.receiptId.length <= 160 && !/[\u0000-\u001f\u007f]/.test(r.receiptId) ? r.receiptId : undefined;
   const instrumentId = Number(r.instrumentId);
   const price = Number(r.price);
   const quantity = Number(r.quantity);
@@ -319,6 +320,7 @@ function parseClaim(raw: unknown): (ClaimedFill & { isLiquidation: boolean; isSe
   if (typeof r.isMaker !== 'boolean') return null;
   return {
     tradeId,
+    ...(receiptId ? { receiptId } : {}),
     instrumentId,
     side: r.side,
     price,
@@ -374,9 +376,9 @@ export async function ingestFills(
     if (fill.timestamp < oldest) { rejected.push({ ...ref, reason: 'too_old' }); continue; }
     const key = fillKey(fill);
     if (seen.has(key)) { rejected.push({ ...ref, reason: 'duplicate' }); continue; }
-    if (seenTrades.has(fill.tradeId)) { rejected.push({ ...ref, reason: 'self_match' }); continue; }
+    if (!fill.receiptId && seenTrades.has(fill.tradeId)) { rejected.push({ ...ref, reason: 'self_match' }); continue; }
     seen.add(key);
-    seenTrades.add(fill.tradeId);
+    if (!fill.receiptId) seenTrades.add(fill.tradeId);
     candidates.push(fill);
   }
 
@@ -384,11 +386,23 @@ export async function ingestFills(
   // address claiming both sides is trading with itself.
   const unclaimed: ClaimedFill[] = [];
   if (candidates.length) {
+    const receiptIds = candidates.flatMap((c) => c.receiptId ? [fillKey(c)] : []);
+    const tradeIds = [...new Set(candidates.filter((c) => !c.receiptId).map((c) => c.tradeId))];
     const existing = await db.query<{ trade_id: string; side: string; address: string }>(
-      'select trade_id, side, address from rewards_fills where trade_id in (select jsonb_array_elements_text($1::jsonb))',
-      [JSON.stringify(candidates.map((c) => c.tradeId))],
+      `select trade_id, side, address from rewards_fills where trade_id in (select jsonb_array_elements_text($1::jsonb))`,
+      [JSON.stringify(tradeIds)],
     );
+    const existingReceipts = receiptIds.length ? await db.query<{ receipt_id: string; address: string }>(
+      'select receipt_id, address from rewards_fills where receipt_id in (select jsonb_array_elements_text($1::jsonb))',
+      [JSON.stringify(receiptIds)],
+    ) : [];
     for (const c of candidates) {
+      if (c.receiptId) {
+        const receipt = existingReceipts.find((e) => e.receipt_id === fillKey(c));
+        if (receipt) rejected.push({ tradeId: c.tradeId, side: c.side, reason: receipt.address === address ? 'duplicate' : 'claimed' });
+        else unclaimed.push(c);
+        continue;
+      }
       const sameSide = existing.find((e) => e.trade_id === c.tradeId && e.side === c.side);
       const otherSideMine = existing.find((e) => e.trade_id === c.tradeId && e.side !== c.side && e.address === address);
       if (sameSide) rejected.push({ tradeId: c.tradeId, side: c.side, reason: sameSide.address === address ? 'duplicate' : 'claimed' });
@@ -418,7 +432,9 @@ export async function ingestFills(
     // Serialize concurrent ingests for one address so the daily cap holds.
     await tx.query('select address from rewards_accounts where address = $1 for update', [address]);
     const fresh = (await getAccount(tx, address))!;
-    const multiplier = tierFor(fresh.lifetime_points).multiplier;
+    // If an early fill crosses a tier floor, later fills in this same batch
+    // should use the newly reached tier multiplier.
+    let lifetimePoints = Number(fresh.lifetime_points);
     const earnedByDay = new Map<string, number>();
     const seasons: string[] = [];
     const referrerSeasons: string[] = [];
@@ -435,11 +451,12 @@ export async function ingestFills(
         );
         earnedByDay.set(day, row.pts);
       }
+      const multiplier = tierFor(lifetimePoints).multiplier;
       const pts = applyDailyCap(earnedByDay.get(day)!, volumePoints(f, multiplier));
       const inserted = await tx.query(
-        `insert into rewards_fills (trade_id, side, address, instrument_id, asset_class, price, quantity, notional_usd, is_maker, ts, day, points)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) on conflict do nothing returning trade_id`,
-        [f.tradeId, f.side, address, f.instrumentId, classes.get(f.instrumentId) ?? null, f.price, f.quantity,
+        `insert into rewards_fills (trade_id, side, receipt_id, source, address, instrument_id, asset_class, price, quantity, notional_usd, is_maker, ts, day, points)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict do nothing returning trade_id`,
+        [f.tradeId, f.side, fillKey(f), f.receiptId ? 'builder_receipt' : 'self_reported', address, f.instrumentId, classes.get(f.instrumentId) ?? null, f.price, f.quantity,
           roundPoints(fillNotional(f)), f.isMaker, new Date(f.timestamp), day, pts],
       );
       if (!inserted.length) {
@@ -452,7 +469,10 @@ export async function ingestFills(
       const season = seasonFor(f.timestamp).id;
       const key = fillKey(f);
       const got = await award(tx, address, 'volume', `vol:${key}`, pts, season, 'Trading volume');
-      if (got) seasons.push(season);
+      if (got) {
+        lifetimePoints += got;
+        seasons.push(season);
+      }
       if (fresh.referred_by && got) {
         if (await award(tx, fresh.referred_by, 'referral', `ref:${key}`, referralCredit(got), season, 'Referral share')) {
           referrerSeasons.push(season);

@@ -3,20 +3,15 @@
 import { useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { usePrivy } from '@privy-io/react-auth';
-import { REWARDS_CONFIG } from '@polyperp/shared';
-import { useStore } from '@/lib/store';
 import { useBetaClientStatus } from '@/lib/beta-client';
 import { pushToast } from '@/lib/toast-store';
 import {
   captureReferral,
-  fillKey,
-  fillToClaim,
-  loadSyncedKeys,
+  clearLegacySyncedFills,
   rewardsApi,
   rewardsEnabled,
   rewardsFillSyncEnabled,
   RewardsApiError,
-  saveSyncedKeys,
   useRewardsStore,
 } from '@/lib/rewards-client';
 
@@ -26,12 +21,12 @@ const FIRST_SYNC_DELAY_MS = 5_000;
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
 /**
- * Reports the trader's own fills to the rewards server once a minute.
+ * Requests receipt sync once a minute. The server reads authenticated builder
+ * receipts directly; browser reported fills are never accepted for scoring.
  *
- * Reads the fill list with `getState()` on a timer instead of subscribing, so
- * live price ticks and fill events never schedule extra work — the trade page
- * was once rate-limited by effects re-running on every tick (see cf971a6).
- * Talks only to /api/rewards; it never calls Polymarket.
+ * Runs on a timer instead of subscribing to trading state, so live price ticks
+ * and fill events never schedule extra work. Talks only to /api/rewards; it
+ * never sends trading credentials or reported fills.
  */
 export function RewardsSync() {
   const pathname = usePathname();
@@ -43,6 +38,7 @@ export function RewardsSync() {
   const connected = user?.wallet?.address?.toLowerCase() ?? null;
 
   useEffect(() => {
+    clearLegacySyncedFills();
     if (!rewardsEnabled()) return;
     captureReferral(window.location.search);
   }, [pathname]);
@@ -63,22 +59,9 @@ export function RewardsSync() {
       if (running || cancelled || document.visibilityState === 'hidden') return;
       running = true;
       try {
-        const synced = loadSyncedKeys(sessionAddress);
-        const oldest = Date.now() - REWARDS_CONFIG.maxFillAgeMs + 60_000;
-        const pending = useStore.getState().recentFills
-          .filter((f) => !f.isLiquidation && !f.isSettlement)
-          .map(fillToClaim)
-          .filter((c) => c.tradeId && Number.isFinite(c.instrumentId) && c.timestamp > oldest && !synced.has(fillKey(c)))
-          .slice(0, REWARDS_CONFIG.maxBatch);
-        if (!pending.length) return;
-
         const tierBefore = useRewardsStore.getState().profile?.tier.tier;
-        const result = await rewardsApi.postFills(pending);
+        const result = await rewardsApi.syncBuilderReceipts();
         if (cancelled) return;
-        // Accepted and permanently rejected fills are done; deferred ones are retried next tick.
-        const deferred = new Set(result.deferred.map(fillKey));
-        for (const c of pending) if (!deferred.has(fillKey(c))) synced.add(fillKey(c));
-        saveSyncedKeys(sessionAddress, synced);
 
         if (result.awarded > 0) pushToast(`+${fmt(result.awarded)} points earned`, 'success');
         for (const a of result.newAchievements) pushToast(`Achievement unlocked: ${a.title} (+${fmt(a.points)})`, 'success');

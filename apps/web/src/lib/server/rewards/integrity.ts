@@ -46,14 +46,14 @@ const CHECKS: { check: string; sql: string }[] = [
     check: 'fill earned points with no matching ledger row',
     sql: `select f.trade_id, f.side, f.address, f.points
           from rewards_fills f
-          left join rewards_ledger l on l.ref_id = 'vol:' || f.trade_id || ':' || f.side
+          left join rewards_ledger l on l.ref_id = 'vol:' || f.receipt_id
           where f.points > 0 and (l.id is null or l.points <> f.points or l.address <> f.address)`,
   },
   {
     check: 'volume ledger row with no matching fill',
     sql: `select l.ref_id, l.address, l.points
           from rewards_ledger l
-          left join rewards_fills f on l.ref_id = 'vol:' || f.trade_id || ':' || f.side
+          left join rewards_fills f on l.ref_id = 'vol:' || f.receipt_id
           where l.kind = 'volume' and f.trade_id is null`,
   },
   {

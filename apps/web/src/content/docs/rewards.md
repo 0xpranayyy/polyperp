@@ -5,14 +5,14 @@ category: rewards
 order: 1
 ---
 
-PerpsX Rewards is available during the private beta. Joining is optional and takes one free wallet signature. There is no transaction and no gas. Trading-volume points and trading-based referral credits are currently paused while PerpsX implements wallet-ownership verification for fills.
+PerpsX Rewards is open to eligible PerpsX users. Joining is optional and takes one free wallet signature. There is no transaction and no gas. Points are awarded only for eligible trades with authenticated Polymarket builder receipts. A nonzero PerpsX builder-fee approval is required for attribution; the app shows the rate before approval, and traders may decline or revoke it.
 
 > [!IMPORTANT]
 > Points have **no cash value**. They are not a token, security or claim on PerpsX, cannot be transferred or sold, and may be adjusted or reset. See the [Rewards terms](/legal/rewards).
 
 ## Earning points
 
-No new fill-based points, trading quests, streaks, achievements or trading-based referral credits are awarded during this pause. Existing Rewards history remains stored and has not been recalculated. Do not treat historic volume or point totals as independently verified trading activity.
+Only attributed receipts matched to the signed-in Rewards wallet count toward fill-based points, quests, streaks, achievements or trading-based referral credits. Trades without an approved builder fee do not generate receipts for PerpsX and earn no Rewards points. Existing history has not been recalculated.
 
 {{rewards-earning}}
 
@@ -34,15 +34,15 @@ One-off badges for milestones such as your first maker fill, five different mark
 
 ## Referrals
 
-You can share a referral link from the Rewards page. Trading-based referral credits are paused until fill ownership can be verified.
+You can share a referral link from the Rewards page. Trading-based referral credits apply only to eligible attributed receipts.
 
 ## How fills are checked
 
-The current public trade tape can confirm that a fill happened and match its **trade ID, price, size and time**, but it does not identify the wallet that made it. For that reason, fill syncing and fill-based awards are paused until ownership can be independently verified.
+PerpsX reads authenticated builder earnings receipts from its restricted read-only receipt database. Receipts include a stable earning ID, trade ID and trader wallet fingerprint; rewards are deduplicated by earning ID and matched against the signed-in Rewards wallet. The public trade tape alone does not prove ownership.
 
 > [!NOTE]
 > Existing point totals and past claims have not been retroactively verified or recalculated. Do not rely on them as proof of wallet-owned trading activity or for payouts.
 
 ## Leaving
 
-**Settings → Privacy → Leave Rewards** deletes your points and reported fills from the Rewards server.
+**Settings → Privacy → Leave Rewards** deletes your points and receipt-matched fills from the Rewards server.

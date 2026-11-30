@@ -25,10 +25,10 @@ const MESSAGES: Record<string, string> = {
   invite_disabled: 'That invite has been disabled. Ask the PerpsX team for help.',
   invite_exhausted: 'That invite has reached its use limit. Ask for another code.',
   invite_busy: 'This invite is being redeemed right now. Wait a moment and try again.',
-  rewards_referral_not_beta: 'That is a Rewards referral link. It tracks Rewards enrollment but does not grant private-beta access. Ask for a single-use beta invite link.',
-  kol_tracking_code_not_beta_invite: 'That is a KOL tracking link, not a backup beta code. Open the link and finish sign-in in the same browser for priority access, or enter a one-time backup beta code here.',
+  rewards_referral_not_beta: 'That is a Rewards referral link. It tracks Rewards enrollment and is not an access code.',
+  kol_tracking_code_not_beta_invite: 'That is a creator link, not an access code. Open it and finish sign-in in the same browser, or enter a valid access code here.',
   access_revoked: 'This PerpsX account has been revoked. You can still withdraw funds and reduce open positions.',
-  beta_unavailable: 'Beta access could not be checked. Try again shortly.',
+  beta_unavailable: 'PerpsX access could not be checked. Try again shortly.',
   rate_limited: 'Too many attempts. Wait a few minutes before trying again.',
 };
 
@@ -38,7 +38,6 @@ function Nav({ onSignIn }: { onSignIn: () => void }) {
       <a className={styles.brand} href="#top" aria-label="PerpsX invite home">
         <Image src="/brand/perpsx-invite-logo.webp" alt="" width={40} height={40} priority className={styles.logo} />
         <span className={styles.brandName}>Perps<span>X</span></span>
-        <span className={styles.betaTag}>BETA</span>
       </a>
       <button className={styles.navButton + ' ' + styles.ui} onClick={onSignIn} type="button">Sign in</button>
     </header>
@@ -48,7 +47,7 @@ function Nav({ onSignIn }: { onSignIn: () => void }) {
 function Hero() {
   return (
     <section className={styles.hero + ' ' + styles.rise}>
-      <div className={styles.heroPill}><span className={styles.pulse + ' ' + styles.breathe} />PRIVATE BETA · INVITE ACCESS</div>
+      <div className={styles.heroPill}><span className={styles.pulse + ' ' + styles.breathe} />PERPS TRADING · POLYMARKET PERPS</div>
       <h1><span>Perps on Polymarket.</span><br /><em>One terminal.</em></h1>
       <p>Crypto, stocks, indices and commodities. All in one place.</p>
     </section>
@@ -61,41 +60,41 @@ function PassPanel({ source, invitation, rewardsCode, code, linkStatus }: PassPa
   if (source === 'kol' && invitation) {
     if (invitation.firstTouchDiffers) {
       inviterMessage = 'This link is from ' + invitation.inviter + ', but this browser’s original signup credit is with ' + (invitation.firstTouchInviter || 'an earlier invite') + ' and will not be replaced. ' + (invitation.eligible
-        ? 'Eligible new accounts receive beta access after sign-in.'
-        : 'Beta access follows the original invite; you can still use a current backup beta code.');
+        ? 'Eligible new accounts receive access after sign-in.'
+        : 'Access follows the original invite; you can still use a current backup access code.');
     } else {
       inviterMessage = invitation.eligible
-        ? invitation.inviter + ' invited you to PerpsX. Eligible new accounts receive beta access after sign-in.'
-        : invitation.inviter + ' shared a PerpsX link, but this invite is no longer eligible for automatic beta access. You can still use a current backup beta code.';
+        ? invitation.inviter + ' invited you to PerpsX. Eligible new accounts receive access after sign-in.'
+        : invitation.inviter + ' shared a PerpsX link, but this invite is no longer eligible for automatic access. You can still use a current backup access code.';
     }
   } else if (source === 'kol' && linkStatus === 'invalid') {
     inviterMessage = 'This invite link format is not valid. Check the link or ask the creator for a current one.';
   } else if (source === 'kol' && linkStatus === 'ineligible') {
-    inviterMessage = 'This creator link is paused or outside its campaign dates, so it cannot grant automatic beta access. Ask the creator for a current link or backup beta code.';
+    inviterMessage = 'This creator link is paused or outside its campaign dates, so it cannot grant automatic access. Ask the creator for a current link or backup access code.';
   } else if (source === 'kol' && linkStatus === 'temporarily_unavailable') {
-    inviterMessage = 'We could not verify this creator link right now. Try again, or sign in and use a backup beta code if you have one.';
+    inviterMessage = 'We could not verify this creator link right now. Try again, or sign in and use a backup access code if you have one.';
   } else if (source === 'kol' && linkStatus === 'unverified') {
     inviterMessage = 'This page does not have a verified creator link. Open the original invite URL in this browser, then sign in.';
   } else if (source === 'kol') {
     inviterMessage = 'You opened a PerpsX creator link. Its signed attribution is being checked; sign in in this same browser so the invite can be matched.';
   } else if (source === 'rewards' && rewardsCode) {
-    inviterMessage = 'Rewards referral ' + rewardsCode + ' will be kept for your first Rewards enrollment. It does not grant private-beta access.';
+    inviterMessage = 'Rewards referral ' + rewardsCode + ' will be kept for your first Rewards enrollment. It does not grant PerpsX access.';
   } else if (source === 'invite' && code) {
-    inviterMessage = 'A beta code is separate from KOL attribution and Rewards referrals. It does not confirm that a Polymarket account was created.';
+    inviterMessage = 'An access code is separate from creator attribution and Rewards referrals. It does not confirm that a Polymarket account was created.';
   }
   return (
-    <section className={styles.passPanel} aria-label="PerpsX beta pass">
+    <section className={styles.passPanel} aria-label="PerpsX access">
       <div className={styles.passShine + ' ' + styles.shine} aria-hidden="true" />
       <div className={styles.passWatermark} aria-hidden="true"><Image src="/brand/perpsx-invite-logo.webp" alt="" width={260} height={260} /></div>
       <div className={styles.passTop}>
-        <p className={styles.passEyebrow}>PERPSX · BETA PASS</p>
-        <h2>You&apos;re<br />invited.</h2>
+        <p className={styles.passEyebrow}>PERPSX · TRADING ACCESS</p>
+        <h2>Welcome to<br />PerpsX.</h2>
         {source === 'kol' && invitation && <div className={styles.invitedBy}><span>INVITED BY</span><strong>{invitation.inviter}</strong></div>}
         {source === 'kol' && !invitation && <div className={styles.invitedBy}><span>INVITE LINK</span><strong>{linkStatus === 'checking' ? 'Checking link' : linkStatus === 'temporarily_unavailable' ? 'Verification delayed' : linkStatus === 'invalid' ? 'Invalid link' : linkStatus === 'ineligible' ? 'Not active' : 'Not verified'}</strong></div>}
         {source === 'rewards' && rewardsCode && <div className={styles.invitedBy}><span>REWARDS REFERRAL</span><strong>{rewardsCode}</strong></div>}
       </div>
       <div className={styles.passBottom}>
-        <div><span className={styles.passLabel}>ACCESS</span><strong>Invite only</strong></div>
+        <div><span className={styles.passLabel}>ACCESS</span><strong>Connect to continue</strong></div>
         <div><span className={styles.passLabel}>VENUE</span><strong>Polymarket Perps</strong></div>
       </div>
       {inviterMessage && <p className={styles.passMessage}>{inviterMessage}</p>}
@@ -113,8 +112,8 @@ function ActionPanel({ state, message, code, setCode, busy, onConnect, onRedeem,
   return (
     <section className={styles.actionPanel} aria-labelledby="invite-action-title">
       <div>
-        <h2 id="invite-action-title">Accept your invite</h2>
-        <p className={styles.actionSub}>Connect your wallet to get in.</p>
+        <h2 id="invite-action-title">Continue to PerpsX</h2>
+        <p className={styles.actionSub}>Connect your wallet to open the trading terminal.</p>
       </div>
       {state === 'signed_out' && <button className={styles.connectButton + ' ' + styles.ui} type="button" onClick={onConnect}>Connect wallet <ArrowRight size={17} aria-hidden="true" /></button>}
       {state === 'loading' && <div role="status" className={styles.statusBox}><LoaderCircle className={styles.spinner} size={18} aria-hidden="true" /><span>Checking your access…</span></div>}
@@ -259,7 +258,7 @@ export default function InvitePage() {
         if (data.entitled) {
           setBetaClientStatus('active');
           setState('active');
-          setMessage('Your PerpsX beta access is active.');
+          setMessage('Your PerpsX access is active.');
         } else if (data.inviteRequired && !data.revoked) {
           setBetaClientStatus('recovery_only');
           setState('needs_invite');
@@ -276,7 +275,7 @@ export default function InvitePage() {
         if (!live) return;
         setBetaClientStatus('error');
         setState('error');
-        setMessage(MESSAGES[error instanceof Error ? error.message : ''] ?? 'Beta access could not be checked. Try again shortly.');
+        setMessage(MESSAGES[error instanceof Error ? error.message : ''] ?? 'PerpsX access could not be checked. Try again shortly.');
       }
     };
     void check();
@@ -342,7 +341,7 @@ export default function InvitePage() {
       <div aria-hidden="true" className={styles.dotField} />
       <Nav onSignIn={() => void login()} />
       <Hero />
-      <section id="access" className={styles.access} aria-label="Invite access">
+      <section id="access" className={styles.access} aria-label="PerpsX access">
         <div aria-hidden="true" className={styles.horizon} />
         <div aria-hidden="true" className={styles.glow + ' ' + styles.breathe} />
         <InviteCard
@@ -374,7 +373,7 @@ export default function InvitePage() {
           }}
         />
         <AssetMarquee />
-        <p className={styles.footer}>Private beta. Invite only. Trades run on Polymarket Perps.</p>
+        <p className={styles.footer}>Trades run on Polymarket Perps.</p>
       </section>
     </main>
   );

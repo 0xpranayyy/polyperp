@@ -6,7 +6,7 @@ import { usePrivy } from '@privy-io/react-auth';
 import { Button, Card, EmptyState } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
-  AchievementsGrid, BetaInvitesCard, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
+  AchievementsGrid, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
   RewardsStatsStrip,
 } from '@/components/rewards/rewards-sections';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -79,7 +79,7 @@ function JoinPanel() {
         )}
         <Link href="/legal/rewards" className="text-sm text-text-muted underline decoration-white/25 underline-offset-4 hover:text-white">Rewards terms</Link>
       </div>
-      <p className="mt-4 text-xs text-text-dim">Joining stores your wallet address, reported fills and points on a PerpsX server. Leave Rewards from Settings to delete them.</p>
+      <p className="mt-4 text-xs text-text-dim">Joining stores your wallet address, verified PerpsX-attributed receipt fills and points on a PerpsX server. Leave Rewards from Settings to delete them.</p>
       {walletFailed && <p className="mt-3 text-xs text-red">Your wallet did not respond. Reconnect it and try again.</p>}
       {otherWallet && <p className="mt-3 text-xs text-text-dim">Rewards is signed in with a different wallet. Sign in with this one to switch.</p>}
     </Card>
@@ -95,6 +95,7 @@ export default function RewardsPage() {
   const sessionAddress = useRewardsStore((s) => s.address);
   const refresh = useRewardsStore((s) => s.refresh);
   const connected = user?.wallet?.address?.toLowerCase() ?? null;
+const receiptSyncEnabled = process.env.NEXT_PUBLIC_REWARDS_FILL_SYNC_ENABLED === 'true';
 
   useEffect(() => { void refresh({ force: true }); }, [refresh, authenticated]);
 
@@ -110,7 +111,7 @@ export default function RewardsPage() {
 
   return (
     <div className="max-w-[1200px] mx-auto px-4 pt-5 sm:pt-8 pb-0 md:pb-8 animate-fade-in space-y-4">
-      <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">Fill-based points, quests, achievements and trading-based referral credits are paused until fills can be independently matched to the trading account. Existing Rewards history is retained and has not been recalculated.</Card></div>
+      <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">{receiptSyncEnabled ? 'Only PerpsX trades with Polymarket authenticated builder receipts can earn points, complete quests or achievements, and generate trading-based referral credits. Receipt availability may be delayed; trades without an approved PerpsX builder fee are not attributed.' : 'Rewards scoring is temporarily paused while authenticated builder receipt sync is configured. Existing Rewards history is retained and has not been recalculated.'}</Card></div>
       {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">PerpsX trading access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
       {showProfile ? (
         <>
@@ -118,11 +119,8 @@ export default function RewardsPage() {
           <RewardsHero profile={profile} />
           {process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <Link href="/affiliates" className="inline-flex text-sm text-accent underline underline-offset-4">Open affiliate workspace</Link>}
           <RewardsStatsStrip profile={profile} />
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div>
             <QuestsCard profile={profile} />
-            <div className="grid gap-4">
-              {!recoveryOnly && <BetaInvitesCard />}
-            </div>
           </div>
           <AchievementsGrid profile={profile} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">

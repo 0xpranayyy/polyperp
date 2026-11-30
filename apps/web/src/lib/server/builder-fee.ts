@@ -15,7 +15,7 @@ import { readOpsFlags } from './ops';
  * Configuration (server environment):
  *   PERPS_BUILDER_FEE_ENABLED   the switch; anything but a truthy value is off
  *   PERPS_BUILDER_ADDRESS       the builder account registered with Polymarket Perps
- *   PERPS_BUILDER_FEE_RATE      fraction of executed notional, e.g. 0.0002 = 0.02%
+ *   PERPS_BUILDER_FEE_RATE      fraction of executed notional, e.g. 0.0003 = 0.03%
  *   PERPS_BUILDER_FEE_REQUIRED  when on, new positions need the approval;
  *                               closing and reducing never do
  * Pause instantly with the Edge Config item `opsPauseBuilderFee` (or
@@ -35,7 +35,7 @@ const on = (v: string | undefined) => /^(1|true|yes|on)$/i.test(v?.trim() ?? '')
 
 export interface BuilderFeeSettings {
   builderAddress: string;
-  /** Decimal string exactly as approved by the trader, e.g. "0.0002". */
+  /** Decimal string exactly as approved by the trader, e.g. "0.0003". */
   feeRate: string;
   required: boolean;
 }
