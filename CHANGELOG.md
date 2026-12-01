@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Upgrade legacy builder fingerprint table
+- Added an in-place compatibility upgrade for the earlier v16 fingerprint table before migration 20, copying attribution dimensions from matching existing KOL records and preserving unmatched fingerprints.
+
 ## 2026-12-01 — Resolve KOL table through database search path
 - Tightened the legacy schema repair to inspect the exact `kol_attributions` and `kol_links` relations resolved by Postgres, covering installations where `current_schema()` is not the schema containing those tables.
 

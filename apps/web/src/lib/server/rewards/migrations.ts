@@ -742,14 +742,16 @@ export interface MigrationResult {
  * their campaign without guessing or rewriting any other attribution data.
  */
 async function repairLegacyKolAttributions(tx: Db): Promise<void> {
+  const [relation] = await tx.query<{ exists: boolean }>(
+    `select to_regclass('kol_attributions') is not null as exists`,
+  );
+  if (!relation?.exists) return;
   const columns = await tx.query<{ column_name: string }>(
     `select attname as column_name from pg_attribute
       where attrelid = to_regclass('kol_attributions') and attnum > 0 and not attisdropped`,
   );
   const names = new Set(columns.map((column) => column.column_name));
-  if (names.size === 0 || names.has('campaign_id')) return;
-
-  await tx.exec('alter table kol_attributions add column campaign_id bigint');
+  if (!names.has('campaign_id')) await tx.exec('alter table kol_attributions add column campaign_id bigint');
   if (!names.has('link_id')) return;
 
   const linkColumns = await tx.query<{ column_name: string }>(
@@ -763,6 +765,60 @@ async function repairLegacyKolAttributions(tx: Db): Promise<void> {
        set campaign_id = link.campaign_id
       from kol_links as link
      where attribution.link_id = link.id and attribution.campaign_id is null
+  `);
+}
+
+/** Upgrade the earlier v16 fingerprint table shape before v20 indexes it. */
+async function repairLegacyBuilderAttributionFingerprints(tx: Db): Promise<void> {
+  const [relation] = await tx.query<{ exists: boolean }>(
+    `select to_regclass('kol_builder_attribution_fingerprints') is not null as exists`,
+  );
+  if (!relation?.exists) return;
+
+  const columns = await tx.query<{ column_name: string }>(
+    `select attname as column_name from pg_attribute
+      where attrelid = to_regclass('kol_builder_attribution_fingerprints') and attnum > 0 and not attisdropped`,
+  );
+  const names = new Set(columns.map((column) => column.column_name));
+  await tx.exec(`
+    alter table kol_builder_attribution_fingerprints add column if not exists attribution_id uuid;
+    alter table kol_builder_attribution_fingerprints add column if not exists creator_id bigint;
+    alter table kol_builder_attribution_fingerprints add column if not exists campaign_id bigint;
+    alter table kol_builder_attribution_fingerprints add column if not exists link_id bigint;
+    alter table kol_builder_attribution_fingerprints add column if not exists attributed_at timestamptz;
+    alter table kol_builder_attribution_fingerprints add column if not exists synced_at timestamptz not null default now();
+  `);
+
+  const sourceColumns = await tx.query<{ column_name: string }>(
+    `select attname as column_name from pg_attribute
+      where attrelid = to_regclass('kol_attributions') and attnum > 0 and not attisdropped`,
+  );
+  const sourceNames = new Set(sourceColumns.map((column) => column.column_name));
+  if (names.has('attribution_address') && names.has('trader_fingerprint')
+      && ['address', 'attribution_id', 'creator_id', 'campaign_id', 'link_id', 'attributed_at'].every((name) => sourceNames.has(name))) {
+    await tx.exec(`
+      with ranked as (
+        select ctid, attribution_address,
+               row_number() over (partition by attribution_address order by ctid) as position
+          from kol_builder_attribution_fingerprints
+      )
+      update kol_builder_attribution_fingerprints as mapping
+         set attribution_id = case when ranked.position = 1 then attribution.attribution_id else gen_random_uuid() end,
+             creator_id = attribution.creator_id,
+             campaign_id = attribution.campaign_id,
+             link_id = attribution.link_id,
+             attributed_at = attribution.attributed_at
+        from ranked
+        left join kol_attributions as attribution on attribution.address = ranked.attribution_address
+       where mapping.ctid = ranked.ctid and mapping.attribution_id is null
+    `);
+  }
+  await tx.exec(`
+    update kol_builder_attribution_fingerprints
+       set attribution_id = gen_random_uuid()
+     where attribution_id is null;
+    create unique index if not exists kol_builder_attribution_attribution_id_unique
+      on kol_builder_attribution_fingerprints(attribution_id);
   `);
 }
 
@@ -784,8 +840,14 @@ export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS
     for (const m of [...migrations].sort((a, b) => a.version - b.version)) {
       if (done.has(m.version)) continue;
       await tx.tx(async (step) => {
+        if (m.version === 20) await repairLegacyBuilderAttributionFingerprints(step);
         await step.exec(m.sql);
         await step.query('insert into schema_migrations (version, name) values ($1, $2)', [m.version, m.name]);
+      }).catch((error: unknown) => {
+        const sqlState = typeof error === 'object' && error !== null && 'code' in error
+          && typeof error.code === 'string' ? error.code : undefined;
+        console.error('[rewards migration failed]', { version: m.version, name: m.name, sqlState });
+        throw error;
       });
       applied.push({ version: m.version, name: m.name });
     }
