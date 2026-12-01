@@ -2,6 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { recordEvent } from '@/lib/server/admin/events';
 import { requireBetaApi } from '@/lib/server/beta/http';
 import { isSameOriginRequest } from '@/lib/server/funding/origin';
+import { rewardsDb } from '@/lib/server/rewards/postgres';
+import { consumeSiweNonce } from '@/lib/server/siwe-nonce';
 import {
   FUND_NONCE_COOKIE, FUND_SESSION_COOKIE, FUND_SESSION_TTL_S, FundingAuthError,
   fundCookieOptions, issueFundSession, readFundSession, verifyFundSignIn, walletSetupEnabled,
@@ -30,10 +32,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'bad_request' }, { status: 400 });
   }
   try {
-    const address = await verifyFundSignIn({
+    const now = Date.now();
+    const { address, nonce } = await verifyFundSignIn({
       message: body.message, signature: body.signature, host: req.headers.get('host') ?? '',
-      nonceToken: req.cookies.get(FUND_NONCE_COOKIE)?.value, now: Date.now(),
+      nonceToken: req.cookies.get(FUND_NONCE_COOKIE)?.value, now,
     });
+    if (!await consumeSiweNonce(await rewardsDb(), 'funding', nonce, new Date(now + 10 * 60_000))) {
+      throw new FundingAuthError('nonce_replayed');
+    }
     const res = NextResponse.json({ address });
     res.cookies.set(FUND_SESSION_COOKIE, await issueFundSession(address), fundCookieOptions(FUND_SESSION_TTL_S));
     recordEvent('funding_sign_in');

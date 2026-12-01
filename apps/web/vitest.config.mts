@@ -14,5 +14,8 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // The PGlite-backed integration suite exhausts local resources when Vitest
+    // fans out across every host CPU. Keep CI deterministic and avoid timeouts.
+    maxWorkers: 2,
   },
 });

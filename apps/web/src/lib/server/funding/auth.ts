@@ -52,7 +52,7 @@ let rpc: ReturnType<typeof createPublicClient> | null = null;
 const rpcClient = () => (rpc ??= createPublicClient({ transport: http(POLYGON_RPC) }));
 
 /** Verify SIWE (EOA, ERC-1271 and ERC-6492 signatures via viem) against our nonce. */
-export async function verifyFundSignIn(input: { message: string; signature: string; host: string; nonceToken: string | undefined; now: number }): Promise<string> {
+export async function verifyFundSignIn(input: { message: string; signature: string; host: string; nonceToken: string | undefined; now: number }): Promise<{ address: string; nonce: string }> {
   if (!input.nonceToken) throw new FundingAuthError('nonce_missing');
   let nonce: string;
   try {
@@ -73,7 +73,7 @@ export async function verifyFundSignIn(input: { message: string; signature: stri
     message: input.message, signature: input.signature as Hex, domain: input.host, nonce, time: new Date(input.now),
   });
   if (!ok) throw new FundingAuthError('signature_invalid');
-  return parsed.address.toLowerCase();
+  return { address: parsed.address.toLowerCase(), nonce };
 }
 
 export async function issueFundSession(address: string): Promise<string> {

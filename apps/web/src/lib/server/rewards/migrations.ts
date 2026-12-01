@@ -728,6 +728,19 @@ export const MIGRATIONS: Migration[] = [
         for each row execute function rewards_fill_receipt_id_default();
     `,
   },
+  {
+    version: 22,
+    name: 'single-use SIWE nonce consumption',
+    restorePrerequisiteTables: ['siwe_nonce_uses'],
+    sql: `
+      create table if not exists siwe_nonce_uses (
+        nonce_hash text primary key check (nonce_hash ~ '^[0-9a-f]{64}$'),
+        purpose text not null check (purpose in ('funding','rewards')),
+        expires_at timestamptz not null
+      );
+      create index if not exists siwe_nonce_uses_expiry on siwe_nonce_uses(expires_at);
+    `,
+  },
 ];
 
 export interface MigrationResult {

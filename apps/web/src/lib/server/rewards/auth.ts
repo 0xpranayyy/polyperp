@@ -60,7 +60,7 @@ export async function verifySignIn(input: {
   host: string;
   nonceToken: string | undefined;
   now: number;
-}): Promise<string> {
+}): Promise<{ address: string; nonce: string }> {
   if (!input.nonceToken) throw new RewardsError('nonce_missing', 401);
   let nonce: string;
   try {
@@ -87,7 +87,7 @@ export async function verifySignIn(input: {
     time: new Date(input.now),
   });
   if (!ok) throw new RewardsError('signature_invalid', 401);
-  return parsed.address.toLowerCase();
+  return { address: parsed.address.toLowerCase(), nonce };
 }
 
 export async function issueSession(address: string): Promise<string> {
