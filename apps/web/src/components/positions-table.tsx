@@ -179,13 +179,13 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
       )}
       <div className="hidden md:grid grid-cols-9 px-4 py-3 text-xs text-text-dim border-b border-border bg-surface">
         <span className="col-span-2">Market</span>
-        <span>Side</span>
-        <span className="text-right">Size</span>
-        <span className="text-right">Entry</span>
-        <span className="text-right">Mark</span>
-        <span className="text-right">Liq</span>
-        <span className="text-right">PnL</span>
-        <span className="text-right">Action</span>
+        <span className="border-l border-white/[0.055] pl-2">Side</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Size</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Entry</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Mark</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Liq</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">PnL</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Action</span>
       </div>
       {positions.map((p) => {
         const market = markets.find((item) => item.id === p.marketId);
@@ -259,11 +259,11 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                 {market && <p className="text-[10px] text-text-dim">{p.leverage}x · {p.marginMode}</p>}
               </div>
             </div>
-            <Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge>
-            <span className="text-right text-sm tabular-nums">{p.size.toFixed(precision(p.marketId).qty)}</span>
-            <span className="text-right text-sm tabular-nums text-text-muted">${fmtPrice(p.entryPrice, decimalsFor(p.marketId))}</span>
-            <span className="text-right text-sm tabular-nums">${fmtPrice(p.markPrice, decimalsFor(p.marketId))}</span>
-            <span className="text-right text-sm tabular-nums text-text-muted">
+            <div className="border-l border-white/[0.045] pl-2"><Badge variant={p.side === 'long' ? 'green' : 'red'}>{p.side}</Badge></div>
+            <span className="border-l border-white/[0.045] pl-2 text-right text-sm tabular-nums">{p.size.toFixed(precision(p.marketId).qty)}</span>
+            <span className="border-l border-white/[0.045] pl-2 text-right text-sm tabular-nums text-text-muted">${fmtPrice(p.entryPrice, decimalsFor(p.marketId))}</span>
+            <span className="border-l border-white/[0.045] pl-2 text-right text-sm tabular-nums">${fmtPrice(p.markPrice, decimalsFor(p.marketId))}</span>
+            <span className="border-l border-white/[0.045] pl-2 text-right text-sm tabular-nums text-text-muted">
               {p.liquidationPrice > 0 ? (
                 <>
                   ${fmtPrice(p.liquidationPrice, decimalsFor(p.marketId))}
@@ -280,10 +280,10 @@ export function PositionsTable({ positions, embedded = false }: { positions: Pos
                 </>
               ) : '—'}
             </span>
-            <span className={clsx('text-right text-sm tabular-nums font-medium', p.unrealizedPnl >= 0 ? 'text-green' : 'text-red')}>
+            <span className={clsx('border-l border-white/[0.045] pl-2 text-right text-sm tabular-nums font-medium', p.unrealizedPnl >= 0 ? 'text-green' : 'text-red')}>
               {p.unrealizedPnl >= 0 ? '+' : ''}${p.unrealizedPnl.toFixed(2)}
             </span>
-            <div className="flex justify-end gap-1.5 flex-wrap">
+            <div className="flex justify-end gap-1.5 flex-wrap border-l border-white/[0.045] pl-2">
               <SharePosition position={p} />
               {!recoveryOnly && <Button variant="ghost" size="sm" disabled={busy} onClick={() => openTpSl(p)}>TP/SL</Button>}
               {!recoveryOnly && p.marginMode === 'isolated' && <Button variant="ghost" size="sm" disabled={busy} aria-expanded={panel?.id === p.id && panel.kind === 'margin'} onClick={() => togglePanel(p, 'margin')}>Margin</Button>}

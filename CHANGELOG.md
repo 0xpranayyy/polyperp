@@ -306,3 +306,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## 2026-12-01 — Account and shared UI polish
 - Refined the Home v3 venue label and text-selection treatment; standardized page-title hierarchy; added a shared section-heading component; rebuilt Profile overview and its account links; improved Settings framing and account identity card; and refined account-menu spacing, balance cards, and control targets. Typecheck, ESLint, and `git diff --check` pass. Vercel Production build completed and deployment `dpl_GDf5C6wvNqnWYiMRyb5bLMhyF1Xk` reached READY. Homepage, health, and Markets returned HTTP 200. Browser-level visual review could not run because local browser access was unavailable.
+
+## 2026-12-01 — Consistent table and settings framing
+- Raised the shared border contrast slightly, added restrained column guides to shared data tables and the order book/Trades panel, aligned dividers across desktop position columns, and separated Settings switches into clear rows.
+- Verification: `git diff --check`, `npm run typecheck`, and `npm run lint` passed. No tests run. Browser screenshot review unavailable in this session.

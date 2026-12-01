@@ -108,8 +108,8 @@ export function OrderBookPanel({
           {live && <span className="text-nano text-green normal-case font-sans">live</span>}
           {stale && <span className="text-nano text-amber-400 normal-case font-sans">stale</span>}
         </span>
-        <span className="text-right">Size</span>
-        <span className="text-right">Total</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Size</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Total</span>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
         {askRows.map((level) => (
@@ -208,8 +208,8 @@ function BookRow({
       <span className={clsx('relative tabular-nums', side === 'bid' ? 'text-green' : 'text-red')}>
         {fmtPrice(price, priceDecimals)}
       </span>
-      <span className="relative text-right tabular-nums text-text-muted">{size.toFixed(quantityDecimals)}</span>
-      <span className="relative text-right tabular-nums text-text-dim">{total.toFixed(quantityDecimals)}</span>
+      <span className="relative border-l border-white/[0.045] pl-2 text-right tabular-nums text-text-muted">{size.toFixed(quantityDecimals)}</span>
+      <span className="relative border-l border-white/[0.045] pl-2 text-right tabular-nums text-text-dim">{total.toFixed(quantityDecimals)}</span>
     </Tag>
   );
 }
@@ -233,8 +233,8 @@ export function TradesPanel({
     <div className="flex flex-col h-full text-xs font-data min-h-0">
       <div className="grid grid-cols-3 px-3 py-2 text-text-dim border-b border-border shrink-0">
         <span>Price</span>
-        <span className="text-right">Size</span>
-        <span className="text-right">Time</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Size</span>
+        <span className="border-l border-white/[0.055] pl-2 text-right">Time</span>
       </div>
       <div className="flex-1 overflow-y-auto min-h-0">
         {trades.map((t, i) => {
@@ -246,8 +246,8 @@ export function TradesPanel({
               <span className={clsx('tabular-nums', buy ? 'text-green' : 'text-red')}>
                 {fmtPrice(t.price, priceDecimals)}
               </span>
-              <span className="text-right tabular-nums text-text-muted">{t.size.toFixed(quantityDecimals)}</span>
-              <span className="text-right tabular-nums text-text-dim">
+              <span className="border-l border-white/[0.045] pl-2 text-right tabular-nums text-text-muted">{t.size.toFixed(quantityDecimals)}</span>
+              <span className="border-l border-white/[0.045] pl-2 text-right tabular-nums text-text-dim">
                 {new Date(t.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>
             </div>
