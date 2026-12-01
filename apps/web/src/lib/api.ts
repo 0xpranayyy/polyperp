@@ -79,7 +79,7 @@ async function assertGeoOrderAllowed(reduceOnly: boolean): Promise<void> {
     if (localAccess === 'blocked' || (localAccess === 'close_only' && !reduceOnly)) {
       throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
     }
-    if (!isGeoOrderAllowed({ access: 'unknown',
+    if (!isGeoOrderAllowed({ access: localAccess as 'allowed' | 'close_only' | 'blocked' | 'unknown',
       polymarketBlocked: polymarket.blocked, country: polymarket.country, region: polymarket.region, reduceOnly })) {
       throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
     }
