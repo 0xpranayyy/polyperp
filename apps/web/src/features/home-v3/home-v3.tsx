@@ -38,6 +38,7 @@ import {
 import { useHomeFeed } from './use-home-feed';
 import s from './home-v3.module.css';
 import { PageBackground, HeroBackground } from './background';
+import { DEFAULT_TRADE_HREF } from '@/lib/config';
 
 const categories = [
   { label: 'Crypto', value: 'crypto' },
@@ -68,8 +69,8 @@ const tours = [
 function Actions() {
   return (
     <div className={s.actions}>
-      <Link className={s.primary} href="/invite">
-        Enter beta{' '}
+      <Link className={s.primary} href={DEFAULT_TRADE_HREF}>
+        Start trading{' '}
         <span>
           <ArrowRight size={20} />
         </span>
@@ -756,8 +757,8 @@ function HomeFooter() {
           <p>A focused terminal. Powered by Polymarket Perps.</p>
         </div>
         <div>
-          <Link href="/invite" className={s.secondary}>
-            Enter beta <ArrowUpRight size={16} />
+          <Link href={DEFAULT_TRADE_HREF} className={s.secondary}>
+            Start trading <ArrowUpRight size={16} />
           </Link>
           <Link href="/status" className={s.status}>
             <Radio size={13} /> View system status <ArrowUpRight size={12} />
@@ -864,7 +865,7 @@ export function HomeV3() {
         <div className={s.heroTop}>
           <span className={s.badge}>
             <i />
-            Private beta · Powered by Polymarket
+            Perpetuals trading · Powered by Polymarket
           </span>
           <div className={s.quote}>
             <span className={s.eyebrow}>BTC-USD · PERPETUAL</span>
@@ -1062,7 +1063,7 @@ export function HomeV3() {
             {
               icon: Wallet,
               title: 'Connect your wallet.',
-              text: 'Enter the beta, connect and review your trading session permissions.',
+              text: 'Connect and review your trading session permissions.',
               link: '/docs/quickstart',
               panel: 'Wallet → Session authorization',
             },
@@ -1103,8 +1104,8 @@ export function HomeV3() {
         <h2>
           Ready when <em>you are.</em>
         </h2>
-        <Link href="/invite" className={s.closingBlock}>
-          Enter beta{' '}
+        <Link href={DEFAULT_TRADE_HREF} className={s.closingBlock}>
+          Start trading{' '}
           <span>
             <ArrowUpRight />
           </span>

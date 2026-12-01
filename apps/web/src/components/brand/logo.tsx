@@ -47,23 +47,12 @@ export function BrandWordmark({ size = 'md', className }: BrandWordmarkProps) {
   );
 }
 
-function BetaTag() {
-  return (
-    <span
-      aria-label="Beta"
-      className="inline-flex shrink-0 items-center rounded border border-brand/25 bg-brand/10 px-1.5 py-0.5 text-[9px] font-bold leading-none tracking-[0.12em] text-brand"
-    >
-      BETA
-    </span>
-  );
-}
-
 /** Responsive nav lockup — icon only on mobile, icon + wordmark from sm up. */
 export function NavBrandMark({ className }: { className?: string }) {
   return (
     <Link
       href="/"
-      aria-label={`${BRAND.name} Beta home`}
+      aria-label={`${BRAND.name} home`}
       className={clsx(
         'inline-flex shrink-0 items-center gap-2.5 sm:gap-3 transition-opacity hover:opacity-90',
         className,
@@ -78,8 +67,7 @@ export function NavBrandMark({ className }: { className?: string }) {
         className="shrink-0 h-9 w-9 sm:h-10 sm:w-10 rounded-[22%]"
       />
       <span className="inline-flex items-center gap-2">
-        <BrandWordmark size="md" className="hidden sm:inline" />{' '}
-        <BetaTag />
+        <BrandWordmark size="md" className="hidden sm:inline" />
       </span>
     </Link>
   );
@@ -112,8 +100,7 @@ export function BrandMark({
         aria-hidden
         className={clsx('shrink-0', ICON_SIZES[size])}
       />
-      {showWordmark && <BrandWordmark size={size} />}{' '}
-      <BetaTag />
+      {showWordmark && <BrandWordmark size={size} />}
     </>
   );
 
@@ -126,7 +113,7 @@ export function BrandMark({
 
   if (href) {
     return (
-      <Link href={href} className={rootClass} aria-label={`${BRAND.name} Beta home`}>
+      <Link href={href} className={rootClass} aria-label={`${BRAND.name} home`}>
         {content}
       </Link>
     );

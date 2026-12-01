@@ -107,7 +107,7 @@ export function venueStats(markets: Market[]) {
 export const HOME_FAQ = [
   {
     q: 'How do I connect?',
-    a: 'Enter the beta and connect your wallet. A trading session lets the terminal submit orders to your Polymarket account after authorization. Review the session permissions before signing; you can revoke your session.',
+    a: 'Connect your wallet and review your trading session permissions. The session lets the terminal submit orders to your Polymarket account after authorization; you can revoke it at any time.',
   },
   {
     q: 'Does PerpsX hold my funds?',

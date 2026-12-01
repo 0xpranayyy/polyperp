@@ -265,3 +265,6 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-11-08 — Receipt collector recovery (unreleased)
 - Added paced startup retries for rejected/temporarily unavailable builder authentication instead of exhausting host restarts, with shutdown cleanup and account verification preserved.
 - Corrected stale green REST coverage and outdated zero-fee dashboard copy; added credential-renewal guidance for operators and viewers.
+
+## 2026-12-01
+- Removed remaining private-beta messaging from the Home v3 landing page and navigation. Landing CTAs now open the trading terminal, and the setup FAQ no longer describes beta access.
