@@ -65,7 +65,10 @@ export default async function MarketsPage() {
   return (
     <>
       {markets.length > 0 && <JsonLd data={itemList} />}
-      <MarketsOverview directory={markets.length > 0 ? <MarketDirectory markets={markets} /> : undefined} />
+      <MarketsOverview
+        initialMarkets={markets}
+        directory={markets.length > 0 ? <MarketDirectory markets={markets} /> : undefined}
+      />
     </>
   );
 }

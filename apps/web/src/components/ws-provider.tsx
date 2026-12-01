@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import type { Market } from '@polyperp/shared';
-import { getPublicClient } from '@/lib/polymarket/session';
 import { instrumentToMarket } from '@/lib/polymarket/adapters';
 import { useStore } from '@/lib/store';
 import { useFeedStatus } from '@/lib/feed-status';
@@ -47,6 +46,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
 
     const ingestTickers = async () => {
       if (isRateLimited()) return false;
+      const { getPublicClient } = await import('@/lib/polymarket/session');
       const client = getPublicClient();
       const [tickers, instruments] = await Promise.all([
         client.fetchPerpsTickers(),
@@ -101,6 +101,7 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
 
     const start = async () => {
       try {
+        const { getPublicClient } = await import('@/lib/polymarket/session');
         const client = getPublicClient();
         const handle = await client.subscribe([{ topic: 'perps.tickers' as const }]);
         if (ac.signal.aborted) return;
@@ -172,10 +173,19 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
-    void start();
+    let idleHandle: number | null = null;
+    let startTimer: ReturnType<typeof setTimeout> | null = null;
+    const begin = () => { idleHandle = null; void start(); };
+    if ('requestIdleCallback' in window) {
+      idleHandle = window.requestIdleCallback(begin, { timeout: 1200 });
+    } else {
+      startTimer = setTimeout(begin, 150);
+    }
 
     return () => {
       ac.abort();
+      if (idleHandle != null && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleHandle);
+      if (startTimer) clearTimeout(startTimer);
       if (pollTimer) clearTimeout(pollTimer);
       if (flushTimer) clearTimeout(flushTimer);
       pending.clear();

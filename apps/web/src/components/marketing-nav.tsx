@@ -57,7 +57,7 @@ function TickerChips({ className }: { className?: string }) {
         const hasChange = m.openPrice24h != null;
         const up = m.change24h >= 0;
         return (
-          <Link
+          <Link prefetch={false}
             key={m.id}
             href={`/trade/${m.id}`}
             className="group inline-flex items-center gap-1.5 h-8 px-2.5 rounded-full border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.06] hover:border-white/[0.12] transition-colors"
@@ -119,7 +119,7 @@ function LearnMenu({ pathname }: { pathname: string }) {
         <ul className="floating-nav-dropdown p-2 grid gap-0.5 animate-fade-in">
           {LEARN_LINKS.map(({ href, label, desc, icon: Icon }) => (
             <li key={href}>
-              <Link
+              <Link prefetch={false}
                 href={resolveHref(pathname, href)}
                 onClick={() => setOpen(false)}
                 className="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-white/[0.05] focus-ring transition-colors"
@@ -197,7 +197,7 @@ export function MarketingNav() {
               <NavBrandMark />
               <nav className="hidden lg:flex items-center gap-0.5" aria-label="Marketing">
                 {PRIMARY_LINKS.map(({ href, label }) => (
-                  <Link
+                  <Link prefetch={false}
                     key={href}
                     href={href}
                     aria-current={isActive(href) ? 'page' : undefined}
@@ -227,7 +227,7 @@ export function MarketingNav() {
                   <Command aria-hidden="true" size={10} />K
                 </kbd>
               </button>
-              <Link
+              <Link prefetch={false}
                 href={DEFAULT_TRADE_HREF}
                 className="inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-full bg-brand px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus-ring"
               >
@@ -256,7 +256,7 @@ export function MarketingNav() {
               <p className="px-3 pt-1 pb-1.5 text-micro uppercase tracking-[var(--tracking-eyebrow)] text-text-ghost">Trade</p>
               <div className="grid gap-0.5">
                 {PRIMARY_LINKS.map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={href} aria-current={isActive(href) ? 'page' : undefined}
+                  <Link prefetch={false} key={href} href={href} aria-current={isActive(href) ? 'page' : undefined}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors">
                     <Icon aria-hidden="true" size={16} className="text-text-dim" />{label}
                   </Link>
@@ -269,7 +269,7 @@ export function MarketingNav() {
               <p className="px-3 pt-3 pb-1.5 text-micro uppercase tracking-[var(--tracking-eyebrow)] text-text-ghost">Learn</p>
               <div className="grid grid-cols-2 gap-0.5">
                 {LEARN_LINKS.map(({ href, label, icon: Icon }) => (
-                  <Link key={href} href={resolveHref(pathname, href)} onClick={() => setMenuOpen(false)}
+                  <Link prefetch={false} key={href} href={resolveHref(pathname, href)} onClick={() => setMenuOpen(false)}
                     className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:text-white hover:bg-white/[0.04] transition-colors">
                     <Icon aria-hidden="true" size={15} className="text-text-dim" />{label}
                   </Link>

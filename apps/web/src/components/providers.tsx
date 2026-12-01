@@ -2,23 +2,25 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PrivyProvider } from '@privy-io/react-auth';
+import dynamic from 'next/dynamic';
 import { polygon } from 'viem/chains';
 import { EVM_CHAINS } from '@/lib/bridge/evm';
-import { AutoCancelGuard } from '@/components/auto-cancel-guard';
-import { WalletSetupPrompt } from '@/components/wallet-setup-prompt';
+import { usePrivy } from '@privy-io/react-auth';
 import { PriceAlertWatcher } from '@/components/price-alert-watcher';
-import { CloudSyncRunner } from '@/components/cloud-sync-runner';
 import { OpsBanner } from '@/components/ops-banner';
 import { AnalyticsMount } from '@/components/analytics';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
-import { PolymarketSessionSync } from '@/components/polymarket-session-sync';
-import { LiquidationWatcher } from '@/components/liquidation-watcher';
-import { AffiliateSync } from '@/components/affiliate-sync';
-import { RewardsSync } from '@/components/rewards-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { PageViewTracker } from '@/components/page-view-tracker';
 
 const rewardsOn = getFeatureFlags().rewards;
+const PolymarketSessionSync = dynamic(() => import('@/components/polymarket-session-sync').then((m) => m.PolymarketSessionSync), { ssr: false });
+const LiquidationWatcher = dynamic(() => import('@/components/liquidation-watcher').then((m) => m.LiquidationWatcher), { ssr: false });
+const AutoCancelGuard = dynamic(() => import('@/components/auto-cancel-guard').then((m) => m.AutoCancelGuard), { ssr: false });
+const WalletSetupPrompt = dynamic(() => import('@/components/wallet-setup-prompt').then((m) => m.WalletSetupPrompt), { ssr: false });
+const CloudSyncRunner = dynamic(() => import('@/components/cloud-sync-runner').then((m) => m.CloudSyncRunner), { ssr: false });
+const AffiliateSync = dynamic(() => import('@/components/affiliate-sync').then((m) => m.AffiliateSync), { ssr: false });
+const RewardsSync = dynamic(() => import('@/components/rewards-sync').then((m) => m.RewardsSync), { ssr: false });
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -56,19 +58,30 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
     >
       <QueryClientProvider client={queryClient}>
         <WalletAuthSync />
-        <PolymarketSessionSync />
-        <LiquidationWatcher />
-        <AutoCancelGuard />
-        <WalletSetupPrompt />
+        <AuthenticatedWalletServices />
         <PriceAlertWatcher />
-        <CloudSyncRunner />
-        <AffiliateSync />
         <OpsBanner />
         <AnalyticsMount />
         <PageViewTracker />
-        {rewardsOn && <RewardsSync />}
         {children}
       </QueryClientProvider>
     </PrivyProvider>
+  );
+}
+
+/** Account automation is split out of anonymous routes and loads after sign-in. */
+function AuthenticatedWalletServices() {
+  const { authenticated, ready } = usePrivy();
+  if (!ready || !authenticated) return null;
+  return (
+    <>
+      <PolymarketSessionSync />
+      <LiquidationWatcher />
+      <AutoCancelGuard />
+      <WalletSetupPrompt />
+      <CloudSyncRunner />
+      <AffiliateSync />
+      {rewardsOn && <RewardsSync />}
+    </>
   );
 }

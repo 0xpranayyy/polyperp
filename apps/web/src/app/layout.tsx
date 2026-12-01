@@ -7,7 +7,6 @@ import { MarketDepthProvider } from '@/components/market-depth-provider';
 import { ToastHost } from '@/components/toast-host';
 import { StagingBanner } from '@/components/staging-banner';
 import { StorageNotice } from '@/components/storage-notice';
-import { MarketsBootstrap } from '@/components/markets-bootstrap';
 import { APP_URL, BRAND } from '@/lib/brand';
 import { HOME_PAGE_DESCRIPTION, HOME_PAGE_TITLE } from '@/lib/seo';
 
@@ -85,7 +84,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <WebSocketProvider>
             <MarketDepthProvider>
             <StagingBanner />
-            <MarketsBootstrap />
             <SiteChrome />
             <MainShell>{children}</MainShell>
             <ToastHost />

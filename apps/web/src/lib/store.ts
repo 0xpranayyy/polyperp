@@ -3,7 +3,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { Market, Position, Wallet, OrderBook, Trade, Fill, Order, UserProfile } from '@polyperp/shared';
-import { api } from './api';
 import { trackFills } from './activity-client';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from './rate-limit';
 import { refreshWalletAccountDataInBackground } from './wallet-account-refresh';
@@ -109,12 +108,14 @@ export const useStore = create<AppState>()(
       setOrderPrefill: (prefill) => set({ orderPrefill: prefill }),
 
       signup: async (email, password, displayName) => {
+        const { api } = await import('./api');
         const { user, token } = await api.signup({ email, password, displayName });
         set({ token, user });
         await get().refreshWallet();
       },
 
       login: async (email, password) => {
+        const { api } = await import('./api');
         const { user, token } = await api.login({ email, password });
         set({ token, user });
         await get().refreshWallet();
@@ -162,6 +163,7 @@ export const useStore = create<AppState>()(
       refreshUser: async () => {
         const { token } = get();
         if (!token) return;
+        const { api } = await import('./api');
         const user = await api.getMe(token);
         set({ user });
       },
@@ -169,6 +171,7 @@ export const useStore = create<AppState>()(
       refreshMarkets: async () => {
         if (isRateLimited()) return;
         try {
+          const { api } = await import('./api');
           const markets = await api.getMarkets();
           set({ markets });
         } catch (err) {
@@ -181,6 +184,7 @@ export const useStore = create<AppState>()(
         const { token } = get();
         if (!token || isRateLimited()) return;
         try {
+          const { api } = await import('./api');
           const wallet = await api.getBalance(token);
           set({ wallet });
         } catch (err) {
@@ -193,6 +197,7 @@ export const useStore = create<AppState>()(
         const { token } = get();
         if (!token || isRateLimited()) return;
         try {
+          const { api } = await import('./api');
           if (get().markets.length === 0) {
             const markets = await api.getMarkets();
             set({ markets });
@@ -209,6 +214,7 @@ export const useStore = create<AppState>()(
         const { token } = get();
         if (!token || isRateLimited()) return;
         try {
+          const { api } = await import('./api');
           const fills = await api.getFills(token);
           set({ recentFills: fills });
           if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('perpsx:fills'));
@@ -236,6 +242,7 @@ export const useStore = create<AppState>()(
         const { selectedMarket } = get();
         if (selectedMarket?.id !== marketId || isRateLimited()) return;
         try {
+          const { api } = await import('./api');
           const [orderBook, trades] = await Promise.all([
             api.getOrderBook(marketId),
             api.getTrades(marketId),

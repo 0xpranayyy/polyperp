@@ -43,15 +43,16 @@ function Mover({ label, market, tone, loading }: { label: string; market: Market
   );
 }
 
-/** The live markets table; `directory` is server-rendered content shown below it. */
-export function MarketsOverview({ directory }: { directory?: ReactNode }) {
+/** The server snapshot paints the market list before the live feed hydrates. */
+export function MarketsOverview({ directory, initialMarkets = [] }: { directory?: ReactNode; initialMarkets?: Market[] }) {
   if (getFeatureFlags().marketsV3) return <MarketsV3 directory={directory} />;
-  return <MarketsOverviewLegacy directory={directory} />;
+  return <MarketsOverviewLegacy directory={directory} initialMarkets={initialMarkets} />;
 }
 
-function MarketsOverviewLegacy({ directory }: { directory?: ReactNode }) {
+function MarketsOverviewLegacy({ directory, initialMarkets }: { directory?: ReactNode; initialMarkets: Market[] }) {
   // Debounced so sorting a long table does not re-run on every tick.
-  const markets = useStableMarkets(1500);
+  const liveMarkets = useStableMarkets(1500);
+  const markets = liveMarkets.length > 0 ? liveMarkets : initialMarkets;
   const [loaded, setLoaded] = useState(markets.length > 0);
   useEffect(() => { if (markets.length > 0) setLoaded(true); }, [markets.length]);
 

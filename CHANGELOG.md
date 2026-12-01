@@ -273,3 +273,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-12-01 — Admin wallet recovery
 - Admin now gives Privy wallet enumeration eight seconds to become ready, then exposes the existing retry action instead of leaving the signer spinner running forever. Capped web test workers at two to keep database-backed suites stable; refreshed the lockfile's safe `cross-spawn` patch.
 - Verification: typecheck, lint, shared tests (96), web tests (611), backup tests (6), production build (51 pages), and read-only mainnet smoke (94 instruments; BTC book 10 bids/10 asks) passed. Build retains the existing optional Farcaster module warning.
+
+## 2026-12-01 — Faster public page startup
+- The Home v3 navigation no longer prefetches every linked trading, market and docs route as soon as it enters the viewport. Account-only sync, liquidation and order-safety services load after sign-in, the market feed waits for the browser's first idle window, and the duplicate root market snapshot request is removed.
+- Markets now renders the cached server snapshot immediately while the live feed catches up.
+- Verification: full CI passed (typecheck, lint, 96 shared tests, 611 web tests, 6 backup tests, production build and 94-instrument read-only smoke). Mobile Lighthouse on the local production build scored Home 83 vs the live baseline 65; TBT 650ms vs 2.3s, Speed Index 2.1s vs 6.5s. Markets scored 54, with the cached list visible sooner; its measured LCP remains dominated by the late browser-storage notice. Local and live lab runs use different origins, so those scores are directional rather than a controlled before/after benchmark.

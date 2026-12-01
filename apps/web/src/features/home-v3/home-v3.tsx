@@ -16,7 +16,6 @@ import {
   Wallet,
   Zap,
 } from 'lucide-react';
-import { api } from '@/lib/api';
 import {
   fmtFundingRate,
   fmtPct,
@@ -69,13 +68,13 @@ const tours = [
 function Actions() {
   return (
     <div className={s.actions}>
-      <Link className={s.primary} href={DEFAULT_TRADE_HREF}>
+      <Link prefetch={false} className={s.primary} href={DEFAULT_TRADE_HREF}>
         Start trading{' '}
         <span>
           <ArrowRight size={20} />
         </span>
       </Link>
-      <Link className={s.secondary} href="/markets">
+      <Link prefetch={false} className={s.secondary} href="/markets">
         Browse markets
       </Link>
     </div>
@@ -493,7 +492,7 @@ function Tour({ btc }: { btc?: Market }) {
                 </span>
                 <h3>{step.title}</h3>
                 <p>{step.text}</p>
-                <Link
+                <Link prefetch={false}
                   href={
                     index === 2
                       ? '/docs/keyboard-shortcuts'
@@ -574,8 +573,8 @@ function Sparkline({ id }: { id: string }) {
         if (started || !entries.some((e) => e.isIntersecting)) return;
         started = true;
         observer.disconnect();
-        api
-          .getCandles(id, '1h')
+        void import('@/lib/api')
+          .then(({ api }) => api.getCandles(id, '1h'))
           .then((candles) => {
             if (alive)
               setPoints(
@@ -643,7 +642,7 @@ function Markets({ markets }: { markets: Market[] }) {
           <br />
           <em>one screen.</em>
         </Heading>
-        <Link className={s.secondary} href="/markets">
+        <Link prefetch={false} className={s.secondary} href="/markets">
           {markets.length
             ? `View all ${markets.length} markets`
             : 'View all markets'}{' '}
@@ -673,7 +672,7 @@ function Markets({ markets }: { markets: Market[] }) {
           <span />
         </div>
         {filtered.map((m) => (
-          <Link key={m.id} href={`/trade/${m.id}`} className={s.marketRow}>
+        <Link prefetch={false} key={m.id} href={`/trade/${m.id}`} className={s.marketRow}>
             <div className={s.marketName}>
               <span className={s.coin}>{m.symbol.slice(0, 1)}</span>
               <div>
@@ -701,7 +700,7 @@ function Markets({ markets }: { markets: Market[] }) {
       </div>
       <p className={s.footnote}>
         Venue market data · leverage and availability vary.{' '}
-        <Link href="/legal/risk">
+        <Link prefetch={false} href="/legal/risk">
           Understand the risks <ArrowUpRight size={12} />
         </Link>
       </p>
@@ -751,16 +750,16 @@ function HomeFooter() {
     <footer className={s.footer}>
       <div className={s.footerIntro}>
         <div>
-          <Link href="/" className={s.footerBrand}>
+          <Link prefetch={false} href="/" className={s.footerBrand}>
             Perps<span>X</span>
           </Link>
           <p>A focused terminal. Powered by Polymarket Perps.</p>
         </div>
         <div>
-          <Link href={DEFAULT_TRADE_HREF} className={s.secondary}>
+          <Link prefetch={false} href={DEFAULT_TRADE_HREF} className={s.secondary}>
             Start trading <ArrowUpRight size={16} />
           </Link>
-          <Link href="/status" className={s.status}>
+          <Link prefetch={false} href="/status" className={s.status}>
             <Radio size={13} /> View system status <ArrowUpRight size={12} />
           </Link>
         </div>
@@ -806,7 +805,7 @@ function HomeFooter() {
           <div key={group.title}>
             <h3>{group.title}</h3>
             {group.links.map(([label, href]) => (
-              <Link key={href} href={href}>
+              <Link prefetch={false} key={href} href={href}>
                 {label}
               </Link>
             ))}
@@ -944,7 +943,7 @@ export function HomeV3() {
             <div>
               <span>TRADING FEES</span>
               <strong className={s.feeClaim}>Lowest trading fees</strong>
-              <Link href="/legal/fees">View fee schedule</Link>
+              <Link prefetch={false} href="/legal/fees">View fee schedule</Link>
             </div>
           )}
         </section>
@@ -1020,7 +1019,7 @@ export function HomeV3() {
             Your collateral lives in your Polymarket Perps account. PerpsX gives
             you the interface to trade it.
           </p>
-          <Link href="/docs">
+          <Link prefetch={false} href="/docs">
             Understand the architecture <ArrowUpRight size={16} />
           </Link>
         </div>
@@ -1091,7 +1090,7 @@ export function HomeV3() {
               <span className={s.eyebrow}>0{i + 1}</span>
               <h3>{step.title}</h3>
               <p>{step.text}</p>
-              <Link href={step.link}>
+              <Link prefetch={false} href={step.link}>
                 Read the guide <ArrowUpRight size={15} />
               </Link>
             </article>
@@ -1104,18 +1103,18 @@ export function HomeV3() {
         <h2>
           Ready when <em>you are.</em>
         </h2>
-        <Link href={DEFAULT_TRADE_HREF} className={s.closingBlock}>
+        <Link prefetch={false} href={DEFAULT_TRADE_HREF} className={s.closingBlock}>
           Start trading{' '}
           <span>
             <ArrowUpRight />
           </span>
         </Link>
-        <Link href="/markets" className={s.closingExplore}>
+        <Link prefetch={false} href="/markets" className={s.closingExplore}>
           or explore markets <ArrowRight size={17} />
         </Link>
         <small>
           Leverage amplifies losses. Review the{' '}
-          <Link href="/legal/risk">risk disclosure</Link> before trading.
+          <Link prefetch={false} href="/legal/risk">risk disclosure</Link> before trading.
         </small>
       </section>
       <HomeFooter />
