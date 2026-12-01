@@ -275,3 +275,8 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Capped Vitest web workers at two to prevent PGlite integration-test contention. Applied the compatible `cross-spawn` security fix (7.0.6 → 7.1.2), clearing the critical development advisory.
 - Verification on `codex/public-launch-rewards-20261130`: full `npm run ci` passed with 96 shared, 614 web, and 6 backup tests; production build generated all 51 pages; read-only Polymarket smoke passed (94 instruments and 10 bids/10 asks). Build retains the existing optional `@farcaster/mini-app-solana` warning.
 - Production was not deployed or changed. Twelve high production advisories remain in the Privy/WalletConnect/Reown dependency tree; npm's available automatic fix is a breaking Privy downgrade. Live `/api/status` remains `partial_outage` with the database health check down and no status history. Public-mode change and signed-in wallet flows remain pending operator authentication.
+
+## 2026-12-01 — Prevented endless Admin wallet loading
+- The Admin wallet gate now times out if Privy never reports its wallet list ready. It shows the existing retry action after eight seconds instead of leaving the dashboard disabled indefinitely.
+- Full `npm run ci` passed after this change: 96 shared, 614 web, and 6 backup tests; 51-page build; 94-instrument mainnet smoke with a 10-by-10 BTC book. Existing optional Farcaster module warning remains.
+- This fix is pushed as a release candidate, not deployed. Production database write/migration health is still marked down, and operator health details remain behind the team-wallet session.
