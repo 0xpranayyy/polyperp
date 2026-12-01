@@ -8,7 +8,7 @@ export function PageHeader({ eyebrow, title, description, actions }: {
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
+    <header className="mb-6 flex flex-col gap-4 border-b border-border pb-5 sm:mb-7 sm:flex-row sm:items-end sm:justify-between sm:gap-8 sm:pb-6">
       <div className="min-w-0">
         {eyebrow && (
           <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-text-dim">{eyebrow}</p>

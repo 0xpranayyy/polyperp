@@ -63,8 +63,8 @@ describe('builder fee approval', () => {
   });
 
   it('asks for approval only when the lookup confirms it is missing', () => {
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, false)).toBe('approval-required');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null }, false)).toBe('approval-status-unavailable');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, false)).toBe('approval-required');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, false)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
