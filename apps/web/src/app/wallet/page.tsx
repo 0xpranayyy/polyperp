@@ -282,7 +282,7 @@ export default function WalletPage() {
           description={<>Move pUSD collateral in and out of Polymarket Perps. Minimum {MIN_DEPOSIT_PUSD} pUSD per deposit.</>}
           actions={!recoveryOnly && gasless ? <Badge variant="default">Gasless</Badge> : undefined}
         />
-        {recoveryOnly && <div role="status" className="mb-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-sm text-amber-100">Beta access is not active. Deposits are disabled; you can withdraw available funds.</div>}
+        {recoveryOnly && <div role="status" className="mb-4 rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-4 py-3 text-sm text-amber-100">Trading access is unavailable for this account. Deposits are disabled; you can withdraw available funds.</div>}
 
         {polymarketWallet && (
           <p className="mb-3 text-xs text-text-dim">

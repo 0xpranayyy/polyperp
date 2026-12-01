@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { ArrowRight, Check, Copy, Share2, Ticket } from 'lucide-react';
+import { Check, Copy, Share2 } from 'lucide-react';
 import { REWARDS_CONFIG, TIERS } from '@polyperp/shared';
 import { Card, EmptyState, Skeleton, Tabs } from '@/components/ui';
 import { rewardsApi, rewardsReferralUrl, shortAddress, useRewardsStore, type LeaderboardRow, type RewardsProfile } from '@/lib/rewards-client';
@@ -29,7 +29,7 @@ export function RewardsReferralCard({ profile }: { profile: RewardsProfile }) {
     }
     try {
       await navigator.share({ title: 'PerpsX Rewards', text: 'Join PerpsX Rewards with my referral link.', url });
-      setNotice('Rewards referral link shared. Beta access still requires a separate invite code.');
+      setNotice('Rewards referral link shared.');
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError')) setNotice('Could not share the link. You can copy it instead.');
     }
@@ -194,25 +194,6 @@ export function QuestsCard({ profile }: { profile: RewardsProfile }) {
         })}
       </ul>
     </Card>
-  );
-}
-
-export function BetaInvitesCard() {
-  return (
-    <Link href="/profile#beta-invites" className="surface-card surface-card--interactive group flex h-full items-center justify-between gap-4 rounded-[var(--radius-panel)] border border-border p-5 focus-ring">
-      <span className="flex min-w-0 items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-lime-300/20 bg-lime-300/[0.06] text-lime-200">
-          <Ticket aria-hidden="true" size={18} />
-        </span>
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold text-white">Beta invites</span>
-          <span className="mt-1 block text-xs leading-relaxed text-text-muted">Manage your remaining access invites in Profile.</span>
-        </span>
-      </span>
-      <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-lime-200 transition-colors group-hover:text-white">
-        View codes <ArrowRight aria-hidden="true" size={14} />
-      </span>
-    </Link>
   );
 }
 

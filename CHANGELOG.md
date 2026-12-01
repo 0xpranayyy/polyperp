@@ -7,6 +7,9 @@
 ## 2026-12-01 — Location check accuracy
 - Polymarket’s live geoblock result now decides order eligibility when it is available, avoiding false positives from mismatched edge geolocation. Provider outages still block new exposure, and published close-only behavior remains enforced. Refreshed the mirrored policy and made the location notice clearer. Root typecheck and ESLint pass; `git diff --check` passes. The local Next.js build lacked `NEXT_PUBLIC_PRIVY_APP_ID`, while Vercel Production completed successfully as `dpl_9WKumRjDTkCXqADpKN3fjPUxjGEm`. The official domain, `/api/health`, `/api/geo/status`, and `/markets` returned 200. No tests were run.
 
+## 2026-12-01 — Remove stale beta labels from Rewards and Wallet
+- Removed the Rewards beta-invite card and outdated beta wording from referral sharing and recovery-only wallet messaging. Kept the server-side access gate intact: opening public access still depends on the audited launch-mode setting in the production database. Verification pending.
+
 
 ## 2026-12-01 — Recover new orders after builder status blips
 - Builder status fetch failures no longer persist in the browser cache. Before sending new exposure, PerpsX retries attribution status and reopens the existing session with its builder tag if needed; it keeps new orders blocked until the tagged session is confirmed. Close/reduce-only orders remain available.
