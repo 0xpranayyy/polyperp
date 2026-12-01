@@ -314,3 +314,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-12-01 — Market, history and rewards polish
 - Added consistent vertical alignment guides to market and fill-history columns, completed mobile divider framing for portfolio and rewards metric grids, and restored a visible page heading on the joined Rewards screen.
 - Verification: root typecheck, ESLint, and `git diff --check` passed. No tests run.
+
+## 2026-12-01 — Remove false page-level geoblocks
+- Removed Vercel edge country redirects that could block eligible users from entire app pages or funding/recovery routes when edge geolocation disagreed with the location Polymarket sees. Order submission still requires Polymarket's live geoblock check.
+- Verification: root typecheck, ESLint, and `git diff --check` passed. No tests run.

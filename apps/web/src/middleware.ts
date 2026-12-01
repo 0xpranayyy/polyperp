@@ -1,30 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { geoAccess, isFundingPath, isRestrictedPath } from '@/lib/geo';
 
 /**
- * Enforce Polymarket Perps geographic policy. Close-only users retain access
- * to the trade interface to reduce exposure; the order client checks the live
- * Polymarket geoblock endpoint before any new order is submitted.
+ * Preserve the original URL for the app's access/session gate. Geographic
+ * eligibility is checked at order submission against Polymarket's live
+ * geoblock response in the user's browser. Vercel's edge country header can
+ * differ from the user's venue-visible IP location, so it must not redirect
+ * whole app pages or prevent account recovery before that check runs.
  */
 export function middleware(req: NextRequest) {
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set('x-perpsx-original-path', `${req.nextUrl.pathname}${req.nextUrl.search}`);
-  const country = req.headers.get('x-vercel-ip-country')
-    ?? (process.env.NODE_ENV !== 'production' || !process.env.VERCEL ? process.env.GEO_DEV_COUNTRY : null);
-  const region = req.headers.get('x-vercel-ip-country-region');
-  const access = geoAccess(country, region);
-  const path = req.nextUrl.pathname;
-  const denied = (access === 'blocked' && isRestrictedPath(path))
-    || (access === 'close_only' && isFundingPath(path))
-    || (access === 'unknown' && process.env.NODE_ENV === 'production' && isFundingPath(path));
-  if (!denied) return NextResponse.next({ request: { headers: requestHeaders } });
-  if (path.startsWith('/api/')) {
-    return NextResponse.json({ error: 'unavailable_in_region' }, { status: 451 });
-  }
-  const url = req.nextUrl.clone();
-  url.pathname = '/restricted';
-  url.search = '';
-  return NextResponse.rewrite(url, { status: 451 });
+  return NextResponse.next({ request: { headers: requestHeaders } });
 }
 
 export const config = {
