@@ -14,5 +14,7 @@ export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
     environment: 'node',
+    // PGlite integration suites time out when Vitest fans out across every CPU.
+    maxWorkers: 2,
   },
 });

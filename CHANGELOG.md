@@ -269,3 +269,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-12-01
 - Removed remaining private-beta messaging from the Home v3 landing page and navigation. Landing CTAs now open the trading terminal, and the setup FAQ no longer describes beta access.
 - Updated homepage and access-page metadata to remove stale private-beta language from search and social previews.
+
+## 2026-12-01 — Admin wallet recovery
+- Admin now gives Privy wallet enumeration eight seconds to become ready, then exposes the existing retry action instead of leaving the signer spinner running forever. Capped web test workers at two to keep database-backed suites stable; refreshed the lockfile's safe `cross-spawn` patch.
+- Verification: typecheck, lint, shared tests (96), web tests (611), backup tests (6), production build (51 pages), and read-only mainnet smoke (94 instruments; BTC book 10 bids/10 asks) passed. Build retains the existing optional Farcaster module warning.

@@ -49,11 +49,27 @@ export function usePolymarketWalletClient() {
     let cancelled = false;
     setFailed(false);
 
-    if (!authenticated || !address || !walletsReady) {
+    if (!authenticated || !address) {
       setWalletClient(null);
       setWalletClientAddress(null);
-      setBuilding(authenticated && !!address && !walletsReady);
+      setBuilding(false);
       return;
+    }
+
+    if (!walletsReady) {
+      setWalletClient(null);
+      setWalletClientAddress(null);
+      setBuilding(true);
+      const timer = setTimeout(() => {
+        if (!cancelled) {
+          setBuilding(false);
+          setFailed(true);
+        }
+      }, WALLET_CLIENT_TIMEOUT_MS);
+      return () => {
+        cancelled = true;
+        clearTimeout(timer);
+      };
     }
 
     // Never expose a client created for a previous account while a mobile
