@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Resolve KOL table through database search path
+- Tightened the legacy schema repair to inspect the exact `kol_attributions` and `kol_links` relations resolved by Postgres, covering installations where `current_schema()` is not the schema containing those tables.
+
 ## 2026-12-01 — Repair legacy KOL schema before Rewards migrations
 - Added a safe startup compatibility step that adds the missing `kol_attributions.campaign_id` field and backfills it from existing KOL links before pending migrations run. This unblocks beta session/auth and team activity queries on older databases.
 

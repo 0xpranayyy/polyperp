@@ -743,8 +743,8 @@ export interface MigrationResult {
  */
 async function repairLegacyKolAttributions(tx: Db): Promise<void> {
   const columns = await tx.query<{ column_name: string }>(
-    `select column_name from information_schema.columns
-      where table_schema = current_schema() and table_name = 'kol_attributions'`,
+    `select attname as column_name from pg_attribute
+      where attrelid = to_regclass('kol_attributions') and attnum > 0 and not attisdropped`,
   );
   const names = new Set(columns.map((column) => column.column_name));
   if (names.size === 0 || names.has('campaign_id')) return;
@@ -753,8 +753,8 @@ async function repairLegacyKolAttributions(tx: Db): Promise<void> {
   if (!names.has('link_id')) return;
 
   const linkColumns = await tx.query<{ column_name: string }>(
-    `select column_name from information_schema.columns
-      where table_schema = current_schema() and table_name = 'kol_links'`,
+    `select attname as column_name from pg_attribute
+      where attrelid = to_regclass('kol_links') and attnum > 0 and not attisdropped`,
   );
   if (!linkColumns.some((column) => column.column_name === 'campaign_id')) return;
 
