@@ -5,7 +5,7 @@
 # Changelog
 
 ## 2026-12-01 — Location check accuracy
-- Polymarket’s live geoblock result now decides order eligibility when it is available, avoiding false positives from mismatched edge geolocation. Provider outages still block new exposure, and published close-only behavior remains enforced. Refreshed the mirrored policy and made the location notice clearer. Root typecheck, ESLint, and `git diff --check` pass. Local Next.js prerender cannot complete without `NEXT_PUBLIC_PRIVY_APP_ID`; the guarded Vercel Production build/deploy is pending. No tests were run.
+- Polymarket’s live geoblock result now decides order eligibility when it is available, avoiding false positives from mismatched edge geolocation. Provider outages still block new exposure, and published close-only behavior remains enforced. Refreshed the mirrored policy and made the location notice clearer. Root typecheck and ESLint pass; `git diff --check` passes. The local Next.js build lacked `NEXT_PUBLIC_PRIVY_APP_ID`, while Vercel Production completed successfully as `dpl_9WKumRjDTkCXqADpKN3fjPUxjGEm`. The official domain, `/api/health`, `/api/geo/status`, and `/markets` returned 200. No tests were run.
 
 
 ## 2026-12-01 — Recover new orders after builder status blips
