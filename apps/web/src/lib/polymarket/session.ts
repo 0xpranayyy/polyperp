@@ -15,7 +15,7 @@ import { clearAccountCredentials, clearSessionCredentials, clearStoredCredential
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
-import { openTaggedSession, refreshBuilderApproval, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
@@ -209,6 +209,42 @@ export function requireSession(): PerpsSession {
     throw new Error('Perps session expired — renew session to continue trading');
   }
   return activeSession;
+}
+
+/** Recover sessions that were restored without a builder tag during a transient status outage. */
+export async function ensureBuilderAttributedSession(): Promise<PerpsSession> {
+  const current = requireSession();
+  const state = useBuilderFee.getState();
+  if (state.selfBuilderAccount) return current;
+
+  let settings = state.settings;
+  if (!settings || state.sessionTaggedBuilder?.toLowerCase() !== settings.builderAddress.toLowerCase()) {
+    settings = await refreshBuilderFeeSettings();
+  }
+  if (!settings) return current;
+  if (useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) {
+    if (useBuilderFee.getState().approved == null) await refreshBuilderApproval(current);
+    return current;
+  }
+
+  const client = secureClient;
+  if (!client) throw new Error('Secure Perps session client unavailable');
+  const next = await openTaggedSession(
+    (request) => client.openPerpsSession(request),
+    { credentials: current.credentials },
+    String(client.account.wallet),
+  );
+  if (useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() !== settings.builderAddress.toLowerCase()) {
+    throw new Error('PerpsX builder attribution is still unavailable');
+  }
+  if (next !== current) {
+    activeSession = next;
+    startSessionListener(next);
+    await current.close().catch(() => {});
+    notifySessionMeta();
+  }
+  await refreshBuilderApproval(next);
+  return next;
 }
 
 export function onSessionEvent(handler: (event: PerpsSessionEvent) => void) {
@@ -953,7 +989,7 @@ export async function closePolymarketSession() {
   activeSession = null;
   secureClient = null;
   lastWalletClient = null;
-  useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false, selfBuilderAccount: false });
+  useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false, selfBuilderAccount: false, sessionTaggedBuilder: null });
   notifySessionMeta();
 }
 

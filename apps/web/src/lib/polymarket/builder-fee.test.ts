@@ -55,7 +55,7 @@ describe('builder fee approval', () => {
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, false)).toBe(true);
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, true)).toBe(false); // closing never waits
     expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
-    expect(builderFeeBlocksOrder({ settings: req, approved: true }, false)).toBe(false);
+    expect(builderFeeBlocksOrder({ settings: req, approved: true, sessionTaggedBuilder: B }, false)).toBe(false);
     expect(builderFeeBlocksOrder({ settings: fee, approved: false }, false)).toBe(false); // optional mode
     expect(builderFeeBlocksOrder({ settings: null, required: true, approved: null }, false)).toBe(true); // status unavailable fails closed
     expect(builderFeeBlocksOrder({ settings: null, required: true, approved: false }, true)).toBe(false); // closes stay available
@@ -65,8 +65,10 @@ describe('builder fee approval', () => {
   it('asks for approval only when the lookup confirms it is missing', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, false)).toBe('approval-required');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null }, false)).toBe('approval-status-unavailable');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true }, false)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
+    expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('allow');
   });
 
   it('trusts only well-formed settings from the server', () => {
@@ -78,7 +80,7 @@ describe('builder fee approval', () => {
 });
 
 describe('openTaggedSession', () => {
-  beforeEach(() => { status.perpsFee = null; useBuilderFee.setState({ settings: null, selfBuilderAccount: false, approved: null, promptOpen: false, dismissed: false }); });
+  beforeEach(() => { status.perpsFee = null; useBuilderFee.setState({ settings: null, selfBuilderAccount: false, sessionTaggedBuilder: null, approved: null, promptOpen: false, dismissed: false }); });
 
   it('does not tag while the fee is off', async () => {
     const open = vi.fn(async (_: object) => fakeSession);

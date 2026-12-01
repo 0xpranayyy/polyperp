@@ -24,16 +24,18 @@ export interface BuilderStatus {
 }
 
 let cached: BuilderStatus | null = null;
+let cachedAt = 0;
 let inflight: Promise<BuilderStatus> | null = null;
+const CACHE_TTL_MS = 30_000;
 
 // Fail closed for new exposure if status cannot be loaded. PerpsX attribution
 // is mandatory; an unavailable status endpoint must never silently untag orders.
 const DISABLED: BuilderStatus = { builderCredentialsConfigured: false, builderCode: null, perpsFee: null, perpsFeeRequired: true };
 
 /** Whether the server holds builder credentials; this is not trade-credit status. */
-export async function fetchBuilderStatus(): Promise<BuilderStatus> {
+export async function fetchBuilderStatus(opts: { force?: boolean } = {}): Promise<BuilderStatus> {
   if (FORCE_DISABLED) return DISABLED;
-  if (cached) return cached;
+  if (!opts.force && cached && Date.now() - cachedAt < CACHE_TTL_MS) return cached;
   if (inflight) return inflight;
 
   inflight = (async () => {
@@ -45,23 +47,27 @@ export async function fetchBuilderStatus(): Promise<BuilderStatus> {
         cache: 'no-store',
         signal: AbortSignal.timeout(5_000),
       });
-      if (!res.ok) return DISABLED;
+      if (!res.ok) { cached = null; return DISABLED; }
       const data = (await res.json()) as Partial<BuilderStatus>;
-      return {
+      const status = {
         builderCredentialsConfigured: data.builderCredentialsConfigured === true,
         builderCode: data.builderCode ?? null,
         perpsFee: parsePerpsFee(data.perpsFee),
         perpsFeeRequired: data.perpsFeeRequired !== false,
       };
+      cached = status;
+      cachedAt = Date.now();
+      return status;
     } catch {
+      // A transient network failure must not poison the browser session for its lifetime.
+      cached = null;
       return DISABLED;
     } finally {
       inflight = null;
     }
   })();
 
-  cached = await inflight;
-  return cached;
+  return inflight;
 }
 
 /** Trust only well-formed settings; anything else leaves the fee off. */

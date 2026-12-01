@@ -4,7 +4,7 @@ import type { Market, Order, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, C
 import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
 import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
-import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
+import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount, ensureBuilderAttributedSession } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
 import { builderFeeOrderGate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
@@ -166,6 +166,16 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   }
   if (isRateLimited()) {
     throw new TradingError('The exchange is rate limiting requests', 'RATE_LIMIT');
+  }
+}
+
+async function prepareOrderSession(reduceOnly?: boolean) {
+  const session = requireSession();
+  if (reduceOnly) return session;
+  try {
+    return await ensureBuilderAttributedSession();
+  } catch {
+    throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
   }
 }
 
@@ -637,7 +647,7 @@ export const api = {
     marketId: string; side: 'buy' | 'sell'; legs: { price: number; size: number }[];
     leverage: number; marginMode: 'isolated' | 'cross'; postOnly: boolean; reduceOnly: boolean;
   }) => {
-    const session = requireSession();
+    const session = await prepareOrderSession(input.reduceOnly);
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     await assertGeoOrderAllowed(input.reduceOnly);
     if (marketsCache.length === 0) await loadMarkets(true);
@@ -671,11 +681,12 @@ export const api = {
   },
 
   placeOrder: async (_token: string, order: PlaceOrderRequest) => {
-    const session = requireSession();
+    let session = requireSession();
     let clientOrderId: string | null = null;
     let fingerprint: string | null = null;
     let orderCommandSent = false;
     try {
+      session = await prepareOrderSession(order.reduceOnly);
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
       if (marketsCache.length === 0) await loadMarkets(true);

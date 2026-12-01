@@ -55,15 +55,22 @@ export function formatFeeRate(rate: string | number): string {
 /** Whether an order must wait for confirmed fee approval. */
 export type BuilderFeeOrderGate = 'allow' | 'attribution-unavailable' | 'approval-required' | 'approval-status-unavailable';
 
-export function builderFeeOrderGate(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): BuilderFeeOrderGate {
+export function builderFeeOrderGate(state: {
+  settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null;
+  selfBuilderAccount?: boolean; sessionTaggedBuilder?: string | null;
+}, reduceOnly: boolean): BuilderFeeOrderGate {
   const required = state.required ?? state.settings?.required ?? true;
-  if (reduceOnly || !required) return 'allow';
+  if (reduceOnly || !required || state.selfBuilderAccount) return 'allow';
   if (!state.settings) return 'attribution-unavailable';
+  if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) return 'attribution-unavailable';
   if (state.approved === true) return 'allow';
   return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
 }
 
-export function builderFeeBlocksOrder(state: { settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null }, reduceOnly: boolean): boolean {
+export function builderFeeBlocksOrder(state: {
+  settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null;
+  selfBuilderAccount?: boolean; sessionTaggedBuilder?: string | null;
+}, reduceOnly: boolean): boolean {
   return builderFeeOrderGate(state, reduceOnly) !== 'allow';
 }
 
@@ -80,6 +87,8 @@ interface BuilderFeeStore {
   required: boolean;
   /** This session is trading as the builder account; self-attribution is not supported. */
   selfBuilderAccount: boolean;
+  /** Builder address attached to the currently open Perps session; null until confirmed. */
+  sessionTaggedBuilder: string | null;
   /** Current configured fee is covered by the saved consent cap. null = not checked or failed. */
   approved: boolean | null;
   /** Maximum fee rate the trader approved; 0 = none or revoked. null = unknown. */
@@ -96,6 +105,7 @@ export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
   settings: null,
   required: true,
   selfBuilderAccount: false,
+  sessionTaggedBuilder: null,
   approved: null,
   approvedRate: null,
   promptOpen: false,
@@ -109,12 +119,17 @@ export const useBuilderFee = create<BuilderFeeStore>((set, get) => ({
   },
 }));
 
-async function loadSettings(): Promise<PerpsBuilderFeeSettings | null> {
-  const status = await fetchBuilderStatus().catch(() => null);
+async function loadSettings(force = false): Promise<PerpsBuilderFeeSettings | null> {
+  const status = await fetchBuilderStatus({ force }).catch(() => null);
   const settings = status?.perpsFee ?? null;
   const required = status?.perpsFeeRequired ?? true;
   useBuilderFee.setState((s) => ({ settings, required, dismissed: s.dismissed || (!!settings && wasDismissed(settings)) }));
   return settings;
+}
+
+/** Force a fresh status read when recovering a session that started during a transient status outage. */
+export function refreshBuilderFeeSettings(): Promise<PerpsBuilderFeeSettings | null> {
+  return loadSettings(true);
 }
 
 /**
@@ -130,7 +145,7 @@ export async function openTaggedSession<R extends object>(
 ): Promise<PerpsSession> {
   const settings = await loadSettings();
   if (!settings) {
-    useBuilderFee.setState({ selfBuilderAccount: false });
+    useBuilderFee.setState({ selfBuilderAccount: false, sessionTaggedBuilder: null });
     return open(request);
   }
   if (traderAddress?.toLowerCase() === settings.builderAddress.toLowerCase()) {
@@ -140,6 +155,7 @@ export async function openTaggedSession<R extends object>(
     useBuilderFee.setState({
       settings: null,
       selfBuilderAccount: true,
+      sessionTaggedBuilder: null,
       approved: null,
       approvedRate: null,
       promptOpen: false,
@@ -147,14 +163,18 @@ export async function openTaggedSession<R extends object>(
     });
     return open(request);
   }
-  useBuilderFee.setState({ selfBuilderAccount: false });
+  useBuilderFee.setState({ selfBuilderAccount: false, sessionTaggedBuilder: null });
   try {
-    return await open({ ...request, builderAttribution: settings.builderAddress });
+    const session = await open({ ...request, builderAttribution: settings.builderAddress });
+    useBuilderFee.setState({ sessionTaggedBuilder: settings.builderAddress.toLowerCase() });
+    return session;
   } catch (err) {
     const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
     if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
     if (settings.required) throw err;
-    return open(request);
+    const session = await open(request);
+    useBuilderFee.setState({ sessionTaggedBuilder: null });
+    return session;
   }
 }
 

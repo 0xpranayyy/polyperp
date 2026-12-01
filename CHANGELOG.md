@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Recover new orders after builder status blips
+- Builder status fetch failures no longer persist in the browser cache. Before sending new exposure, PerpsX retries attribution status and reopens the existing session with its builder tag if needed; it keeps new orders blocked until the tagged session is confirmed. Close/reduce-only orders remain available.
+
 ## 2026-12-01 — Complete legacy Rewards receipt migration
 - Safely backfill receipt IDs on existing Rewards fills during migration, briefly removing and restoring the append-only row trigger within the same locked transaction so historical business data remains protected outside the migration.
 
