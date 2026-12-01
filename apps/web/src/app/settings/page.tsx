@@ -10,8 +10,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAutoCancelState } from '@/components/auto-cancel-guard';
 import { api } from '@/lib/api';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from '@/lib/settings-store';
-import { Button } from '@/components/ui';
-import { Card, Tabs } from '@/components/ui';
+import { Button, Card, PageHeader, SectionHeading, Tabs } from '@/components/ui';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { AddressAvatar } from '@/components/account-menu';
 import type { UserSettings } from '@polyperp/shared';
@@ -75,8 +74,8 @@ function LeaveRewards() {
 
 function SettingSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="py-5 first:pt-0 last:pb-0 border-b border-border last:border-0">
-      <h2 className="text-sm font-semibold text-white mb-3">{title}</h2>
+    <section className="border-b border-border py-6 first:pt-0 last:border-0 last:pb-0">
+      <SectionHeading title={title} />
       {children}
     </section>
   );
@@ -220,10 +219,11 @@ export default function SettingsPage() {
   ];
 
   return (
-    <div className="max-w-[640px] mx-auto px-4 py-6 sm:pt-5 sm:pt-8 pb-0 md:pb-8">
-      <div className="flex items-center justify-between gap-4 mb-6">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+    <div className="mx-auto max-w-[960px] px-4 pb-8 pt-6 sm:px-6 sm:pt-9">
+      <PageHeader
+        title="Settings"
+        description="Trading defaults, alerts, display, privacy and wallet preferences."
+        actions={<div className="flex items-center gap-2">
           <span
             aria-live="polite"
             className={clsx(
@@ -233,11 +233,11 @@ export default function SettingsPage() {
           >
             <Check aria-hidden="true" size={11} />{savedFlash ? 'Saved' : ''}
           </span>
-        </div>
-        <Button variant="ghost" size="sm" onClick={resetDefaults} className="gap-1.5">
-          <RotateCcw aria-hidden="true" size={13} />Reset
-        </Button>
-      </div>
+          <Button variant="secondary" size="sm" onClick={resetDefaults} className="gap-1.5">
+            <RotateCcw aria-hidden="true" size={13} />Reset
+          </Button>
+        </div>}
+      />
 
       {!token ? (
         <Card className="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -252,23 +252,23 @@ export default function SettingsPage() {
       ) : user && (
         <Link
           href="/profile"
-          className="group mb-4 flex items-center gap-3.5 p-4 rounded-[var(--radius-panel)] border border-border bg-surface hover:border-border-hover hover:bg-surface-2/60 transition-colors focus-ring"
+          className="group mb-5 flex items-center gap-4 rounded-[var(--radius-panel)] border border-border bg-surface p-4 transition-colors hover:border-border-hover hover:bg-surface-2/60 focus-ring sm:p-5"
         >
-          <AddressAvatar address={user.walletAddress} size={40} />
+          <span className="shrink-0 rounded-full ring-1 ring-white/10 ring-offset-2 ring-offset-surface"><AddressAvatar address={user.walletAddress} size={44} /></span>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 text-sm font-medium">
               <span className="truncate">{user.displayName}</span>
-              <span className="shrink-0 rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-micro font-medium capitalize text-text-muted">{walletRole}</span>
+              <span className="shrink-0 rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-xs font-medium capitalize text-text-muted">{walletRole}</span>
             </p>
-            <p className="mt-0.5 text-xs text-text-dim font-mono truncate">{user.walletAddress}</p>
+            <p className="mt-1 font-mono text-xs text-text-dim">{user.walletAddress.slice(0, 10)}…{user.walletAddress.slice(-6)}</p>
+            <p className="mt-1 text-xs text-text-dim">Edit your account profile</p>
           </div>
-          <span className="hidden sm:inline text-xs text-text-dim group-hover:text-white transition-colors">Profile</span>
-          <ChevronRight aria-hidden="true" size={16} className="text-text-dim shrink-0 transition-transform group-hover:translate-x-0.5" />
+          <span className="hidden items-center gap-1.5 text-xs text-text-muted transition-colors group-hover:text-white sm:inline-flex">Profile <ChevronRight aria-hidden="true" size={14} className="transition-transform group-hover:translate-x-0.5" /></span>
+          <ChevronRight aria-hidden="true" size={17} className="shrink-0 text-text-dim sm:hidden" />
         </Link>
       )}
 
       <Card padding={false} className="overflow-hidden">
-        {/* Segments sit 8px inside the 20px panel with a 12px radius, so the corners stay concentric. */}
         <div className="border-b border-border p-2">
           <div role="tablist" aria-label="Settings sections" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
             {tabs.map((t) => (
@@ -291,7 +291,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="px-5 py-5 sm:px-6">
+        <div className="px-5 py-6 sm:px-7 sm:py-7">
           {tab === 'trading' && (
             <>
               <SettingSection title="Defaults">

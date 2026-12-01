@@ -13,7 +13,7 @@ import { useRewardsStore } from '@/lib/rewards-client';
 import { ConnectPrompt } from '@/components/connect-prompt';
 import { AddressAvatar } from '@/components/account-menu';
 import { TierBadge, TIER_COLORS, fmtPts } from '@/components/rewards/rewards-sections';
-import { Button, Card, Input, PageHeader, Skeleton, Spinner, Stat } from '@/components/ui';
+import { Button, Card, Input, PageHeader, SectionHeading, Skeleton, Spinner, Stat } from '@/components/ui';
 
 const NAME_MAX = 32;
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -136,7 +136,7 @@ export default function ProfilePage() {
 
   if (!token) {
     return (
-      <div className="max-w-[880px] mx-auto px-4 py-8">
+      <div className="mx-auto max-w-[1040px] px-4 py-8 sm:px-6">
         <ConnectPrompt />
       </div>
     );
@@ -144,7 +144,7 @@ export default function ProfilePage() {
 
   if (!user) {
     return (
-      <div className="max-w-[880px] mx-auto px-4 py-16 flex justify-center">
+      <div className="mx-auto flex max-w-[1040px] justify-center px-4 py-20 sm:px-6">
         <Spinner size="lg" />
       </div>
     );
@@ -180,16 +180,17 @@ export default function ProfilePage() {
   ];
 
   return (
-    <div className="max-w-[880px] mx-auto px-4 pt-5 sm:pt-8 pb-0 md:pb-8 animate-fade-in">
+    <div className="mx-auto max-w-[1040px] px-4 pb-8 pt-6 sm:px-6 sm:pt-9 animate-fade-in">
       <PageHeader
         title="Profile"
+        description="Your PerpsX identity and trading account at a glance."
         actions={<Button asChild variant="ghost" size="sm"><Link href="/settings"><Settings aria-hidden="true" size={14} />Settings</Link></Button>}
       />
 
       {/* Identity */}
-      <Card className="mb-4 !p-0">
+      <Card padding={false} className="mb-5 overflow-hidden">
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-          <span className="block shrink-0 rounded-full ring-1 ring-white/10">
+          <span className="block shrink-0 rounded-full ring-1 ring-white/10 ring-offset-4 ring-offset-surface">
             <AddressAvatar address={user.walletAddress} size={64} />
           </span>
           <div className="min-w-0 flex-1">
@@ -208,15 +209,16 @@ export default function ProfilePage() {
               </a>
             </div>
             {tradingAccount && tradingAccount.toLowerCase() !== user.walletAddress.toLowerCase() && (
-              <p className="mt-1 text-xs text-text-dim">Trading as Polymarket account <span className="font-mono text-text-muted">{short(tradingAccount)}</span></p>
+              <p className="mt-1.5 text-xs text-text-dim">Trading account <span className="ml-1 font-mono text-text-muted">{short(tradingAccount)}</span></p>
             )}
           </div>
         </div>
       </Card>
 
       {/* Account snapshot */}
-      <Card padding={false} className="mb-4">
-        <div className="grid grid-cols-2 md:grid-cols-4 [&>div]:border-border max-md:[&>div:nth-child(-n+2)]:border-b max-md:[&>div:nth-child(odd)]:border-r md:[&>div:not(:last-child)]:border-r">
+      <section className="mb-5">
+        <SectionHeading title="Account overview" description="A quick view of your current Polymarket Perps account." />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[
             { label: 'Account value', value: stats ? usd(stats.balance) : null },
             { label: 'Unrealized PnL', value: stats ? (stats.openPositions ? signedUsd(stats.unrealizedPnl) : '—') : null,
@@ -224,24 +226,25 @@ export default function ProfilePage() {
             { label: 'Recent fills', value: stats ? (stats.fillsCapped ? `${stats.totalTrades}+` : stats.totalTrades.toLocaleString()) : null },
             { label: 'Open positions', value: stats ? String(stats.openPositions) : null },
           ].map(({ label, value, positive }) => (
-            <div key={label} className="px-5 py-4">
+            <Card key={label} className="min-h-[94px] !p-4 sm:!p-5">
               {statsState === 'loading'
-                ? <><Skeleton className="h-3 w-20" /><Skeleton className="mt-2.5 h-6 w-24" /></>
+                ? <><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-6 w-28" /></>
                 : <Stat label={label} value={statsState === 'error' ? '—' : (value ?? '—')} positive={positive ?? undefined} />}
-            </div>
+            </Card>
           ))}
         </div>
-      </Card>
-      {statsState === 'error' && <p className="-mt-2 mb-4 text-xs text-text-dim">Account stats are unavailable right now.</p>}
+      </section>
+      {statsState === 'error' && <p className="-mt-2 mb-5 text-xs text-text-dim">Account stats are unavailable right now.</p>}
 
       {rewardsMine && (
-        <Link href="/rewards" className="surface-card surface-card--interactive mb-4 flex items-center gap-4 rounded-[var(--radius-panel)] border border-border p-4 focus-ring">
+        <Link href="/rewards" className="surface-card surface-card--interactive mb-5 flex items-center gap-4 rounded-[var(--radius-panel)] border border-border p-5 focus-ring">
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium">{fmtPts(rewardsMine.lifetimePoints)} points · {rewardsMine.tier.label}</p>
-            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[0.08]">
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-text-dim">Rewards</p>
+            <p className="mt-1 text-base font-semibold tracking-tight">{fmtPts(rewardsMine.lifetimePoints)} points <span className="text-text-muted">· {rewardsMine.tier.label}</span></p>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
               <div className="h-full rounded-full" style={{ width: `${Math.round(rewardsMine.tier.progress * 100)}%`, background: TIER_COLORS[rewardsMine.tier.tier] }} />
             </div>
-            <p className="mt-1 text-micro text-text-dim">
+            <p className="mt-1.5 text-xs text-text-dim">
               {rewardsMine.tier.next ? `${fmtPts(rewardsMine.tier.pointsToNext)} pts to ${rewardsMine.tier.next.label}` : 'Top tier reached'}
             </p>
           </div>
@@ -275,11 +278,11 @@ export default function ProfilePage() {
       )}
       </div>}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[1fr_1.2fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.85fr_1.15fr]">
         {/* Display name */}
-        <Card className="!p-5">
-          <h3 className="text-sm font-semibold">Display name</h3>
-          <p className="mt-1 mb-4 text-xs text-text-dim">Shown in the app on this device only. It is not public and not sent to Polymarket.</p>
+        <Card className="!p-5 sm:!p-6">
+          <SectionHeading title="Display name" description="Personalize how your account appears in PerpsX." />
+          <p className="mb-4 text-xs leading-relaxed text-text-dim">This name is stored on this device only. It is not public and is not sent to Polymarket.</p>
           <form onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <Input
               label="Name"
@@ -299,10 +302,10 @@ export default function ProfilePage() {
 
         {/* Addresses */}
         <Card padding={false}>
-          <h3 className="px-5 pt-5 pb-1 text-sm font-semibold">Addresses</h3>
+          <div className="px-5 pt-5 sm:px-6"><SectionHeading title="Wallets and keys" description="See which address signs in and where your Perps account is held." /></div>
           <ul className="divide-y divide-border">
             {addresses.map(({ label, value, hint }) => (
-              <li key={label} className="flex items-start gap-3 px-5 py-3.5">
+              <li key={label} className="flex items-start gap-3 px-5 py-4 sm:px-6">
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-medium text-text-muted">{label}</p>
                   <p className="mt-0.5 truncate font-mono text-sm">{value}</p>
@@ -316,16 +319,16 @@ export default function ProfilePage() {
       </div>
 
       {/* Quick links */}
-      <nav aria-label="Account pages" className="mt-6 flex flex-wrap gap-x-6 gap-y-2 border-t border-border pt-4 text-sm">
+      <nav aria-label="Account pages" className="mt-7 grid grid-cols-2 gap-3 border-t border-border pt-5 sm:grid-cols-4">
         {[
           { href: '/portfolio', label: 'Portfolio' },
           { href: '/wallet', label: 'Wallet' },
           { href: '/history', label: 'History' },
           { href: '/settings', label: 'Settings' },
         ].map(({ href, label }) => (
-          <Link key={href} href={href} className="group inline-flex items-center gap-1 text-text-muted transition-colors hover:text-white focus-ring rounded-sm">
+          <Link key={href} href={href} className="group flex min-h-12 items-center justify-between gap-2 rounded-[var(--radius-control)] border border-border bg-surface px-3.5 text-sm text-text-muted transition-colors hover:border-border-hover hover:bg-surface-2 hover:text-white focus-ring sm:px-4">
             {label}
-            <ChevronRight aria-hidden="true" size={13} className="text-text-dim transition-transform group-hover:translate-x-0.5" />
+            <ChevronRight aria-hidden="true" size={15} className="shrink-0 text-text-dim transition-transform group-hover:translate-x-0.5" />
           </Link>
         ))}
       </nav>

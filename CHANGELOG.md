@@ -303,3 +303,6 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## 2026-12-01 — Restore established Perps close-only access
 - Restored PerpsX’s prior close-only country and region classifications after the broader general-location list hid trading/position controls and rejected reduce-only orders. Polymarket’s live geoblock still gates new exposure; verified close-only users can again reduce positions. Focused geo tests (7/7), root typecheck, ESLint, and `git diff --check` pass. Deployed READY as `dpl_7gpUamtm6YdYpUnjEnU6Ay89MWJX`; the official domain, health, geo-status, and Markets endpoints returned 200.
+
+## 2026-12-01 — Account and shared UI polish
+- Refined the Home v3 venue label and text-selection treatment; standardized page-title hierarchy; added a shared section-heading component; rebuilt Profile overview and its account links; improved Settings framing and account identity card; and refined account-menu spacing, balance cards, and control targets. Typecheck, ESLint, and `git diff --check` pass. Production visual verification and deployment pending.

@@ -56,7 +56,7 @@ function CopyAddress({ address }: { address: string }) {
         } catch { /* clipboard blocked */ }
       }}
       aria-label={copied ? 'Address copied' : 'Copy wallet address'}
-      className="flex h-6 w-6 items-center justify-center rounded-md text-text-dim hover:text-white hover:bg-white/[0.06] focus-ring"
+      className="flex h-8 w-8 items-center justify-center rounded-lg text-text-dim transition-colors hover:text-white hover:bg-white/[0.06] focus-ring"
     >
       {copied ? <Check aria-hidden="true" size={12} className="text-green" /> : <Copy aria-hidden="true" size={12} />}
     </button>
@@ -121,7 +121,7 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
   const setShortcutsOpen = useStore((s) => s.setShortcutsOpen);
   return (
     <div>
-      <div className="flex items-center gap-3 px-3 pt-3 pb-2.5">
+      <div className="flex items-center gap-3 px-4 pb-3 pt-4">
         <Link href="/profile" onClick={onNavigate} aria-label="Open profile" className="shrink-0 rounded-full focus-ring">
           <AddressAvatar address={address} size={34} />
         </Link>
@@ -130,12 +130,12 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
             {user?.displayName ?? 'Trader'}
           </Link>
           {address && (
-            <p className="flex items-center gap-0.5 text-xs text-text-dim font-mono">
+            <p className="flex items-center gap-0.5 font-mono text-xs text-text-dim">
               {address.slice(0, 6)}…{address.slice(-4)}
               <CopyAddress address={address} />
               <a href={`https://polygonscan.com/address/${address}`} target="_blank" rel="noopener noreferrer"
                 aria-label="View address on Polygonscan (opens in a new tab)"
-                className="flex h-6 w-6 items-center justify-center rounded-md hover:text-white hover:bg-white/[0.06] focus-ring">
+                className="flex h-8 w-8 items-center justify-center rounded-lg hover:text-white hover:bg-white/[0.06] focus-ring">
                 <ExternalLink aria-hidden="true" size={12} />
               </a>
             </p>
@@ -159,15 +159,15 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
       )}
 
       {wallet && (
-        <dl className="mx-2 mb-2 grid grid-cols-3 gap-px overflow-hidden rounded-xl border border-white/[0.06] bg-white/[0.06] text-center">
+        <dl className="mx-3 mb-3 grid grid-cols-3 gap-1.5 text-center">
           {[
             { k: 'Available', v: usd(wallet.availableBalance) },
             { k: 'Margin used', v: usd(wallet.marginUsed) },
             { k: 'Unrealized', v: positions.length ? signedUsd(upnl) : '—', tone: positions.length ? (upnl >= 0 ? 'text-green' : 'text-red') : '' },
           ].map(({ k, v, tone }) => (
-            <div key={k} className="bg-[#0b0b0b] px-2 py-2">
-              <dt className="text-micro text-text-dim">{k}</dt>
-              <dd className={clsx('font-data text-label tabular-nums mt-0.5 truncate', tone || 'text-white')}>{v}</dd>
+            <div key={k} className="min-w-0 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2 py-2.5">
+              <dt className="truncate text-[10px] uppercase tracking-[0.08em] text-text-dim">{k}</dt>
+              <dd className={clsx('mt-1 truncate font-data text-xs font-medium tabular-nums', tone || 'text-white')}>{v}</dd>
             </div>
           ))}
         </dl>
@@ -175,33 +175,33 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
 
       <RewardsStrip address={address} onNavigate={onNavigate} />
 
-      <div className={clsx('py-1 border-t border-white/[0.06]', compact && 'grid grid-cols-2')}>
+      <div className={clsx('border-t border-white/[0.06] py-1.5', compact && 'grid grid-cols-2')}>
         {LINKS.filter(({ href }) => href !== '/profile' || !!address).map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} onClick={onNavigate}
-            className="flex min-h-11 items-center gap-2.5 px-3 py-2.5 text-sm text-text-muted hover:text-white hover:bg-white/[0.04] focus-ring">
-            <Icon aria-hidden="true" size={14} />{label}
+            className="mx-1 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
+            <Icon aria-hidden="true" size={15} className="text-text-dim" />{label}
           </Link>
         ))}
         {!compact && (
           <button type="button" onClick={() => { onNavigate?.(); setShortcutsOpen(true); }}
-            className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2.5 text-sm text-text-muted hover:text-white hover:bg-white/[0.04] focus-ring">
+            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
             <Keyboard aria-hidden="true" size={14} />Keyboard shortcuts
             <kbd className="ml-auto rounded-md bg-white/[0.06] px-1.5 py-0.5 text-micro text-text-dim">?</kbd>
           </button>
         )}
       </div>
-      <div className={clsx('border-t border-white/[0.06] py-1', compact && 'grid grid-cols-2')}>
+      <div className={clsx('border-t border-white/[0.06] py-1.5', compact && 'grid grid-cols-2')}>
         {authenticated || token ? <>
           <button type="button" onClick={() => { onNavigate?.(); onSwitchWallet(); }}
-            className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2.5 text-sm text-text-muted hover:text-white hover:bg-white/[0.04] focus-ring">
+            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
             <User aria-hidden="true" size={14} />Switch wallet
           </button>
           <button type="button" onClick={() => { onNavigate?.(); onLogout(); }}
-            className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2.5 text-sm text-text-muted hover:text-white hover:bg-white/[0.04] focus-ring">
+            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
             <LogOut aria-hidden="true" size={14} />Log out of PerpsX
           </button>
           <button type="button" onClick={() => { onNavigate?.(); onDisconnect(); }}
-            className="flex min-h-11 w-full items-center gap-2.5 px-3 py-2.5 text-sm text-red hover:bg-red/[0.06] focus-ring">
+            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-red transition-colors hover:bg-red/[0.06] focus-ring">
             <LogOut aria-hidden="true" size={14} />Disconnect wallet
           </button>
           <p className={clsx('px-3 py-2 text-[11px] leading-relaxed text-text-dim', compact && 'col-span-2')}>

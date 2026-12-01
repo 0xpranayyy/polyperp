@@ -862,10 +862,7 @@ export function HomeV3() {
           now={now}
         />
         <div className={s.heroTop}>
-          <span className={s.badge}>
-            <i />
-            Perpetuals trading · Powered by Polymarket
-          </span>
+          <span className={s.badge}>Polymarket Perps</span>
           <div className={s.quote}>
             <span className={s.eyebrow}>BTC-USD · PERPETUAL</span>
             <strong
