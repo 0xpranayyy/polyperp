@@ -822,6 +822,21 @@ async function repairLegacyBuilderAttributionFingerprints(tx: Db): Promise<void>
   `);
 }
 
+/** Let v21 backfill its new receipt key while restoring the append-only guard in the same transaction. */
+async function backfillLegacyRewardReceiptIds(tx: Db): Promise<void> {
+  await tx.exec('alter table rewards_fills add column if not exists receipt_id text');
+  await tx.exec('drop trigger if exists rewards_fills_guard on rewards_fills');
+  await tx.exec(`
+    update rewards_fills
+       set receipt_id = trade_id || ':' || side
+     where receipt_id is null
+  `);
+  await tx.exec(`
+    create trigger rewards_fills_guard before update or delete on rewards_fills
+      for each row execute function rewards_guard_history()
+  `);
+}
+
 /** Apply every migration not yet recorded. Safe to call on every server start. */
 export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): Promise<MigrationResult> {
   return db.tx(async (tx) => {
@@ -841,6 +856,7 @@ export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS
       if (done.has(m.version)) continue;
       await tx.tx(async (step) => {
         if (m.version === 20) await repairLegacyBuilderAttributionFingerprints(step);
+        if (m.version === 21) await backfillLegacyRewardReceiptIds(step);
         await step.exec(m.sql);
         await step.query('insert into schema_migrations (version, name) values ($1, $2)', [m.version, m.name]);
       }).catch((error: unknown) => {

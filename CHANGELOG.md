@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Complete legacy Rewards receipt migration
+- Safely backfill receipt IDs on existing Rewards fills during migration, briefly removing and restoring the append-only row trigger within the same locked transaction so historical business data remains protected outside the migration.
+
 ## 2026-12-01 — Upgrade legacy builder fingerprint table
 - Added an in-place compatibility upgrade for the earlier v16 fingerprint table before migration 20, copying attribution dimensions from matching existing KOL records and preserving unmatched fingerprints.
 
