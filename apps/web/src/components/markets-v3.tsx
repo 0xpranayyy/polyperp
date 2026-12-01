@@ -381,9 +381,12 @@ function SelectedMarketPanel({ market, onOpen, onSide }: {
   );
 }
 
-export function MarketsV3({ directory }: { directory?: ReactNode }) {
+export function MarketsV3({ directory, initialMarkets = [] }: { directory?: ReactNode; initialMarkets?: Market[] }) {
   const router = useRouter();
-  const markets = useStableMarkets(1200);
+  const liveMarkets = useStableMarkets(1200);
+  // Keep the server-rendered table populated until the live store hydrates.
+  // This avoids replacing a full market list with loading state during hydration.
+  const markets = liveMarkets.length > 0 ? liveMarkets : initialMarkets;
   const feedMode = useFeedStatus((state) => state.mode);
   const setOrderPrefill = useStore((state) => state.setOrderPrefill);
   const starredIds = useWatchlist((state) => state.ids);

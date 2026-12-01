@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Stable Markets first paint
+- Fixed the production Markets v3 route to use its cached server market snapshot during initial render, preventing the full table from collapsing into loading state while the live feed hydrates.
+
 ## 2026-11-30 — Public access and receipt backed Rewards
 - Removed stale private beta copy from public access and Rewards surfaces, hid invite codes in public mode, keyed Rewards fills by Polymarket earning receipts, and made tier multipliers advance when a batch crosses a threshold. Rewards accepts only authenticated builder receipts; production deploys explicitly target the existing `perpsx` Vercel project. Owner approved the opt in 0.03% builder fee; the Production setting remains off until the updated release is deployed.
 

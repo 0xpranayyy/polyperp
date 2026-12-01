@@ -45,7 +45,7 @@ function Mover({ label, market, tone, loading }: { label: string; market: Market
 
 /** The server snapshot paints the market list before the live feed hydrates. */
 export function MarketsOverview({ directory, initialMarkets = [] }: { directory?: ReactNode; initialMarkets?: Market[] }) {
-  if (getFeatureFlags().marketsV3) return <MarketsV3 directory={directory} />;
+  if (getFeatureFlags().marketsV3) return <MarketsV3 directory={directory} initialMarkets={initialMarkets} />;
   return <MarketsOverviewLegacy directory={directory} initialMarkets={initialMarkets} />;
 }
 
