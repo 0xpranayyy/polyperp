@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-01 — Location check accuracy
+- Polymarket’s live geoblock result now decides order eligibility when it is available, avoiding false positives from mismatched edge geolocation. Provider outages still block new exposure, and published close-only behavior remains enforced. Refreshed the mirrored policy and made the location notice clearer. Root typecheck, ESLint, and `git diff --check` pass. Local Next.js prerender cannot complete without `NEXT_PUBLIC_PRIVY_APP_ID`; the guarded Vercel Production build/deploy is pending. No tests were run.
+
+
 ## 2026-12-01 — Recover new orders after builder status blips
 - Builder status fetch failures no longer persist in the browser cache. Before sending new exposure, PerpsX retries attribution status and reopens the existing session with its builder tag if needed; it keeps new orders blocked until the tagged session is confirmed. Close/reduce-only orders remain available.
 

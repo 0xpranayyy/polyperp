@@ -60,31 +60,40 @@ let marketsInflight: Promise<Market[]> | null = null;
 const MARKETS_CACHE_MS = 10_000;
 
 async function assertGeoOrderAllowed(reduceOnly: boolean): Promise<void> {
-  let localAccess: string;
+  let localAccess: string = 'unknown';
   try {
-    const localResponse = await fetch('/api/geo/status', { cache: 'no-store', credentials: 'same-origin' });
-    if (!localResponse.ok) throw new Error('local_geo_check_failed');
-    const local = await localResponse.json() as { access?: string };
-    localAccess = local.access ?? 'unknown';
-  } catch {
-    throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
-  }
-  if (!isGeoOrderAllowed({ access: localAccess as 'allowed' | 'close_only' | 'blocked' | 'unknown', reduceOnly })) {
-    throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
-  }
-  try {
+    // Polymarket evaluates the same client request's network location. The
+    // Vercel edge header can disagree (for example with mobile carrier egress),
+    // so it must not veto a valid live Polymarket decision.
     const polymarketResponse = await fetch('https://polymarket.com/api/geoblock', {
       cache: 'no-store', mode: 'cors', signal: AbortSignal.timeout(5_000),
     });
     if (!polymarketResponse.ok) throw new Error('polymarket_geo_check_failed');
     const polymarket = await polymarketResponse.json() as { blocked?: boolean; country?: string; region?: string };
     if (typeof polymarket.blocked !== 'boolean' || !/^[A-Z]{2}$/i.test(polymarket.country ?? '')) throw new Error('invalid_geoblock_response');
-    if (!isGeoOrderAllowed({ access: localAccess as 'allowed' | 'close_only' | 'blocked' | 'unknown',
+    const localResponse = await fetch('/api/geo/status', { cache: 'no-store', credentials: 'same-origin' });
+    if (!localResponse.ok) throw new Error('operator_geo_check_failed');
+    const local = await localResponse.json() as { operatorAccess?: string };
+    localAccess = local.operatorAccess ?? 'unknown';
+    if (localAccess === 'unknown') throw new Error('operator_geo_check_unknown');
+    if (localAccess === 'blocked' || (localAccess === 'close_only' && !reduceOnly)) {
+      throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
+    }
+    if (!isGeoOrderAllowed({ access: 'unknown',
       polymarketBlocked: polymarket.blocked, country: polymarket.country, region: polymarket.region, reduceOnly })) {
       throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
     }
   } catch (error) {
     if (error instanceof TradingError && error.code === 'GEO_RESTRICTED') throw error;
+    // Provider outage: use the app's edge result only for the existing
+    // reduce-only fallback. Never allow new exposure without live verification.
+    try {
+      const localResponse = await fetch('/api/geo/status', { cache: 'no-store', credentials: 'same-origin' });
+      if (localResponse.ok) {
+        const local = await localResponse.json() as { access?: string };
+        localAccess = local.access ?? 'unknown';
+      }
+    } catch { /* stay unknown and fail closed below */ }
     if (localAccess === 'close_only' && reduceOnly) return;
     throw new TradingError('Perps location eligibility could not be verified.', 'GEO_RESTRICTED');
   }
