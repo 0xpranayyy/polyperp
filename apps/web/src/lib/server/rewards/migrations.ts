@@ -735,6 +735,37 @@ export interface MigrationResult {
   current: number;
 }
 
+/**
+ * Older production databases may have a pre-campaign `kol_attributions`
+ * table. Migration 17 indexes campaign_id, so repair this legacy shape before
+ * replaying pending versioned migrations. Link-backed rows can be mapped to
+ * their campaign without guessing or rewriting any other attribution data.
+ */
+async function repairLegacyKolAttributions(tx: Db): Promise<void> {
+  const columns = await tx.query<{ column_name: string }>(
+    `select column_name from information_schema.columns
+      where table_schema = current_schema() and table_name = 'kol_attributions'`,
+  );
+  const names = new Set(columns.map((column) => column.column_name));
+  if (names.size === 0 || names.has('campaign_id')) return;
+
+  await tx.exec('alter table kol_attributions add column campaign_id bigint');
+  if (!names.has('link_id')) return;
+
+  const linkColumns = await tx.query<{ column_name: string }>(
+    `select column_name from information_schema.columns
+      where table_schema = current_schema() and table_name = 'kol_links'`,
+  );
+  if (!linkColumns.some((column) => column.column_name === 'campaign_id')) return;
+
+  await tx.exec(`
+    update kol_attributions as attribution
+       set campaign_id = link.campaign_id
+      from kol_links as link
+     where attribution.link_id = link.id and attribution.campaign_id is null
+  `);
+}
+
 /** Apply every migration not yet recorded. Safe to call on every server start. */
 export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS): Promise<MigrationResult> {
   return db.tx(async (tx) => {
@@ -747,6 +778,7 @@ export async function runMigrations(db: Db, migrations: Migration[] = MIGRATIONS
         applied_at timestamptz not null default now()
       );
     `);
+    await repairLegacyKolAttributions(tx);
     const done = new Set((await tx.query<{ version: number }>('select version from schema_migrations')).map((r) => Number(r.version)));
     const applied: { version: number; name: string }[] = [];
     for (const m of [...migrations].sort((a, b) => a.version - b.version)) {

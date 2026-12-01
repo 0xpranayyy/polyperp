@@ -4,6 +4,9 @@
 
 # Changelog
 
+## 2026-12-01 — Repair legacy KOL schema before Rewards migrations
+- Added a safe startup compatibility step that adds the missing `kol_attributions.campaign_id` field and backfills it from existing KOL links before pending migrations run. This unblocks beta session/auth and team activity queries on older databases.
+
 ## 2026-12-01 — Stable Markets first paint
 - Fixed the production Markets v3 route to use its cached server market snapshot during initial render, preventing the full table from collapsing into loading state while the live feed hydrates.
 
