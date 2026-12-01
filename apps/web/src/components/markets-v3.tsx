@@ -196,7 +196,7 @@ function MarketTable({ markets, selectedId, sort, onSort, onSelect, onOpen, load
   if (!markets.length && unavailable) return <EmptyState icon={Search} title="Market data unavailable" description="Polymarket has not supplied its instrument list. PerpsX is retrying the feed; no market values are being estimated." />;
   if (!markets.length) return <EmptyState icon={Search} title="No markets match these filters" description="Clear or change a filter to see more markets." />;
   const maxVolume = Math.max(...markets.filter(hasKnownVolume).map((market) => market.volume24h), 0);
-  const grid = 'grid min-w-[1020px] grid-cols-[42px_minmax(190px,1.7fr)_minmax(100px,1fr)_minmax(95px,.85fr)_minmax(130px,1.1fr)_minmax(115px,1fr)_minmax(125px,1.05fr)_85px] items-center gap-3';
+  const grid = 'grid min-w-[1020px] grid-cols-[42px_minmax(190px,1.7fr)_minmax(100px,1fr)_minmax(95px,.85fr)_minmax(130px,1.1fr)_minmax(115px,1fr)_minmax(125px,1.05fr)_85px] items-center gap-3 data-grid-columns';
   return (
     <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#0b0b0b]" tabIndex={0} aria-label="Scrollable market table">
       <table className="w-full min-w-[1020px] border-collapse text-left">

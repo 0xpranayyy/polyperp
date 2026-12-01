@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePrivy } from '@privy-io/react-auth';
-import { Button, Card, EmptyState } from '@/components/ui';
+import { Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { WalletConnectButton } from '@/components/wallet-connect-button';
 import {
   AchievementsGrid, HowPointsWork, Leaderboard, QuestsCard, RecentActivity, RewardsHero, RewardsHowItWorks, RewardsSkeleton,
@@ -115,7 +115,7 @@ const receiptSyncEnabled = process.env.NEXT_PUBLIC_REWARDS_FILL_SYNC_ENABLED ===
       {recoveryOnly && <div role="status"><Card className="border-amber-300/20 bg-amber-300/[0.04] text-sm text-amber-100">PerpsX trading access is not active. Your Rewards history remains available to view, but new fills and referrals will not earn points.</Card></div>}
       {showProfile ? (
         <>
-          <h1 className="sr-only">Rewards</h1>
+          <PageHeader title="Rewards" eyebrow="Account" description="Points, tier progress, achievements and trading activity." />
           <RewardsHero profile={profile} />
           {process.env.NEXT_PUBLIC_AFFILIATES_ENABLED === 'true' && <Link href="/affiliates" className="inline-flex text-sm text-accent underline underline-offset-4">Open affiliate workspace</Link>}
           <RewardsStatsStrip profile={profile} />

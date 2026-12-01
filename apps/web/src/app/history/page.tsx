@@ -213,7 +213,7 @@ export default function HistoryPage() {
 
         {/* Summary of whatever the filters currently show. */}
         <Card padding={false} className="mb-4">
-          <dl className="grid grid-cols-2 sm:grid-cols-4 sm:divide-x divide-white/[0.06]">
+          <dl className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-white/[0.06] sm:divide-y-0">
             {[
               { label: 'Fills', value: historyLoading ? null : summary.fills.toLocaleString() },
               { label: 'Volume', value: historyLoading ? null : usd(summary.volume) },
@@ -282,7 +282,7 @@ export default function HistoryPage() {
                 : <EmptyState icon={Percent} title={`No funding payments in the last ${fundingDays} days`} description="Funding is paid or received while you hold an open position. Try a longer range." />
           ) : tab === 'fills' ? (
             <>
-              <div className="hidden md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] gap-3 border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
+              <div className="hidden md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] gap-3 data-grid-columns border-b border-border bg-white/[0.015] px-4 py-2.5 text-xs text-text-muted">
                 <span>Market</span><span>Side</span><span className="text-right">Size</span><span className="text-right">Price</span>
                 <span className="text-right">Notional</span><span className="text-right">Polymarket fee</span><span className="text-right">PerpsX fee</span><span className="text-right">Total fees</span><span className="text-center">Role</span><span className="text-right">Time</span>
               </div>
@@ -297,7 +297,7 @@ export default function HistoryPage() {
                       const priceText = `$${fmtPrice(f.price, m?.priceDecimals ?? 2)}`;
                       const time = new Date(f.timestamp).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
                       return (
-                        <li key={f.id} className="px-4 py-3 text-sm transition-colors hover:bg-white/[0.02] md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] md:items-center md:gap-3">
+                        <li key={f.id} className="px-4 py-3 text-sm transition-colors hover:bg-white/[0.02] md:grid md:grid-cols-[1.25fr_0.65fr_0.8fr_0.8fr_0.9fr_0.8fr_0.8fr_0.8fr_0.7fr_0.85fr] md:items-center md:gap-3 history-fills-row">
                           {/* Mobile layout */}
                           <div className="flex items-center justify-between gap-3 md:hidden">
                             <div className="flex min-w-0 items-center gap-2.5">

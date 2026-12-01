@@ -35,7 +35,7 @@ const COLUMNS: { key: SortKey; label: string; align: 'left' | 'right'; className
   { key: 'volume', label: '24h volume', align: 'right' },
   { key: 'leverage', label: 'Max leverage', align: 'right', className: 'hidden xl:flex' },
 ];
-const GRID = 'grid grid-cols-[2.2fr_1.1fr_0.8fr_1fr] lg:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr] xl:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr_0.7fr] items-center gap-3';
+const GRID = 'grid grid-cols-[2.2fr_1.1fr_0.8fr_1fr] lg:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr] xl:grid-cols-[2.2fr_1.1fr_0.8fr_0.9fr_1.1fr_1fr_0.7fr] items-center gap-3 data-grid-columns';
 
 /** No reported 24h open means the change is unknown, not zero. */
 function fmtChange(m: Market): string {

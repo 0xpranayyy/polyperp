@@ -112,7 +112,7 @@ export default function PortfolioPage() {
 
         {stats && (
           <Card padding={false} className="mb-8">
-            <dl className="grid grid-cols-2 sm:grid-cols-4 divide-white/[0.06] sm:divide-x">
+            <dl className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-y divide-white/[0.06] sm:divide-y-0">
               {[
                 { label: 'Volume, 7d', value: stats.volume7d != null ? usd(stats.volume7d) : '—' },
                 { label: 'Maker share, 7d', value: stats.makerShare7d != null ? `${(stats.makerShare7d * 100).toFixed(0)}%` : '—' },

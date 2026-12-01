@@ -310,3 +310,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-12-01 — Consistent table and settings framing
 - Raised the shared border contrast slightly, added restrained column guides to shared data tables and the order book/Trades panel, aligned dividers across desktop position columns, and separated Settings switches into clear rows.
 - Verification: `git diff --check`, `npm run typecheck`, and `npm run lint` passed. No tests run. Browser screenshot review unavailable in this session.
+
+## 2026-12-01 — Market, history and rewards polish
+- Added consistent vertical alignment guides to market and fill-history columns, completed mobile divider framing for portfolio and rewards metric grids, and restored a visible page heading on the joined Rewards screen.
+- Verification: root typecheck, ESLint, and `git diff --check` passed. No tests run.

@@ -460,7 +460,7 @@ export function RewardsStatsStrip({ profile }: { profile: RewardsProfile }) {
   ];
   return (
     <Card padding={false}>
-      <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x divide-white/[0.06]">
+      <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-x divide-y divide-white/[0.06] lg:divide-y-0">
         {items.map((i) => (
           <div key={i.label} className="px-4 py-3.5">
             <dt className="text-xs text-text-muted">{i.label}</dt>

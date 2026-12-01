@@ -1067,6 +1067,17 @@ table, .font-data { font-variant-numeric: tabular-nums; font-feature-settings: '
 .data-table tbody tr:not(:last-child) > * { border-bottom: 1px solid rgba(255, 255, 255, 0.055); }
 .data-table tbody th,
 .data-table tbody td { vertical-align: middle; }
+/* Grid-based financial tables share the same quiet column rhythm as data-table. */
+@media (min-width: 768px) {
+  .data-grid-columns > :not(:first-child) {
+    border-left: 1px solid rgba(255, 255, 255, 0.045);
+    padding-left: 0.75rem;
+  }
+  .history-fills-row > span:nth-of-type(n + 2) {
+    border-left: 1px solid rgba(255, 255, 255, 0.045);
+    padding-left: 0.75rem;
+  }
+}
 @media (hover: hover) {
   .data-table tbody tr:hover { background-color: rgba(255, 255, 255, 0.025); }
 }
