@@ -9,7 +9,7 @@ describe('public SEO metadata', () => {
     const metadata = pageMetadata({ title: HOME_PAGE_TITLE, description: HOME_PAGE_DESCRIPTION, path: '/', absoluteTitle: true });
     expect(metadata.title).toEqual({ absolute: 'PerpsX — Perpetuals Trading Terminal for Polymarket' });
     expect(metadata.description).toContain('powered by Polymarket');
-    expect(metadata.description).toContain('Private beta access is invite-only');
+    expect(metadata.description).not.toContain('private beta');
     expect(metadata.alternates?.canonical).toBe('/');
     expect(metadata.openGraph).toMatchObject({ title: HOME_PAGE_TITLE, url: '/' });
     expect(metadata.twitter).toMatchObject({ title: HOME_PAGE_TITLE });

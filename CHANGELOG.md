@@ -268,3 +268,4 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 
 ## 2026-12-01
 - Removed remaining private-beta messaging from the Home v3 landing page and navigation. Landing CTAs now open the trading terminal, and the setup FAQ no longer describes beta access.
+- Updated homepage and access-page metadata to remove stale private-beta language from search and social previews.
