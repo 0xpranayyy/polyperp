@@ -327,3 +327,7 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 ## 2026-12-01 — Remove false page-level geoblocks
 - Removed Vercel edge country redirects that could block eligible users from entire app pages or funding/recovery routes when edge geolocation disagreed with the location Polymarket sees. Order submission still requires Polymarket's live geoblock check.
 - Verification: root typecheck, ESLint, and `git diff --check` passed. No tests run.
+
+## 2026-12-02 — Public beta trading entry
+- Public launch mode now lets visitors browse the trade terminal without signing in. Wallet connection remains on the order ticket; old `/invite` sign-in links forward to the requested market. Rewards referral codes continue to be captured, and invite-only mode keeps its existing access flow.
+- Verification: web ESLint and `git diff --check` pass. Typecheck is blocked by the shared dependency tree missing `@vercel/analytics` and Tiptap packages plus an existing viem typing mismatch; no errors point to the changed files. No tests run.

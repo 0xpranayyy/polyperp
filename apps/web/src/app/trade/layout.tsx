@@ -6,5 +6,5 @@ import { PRIVATE_PAGE } from '@/lib/seo';
 export const metadata: Metadata = { ...PRIVATE_PAGE, title: 'Trading terminal' };
 
 export default function Layout({ children }: { children: ReactNode }) {
-  return <BetaPageGate>{children}</BetaPageGate>;
+  return <BetaPageGate allowPublicBrowse>{children}</BetaPageGate>;
 }
