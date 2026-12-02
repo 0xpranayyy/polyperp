@@ -216,9 +216,16 @@ export default function ProfilePage() {
       </Card>
 
       {/* Account snapshot */}
-      <section className="mb-5">
-        <SectionHeading title="Account overview" description="A quick view of your current Polymarket Perps account." />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section aria-labelledby="account-overview-heading" className="mb-5">
+        <Card padding={false} className="overflow-hidden">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
+            <div>
+              <h2 id="account-overview-heading" className="text-sm font-semibold">Account overview</h2>
+              <p className="mt-0.5 text-xs text-text-dim">Current Polymarket Perps activity</p>
+            </div>
+            {statsState === 'error' && <span role="status" className="text-xs text-text-dim">Stats unavailable</span>}
+          </div>
+          <dl className="grid grid-cols-2 divide-x divide-y divide-border lg:grid-cols-4 lg:divide-y-0">
           {[
             { label: 'Account value', value: stats ? usd(stats.balance) : null },
             { label: 'Unrealized PnL', value: stats ? (stats.openPositions ? signedUsd(stats.unrealizedPnl) : '—') : null,
@@ -226,15 +233,15 @@ export default function ProfilePage() {
             { label: 'Recent fills', value: stats ? (stats.fillsCapped ? `${stats.totalTrades}+` : stats.totalTrades.toLocaleString()) : null },
             { label: 'Open positions', value: stats ? String(stats.openPositions) : null },
           ].map(({ label, value, positive }) => (
-            <Card key={label} className="min-h-[94px] !p-4 sm:!p-5">
+            <div key={label} className="min-h-[92px] min-w-0 px-4 py-4 sm:px-5">
               {statsState === 'loading'
                 ? <><Skeleton className="h-3 w-24" /><Skeleton className="mt-3 h-6 w-28" /></>
-                : <Stat label={label} value={statsState === 'error' ? '—' : (value ?? '—')} positive={positive ?? undefined} />}
-            </Card>
+                : <Stat label={label} value={value ?? '—'} positive={positive ?? undefined} />}
+            </div>
           ))}
-        </div>
+          </dl>
+        </Card>
       </section>
-      {statsState === 'error' && <p className="-mt-2 mb-5 text-xs text-text-dim">Account stats are unavailable right now.</p>}
 
       {rewardsMine && (
         <Link href="/rewards" className="surface-card surface-card--interactive mb-5 flex items-center gap-4 rounded-[var(--radius-panel)] border border-border p-5 focus-ring">

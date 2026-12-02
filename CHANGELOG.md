@@ -4,8 +4,17 @@
 
 # Changelog
 
+## 2026-12-02 — Trading terminal density and framing
+- Expanded the trading workspace to use the available screen width, gave the chart and market panels more room, and tightened panel spacing, borders, control corners, and order-book row dividers for a clearer terminal layout.
+
 ## 2026-12-01 — Location check accuracy
 - Polymarket’s live geoblock result now decides order eligibility when it is available, avoiding false positives from mismatched edge geolocation. Provider outages still block new exposure, and published close-only behavior remains enforced. Refreshed the mirrored policy and made the location notice clearer. Root typecheck and ESLint pass; `git diff --check` passes. The local Next.js build lacked `NEXT_PUBLIC_PRIVY_APP_ID`, while Vercel Production completed successfully as `dpl_9WKumRjDTkCXqADpKN3fjPUxjGEm`. The official domain, `/api/health`, `/api/geo/status`, and `/markets` returned 200. No tests were run.
+
+## 2026-12-01 — Remove stale beta labels from Rewards and Wallet
+- Removed the Rewards beta-invite card and outdated beta wording from referral sharing and recovery-only wallet messaging. Kept the server-side access gate intact: opening public access still depends on the audited launch-mode setting in the production database. Focused bridge/beta tests passed (62), ESLint and `git diff --check` passed, and Vercel production build/type validation passed with the existing optional Privy/Farcaster warning. Deployment `dpl_9hYNE35iS51mFAqRWqqrTBpZHvNQ` is READY and aliased. `/`, `/markets`, `/api/health`, and `/api/status` returned 200; health components report operational. Anonymous `/wallet` and `/rewards` redirect to sign-in as expected. The database access mode was not changed or verified in this release.
+
+## 2026-12-01 — Stronger account page framing
+- Added a shared divider under page headers, grouped Profile account metrics into one aligned panel with column rules, and changed desktop Settings to a labeled vertical section rail while retaining horizontal mobile tabs. Updated the builder-fee gate test to explicitly include the tagged session required by current order-gating behavior. Full web suite passes (611 tests), ESLint and `git diff --check` pass. Local typecheck was blocked by the shared checkout's dependency mismatch; Vercel's clean production build passed type validation and generated all 52 pages. Deployment `dpl_ArhpbpyFVdzfFqufv2YyWZ6acK8u` is READY and aliased. `/`, `/markets`, `/api/health`, and `/api/status` returned 200; anonymous `/profile` and `/settings` redirect to sign-in as expected. Existing optional Privy/Farcaster module warning remains. Browser visual review was unavailable.
 
 
 ## 2026-12-01 — Recover new orders after builder status blips

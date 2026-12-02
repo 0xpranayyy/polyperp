@@ -28,6 +28,7 @@ import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
 import { EMPTY_OPEN_ORDERS, refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
 import { chartLines } from '@/lib/trading-tools';
 import { fmtPrice } from '@/lib/format-market';
+import styles from './trade-terminal.module.css';
 import { useWatchlist } from '@/lib/watchlist';
 import { MarketIcon } from '@/components/market-icon';
 import { GripVertical, Star } from 'lucide-react';
@@ -295,7 +296,7 @@ export default function TradePage() {
     if (panel === 'ticket') return 1;
     return REORDERABLE_TERMINAL_PANELS.length + 1;
   };
-  const gridGap = compact ? 8 : 12;
+  const gridGap = 1;
   const availablePanelWidth = Math.min(1920, viewportWidth || 1280) - 32 - gridGap * 3 - 500;
   const fittedWidths = fitTerminalWidths(terminalLayout.widths, availablePanelWidth);
   const desktopWorkspaceColumns = terminalLayout.order.filter((panel) => REORDERABLE_TERMINAL_PANELS.includes(panel as (typeof REORDERABLE_TERMINAL_PANELS)[number])).map((panel) => {
@@ -444,7 +445,7 @@ export default function TradePage() {
     );
   }
 
-  const gap = compact ? 'gap-2' : 'gap-3';
+  const gap = 'gap-2';
   const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
   const mobileFavorites = watchlistHydrated
     ? watchlist.filter((id) => id !== market.id).map((id) => markets.find((item) => item.id === id)).filter((item): item is Market => Boolean(item))
@@ -457,7 +458,7 @@ export default function TradePage() {
             onDrop={(event) => dropPanel('watchlist', event)}
             onDragEnd={() => { setDraggingPanel(null); setDropTarget(null); }}
             style={{ width: desktopLayout ? `${fittedWidths.watchlist}px` : undefined, order: panelOrder('watchlist') }}
-            className={clsx('relative hidden min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:flex xl:h-full xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden', draggingPanel === 'watchlist' && 'opacity-60', dropTarget === 'watchlist' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
+            className={clsx(styles.watchlist, 'relative hidden min-w-0 shrink-0 gap-1.5 overflow-auto scrollbar-none rounded-xl border border-white/[0.08] bg-surface p-1.5 xl:flex xl:h-full xl:flex-col xl:overflow-y-auto xl:overflow-x-hidden', draggingPanel === 'watchlist' && 'opacity-60', dropTarget === 'watchlist' && draggingPanel && 'ring-2 ring-inset ring-brand/60')}
           >
             <div
               role="separator"
@@ -540,7 +541,7 @@ export default function TradePage() {
   );
 
   return (
-    <div className={clsx('max-w-[1920px] mx-auto px-3 sm:px-4 py-3 sm:py-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
+    <div className={clsx(styles.terminal, 'w-full max-w-none mx-auto px-2 sm:px-3 xl:px-4 py-2 sm:py-3 pb-[calc(8.5rem+env(safe-area-inset-bottom))] md:pb-20 xl:pb-6', compact && 'text-data')}>
       {/*
         The visible title is MarketSwitcher, a dropdown button, so the primary
         screen in the app had no h1 at all. Screen-reader users landed on an
@@ -577,7 +578,7 @@ export default function TradePage() {
           '--terminal-workspace-height': `${workspaceHeight}px`,
           gridTemplateColumns: desktopLayout ? desktopColumns : 'minmax(0, 1fr)',
         } as CSSProperties}
-        className={clsx('grid grid-cols-1 xl:grid-flow-row xl:items-start mt-3 min-w-0', gap)}
+        className={clsx(styles.workspace, 'grid grid-cols-1 xl:grid-flow-row xl:items-start mt-2 min-w-0 gap-2 xl:gap-px', gap)}
       >
         {/* At desktop sizes activity follows the chart/book inside this column,
             so the taller order ticket cannot leave an empty workspace row. */}
@@ -589,7 +590,7 @@ export default function TradePage() {
             columnGap: gridGap,
             rowGap: 0,
           } : undefined}
-          className="contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:self-start xl:items-stretch"
+          className={clsx('contents xl:col-start-1 xl:row-start-1 xl:grid xl:min-w-0 xl:self-start xl:items-stretch', styles.panels)}
         >
           {watchlistPanel}
           <div
@@ -787,7 +788,7 @@ export default function TradePage() {
         <div
           id="order-ticket"
           style={{ order: panelOrder('ticket'), gridColumn: desktopLayout ? 2 : undefined, gridRow: desktopLayout ? 1 : undefined }}
-          className="relative order-2 min-w-0 scroll-mt-20 xl:col-start-2 xl:row-start-1 xl:self-start"
+          className={clsx(styles.ticket, 'relative order-2 min-w-0 scroll-mt-20 xl:col-start-2 xl:row-start-1 xl:self-start')}
         >
           <PanelTabs
             tabs={[{ id: 'standard', label: 'Standard' }, { id: 'advanced', label: 'Advanced' }]}

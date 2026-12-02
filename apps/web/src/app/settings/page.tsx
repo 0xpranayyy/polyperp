@@ -210,12 +210,12 @@ export default function SettingsPage() {
   const accounts = listAccounts();
 
   const tabs = [
-    { id: 'trading', label: 'Trading' },
-    { id: 'alerts', label: 'Alerts' },
-    { id: 'display', label: 'Display' },
-    { id: 'shortcuts', label: 'Shortcuts' },
-    { id: 'privacy', label: 'Privacy' },
-    ...(token && flags.multiAccount ? [{ id: 'wallet', label: 'Wallet' }] : []),
+    { id: 'trading', label: 'Trading', hint: 'Orders and risk defaults' },
+    { id: 'alerts', label: 'Alerts', hint: 'Sounds and notifications' },
+    { id: 'display', label: 'Display', hint: 'Layout and chart' },
+    { id: 'shortcuts', label: 'Shortcuts', hint: 'Keyboard controls' },
+    { id: 'privacy', label: 'Privacy', hint: 'Data and diagnostics' },
+    ...(token && flags.multiAccount ? [{ id: 'wallet', label: 'Wallet', hint: 'Roles and accounts' }] : []),
   ];
 
   return (
@@ -269,29 +269,37 @@ export default function SettingsPage() {
       )}
 
       <Card padding={false} className="overflow-hidden">
-        <div className="border-b border-border p-2">
-          <div role="tablist" aria-label="Settings sections" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+        <div className="grid min-w-0 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="min-w-0 border-b border-border p-2 lg:border-b-0 lg:border-r lg:p-3">
+          <p className="hidden px-3 pb-2 pt-1 text-[10px] font-medium uppercase tracking-[0.12em] text-text-dim lg:block">Preferences</p>
+          <div role="tablist" aria-label="Settings sections" className="flex gap-1 overflow-x-auto [scrollbar-width:none] lg:flex-col">
             {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
                 role="tab"
+                id={`settings-tab-${t.id}`}
+                aria-controls={tab === t.id ? `settings-panel-${t.id}` : undefined}
                 aria-selected={tab === t.id}
                 onClick={() => setTab(t.id)}
                 className={clsx(
-                  'shrink-0 flex-1 min-w-[5.5rem] rounded-[calc(var(--radius-panel)-8px)] px-3 py-2 text-sm font-medium transition-all duration-200 focus-ring',
+                  'flex shrink-0 flex-1 items-center gap-2 rounded-[calc(var(--radius-panel)-8px)] px-3 py-2.5 text-left text-sm font-medium transition-all duration-200 focus-ring lg:w-full lg:flex-none',
                   tab === t.id
                     ? 'bg-white/[0.08] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
-                    : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
+                    : 'text-text-muted hover:bg-white/[0.04] hover:text-white',
                 )}
               >
-                {t.label}
+                <span aria-hidden="true" className={clsx('hidden h-1.5 w-1.5 shrink-0 rounded-full lg:block', tab === t.id ? 'bg-brand' : 'bg-transparent')} />
+                <span className="min-w-0">
+                  <span className="block whitespace-nowrap">{t.label}</span>
+                  <span className={clsx('mt-0.5 hidden text-[10px] font-normal lg:block', tab === t.id ? 'text-text-muted' : 'text-text-dim')}>{t.hint}</span>
+                </span>
               </button>
             ))}
           </div>
-        </div>
+        </aside>
 
-        <div className="px-5 py-6 sm:px-7 sm:py-7">
+        <div id={`settings-panel-${tab}`} role="tabpanel" aria-labelledby={`settings-tab-${tab}`} className="min-w-0 px-5 py-6 sm:px-7 sm:py-7">
           {tab === 'trading' && (
             <>
               <SettingSection title="Defaults">
@@ -565,6 +573,7 @@ export default function SettingsPage() {
               )}
             </SettingSection>
           )}
+        </div>
         </div>
       </Card>
 

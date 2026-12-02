@@ -1,0 +1,86 @@
+.terminal {
+  --color-surface: #080a09;
+  --color-surface-2: #0d100f;
+  --color-surface-3: #121715;
+  --color-border: #272d2a;
+  --color-border-hover: #39423e;
+  --radius-panel: 5px;
+  --radius-control: 6px;
+}
+
+.terminal :global(.terminal-panel) {
+  border: 1px solid #272d2a;
+  border-radius: 5px !important;
+  background: #080a09;
+  box-shadow: none;
+}
+
+.terminal :global(.terminal-panel-header) {
+  min-height: 40px;
+  padding: 0.5rem 0.75rem;
+  border-bottom-color: #272d2a;
+  background: #0d100f;
+}
+
+.terminal :global(aside[aria-label='Favorite markets']) {
+  border-color: #272d2a;
+  border-radius: 5px !important;
+  background: #080a09;
+}
+
+.terminal :global(section[aria-label$='market'] > div > dl > div + div) {
+  border-left: 1px solid #272d2a;
+  border-radius: 0;
+}
+
+.terminal :global([role='tablist'] > [role='tab']) {
+  border-radius: 4px !important;
+  transition-duration: 100ms;
+}
+
+.terminal :global(.terminal-panel-header button),
+.terminal :global(.terminal-panel [role='tablist'] button) {
+  border-radius: 4px !important;
+}
+
+.terminal :global(.terminal-book-row) {
+  min-height: 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal :global(input),
+.terminal :global(select) {
+  border-radius: 4px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.workspace {
+  background: transparent;
+}
+
+.watchlist {
+  min-height: 0;
+}
+
+.panels {
+  background: transparent;
+}
+
+.ticket :global(.terminal-panel) {
+  border-color: #303733;
+}
+
+@media (min-width: 1280px) {
+  .workspace,
+  .panels {
+    background: #272d2a;
+  }
+
+  .ticket > :global(section) > :global(div) {
+    border: 1px solid #272d2a;
+    border-radius: 5px !important;
+    background: #080a09;
+    box-shadow: none;
+  }
+}
