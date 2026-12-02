@@ -329,5 +329,5 @@ Notable changes to PerpsX. The format follows [Keep a Changelog](https://keepach
 - Verification: root typecheck, ESLint, and `git diff --check` passed. No tests run.
 
 ## 2026-12-02 — Public beta trading entry
-- Public launch mode now lets visitors browse the trade terminal without signing in. Wallet connection remains on the order ticket; old `/invite` sign-in links forward to the requested market. Rewards referral codes continue to be captured, and invite-only mode keeps its existing access flow.
-- Verification: web ESLint and `git diff --check` pass. Typecheck is blocked by the shared dependency tree missing `@vercel/analytics` and Tiptap packages plus an existing viem typing mismatch; no errors point to the changed files. No tests run.
+- Visitors can browse the trading terminal without a beta session, and legacy `/invite` sign-in links for a market forward directly to that market. Wallet connection remains on the order ticket; account pages keep their access checks and referral codes continue to be captured.
+- Verification: Vercel's clean production build and type validation passed. Production smoke checks confirmed `/api/health` returns 200; trade-route redirect verification is recorded in the release work log. No tests run.
