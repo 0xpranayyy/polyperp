@@ -197,7 +197,7 @@ function BookRow({
       type={onClick ? 'button' : undefined}
       onClick={onClick}
       className={clsx(
-        'relative grid grid-cols-3 w-full px-3 py-1 text-left transition-colors',
+        'terminal-book-row relative grid grid-cols-3 w-full px-3 py-1 text-left transition-colors',
         onClick ? 'cursor-pointer hover:bg-surface-2/80 focus-ring' : 'hover:bg-surface-2/50',
       )}
     >
