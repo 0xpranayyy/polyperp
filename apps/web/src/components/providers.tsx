@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PrivyProvider } from '@privy-io/react-auth';
 import dynamic from 'next/dynamic';
+import { useEffect } from 'react';
 import { polygon } from 'viem/chains';
 import { EVM_CHAINS } from '@/lib/bridge/evm';
 import { usePrivy } from '@privy-io/react-auth';
@@ -12,6 +13,7 @@ import { AnalyticsMount } from '@/components/analytics';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { PageViewTracker } from '@/components/page-view-tracker';
+import { captureReferral } from '@/lib/rewards-client';
 
 const rewardsOn = getFeatureFlags().rewards;
 const PolymarketSessionSync = dynamic(() => import('@/components/polymarket-session-sync').then((m) => m.PolymarketSessionSync), { ssr: false });
@@ -58,6 +60,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
     >
       <QueryClientProvider client={queryClient}>
         <WalletAuthSync />
+        <ReferralCapture />
         <AuthenticatedWalletServices />
         <PriceAlertWatcher />
         <OpsBanner />
@@ -67,6 +70,11 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
       </QueryClientProvider>
     </PrivyProvider>
   );
+}
+
+function ReferralCapture() {
+  useEffect(() => { captureReferral(window.location.search); }, []);
+  return null;
 }
 
 /** Account automation is split out of anonymous routes and loads after sign-in. */
