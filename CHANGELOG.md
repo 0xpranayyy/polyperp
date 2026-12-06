@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-06 — Builder receipt reporting accuracy
+- Added 90-day, 1-year, and all-retained views to the private admin receipt report. Receipt windows now exclude future-dated rows, show retained-history bounds, and identify when Polymarket’s 90-day source backfill cannot certify older coverage.
+- Kept saved receipt figures visible during collector outages while clearly marking incomplete coverage. Financial amounts and official-summary reconciliation now use exact decimal values; invalid or inconsistent summaries are not reported as reconciled.
+
 ## 2026-12-02 — Trading terminal density and framing
 - Expanded the trading workspace to use the available screen width, gave the chart and market panels more room, and tightened panel spacing, borders, control corners, and order-book row dividers for a clearer terminal layout.
 
