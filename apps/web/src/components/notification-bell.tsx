@@ -46,7 +46,12 @@ export function NotificationBell() {
       </button>
       {open && (
         <div role="dialog" aria-label="Notifications"
-          className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-[16px] border border-white/[0.1] bg-[#111] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)]">
+          // The bell sits third from the right in the nav, so a panel anchored
+          // to it and ~345px wide ran off the left edge of a phone and clipped
+          // the symbol and size of every row. On phones it is pinned to the
+          // viewport under the nav instead; from sm up there is room to the
+          // right of the bell, so it goes back to being a dropdown.
+          className="fixed inset-x-2 top-[calc(var(--app-nav-h)+0.25rem)] z-50 overflow-hidden rounded-[16px] border border-white/[0.1] bg-[#111] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.9)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[min(92vw,380px)]">
           <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
             <p className="text-sm font-semibold">Notifications</p>
             {unread > 0 && (
