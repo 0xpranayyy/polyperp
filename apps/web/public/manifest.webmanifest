@@ -5,10 +5,15 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#000000",
   "theme_color": "#C9FF33",
   "categories": ["finance", "business"],
+  "shortcuts": [
+    { "name": "The Terminal", "short_name": "Trade", "url": "/trade/6" },
+    { "name": "Markets", "short_name": "Markets", "url": "/markets" },
+    { "name": "Portfolio", "short_name": "Portfolio", "url": "/portfolio" }
+  ],
   "icons": [
     {
       "src": "/brand/favicon-16x16.png",

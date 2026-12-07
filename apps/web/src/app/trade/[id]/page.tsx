@@ -22,7 +22,9 @@ import { OrderHistoryPanel } from '@/components/order-history-panel';
 import { MobileTradeBar } from '@/components/mobile-trade-bar';
 import { PositionsTable } from '@/components/positions-table';
 import { Card, PanelTabs } from '@/components/ui';
+import { MobileTerminal } from '@/components/mobile/mobile-terminal';
 import { useDisplaySettings } from '@/hooks/use-display-settings';
+import { useIsMobile } from '@/hooks/use-media-query';
 import { saveSettings, loadSettings } from '@/lib/settings-store';
 import { useTradeHotkeys } from '@/hooks/use-trade-hotkeys';
 import { EMPTY_OPEN_ORDERS, refreshOpenOrders, useOpenOrdersStore } from '@/lib/open-orders';
@@ -114,6 +116,10 @@ export default function TradePage() {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [token]);
+  // Phones get their own arrangement of the terminal (components/mobile).
+  // Decided in JS rather than CSS so only one order ticket is ever mounted:
+  // two would register competing trade actions and duplicate the account polls.
+  const isMobile = useIsMobile();
   const { compact, chartInterval: savedInterval } = useDisplaySettings();
   const [candleSnapshot, setCandleSnapshot] = useState<ChartDataSnapshot | null>(null);
   const [candleRetry, setCandleRetry] = useState(0);
@@ -439,14 +445,35 @@ export default function TradePage() {
 
   if (!market) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh]">
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-4 text-center" role="status" aria-live="polite">
         <Spinner size="lg" />
+        <p className="text-sm text-text-muted">Loading markets from Polymarket Perps…</p>
+        <p className="max-w-xs text-xs text-text-dim">No prices are shown until the venue responds.</p>
       </div>
     );
   }
 
   const gap = 'gap-2';
   const chartLineSet = chartLines(market.id, positions, openOrders, (n) => fmtPrice(n, market.priceDecimals ?? 2));
+
+  if (isMobile) {
+    return (
+      <MobileTerminal
+        market={market}
+        candles={candles}
+        candleSnapshot={activeCandleSnapshot}
+        chartInterval={chartInterval}
+        onIntervalChange={handleIntervalChange}
+        onRetryCandles={() => setCandleRetry((retry) => retry + 1)}
+        chartLines={chartLineSet}
+        orderBook={orderBook}
+        bookUpdatedAt={bookUpdatedAt}
+        depthFeedLive={depthFeedLive}
+        recentTrades={recentTrades}
+        positions={visiblePositions}
+      />
+    );
+  }
   const mobileFavorites = watchlistHydrated
     ? watchlist.filter((id) => id !== market.id).map((id) => markets.find((item) => item.id === id)).filter((item): item is Market => Boolean(item))
     : [];
