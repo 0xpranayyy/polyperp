@@ -108,9 +108,12 @@ export function Dialog({
             <X aria-hidden="true" size={16} />
           </button>
         </div>
-        <div className="px-4 py-4 overflow-y-auto">{children}</div>
+        {/* As a bottom sheet the panel reaches the bottom edge of the screen,
+            so the last row has to clear the iOS home indicator. When a footer
+            is present it carries that inset instead. */}
+        <div className={clsx('px-4 py-4 overflow-y-auto', !footer && 'pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4')}>{children}</div>
         {footer && (
-          <div className="px-4 py-3 border-t border-border bg-surface shrink-0">{footer}</div>
+          <div className="px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:pb-3 border-t border-border bg-surface shrink-0">{footer}</div>
         )}
       </div>
     </div>

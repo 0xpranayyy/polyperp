@@ -1195,6 +1195,14 @@ input[type='range']:focus-visible::-webkit-slider-thumb {
 /* Operator pause banner (components/ops-banner.tsx) pushes the page down. */
 body { padding-top: var(--ops-banner-h, 0px); }
 
+/*
+  Height of the sticky app navigation (components/floating-nav.tsx): a 1.25rem
+  top inset plus the 3.125rem pill, and the notch on iOS. Anything that sticks
+  below the navigation — the phone terminal's market bar and tabs — offsets by
+  this, so the two never overlap when the page scrolls.
+*/
+:root { --app-nav-h: calc(4.375rem + env(safe-area-inset-top)); }
+
 /* Blog content is rendered from an allowlisted rich-text document. */
 .blog-prose { color: rgba(255,255,255,.82); font-size: 1rem; line-height: 1.85; overflow-wrap: anywhere; }
 .blog-prose > * + * { margin-top: 1.35em; }

@@ -24,7 +24,11 @@ export function MobileNav() {
 
   return (
     <nav aria-label="Primary mobile" className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:hidden">
-      <div className="pointer-events-auto relative mx-auto grid h-[3.75rem] max-w-[34rem] grid-cols-6 items-stretch rounded-full border border-white/[0.14] bg-[linear-gradient(180deg,rgba(35,38,42,0.82),rgba(12,13,15,0.86))] p-1 shadow-[0_10px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[linear-gradient(180deg,rgba(35,38,42,0.68),rgba(12,13,15,0.74))]">
+      <div
+        // Column count follows the link list: with Rewards off there are five
+        // links, and a hard-coded sixth column left a dead slot on the right.
+        style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}
+        className="pointer-events-auto relative mx-auto grid h-[3.75rem] max-w-[34rem] items-stretch rounded-full border border-white/[0.14] bg-[linear-gradient(180deg,rgba(35,38,42,0.82),rgba(12,13,15,0.86))] p-1 shadow-[0_10px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-2xl supports-[backdrop-filter]:bg-[linear-gradient(180deg,rgba(35,38,42,0.68),rgba(12,13,15,0.74))]">
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
         {links.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href !== '/markets' && pathname.startsWith(href.split('/')[1] ? `/${href.split('/')[1]}` : href));

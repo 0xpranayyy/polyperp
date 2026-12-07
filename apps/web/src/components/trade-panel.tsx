@@ -13,7 +13,7 @@ import { useTradingSession } from '@/hooks/use-trading-session';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { getAccountRole } from '@/lib/accounts';
 import { getFeatureFlags } from '@/lib/feature-flags';
-import { fmtPrice } from '@/lib/format-market';
+import { fmtFundingRate, fmtPrice } from '@/lib/format-market';
 import { DEFAULT_SLIPPAGE_PCT, SLIPPAGE_PRESETS } from '@/lib/trading-tools';
 import { worstMarketPrice } from '@/lib/polymarket/orders';
 import { Button } from './ui/button';
@@ -45,12 +45,27 @@ export function TradePanel({
   compact,
   onSwitchBottomPanel,
   actionsEnabled = true,
+  variant = 'panel',
+  defaultSide = 'buy',
+  onPlaced,
 }: {
   market: Market;
   compact?: boolean;
   onSwitchBottomPanel?: (panel: 'orders' | 'positions' | 'fills') => void;
   actionsEnabled?: boolean;
+  /**
+   * `sheet` drops the panel's own card chrome and header (the phone sheet
+   * supplies both) and pins the order summary and the submit button to the
+   * bottom of the scrolling sheet, so the notional, margin and liquidation
+   * price stay on screen while the form above them is filled in.
+   */
+  variant?: 'panel' | 'sheet';
+  /** Side the ticket opens on. The phone sheet opens from a Long/Short tap. */
+  defaultSide?: 'buy' | 'sell';
+  /** Called after the exchange accepts an order. */
+  onPlaced?: () => void;
 }) {
+  const sheet = variant === 'sheet';
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing, sessionSyncingSigner, sessionSyncStage } = useStore(useShallow((s) => ({ token: s.token, wallet: s.wallet, orderPrefill: s.orderPrefill, setOrderPrefill: s.setOrderPrefill, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, sessionSyncing: s.sessionSyncing, sessionSyncingSigner: s.sessionSyncingSigner, sessionSyncStage: s.sessionSyncStage })));
   const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
@@ -61,7 +76,7 @@ export function TradePanel({
   const role = getAccountRole(address);
   const flags = getFeatureFlags();
   const viewerBlocked = role === 'viewer';
-  const [side, setSide] = useState<'buy' | 'sell'>('buy');
+  const [side, setSide] = useState<'buy' | 'sell'>(defaultSide);
   const [orderType, setOrderType] = useState<'market' | 'limit'>('market');
   const [leverage, setLeverage] = useState(5);
   const [marginMode, setMarginMode] = useState<'isolated' | 'cross'>('isolated');
@@ -208,6 +223,7 @@ export function TradePanel({
       setLastFill(result.message ?? `Order ${result.order.status}`);
       clearAmounts();
       setConfirmOpen(false);
+      onPlaced?.();
       await refreshWallet();
       await refreshPositions();
       await refreshFills();
@@ -309,8 +325,8 @@ export function TradePanel({
 
   return (
     <>
-      <Card className={clsx('terminal-panel flex flex-col !rounded-[var(--radius-panel)]', compact ? 'gap-3 p-3' : 'gap-3 p-4')}>
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] pb-3">
+      <Shell sheet={sheet} compact={compact}>
+        <div className={clsx('flex items-center justify-between gap-3 border-b border-white/[0.07] pb-3', sheet && 'sr-only')}>
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-white">Order ticket</h2>
             <p className="mt-0.5 truncate text-[11px] text-text-dim">{market.symbol} · {orderType === 'market' ? 'Market order' : 'Limit order'}</p>
@@ -322,6 +338,17 @@ export function TradePanel({
             </p>
           </div>
         </div>
+        {sheet && (
+          <div className="flex items-baseline justify-between gap-3">
+            <p className="truncate text-[11px] text-text-dim">{orderType === 'market' ? 'Market order' : 'Limit order'}</p>
+            <p className="shrink-0 text-[11px] text-text-dim">
+              Available{' '}
+              <span className="font-data font-medium tabular-nums text-white">
+                {wallet ? `$${wallet.availableBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}` : '—'}
+              </span>
+            </p>
+          </div>
+        )}
         {/* Side switch: one track; the selected side is a solid fill in its colour. */}
         <div role="radiogroup" aria-label="Order side" className="grid grid-cols-2 gap-1 p-1 rounded-[var(--radius-control)] border border-border bg-surface-2">
           {(['buy', 'sell'] as const).map((s) => {
@@ -502,6 +529,13 @@ export function TradePanel({
           </div>
         )}
 
+        {/*
+          On a phone this block is pinned to the bottom of the sheet. The size
+          field is near the top of a form taller than the screen, and the three
+          numbers that decide whether the order is sane — notional, margin and
+          liquidation price — must not scroll out of sight while it is typed.
+        */}
+        <div className={clsx('flex flex-col gap-3', sheet && 'sticky bottom-0 -mx-4 -mb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-white/[0.08] bg-surface px-4 pb-[calc(0.875rem+env(safe-area-inset-bottom))] pt-3 sm:-mb-4')}>
         <div className="space-y-1.5 py-2.5 px-3 rounded-[var(--radius-control)] bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
@@ -606,10 +640,11 @@ export function TradePanel({
             <Button variant={side === 'buy' ? 'buy' : 'sell'} size="lg" className="w-full" disabled={loading || !token || !canTrade} onClick={handleSubmit}>
               {loading ? 'Submitting…' : `${side === 'buy' ? 'Long' : 'Short'} ${market.symbol}`}
             </Button>
-            <p className="text-micro text-text-dim text-center">Press ? for keyboard shortcuts</p>
+            {!sheet && <p className="text-micro text-text-dim text-center">Press ? for keyboard shortcuts</p>}
           </>
         )}
-      </Card>
+        </div>
+      </Shell>
 
       <Dialog
         open={confirmOpen}
@@ -638,16 +673,59 @@ export function TradePanel({
           <Row label="Size" value={`${sizeNum.toFixed(qtyDecimals(market))} ${market.symbol}`} />
           <Row label="Notional" value={`$${notional.toFixed(2)}`} />
           <Row label="Leverage" value={`${leverage}x`} />
+          <Row label="Margin mode" value={marginMode} />
           <Row label="Margin" value={`$${margin.toFixed(2)}`} />
+          {/* The number that decides whether this position survives. It was
+              shown in the ticket but not in the confirmation, which is the
+              last place it can change anyone's mind. */}
+          <Row
+            label="Liquidation price"
+            value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'}
+            warn={liqPrice > 0}
+          />
+          {reduceOnly && <Row label="Reduce only" value="Yes" />}
           {useTpSl && (takeProfitPrice || stopLossPrice) && (
             <>
               {takeProfitPrice && <Row label="Take profit" value={`$${takeProfitPrice}`} positive />}
               {stopLossPrice && <Row label="Stop loss" value={`$${stopLossPrice}`} warn />}
             </>
           )}
+
+          {/* Costs that keep running after the fill. Stated as the venue
+              reports them; nothing here is an estimate of a filled amount. */}
+          <div className="space-y-1.5 border-t border-border pt-3 text-[11px] leading-relaxed text-text-dim">
+            <p>
+              Funding{' '}
+              <span className={clsx('font-data tabular-nums', market.fundingRate > 0 ? 'text-red' : market.fundingRate < 0 ? 'text-green' : 'text-text-muted')}>
+                {fmtFundingRate(market.fundingRate)}
+              </span>{' '}
+              every {market.fundingIntervalHours ?? 1}h
+              {market.fundingRate !== 0 && <> — {market.fundingRate > 0 ? 'longs pay shorts' : 'shorts pay longs'} at the current rate.</>}
+            </p>
+            <p>
+              {builderFeeSettings
+                ? <>PerpsX fee {formatFeeRate(builderFeeSettings.feeRate)} on filled notional, plus Polymarket&apos;s trading fee. </>
+                : <>Polymarket&apos;s trading fee applies on fill. </>}
+              <Link href="/legal/fees" className="underline underline-offset-2 hover:text-white">Fees</Link>
+            </p>
+          </div>
         </div>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * The ticket's outer frame. In the desktop terminal it is a panel card; inside
+ * the phone sheet the dialog already provides the surface, border and padding,
+ * so a second card would read as a box inside a box.
+ */
+function Shell({ sheet, compact, children }: { sheet: boolean; compact?: boolean; children: React.ReactNode }) {
+  if (sheet) return <div className="flex flex-col gap-3">{children}</div>;
+  return (
+    <Card className={clsx('terminal-panel flex flex-col !rounded-[var(--radius-panel)]', compact ? 'gap-3 p-3' : 'gap-3 p-4')}>
+      {children}
+    </Card>
   );
 }
 
