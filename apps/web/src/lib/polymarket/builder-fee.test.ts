@@ -50,25 +50,26 @@ describe('builder fee approval', () => {
     expect(formatFeeRate('0.00000001')).toBe('0.000001%');
   });
 
-  it('blocks new exposure without confirmed approval in required mode, while allowing closes', () => {
+  it('requires builder attribution for every order and fee consent for new exposure', () => {
     const req = { ...fee, required: true };
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, false)).toBe(true);
-    expect(builderFeeBlocksOrder({ settings: req, approved: false }, true)).toBe(false); // closing never waits
+    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: B }, true)).toBe(false); // tagged close needs no fee consent
     expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
     expect(builderFeeBlocksOrder({ settings: req, approved: true, sessionTaggedBuilder: B }, false)).toBe(false);
-    expect(builderFeeBlocksOrder({ settings: fee, approved: false }, false)).toBe(false); // optional mode
+    expect(builderFeeBlocksOrder({ settings: fee, required: false, approved: false, sessionTaggedBuilder: B }, false)).toBe(true); // optional legacy mode still requires consent
     expect(builderFeeBlocksOrder({ settings: null, required: true, approved: null }, false)).toBe(true); // status unavailable fails closed
-    expect(builderFeeBlocksOrder({ settings: null, required: true, approved: false }, true)).toBe(false); // closes stay available
-    expect(builderFeeBlocksOrder({ settings: null, required: false, approved: false }, false)).toBe(false); // explicit optional mode
+    expect(builderFeeBlocksOrder({ settings: null, required: true, approved: false }, true)).toBe(true); // no order without active attribution
+    expect(builderFeeBlocksOrder({ settings: null, required: false, approved: false }, false)).toBe(true); // disabled fee never permits untagged risk
   });
 
   it('asks for approval only when the lookup confirms it is missing', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, false)).toBe('approval-required');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, false)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('attribution-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
-    expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('attribution-unavailable');
   });
 
   it('trusts only well-formed settings from the server', () => {
@@ -113,14 +114,15 @@ describe('openTaggedSession', () => {
     expect(open).toHaveBeenLastCalledWith({ expiresIn: 1 });
   });
 
-  it('does not fall back to an untagged session in required mode', async () => {
+  it('keeps an untagged recovery session after the venue rejects attribution', async () => {
     status.perpsFee = { ...fee, required: true };
     const open = vi.fn(async (r: object) => {
       if ('builderAttribution' in r) throw new Error('builder unavailable');
       return fakeSession;
     });
-    await expect(openTaggedSession(open, { expiresIn: 1 })).rejects.toThrow(/builder unavailable/);
-    expect(open).toHaveBeenCalledTimes(1);
+    await expect(openTaggedSession(open, { expiresIn: 1 })).resolves.toBe(fakeSession);
+    expect(open).toHaveBeenLastCalledWith({ expiresIn: 1 });
+    expect(useBuilderFee.getState().sessionTaggedBuilder).toBeNull();
   });
 
   it('never retries signing or unrelated errors (no second wallet prompt)', async () => {

@@ -205,8 +205,9 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
     {
       title: 'Close a position',
       description:
-        'Close all or part of an open position with a reduce-only order. Risk-reducing, so it works while trading '
-        + 'is halted and past the daily loss limit. Two-step like place_order: the first call previews, the second '
+        'Close all or part of an open position with a reduce-only order. It requires a current PerpsX builder-tagged '
+        + 'session, but does not require a separate fee approval. Risk limits and the halt flag do not block it. '
+        + 'Two-step like place_order: the first call previews, the second '
         + 'with confirmationToken submits.',
       inputSchema: {
         market: marketArg,
@@ -365,7 +366,7 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
       title: 'Halt or resume trading',
       description:
         'The kill switch. While halted, place_order and set_leverage refuse; reduce-only orders, close_position, '
-        + 'cancel_order and cancel_all keep working so a position can always be exited. The flag is a file, so it '
+        + 'cancel_order and cancel_all keep working. Reduce-only submissions still need builder attribution. The flag is a file, so it '
         + 'survives a restart of this server and can also be set or cleared from a terminal. Read it back any time '
         + 'with session_status.',
       inputSchema: {
@@ -382,7 +383,7 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
           halt: after,
           changed: before.halted !== after.halted,
           effect: after.halted
-            ? 'New and increasing orders are refused. Reduce-only orders, close_position and cancels still work.'
+            ? 'New and increasing orders are refused. Reduce-only orders bypass the risk halt but still need builder attribution; cancels remain available.'
             : 'Trading is allowed again, subject to the risk limits.',
         },
         detail: `halted=${after.halted}${after.reason ? ` (${after.reason})` : ''}`,

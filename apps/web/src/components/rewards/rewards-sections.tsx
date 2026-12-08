@@ -384,7 +384,7 @@ export function HowPointsWork() {
           <li>Trade on <span className="text-white font-medium">{REWARDS_CONFIG.streakBonusFromDay}+ days in a row</span> for a daily streak bonus of up to {REWARDS_CONFIG.streakBonusCap} points.</li>
           <li>Three <span className="text-white font-medium">daily quests</span> and one-off <span className="text-white font-medium">achievements</span> add bonus points.</li>
           <li>Seasons run weekly from Monday 00:00 UTC. Lifetime points set your tier.</li>
-          <li>Only Polymarket builder receipts matched to your Rewards wallet count. A nonzero PerpsX builder-fee approval is required for attribution; orders without it still trade but do not earn Rewards points.</li>
+          <li>Only Polymarket builder receipts matched to your Rewards wallet count. Every order requires a tagged PerpsX session. Fee approval is also required to open or increase exposure; without it those orders pause. Reduce-only orders still require the tagged session.</li>
         </ul>
         <div>
           <table className="data-table w-full text-sm">

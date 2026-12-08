@@ -69,8 +69,8 @@ export function OpsBanner() {
   }, [visible]);
   if (!visible) return null;
   const parts = [
-    restricted && 'This wallet is restricted on PerpsX: new positions cannot be opened. Closing positions and withdrawing still work.',
-    tradingPaused && 'New orders are paused; closing and cancelling still work.',
+    restricted && 'This wallet is restricted on PerpsX: new positions cannot be opened. Position-closing orders still require builder attribution; cancellations and withdrawals remain available.',
+    tradingPaused && 'New positions are paused. Reduce-only orders still require builder attribution; cancellations remain available.',
     walletSetupPaused && 'Wallet setup and gasless funding are paused.',
     notice,
   ].filter(Boolean);

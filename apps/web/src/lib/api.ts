@@ -6,7 +6,7 @@ import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount, ensureBuilderAttributedSession } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
-import { builderFeeOrderGate, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { builderFeeOrderGate, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
@@ -179,12 +179,13 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
 }
 
 async function prepareOrderSession(reduceOnly?: boolean) {
-  const session = requireSession();
-  if (reduceOnly) return session;
   try {
-    return await ensureBuilderAttributedSession();
+    await refreshBuilderFeeSettings();
+    const attributed = await ensureBuilderAttributedSession();
+    if (!reduceOnly) await refreshBuilderApproval(attributed);
+    return attributed;
   } catch {
-    throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
+    throw new TradingError('PerpsX builder attribution is unavailable; order submissions are paused', 'ATTRIBUTION_UNAVAILABLE');
   }
 }
 
@@ -674,6 +675,9 @@ export const api = {
       reduceOnly: input.reduceOnly,
       clientOrderId: newClientOrderId(),
     }));
+    if (!input.reduceOnly) await refreshBuilderApproval(session);
+    assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
+    await assertGeoOrderAllowed(input.reduceOnly);
     const acks = await runSignedOnce('Scale orders', () => session.postOrders({ orders }));
     const accepted = acks.filter((a) => a.status === 'ok').length;
     const errors = acks.filter((a) => a.status !== 'ok').map((a) => a.error ?? 'rejected');
@@ -767,6 +771,7 @@ export const api = {
         || (order.stopLossPrice != null && order.stopLossPrice > 0);
       // Recheck after all preflight reads/configuration and immediately before
       // crossing the point where the exchange may accept the order.
+      if (!order.reduceOnly) await refreshBuilderApproval(session);
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
       orderCommandSent = true;

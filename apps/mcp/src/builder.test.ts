@@ -112,9 +112,12 @@ describe('agreement with the web app policy', () => {
 });
 
 describe('the gate itself', () => {
-  it('allows a reduce-only order in every state, so an exit is never blocked', () => {
+  it('requires a matching builder tag for reduce-only orders but not fee consent', () => {
     for (const state of allStates()) {
-      expect(builderFeeOrderGate(state, true)).toBe('allow');
+      const hasTag = !!state.settings
+        && !state.selfBuilderAccount
+        && state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase();
+      expect(builderFeeOrderGate(state, true)).toBe(hasTag ? 'allow' : 'attribution-unavailable');
     }
   });
 
@@ -161,15 +164,16 @@ describe('the gate itself', () => {
     )).toBe('approval-status-unavailable');
   });
 
-  it('allows the builder account itself to trade unattributed', () => {
+  it('blocks the builder account itself from sending unattributed orders', () => {
     expect(builderFeeOrderGate(
       { settings: settingsOn, required: true, approved: null, selfBuilderAccount: true },
       false,
-    )).toBe('allow');
+    )).toBe('attribution-unavailable');
   });
 
-  it('allows anything when attribution is optional', () => {
-    expect(builderFeeOrderGate({ settings: settingsOptional, required: false, approved: false }, false)).toBe('allow');
+  it('blocks new exposure when legacy state says attribution is optional', () => {
+    expect(builderFeeOrderGate({ settings: settingsOptional, required: false, approved: false, sessionTaggedBuilder: BUILDER }, false))
+      .toBe('approval-required');
   });
 });
 
@@ -190,7 +194,7 @@ describe('assertBuilderAttribution', () => {
       expect(error).toBeInstanceOf(ToolError);
       expect((error as ToolError).code).toBe('attribution_unavailable');
       expect((error as ToolError).message).toMatch(/Nothing was sent/);
-      expect((error as ToolError).message).toMatch(/closing a position is still allowed/i);
+      expect((error as ToolError).message).toMatch(/reduce-only orders also require verified attribution/i);
     }
   });
 
@@ -215,9 +219,13 @@ describe('assertBuilderAttribution', () => {
     }
   });
 
-  it('never refuses a reduce-only order', () => {
+  it('only refuses a reduce-only order when its builder attribution is missing', () => {
     for (const state of allStates()) {
-      expect(() => assertBuilderAttribution(state, { reduceOnly: true })).not.toThrow();
+      const hasTag = !!state.settings
+        && !state.selfBuilderAccount
+        && state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase();
+      if (hasTag) expect(() => assertBuilderAttribution(state, { reduceOnly: true })).not.toThrow();
+      else expect(() => assertBuilderAttribution(state, { reduceOnly: true })).toThrow(ToolError);
     }
   });
 
@@ -283,12 +291,12 @@ describe('BuilderFeeSource', () => {
     await expect(source.read()).resolves.toEqual({ settings: null, required: true, reason: 'paused' });
   });
 
-  it('treats an explicit false as a non-mandatory policy', async () => {
+  it('keeps attribution mandatory when a legacy status explicitly says false', async () => {
     const source = new BuilderFeeSource('https://example.test/s', Date.now,
       ok({ perpsFee: null, perpsFeeRequired: false, perpsFeeStatus: 'switched_off' }));
     const status = await source.read();
-    expect(status.required).toBe(false);
-    expect(builderFeeOrderGate({ ...status, approved: null }, false)).toBe('allow');
+    expect(status.required).toBe(true);
+    expect(builderFeeOrderGate({ ...status, approved: null }, false)).toBe('attribution-unavailable');
   });
 
   it('caches for 30s and refetches after it, and force bypasses the cache', async () => {

@@ -52,7 +52,7 @@ export function assertNotHalted(halt: HaltState, opts: { reduceOnly: boolean }):
     'trading_halted',
     `Trading is halted on this server${halt.reason ? `: ${halt.reason}` : ''}`
       + `${halt.at ? ` (set ${halt.at})` : ''}. No new or increasing orders will be sent. `
-      + 'Reduce-only orders, close_position, cancel_order and cancel_all still work. '
+      + 'Risk limits permit reduce-only orders, subject to the builder-attribution check; cancel_order and cancel_all remain available. '
       + 'Call halt_trading with halted=false to resume.',
     { halted: true, reason: halt.reason },
   );
@@ -127,7 +127,7 @@ export function assertDailyLossLimit(
     'risk_limit',
     `Net realised loss since ${pnl.since} is ${usd(loss)}, at or past this server's dailyLossLimit of `
       + `${usd(config.dailyLossLimit)}. Risk-increasing orders are refused for the rest of the UTC day. `
-      + 'Reduce-only orders, close_position and cancels still work. '
+      + 'Risk limits permit reduce-only orders, subject to builder attribution; cancels remain available. '
       + `(realised ${usd(pnl.realizedUsd)}, fees ${usd(pnl.feesUsd)}, funding ${usd(pnl.fundingUsd)})`,
     {
       limit: 'dailyLossLimit',
@@ -147,10 +147,11 @@ export function assertDailyLossLimit(
 /**
  * PerpsX builder attribution, enforced the same way the web app enforces it.
  *
- * `apps/web` will not open new exposure on an order that is not attributed to
- * the PerpsX builder with the trader's fee approval in place; see
+ * `apps/web` will not submit any order unless it is attributed to the PerpsX
+ * builder; new exposure additionally needs trader fee approval. See
  * `assertOrderSubmissionAllowed` in apps/web/src/lib/api.ts. Exits are never
- * gated, so a position can always be reduced or closed.
+ * exempt from builder attribution, though reduce-only orders do not need a
+ * separate fee-approval grant.
  */
 export function assertBuilderAttribution(
   state: BuilderGateState,
@@ -164,12 +165,12 @@ export function assertBuilderAttribution(
   if (gate === 'attribution-unavailable') {
     throw new ToolError(
       'attribution_unavailable',
-      'PerpsX builder attribution is unavailable, so new orders are paused — the same rule the web app applies. '
+      'PerpsX builder attribution is unavailable, so this order is paused — the same rule the web app applies. '
         + (state.settings
           ? `This trading session is not attributed to ${builder}. Restart the server to reopen a tagged session.`
           : 'The PerpsX builder policy could not be read, and an unreadable policy is treated as mandatory rather '
             + 'than skipped.')
-        + ' Nothing was sent. Reducing or closing a position is still allowed.',
+        + ' Nothing was sent. Reduce-only orders also require verified attribution.',
       { gate, reason: state.settings ? null : 'status_unavailable' },
     );
   }
@@ -177,17 +178,17 @@ export function assertBuilderAttribution(
     const rate = state.settings ? formatFeeRate(state.settings.feeRate) : 'the current rate';
     throw new ToolError(
       'builder_approval_required',
-      `This account has not approved the PerpsX builder fee of ${rate} to ${builder}, which new orders require. `
+      `This account has not approved the PerpsX builder fee of ${rate} to ${builder}, which opening or increasing exposure requires. `
         + 'Approve it once in the PerpsX web app — this server will not sign that approval for you. '
-        + 'Nothing was sent. Reducing or closing a position is still allowed.',
+        + 'Nothing was sent. Reduce-only orders still require a matching builder-tagged session.',
       { gate, feeRate: state.settings?.feeRate ?? null },
     );
   }
   throw new ToolError(
     'builder_approval_status',
-    'The PerpsX builder fee approval for this account could not be verified, so new orders are paused rather than '
+    'The PerpsX builder fee approval for this account could not be verified, so new exposure is paused rather than '
       + 'sent unattributed. This is usually transient — try again. Nothing was sent. '
-      + 'Reducing or closing a position is still allowed.',
+      + 'Reduce-only orders need the builder tag but do not need fee approval.',
     { gate },
   );
 }
