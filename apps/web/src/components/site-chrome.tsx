@@ -52,7 +52,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
     >
       {children}
     </main>
-    {mode !== 'hidden' && <Footer variant={isMarketingRoute(pathname) ? 'full' : 'minimal'} />}
+    {mode !== 'hidden' && pathname !== '/' && <Footer variant={isMarketingRoute(pathname) ? 'full' : 'minimal'} />}
     </>
   );
 }
