@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-08 — Market-first homepage
+- Set the homepage to the live perpetual markets directory, open it in the market card view, and keep the product explainer and FAQ at `/learn`. The old `/markets` path permanently redirects to the homepage.
+- Point market navigation, footer links, and the sitemap at their canonical routes. Stream supplemental market directory data separately from the interactive market view.
+- Verification: web ESLint and `git diff --check` pass. Optimized build compiles, then type validation stops on an existing unrelated `card-onramp.tsx`/viem argument mismatch. Vercel Preview and Production build checks remain pending.
+
 ## 2026-12-06 — Builder receipt reporting accuracy
 - Added 90-day, 1-year, and all-retained views to the private admin receipt report. Receipt windows now exclude future-dated rows, show retained-history bounds, and identify when Polymarket’s 90-day source backfill cannot certify older coverage.
 - Kept saved receipt figures visible during collector outages while clearly marking incomplete coverage. Financial amounts and official-summary reconciliation now use exact decimal values; invalid or inconsistent summaries are not reported as reconciled.
