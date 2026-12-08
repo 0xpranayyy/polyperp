@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-09 — Builder attribution recovery and alert dialog
+- Fixed first-use builder-fee approval so traders can reach consent before the SDK exposes a confirmed builder tag. Orders, including reduce-only orders, remain blocked until the active session confirms PerpsX attribution and positive fee terms.
+- Sanitized order errors shown to users and moved price alerts into a viewport-safe dialog.
+- Verification: web tests (646/646), focused attribution/session/alert tests (40/40), MCP tests (130/130), MCP typecheck/build, and web ESLint passed. Production deployment `dpl_7Ljya9cAW3DVhJS7z5j88DiPPHXZ` is READY and aliased to the PerpsX domains. Homepage, health, and builder status return 200; all four cron schedules are present. No live order was placed.
+
 ## 2026-12-08 — Restore full homepage footer
 - Render the full footer directly after the market homepage and retain one footer instance on `/`. Restore the contour artwork used by the full footer.
 - Verification and production release pending.
