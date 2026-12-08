@@ -654,6 +654,22 @@ export const api = {
     return { fills, funding: funding.payments, fundingTruncated: funding.truncated };
   },
 
+  /** Re-check fee approval and repair a stale/missing attributed session without placing an order. */
+  verifyOrderAttribution: async () => {
+    await prepareOrderSession();
+    const gate = builderFeeOrderGate(useBuilderFee.getState(), false);
+    if (gate === 'approval-required') {
+      throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
+    }
+    if (gate === 'approval-status-unavailable') {
+      throw new TradingError('Builder approval status could not be verified', 'BUILDER_APPROVAL_STATUS');
+    }
+    if (gate === 'attribution-unavailable') {
+      throw new TradingError('PerpsX builder attribution is unavailable; new orders are paused', 'ATTRIBUTION_UNAVAILABLE');
+    }
+    // This method intentionally does not submit or sign an order.
+  },
+
   /**
    * Scale (ladder) orders: GTC limit legs posted as one `postOrders` command.
    * Returns which legs the venue accepted. Signed once: never retried, since a

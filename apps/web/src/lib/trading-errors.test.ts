@@ -7,19 +7,19 @@ describe('user-facing attribution failures', () => {
     (code) => {
       const presentation = TRADING_ERROR_COPY[code];
 
-      expect(presentation.title).toBe('Order not placed');
-      expect(presentation.detail).toContain('No trade was placed');
-      expect(presentation.action).toContain('cancel open orders');
+      expect(presentation.detail).toMatch(/was not sent/i);
+      expect(presentation.action).toMatch(/retry verification/i);
+      expect(presentation.action).toMatch(/open orders can still be cancelled/i);
       expect(`${presentation.title} ${presentation.detail} ${presentation.action}`)
-        .not.toMatch(/builder|attribution|tagged session|polymarket|approval status/i);
+        .not.toMatch(/builder|attribution|tagged session|approval status/i);
     },
   );
 
   it('does not copy raw attribution diagnostics into the displayed error', () => {
     const error = normalizeTradingError(new Error('PerpsX builder attribution is unavailable; session token 0xsecret'));
 
-    expect(error.message).toContain('Order not placed');
-    expect(error.message).toContain('No trade was placed');
+    expect(error.message).toContain('Refresh your trading connection');
+    expect(error.message).toContain('order was not sent');
     expect(error.message).not.toContain('0xsecret');
     expect(error.message).not.toMatch(/builder attribution|session token/i);
   });
