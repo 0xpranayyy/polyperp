@@ -58,7 +58,7 @@ export async function preflight(
   assertLeverageWithinConfig(config, input.leverage);
   // Attribution is a categorical refusal too, but it needs the session, so it
   // runs after the cheap local checks and before anything is priced.
-  if (!reduceOnly) assertBuilderAttribution(await ctx.venue.refreshBuilderPolicy(), { reduceOnly });
+  assertBuilderAttribution(await ctx.venue.refreshBuilderPolicy(), { reduceOnly });
 
   const order: PlaceOrderRequest = { ...input, marketId: market.id };
   const book = await ctx.venue.bookOrNull(market);
@@ -312,13 +312,6 @@ export async function submit(
       (pre.order.takeProfitPrice != null && pre.order.takeProfitPrice > 0)
       || (pre.order.stopLossPrice != null && pre.order.stopLossPrice > 0);
 
-    // Last check before the point of no return: a halt set while the reads above
-    // were in flight must still stop this.
-    // Re-checked against the live policy right before signing, for the same
-    // reason the halt flag is: a preview may be seconds old.
-    if (!(pre.order.reduceOnly ?? false)) {
-      assertBuilderAttribution(ctx.venue.builderState(), { reduceOnly: false });
-    }
     enforceOrderLimits({
       config,
       halt: readHalt(),
@@ -330,11 +323,21 @@ export async function submit(
       reduceOnly: pre.order.reduceOnly ?? false,
     });
 
+    // Last check before the point of no return: refresh the builder config,
+    // tagged session and approval after all slow preflight reads. A preview may
+    // be seconds old and a trader may have revoked consent since then.
+    const builderState = await ctx.venue.refreshBuilderPolicy({ force: true });
+    assertBuilderAttribution(builderState, { reduceOnly: pre.order.reduceOnly ?? false });
+
+    // Refreshing policy can replace a stale or untagged session. Read the
+    // active session only after that refresh so the signed order uses the tag
+    // whose approval was just verified.
+    const activeSession = await ctx.venue.authed();
     ctx.orders.markSubmitted(record.fingerprint);
     sent = true;
     const result = hasTpSl
-      ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
-      : await session.placeOrder(request as PlacePerpsOrderRequest);
+      ? await activeSession.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
+      : await activeSession.placeOrder(request as PlacePerpsOrderRequest);
     const mapped = ctx.venue.mapOrder(result.order, await ctx.venue.markets());
     ctx.orders.markResolved(record.fingerprint, mapped.id, String(result.order.status));
     ctx.venue.invalidateAccount();

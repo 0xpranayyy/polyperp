@@ -16,7 +16,7 @@ export function buildPublicSitemap(markets: Pick<Market, 'symbol'>[], docs: { sl
   const page = (path: string): Entry => ({ url: `${APP_URL}${path}` });
   return [
     page('/'),
-    page('/markets'),
+    page('/learn'),
     ...markets.map((m) => page(`/markets/${marketSlug(m)}`)),
     page('/docs'),
     page('/status'),

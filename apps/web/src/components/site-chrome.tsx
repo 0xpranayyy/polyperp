@@ -11,6 +11,7 @@ import { CommandPalette } from './command-palette';
 import { ShortcutsOverlay } from './shortcuts-overlay';
 import { AppShortcuts } from './app-shortcuts';
 import { Footer } from './footer';
+import { WalletAuthPrompt } from './wallet-auth-prompt';
 
 export function SiteChrome() {
   const mode = useNavMode();
@@ -39,6 +40,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
 
   return (
     <>
+    <WalletAuthPrompt />
     <main
       id="main"
       tabIndex={-1}
@@ -50,7 +52,7 @@ export function MainShell({ children }: { children: React.ReactNode }) {
     >
       {children}
     </main>
-    {mode !== 'hidden' && !(pathname === '/' && process.env.NEXT_PUBLIC_HOME_V3 === 'true') && <Footer variant={isMarketingRoute(pathname) ? 'full' : 'minimal'} />}
+    {mode !== 'hidden' && <Footer variant={isMarketingRoute(pathname) ? 'full' : 'minimal'} />}
     </>
   );
 }

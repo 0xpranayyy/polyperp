@@ -319,7 +319,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
             policyOffReason: builder.reason,
             note: gate === 'allow'
               ? null
-              : 'Reducing and closing a position are still allowed; only new exposure is gated.',
+              : 'Reduce-only orders bypass new-exposure limits but still require a PerpsX builder-tagged session.',
           };
         } catch (error) {
           attribution = { newOrdersAllowed: false, gate: 'unknown', error: (error as Error).message };

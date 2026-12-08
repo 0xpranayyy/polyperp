@@ -395,7 +395,7 @@ export function MarketsV3({ directory, initialMarkets = [] }: { directory?: Reac
   const [chip, setChip] = useState<MarketChip | null>(null);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<MarketSort>({ key: 'volume', direction: 'desc' });
-  const [view, setView] = useState<View>('table');
+  const [view, setView] = useState<View>('heatmap');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const loaded = markets.length > 0 || feedMode === 'offline';
   const unavailable = markets.length === 0 && feedMode === 'offline';

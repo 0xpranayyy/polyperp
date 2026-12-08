@@ -573,7 +573,7 @@ export function TradePanel({
 
         {!authenticated ? (
           <div className="flex justify-center pt-1">
-            <WalletConnectButton />
+            <WalletConnectButton label="Sign in to trade" variant="primary" className="min-w-[13rem]" />
           </div>
         ) : walletFailed ? (
           <div className="space-y-2">

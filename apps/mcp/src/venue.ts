@@ -299,7 +299,7 @@ export class Venue {
     if (!status.settings || current.selfBuilderAccount) return this.builder;
     const wanted = status.settings.builderAddress.toLowerCase();
     if (current.sessionTaggedBuilder === wanted) {
-      if (this.builder.approved == null && this.session) {
+      if (this.session && (opts.force || this.builder.approved == null)) {
         this.builder = {
           ...this.builder,
           ...(await this.readApproval(this.session, status.settings.builderAddress, status.settings.feeRate)),

@@ -9,9 +9,9 @@ import { fetchBuilderStatus, type PerpsBuilderFeeSettings } from '@/lib/polymark
  * (lib/server/builder-fee.ts); here we tag trading sessions with the builder
  * address, ask for the trader's one-time approval, and let them revoke it.
  *
- * Optional mode never blocks trading if attribution is unavailable. In
- * required mode, new exposure needs confirmed approval and a tagged session;
- * reduce-only/closing orders remain available.
+ * Every order requires an active PerpsX builder configuration and a confirmed
+ * builder-tagged session. New exposure also requires current fee consent;
+ * reduce-only orders do not need separate fee approval.
  */
 
 export interface BuilderApprovalLike {
@@ -59,10 +59,13 @@ export function builderFeeOrderGate(state: {
   settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null;
   selfBuilderAccount?: boolean; sessionTaggedBuilder?: string | null;
 }, reduceOnly: boolean): BuilderFeeOrderGate {
-  const required = state.required ?? state.settings?.required ?? true;
-  if (reduceOnly || !required || state.selfBuilderAccount) return 'allow';
+  // The registered builder account cannot attribute trades to itself.
+  if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) return 'attribution-unavailable';
+  // Every signed order, including reductions and closes, must use the tagged
+  // PerpsX session. Closing does not require fee consent, but never skips the tag.
+  if (reduceOnly) return 'allow';
   if (state.approved === true) return 'allow';
   return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
 }
@@ -133,10 +136,9 @@ export function refreshBuilderFeeSettings(): Promise<PerpsBuilderFeeSettings | n
 }
 
 /**
- * Opens a Perps session tagged with the PerpsX builder when the fee is on.
- * Optional mode may fall back to an untagged session if the venue rejects the
- * builder selector. Required mode must preserve attribution and surfaces the
- * failure instead of silently opening an untagged session.
+ * Opens a Perps session tagged with the PerpsX builder when configured.
+ * A fallback untagged session may support account recovery, but the order gate
+ * blocks every trade until a matching tagged session is confirmed.
  */
 export async function openTaggedSession<R extends object>(
   open: (request: R) => Promise<PerpsSession>,
@@ -171,7 +173,8 @@ export async function openTaggedSession<R extends object>(
   } catch (err) {
     const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
     if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
-    if (settings.required) throw err;
+    // Recovery-only session: all order paths remain blocked until a tagged
+    // session is confirmed by ensureBuilderAttributedSession and the gate.
     const session = await open(request);
     useBuilderFee.setState({ sessionTaggedBuilder: null });
     return session;

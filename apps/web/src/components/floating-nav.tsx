@@ -30,7 +30,7 @@ import { useDisplaySettings } from '@/hooks/use-display-settings';
 import { useAccountRecovery } from '@/hooks/use-account-recovery';
 
 const NAV_LINKS = [
-  { href: '/markets', label: 'Markets', icon: LayoutGrid },
+  { href: '/', label: 'Markets', icon: LayoutGrid },
   { href: DEFAULT_TRADE_HREF, label: 'The Terminal', icon: TrendingUp },
   { href: '/portfolio', label: 'Portfolio', icon: PieChart },
   { href: '/history', label: 'History', icon: History },
