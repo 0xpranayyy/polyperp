@@ -64,6 +64,9 @@ describe('builder fee approval', () => {
 
   it('asks for approval only when the lookup confirms it is missing', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, false)).toBe('approval-required');
+    // The SDK has no resolved terms until the user approves. That first-use
+    // state must open the approval UI, while still blocking the order.
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: null }, false)).toBe('approval-required');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, false)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('allow');
@@ -91,9 +94,18 @@ describe('openTaggedSession', () => {
 
   it('tags with the builder address while the fee is on', async () => {
     status.perpsFee = fee;
-    const open = vi.fn(async (_: object) => fakeSession);
+    const taggedSession = { builderAttribution: { builderAddress: B, feeRate: fee.feeRate } } as unknown as PerpsSession;
+    const open = vi.fn(async (_: object) => taggedSession);
     await openTaggedSession(open, { expiresIn: 1 });
     expect(open).toHaveBeenCalledWith({ expiresIn: 1, builderAttribution: B });
+    expect(useBuilderFee.getState().sessionTaggedBuilder).toBe(B);
+  });
+
+  it('does not mark the session tagged before the SDK resolves positive builder terms', async () => {
+    status.perpsFee = fee;
+    const open = vi.fn(async (_: object) => fakeSession);
+    await openTaggedSession(open, { expiresIn: 1 });
+    expect(useBuilderFee.getState().sessionTaggedBuilder).toBeNull();
   });
 
   it('opens the builder account without attribution or a trader approval prompt', async () => {

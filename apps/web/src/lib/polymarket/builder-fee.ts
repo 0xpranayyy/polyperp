@@ -62,6 +62,10 @@ export function builderFeeOrderGate(state: {
   // The registered builder account cannot attribute trades to itself.
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
+  // A trader without a current approval cannot yet have resolved SDK terms.
+  // Let the UI request fee consent first; this branch still blocks submission.
+  if (!reduceOnly && state.approved === false) return 'approval-required';
+  if (!reduceOnly && state.approved == null) return 'approval-status-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) return 'attribution-unavailable';
   // Every signed order, including reductions and closes, must use the tagged
   // PerpsX session. Closing does not require fee consent, but never skips the tag.
@@ -168,7 +172,12 @@ export async function openTaggedSession<R extends object>(
   useBuilderFee.setState({ selfBuilderAccount: false, sessionTaggedBuilder: null });
   try {
     const session = await open({ ...request, builderAttribution: settings.builderAddress });
-    useBuilderFee.setState({ sessionTaggedBuilder: settings.builderAddress.toLowerCase() });
+    // The SDK resolves the effective tag from the trader's saved approval.
+    // A requested builder selector alone is not proof that orders are tagged.
+    const attribution = session.builderAttribution;
+    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
+      && Number(attribution.feeRate) > 0;
+    useBuilderFee.setState({ sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null });
     return session;
   } catch (err) {
     const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
@@ -190,10 +199,13 @@ export async function refreshBuilderApproval(session: PerpsSession): Promise<voi
     const approvals = (await session.fetchBuilderApprovals({ builder: settings.builderAddress })) as unknown as BuilderApprovalLike[];
     const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate);
     const rate = approvedRate(approvals, settings.builderAddress);
+    const attribution = session.builderAttribution;
+    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
+      && Number(attribution.feeRate) > 0;
     // Approval state is checked quietly when the session opens. Do not interrupt
     // the user on refresh; the approval prompt is opened only after they choose
     // to submit an order that requires builder attribution.
-    useBuilderFee.setState({ approved, approvedRate: rate, promptOpen: false });
+    useBuilderFee.setState({ approved, approvedRate: rate, sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null, promptOpen: false });
   } catch {
     useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
   }
@@ -206,7 +218,15 @@ export async function approveBuilderFee(session: PerpsSession): Promise<void> {
   useBuilderFee.setState({ busy: true });
   try {
     await session.approveBuilderFee({ builderAddress: settings.builderAddress, maxFeeRate: settings.feeRate });
-    useBuilderFee.setState({ approved: true, approvedRate: Number(settings.feeRate), promptOpen: false });
+    const attribution = session.builderAttribution;
+    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
+      && Number(attribution.feeRate) > 0;
+    useBuilderFee.setState({
+      approved: true,
+      approvedRate: Number(settings.feeRate),
+      sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null,
+      promptOpen: false,
+    });
   } finally {
     useBuilderFee.setState({ busy: false });
   }

@@ -69,6 +69,13 @@ describe('agreement with the web app policy', () => {
     }
   });
 
+  it('asks first-time traders to approve before resolved terms exist, but still blocks reduce-only without a tag', () => {
+    expect(builderFeeOrderGate({ settings: settingsOn, approved: false, sessionTaggedBuilder: null }, false))
+      .toBe('approval-required');
+    expect(builderFeeOrderGate({ settings: settingsOn, approved: false, sessionTaggedBuilder: null }, true))
+      .toBe('attribution-unavailable');
+  });
+
   it('approvedRate and approvalCovers match apps/web over mixed approval sets', () => {
     const sets: BuilderApprovalLike[][] = [
       [],

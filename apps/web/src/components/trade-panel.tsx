@@ -22,7 +22,7 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
-import { TradingError } from '@/lib/trading-errors';
+import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 import { approveBuilderFee, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { getActiveSession } from '@/lib/polymarket/session';
 
@@ -233,7 +233,7 @@ export function TradePanel({
         setFeeApprovalNeeded(true);
         setFeeApprovalError(null);
       } else {
-        setError(e instanceof Error ? e.message : 'Order failed');
+        setError(normalizeTradingError(e).message);
       }
     } finally {
       submitInFlight.current = false;

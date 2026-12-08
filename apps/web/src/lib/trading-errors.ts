@@ -94,8 +94,15 @@ export function normalizeTradingError(err: unknown): TradingError {
   // The user-facing copy deliberately hides the upstream string, which left no
   // way to diagnose a failure from a real session. The raw error goes to the
   // console so it can be read without putting SDK internals in the UI.
-  if (typeof console !== 'undefined') {
+  if (process.env.NODE_ENV !== 'production' && typeof console !== 'undefined') {
     console.warn('[PerpsX] trading error (raw):', msg, err);
+  }
+
+  if (/builder attribution/i.test(lower)) {
+    return new TradingError(msg, 'ATTRIBUTION_UNAVAILABLE');
+  }
+  if (/builder approval/i.test(lower)) {
+    return new TradingError(msg, 'BUILDER_APPROVAL_STATUS');
   }
 
   // The SDK prefixes its socket-transport errors with "Perps session …", so

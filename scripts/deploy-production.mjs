@@ -2,9 +2,14 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const checkOnly = process.argv.includes('--check-only');
 const skipDomain = process.argv.includes('--skip-domain');
+const VERCEL_CLI = 'vercel@68.9.0';
 
 function run(command, args, options = {}) {
   return execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options });
+}
+
+function runVercel(args, options = {}) {
+  return run('npm', ['exec', '--yes', '--package', VERCEL_CLI, '--', 'vercel', ...args], options);
 }
 
 function refuse(message) {
@@ -47,7 +52,7 @@ try {
 
 let latestProduction;
 try {
-  const output = run('vercel', ['ls', 'perpsx', '--environment', 'production', '--limit', '1', '--format=json']);
+  const output = runVercel(['ls', 'perpsx', '--environment', 'production', '--limit', '1', '--json']);
   const jsonStart = output.indexOf('{');
   if (jsonStart < 0) throw new Error('Vercel returned no JSON payload.');
   const response = JSON.parse(output.slice(jsonStart));
@@ -72,6 +77,9 @@ if (checkOnly) process.exit(0);
 
 // A clean release worktree may not have .vercel/project.json. Pin the existing
 // project so Vercel cannot create an unintended project during deployment.
-const deploy = spawnSync('vercel', ['deploy', '--project', 'perpsx', '--prod', '--yes', ...(skipDomain ? ['--skip-domain'] : [])], { stdio: 'inherit' });
+const deploy = spawnSync('npm', [
+  'exec', '--yes', '--package', VERCEL_CLI, '--', 'vercel',
+  'deploy', '--project', 'perpsx', '--prod', '--yes', ...(skipDomain ? ['--skip-domain'] : []),
+], { stdio: 'inherit' });
 if (deploy.error) refuse(`could not start Vercel deploy: ${deploy.error.message}`);
 process.exit(deploy.status ?? 1);
