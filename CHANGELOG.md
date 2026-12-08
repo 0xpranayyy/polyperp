@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-08 — Restore full homepage footer
+- Render the full footer directly after the market homepage and retain one footer instance on `/`. Restore the contour artwork used by the full footer.
+- Verification and production release pending.
+
 ## 2026-12-08 — Market-first homepage
 - Set the homepage to the live perpetual markets directory, open it in the market card view, and keep the product explainer and FAQ at `/learn`. The old `/markets` path permanently redirects to the homepage.
 - Point market navigation, footer links, and the sitemap at their canonical routes. Stream supplemental market directory data separately from the interactive market view.

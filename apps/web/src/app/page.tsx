@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { JsonLd } from '@/components/json-ld';
+import { Footer } from '@/components/footer';
 import { MarketDiscoveryPage } from '@/components/market-discovery-page';
 import { APP_URL, BRAND } from '@/lib/brand';
 import { pageMetadata } from '@/lib/seo';
@@ -50,6 +51,7 @@ export default function HomePage() {
     <>
       <JsonLd data={STRUCTURED_DATA} />
       <MarketDiscoveryPage />
+      <Footer variant="full" />
     </>
   );
 }

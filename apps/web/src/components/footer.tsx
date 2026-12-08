@@ -73,7 +73,36 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
 
   return (
     <footer className="px-footer px-footer--full">
-      <div className="px-footer__ambient" aria-hidden="true" />
+      <div className="px-footer__ambient" aria-hidden="true">
+        <svg className="px-footer__contours" viewBox="0 0 1440 700" preserveAspectRatio="xMidYMin slice" focusable="false">
+          <defs>
+            <linearGradient id="footer-contour-stroke" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#c9ff33" stopOpacity=".05" />
+              <stop offset="48%" stopColor="#00e676" stopOpacity=".45" />
+              <stop offset="100%" stopColor="#c9ff33" stopOpacity=".1" />
+            </linearGradient>
+            <radialGradient id="footer-contour-glow" cx="52%" cy="10%" r="75%">
+              <stop offset="0%" stopColor="#00e676" stopOpacity=".2" />
+              <stop offset="100%" stopColor="#00e676" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <rect width="1440" height="700" fill="url(#footer-contour-glow)" />
+          <g fill="none" stroke="url(#footer-contour-stroke)" strokeWidth="1">
+            <path d="M-80 270 C120 85 240 410 430 245 S720 96 900 268 1190 400 1520 135" />
+            <path d="M-80 294 C120 109 240 434 430 269 S720 120 900 292 1190 424 1520 159" />
+            <path d="M-80 318 C120 133 240 458 430 293 S720 144 900 316 1190 448 1520 183" />
+            <path d="M-80 342 C120 157 240 482 430 317 S720 168 900 340 1190 472 1520 207" />
+            <path d="M-80 366 C120 181 240 506 430 341 S720 192 900 364 1190 496 1520 231" />
+            <path d="M-80 390 C120 205 240 530 430 365 S720 216 900 388 1190 520 1520 255" />
+            <path d="M-80 414 C120 229 240 554 430 389 S720 240 900 412 1190 544 1520 279" />
+            <path d="M-80 438 C120 253 240 578 430 413 S720 264 900 436 1190 568 1520 303" />
+          </g>
+          <g fill="#c9ff33" opacity=".36">
+            <circle cx="195" cy="196" r="2" /><circle cx="432" cy="268" r="2" />
+            <circle cx="898" cy="291" r="2" /><circle cx="1192" cy="423" r="2" />
+          </g>
+        </svg>
+      </div>
       <div className="px-footer__inner">
         <div className="px-footer__top">
           <div className="px-footer__brand-block">
