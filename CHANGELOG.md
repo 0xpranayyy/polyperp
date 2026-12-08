@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-09 — Footer and order-copy release verification
+- PR #89 merged as `1dfe4207ddd5f895e71f389bd3802fb29aa8c717`; guarded Production deployment `dpl_55Frs6Cj9pPKL9SFavSGC5PzqLsm` is READY on the official domains. The production build generated 53 pages; `/`, `/api/health`, and `/api/builder/status` return 200. The live homepage contains the compact footer without the oversized market wordmark.
+- Full web tests (649), ESLint, and the Vercel Preview/Production builds passed. GitHub CI and dependency-audit runners failed before starting any steps due account billing; no trade or wallet signature was used.
+
 ## 2026-12-09 — Footer cleanup and clearer order errors
 - Replaced the oversized market-striped footer wordmark and decorative contour background with a compact PerpsX brand lockup, simpler link groups, and restrained dark styling. The footer action now waits for account readiness and changes from wallet connection to opening the terminal when signed in.
 - Replaced internal builder-attribution failure details with a clear “Order not placed” message, a plain explanation, and next steps. The trading gate remains fail-closed; no order was sent.
