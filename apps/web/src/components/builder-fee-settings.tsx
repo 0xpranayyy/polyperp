@@ -23,7 +23,7 @@ export function BuilderFeeSettingsSection() {
     try {
       await revokeBuilderFee(session);
       logAudit('builder_fee', 'Revoked the PerpsX fee', { ok: true });
-      pushToast('PerpsX fee revoked. New opening or increasing orders are paused.', 'info');
+      pushToast('PerpsX fee approval revoked. All order types are paused until you approve again.', 'info');
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
       setError(/reject|denied|cancel/i.test(msg) ? 'You cancelled in your wallet. Your approval is unchanged.' : 'The revocation did not go through. Try again in a moment.');
@@ -48,14 +48,14 @@ export function BuilderFeeSettingsSection() {
   const status = !token ? 'Connect your wallet to see your approval.'
     : approved === true ? `Approved up to ${formatFeeRate(paid ?? Number(settings.feeRate))}. Current filled orders pay ${rate} to PerpsX on top of Polymarket's fee.`
     : approved === false && paid ? `You approved up to ${formatFeeRate(paid)} earlier, but the current PerpsX fee is ${rate}. Review and approve this higher fee, or revoke.`
-    : approved === false ? 'Not approved. New opening or increasing orders are paused; reduce-only orders still require the tagged PerpsX session.'
+    : approved === false ? 'Not approved. All order types need approval so PerpsX can attribute them. Cancellations remain available.'
     : 'Checking your approval…';
 
   return (
     <section className="py-5 first:pt-0 last:pb-0 border-b border-border last:border-0">
       <h2 className="text-sm font-semibold text-white mb-3">PerpsX fee</h2>
       <p className="text-xs leading-relaxed text-text-muted mb-3">
-        PerpsX charges {rate} of each filled order&apos;s notional, in addition to Polymarket&apos;s fee. Polymarket collects both fees. Review the <a href="/legal/fees" className="underline underline-offset-2 hover:text-white">Fees page</a> before trading. Approval takes one wallet signature. Revoking it pauses new opening or increasing orders until you approve again. Reduce-only orders do not need fee approval, but every order still requires the tagged PerpsX session. Orders already placed keep the terms they were placed with.
+        PerpsX charges {rate} of each filled order&apos;s notional, in addition to Polymarket&apos;s fee. Polymarket collects both fees. Review the <a href="/legal/fees" className="underline underline-offset-2 hover:text-white">Fees page</a> before trading. One wallet signature approves the fee and enables builder attribution for all order types. Revoking approval pauses all orders; cancellations remain available. Orders already placed keep the terms they were placed with.
       </p>
       <p className="text-sm text-white/85 mb-3" aria-live="polite">{status}</p>
       {error && <p role="alert" className="text-sm text-red mb-3">{error}</p>}

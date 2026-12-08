@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-09 — Restore a clear builder-approval path for every order
+- The Polymarket Perps SDK resolves a positive builder tag from positive saved fee approval. PerpsX now lets every order type, including reduce-only closes, reach the explicit fee-approval prompt when consent is missing; orders remain blocked until approval and the builder tag are verified.
+- Updated trading settings, fee disclosures, rewards copy, and safe order guidance to state that approval applies to every attributed order and the fee is charged only on fills.
+- Verification: full web tests (649/649), full workspace typecheck, web ESLint, and `git diff --check` pass. Local Next build was stopped because host disk space fell below 500 MB; Vercel Preview build remains to verify.
+
 ## 2026-12-09 — Footer cleanup and clearer order errors
 - Replaced the oversized market-striped footer wordmark and decorative contour background with a compact PerpsX brand lockup, simpler link groups, and restrained dark styling. The footer action now waits for account readiness and changes from wallet connection to opening the terminal when signed in.
 - Replaced internal builder-attribution failure details with a clear “Order not placed” message, a plain explanation, and next steps. The trading gate remains fail-closed; no order was sent.
