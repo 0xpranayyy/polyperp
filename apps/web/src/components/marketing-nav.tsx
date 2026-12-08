@@ -16,6 +16,7 @@ import { getFeatureFlags } from '@/lib/feature-flags';
 import { useStore } from '@/lib/store';
 import { useStableMarkets } from '@/hooks/use-stable-markets';
 import { MarketIcon } from '@/components/market-icon';
+import { requestWalletAuthPrompt } from '@/lib/wallet-auth-prompt';
 
 const PRIMARY_LINKS = [
   { href: '/', label: 'Markets', icon: LayoutGrid },
@@ -227,9 +228,16 @@ export function MarketingNav() {
                   <Command aria-hidden="true" size={10} />K
                 </kbd>
               </button>
+              <button
+                type="button"
+                onClick={requestWalletAuthPrompt}
+                className="hidden md:inline-flex h-8 items-center justify-center rounded-lg border border-white/[0.14] px-3 text-xs font-semibold text-white/85 transition-colors hover:border-white/25 hover:bg-white/[0.045] hover:text-white focus-ring"
+              >
+                Sign in
+              </button>
               <Link prefetch={false}
                 href={DEFAULT_TRADE_HREF}
-                className="inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-full bg-brand px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus-ring"
+                className="inline-flex h-8 sm:h-9 items-center justify-center gap-1.5 rounded-lg border border-brand bg-brand px-3.5 sm:px-4 text-xs sm:text-sm font-semibold text-black transition-[filter] hover:brightness-105 focus-ring"
               >
                 Start trading <ArrowUpRight aria-hidden="true" size={15} />
               </Link>

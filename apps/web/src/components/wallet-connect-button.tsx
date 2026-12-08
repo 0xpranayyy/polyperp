@@ -9,7 +9,7 @@ import { useStore } from '@/lib/store';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { useTradingSession } from '@/hooks/use-trading-session';
-import { pushToast } from '@/lib/toast-store';
+import { requestWalletAuthPrompt } from '@/lib/wallet-auth-prompt';
 
 const PRIVY_READY_TIMEOUT_MS = 4000;
 
@@ -25,7 +25,7 @@ export function WalletConnectButton({
   label = 'Connect',
   className,
 }: WalletConnectButtonProps) {
-  const { ready, authenticated, login, logout: privyLogout, user } = usePrivy();
+  const { ready, authenticated, logout: privyLogout, user } = usePrivy();
   const token = useStore((s) => s.token);
   const sessionSyncing = useStore((s) => s.sessionSyncing);
   const sessionSyncingSigner = useStore((s) => s.sessionSyncingSigner);
@@ -34,17 +34,6 @@ export function WalletConnectButton({
   const { restoreState, renew, renewing, sessionOpenPending, walletReady, walletLoading } = useTradingSession();
   const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
   const [privyTimedOut, setPrivyTimedOut] = useState(false);
-
-  const startLogin = async () => {
-    try {
-      await login();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : '';
-      if (!/cancel|reject|denied/i.test(message)) {
-        pushToast('Wallet connection could not start. Please try again.', 'error');
-      }
-    }
-  };
 
   useEffect(() => {
     if (ready) {
@@ -179,7 +168,7 @@ export function WalletConnectButton({
     return (
       <button
         type="button"
-        onClick={() => void startLogin()}
+        onClick={requestWalletAuthPrompt}
         className={clsx(
           'inline-flex items-center justify-center text-sm font-medium transition-all duration-300',
           primaryClass,

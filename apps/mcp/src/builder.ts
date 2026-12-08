@@ -24,9 +24,9 @@
  * — they are shown to a trader before they approve — so nothing secret is
  * fetched or logged here.
  *
- * Fail-closed, deliberately: a status that cannot be read blocks NEW exposure,
- * as it does in the browser. Reduce-only and closing orders are never gated,
- * so an agent can always get out of a position.
+ * Fail-closed, deliberately: a status that cannot be read blocks every order,
+ * as it does in the browser. Reduce-only orders need the builder tag but do
+ * not need a separate fee-approval grant.
  */
 import { parsePerpsFee, type PerpsBuilderFeeSettings } from '@/lib/polymarket/builder-auth';
 
@@ -103,12 +103,12 @@ export interface BuilderGateState {
  * `required` is absent.
  */
 export function builderFeeOrderGate(state: BuilderGateState, reduceOnly: boolean): BuilderFeeOrderGate {
-  const required = state.required ?? state.settings?.required ?? true;
-  if (reduceOnly || !required || state.selfBuilderAccount) return 'allow';
+  if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) {
     return 'attribution-unavailable';
   }
+  if (reduceOnly) return 'allow';
   if (state.approved === true) return 'allow';
   return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
 }
@@ -180,7 +180,9 @@ export class BuilderFeeSource {
             // parsePerpsFee is the web app's own validator: a malformed address
             // or an out-of-range rate leaves the fee off rather than trusted.
             settings: parsePerpsFee(body.perpsFee),
-            required: body.perpsFeeRequired !== false,
+            // PerpsX requires attribution regardless of legacy optional-mode
+            // flags returned by a previously deployed server.
+            required: true,
             reason: typeof body.perpsFeeStatus === 'string' ? body.perpsFeeStatus : null,
           };
         }

@@ -103,8 +103,8 @@ async function main(): Promise<void> {
           : 'attribution not required';
       log(`builder attribution: ok (${rate})`);
     } else {
-      log(`NEW ORDERS BLOCKED by builder attribution (${gate})`);
-      log('reducing and closing a position still work; call session_status for the detail');
+      log(`ALL ORDERS BLOCKED by builder attribution (${gate})`);
+      log('cancel orders, or check session_status and restore a builder-tagged session');
     }
   } catch {
     // An unauthorised or expired session already logged above; the gate is

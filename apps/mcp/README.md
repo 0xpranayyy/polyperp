@@ -31,7 +31,7 @@ This trades real money on a live account. The limits below are enforced by this 
 - **Move money.** Deposits, withdrawals and transfers are not implemented, and the server holds no wallet key, so it cannot sign a transaction even if they were. Moving money is a separate decision from trading, and it is not in this version.
 - **Open its own trading session.** It only ever *resumes* the session key it was given. When that key expires, every account and trading tool returns `session_expired` and says to re-authorise. It never starts a signing flow — nobody is at the keyboard to approve one, and a silently minted key would be a multi-day trading grant nobody agreed to.
 - **Place an order in one call.** `place_order` and `close_position` always preview first. See [Order safety](#order-safety).
-- **Trade unattributed.** New exposure is gated on PerpsX builder attribution and this account's fee
+- **Trade unattributed.** Every order is gated on PerpsX builder attribution, and new exposure additionally requires this account's fee
   approval, the same rule `apps/web` enforces. See [Builder attribution](#builder-attribution).
 
 ---
@@ -187,8 +187,8 @@ over this server's maxOpenNotional of $250.00. Nothing was sent. Reduce size, or
 
 ### Exits are never trapped
 
-Reduce-only orders and `close_position` are exempt from the **halt flag**, the **daily loss limit** and the **open-notional cap** — a limit must never leave an account unable to get out of a position. `maxNotionalPerOrder`, `maxLeverage` and `allowedMarkets` still apply to them, and so does the
-[builder attribution](#builder-attribution) gate — which, like the halt flag, never applies to an exit. `cancel_order` and `cancel_all` only reduce risk and are never blocked.
+Reduce-only orders and `close_position` are exempt from the **halt flag**, the **daily loss limit** and the **open-notional cap** — a limit must never leave an account unable to get out of a position. `maxNotionalPerOrder`, `maxLeverage` and `allowedMarkets` still apply to them, and every order still needs the
+[builder attribution](#builder-attribution) gate. Reduce-only orders do not need fee approval, but they do need the tagged session. `cancel_order` and `cancel_all` only reduce risk and are never blocked.
 
 ### Order of checks
 
@@ -198,8 +198,9 @@ Cheapest and most categorical first, so a halted or out-of-scope request costs n
 
 ## Builder attribution
 
-`apps/web` will not open new exposure on an order that is not attributed to the PerpsX builder with the
-trader's fee approval in place — see `assertOrderSubmissionAllowed` in `apps/web/src/lib/api.ts`. In
+`apps/web` will not submit any order unless it is attributed to the PerpsX builder — see
+`assertOrderSubmissionAllowed` in `apps/web/src/lib/api.ts`. Opening or increasing exposure also requires
+the trader's fee approval. In
 production that policy is **mandatory**, so a server without the same gate would place untagged orders
 against a rule every human trader on PerpsX is held to. This server applies it.
 
@@ -222,9 +223,9 @@ the server's reason if the policy is off. `canTrade` is false whenever the gate 
 
 ### Fail-closed
 
-A policy that cannot be read **blocks new exposure**, as it does in the browser. An unreadable rule is
-treated as mandatory rather than skipped, so a status outage cannot silently untag an order. Reducing and
-closing a position are never gated, so an agent can always get out.
+A policy that cannot be read **blocks every order**, as it does in the browser. An unreadable rule is
+treated as mandatory rather than skipped, so a status outage cannot silently untag an order. Reduce-only
+orders do not need fee approval, but still need verified attribution. Cancelling resting orders remains available.
 
 | Refusal | Means |
 | --- | --- |
@@ -234,10 +235,9 @@ closing a position are never gated, so an agent can always get out.
 
 ### If you trade as the builder account
 
-Polymarket requires the builder and the trader to be different accounts. When the authorised wallet *is*
-the builder address, attribution is skipped and the gate allows the order — the same exemption
-`openTaggedSession` makes in the browser. The preview reports `attributedBuilder: null` and a
-`builderFeeRate` of 0 in that case, so the quoted cost stays honest.
+Polymarket requires the builder and the trader to be different accounts. When the authorised wallet *is* the builder address, Polymarket does not allow self-attribution, so the
+order gate blocks trades from that account rather than sending an unattributed order. Use a separate
+trader account to keep the attribution requirement intact.
 
 ### Why the policy is copied rather than imported
 
@@ -262,7 +262,7 @@ reach, so it is first exercised in earnest by the first real order — see
 halt_trading { halted: true, reason: "drawdown" }
 ```
 
-While halted, `place_order` and `set_leverage` refuse with `trading_halted` and the reason. Reduce-only orders, `close_position`, `cancel_order` and `cancel_all` keep working.
+While halted, `place_order` and `set_leverage` refuse with `trading_halted` and the reason. Reduce-only orders and `close_position` bypass the halt and risk-loss limits but still require the PerpsX builder tag. `cancel_order` and `cancel_all` remain available.
 
 The flag is a **file**, `~/.perpsx-mcp/halt.json`, not a variable, for three reasons: every write tool re-reads it, so a halt applies to a call already in flight behind an `await`; it survives a restart of the server; and you can set it from another terminal without finding and killing the process:
 
@@ -353,7 +353,7 @@ Leverage is a separate venue command from order placement and is handled the sam
 | `place_order` | Two-step. `market`, `side`, `type`, `size`, `price?`, `leverage`, `marginMode`, `timeInForce?`, `postOnly?`, `reduceOnly?`, `takeProfitPrice?`, `stopLossPrice?`, `maxSlippagePct?`, `confirmationToken?`. `size` is in base units of the instrument, not USD. A market order with `maxSlippagePct` is sent as an IOC limit at the worst acceptable price. |
 | `cancel_order` | By venue `orderId` or by `clientOrderId`. Works while halted. A venue-level rejection is reported as a failure, not a success. |
 | `cancel_all` | All resting orders, or one market's. Works while halted. Does not close positions. |
-| `close_position` | Two-step. Reduce-only, `percent` of the position, market or limit. Works while halted and past the daily loss limit. |
+| `close_position` | Two-step. Reduce-only, `percent` of the position, market or limit. Bypasses halt and daily loss limits; still requires a builder-tagged PerpsX session. |
 | `set_leverage` | Per-instrument leverage and margin mode, read back from the venue before reporting success. Capped by `maxLeverage` as well as the instrument's maximum and tiers. Refused while halted. |
 | `halt_trading` | The kill switch. `halted`, optional `reason`. |
 

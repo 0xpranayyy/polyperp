@@ -28,8 +28,10 @@ describe('builder fee settings', () => {
     expect(parseBuilderFeeSettings({ ...on, PERPS_BUILDER_FEE_RATE: '0.001' })).toMatchObject({ feeRate: '0.001' });
   });
 
-  it('parses a valid configuration; required is opt-in', () => {
-    expect(parseBuilderFeeSettings(on)).toEqual({ builderAddress: ADDR, feeRate: '0.0002', required: false });
+  it('parses a valid configuration; attribution and fee consent are mandatory', () => {
+    expect(parseBuilderFeeSettings(on)).toEqual({ builderAddress: ADDR, feeRate: '0.0002', required: true });
+    expect(parseBuilderFeeSettings({ ...on, PERPS_BUILDER_FEE_REQUIRED: 'false' }))
+      .toEqual({ builderAddress: ADDR, feeRate: '0.0002', required: true });
     expect(parseBuilderFeeSettings({ ...on, PERPS_BUILDER_ADDRESS: ADDR.toUpperCase().replace('0X', '0x'), PERPS_BUILDER_FEE_REQUIRED: 'yes' }))
       .toEqual({ builderAddress: ADDR, feeRate: '0.0002', required: true });
   });
@@ -52,14 +54,14 @@ describe('readBuilderFee', () => {
   it('is off by default without asking Polymarket', async () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    expect(await readBuilderFee()).toEqual({ active: null, off: 'switched_off', required: false });
+    expect(await readBuilderFee()).toEqual({ active: null, off: 'switched_off', required: true });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('is active when switched on and Polymarket accepts the builder', async () => {
     stubOn();
     vi.stubGlobal('fetch', venue({ address: ADDR, registered: true, enabled: true, admission_enabled: true, max_fee_rate: '0.0005' }));
-    expect(await readBuilderFee()).toEqual({ active: { builderAddress: ADDR, feeRate: '0.0002', required: false }, off: null, required: false });
+    expect(await readBuilderFee()).toEqual({ active: { builderAddress: ADDR, feeRate: '0.0002', required: true }, off: null, required: true });
   });
 
   it('keeps fees off when admission is disabled or the status omits that field', async () => {

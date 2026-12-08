@@ -28,8 +28,8 @@ let cachedAt = 0;
 let inflight: Promise<BuilderStatus> | null = null;
 const CACHE_TTL_MS = 30_000;
 
-// Fail closed for new exposure if status cannot be loaded. PerpsX attribution
-// is mandatory; an unavailable status endpoint must never silently untag orders.
+// Fail closed for all orders if status cannot be loaded. PerpsX attribution is
+// mandatory; an unavailable endpoint must never silently untag orders.
 const DISABLED: BuilderStatus = { builderCredentialsConfigured: false, builderCode: null, perpsFee: null, perpsFeeRequired: true };
 
 /** Whether the server holds builder credentials; this is not trade-credit status. */
@@ -42,7 +42,7 @@ export async function fetchBuilderStatus(opts: { force?: boolean } = {}): Promis
     try {
       // Session creation may need to show a wallet signature promptly. Builder
       // status should not hold session restoration indefinitely; failures
-      // return a fail-closed mandatory-attribution policy for new orders.
+      // return a fail-closed mandatory-attribution policy for order submission.
       const res = await fetch('/api/builder/status', {
         cache: 'no-store',
         signal: AbortSignal.timeout(5_000),

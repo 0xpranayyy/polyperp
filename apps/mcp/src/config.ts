@@ -24,8 +24,8 @@ export const RiskConfigSchema = z
     maxOpenNotional: positive('maxOpenNotional'),
     /**
      * Net realised loss for the current UTC day, in USD, at which risk-increasing
-     * orders stop. Reduce-only orders and close_position stay available so a
-     * position can always be exited.
+     * orders stop. Risk limits still permit reduce-only orders; those orders
+     * must also pass the PerpsX builder attribution gate before submission.
      */
     dailyLossLimit: positive('dailyLossLimit'),
     /**

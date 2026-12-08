@@ -3,7 +3,10 @@ import { createPublicClient } from '@polymarket/client';
 import { readOpsFlags } from './ops';
 
 /**
- * PerpsX builder fee on Polymarket Perps (off unless switched on).
+ * PerpsX builder fee on Polymarket Perps (off unless switched on). Every
+ * order fails closed unless builder attribution is active; opening/increasing
+ * exposure also requires fee approval. Cancellation and read-only recovery
+ * remain available without trade attribution.
  *
  * How the venue charges it (SDK 0.12, experimental API): a trading session
  * opened with `builderAttribution: <builder address>` attributes its orders to
@@ -16,8 +19,6 @@ import { readOpsFlags } from './ops';
  *   PERPS_BUILDER_FEE_ENABLED   the switch; anything but a truthy value is off
  *   PERPS_BUILDER_ADDRESS       the builder account registered with Polymarket Perps
  *   PERPS_BUILDER_FEE_RATE      fraction of executed notional, e.g. 0.0003 = 0.03%
- *   PERPS_BUILDER_FEE_REQUIRED  when on, new positions need the approval;
- *                               closing and reducing never do
  * Pause instantly with the Edge Config item `opsPauseBuilderFee` (or
  * OPS_PAUSE_BUILDER_FEE).
  *
@@ -54,7 +55,9 @@ export function parseBuilderFeeSettings(env: Record<string, string | undefined>)
   if (!/^(0|[1-9]\d*)?(\.\d{1,8})?$/.test(feeRate) || feeRate === '' || feeRate === '.') return 'bad_rate';
   const rate = Number(feeRate);
   if (!(rate > 0) || rate > MAX_FEE_RATE) return 'bad_rate';
-  return { builderAddress, feeRate, required: on(env.PERPS_BUILDER_FEE_REQUIRED) };
+  // PerpsX policy: all orders need a builder tag, and new exposure also needs
+  // current trader consent. This setting is always mandatory in production.
+  return { builderAddress, feeRate, required: true };
 }
 
 /** Polymarket's public builder record (GET /v1/info/builder). */
@@ -88,7 +91,7 @@ async function fetchPublicBuilderStatus(address: string, now: number): Promise<P
       status = { registered: body.registered, enabled: body.enabled, admissionEnabled: body.admissionEnabled, maxFeeRate: cap };
     }
   } catch {
-    status = null; // fee stays off; trading is unaffected
+    status = null; // fee stays off; the client order gate pauses all orders
   }
   // Cache failures briefly too, so an outage does not add a request per page view.
   statusCache = { at: now, address, status };
@@ -105,7 +108,7 @@ export interface BuilderFeeState {
 
 /** The fee settings to hand to browsers, or why there are none. */
 export async function readBuilderFee(now = Date.now()): Promise<BuilderFeeState> {
-  const required = on(process.env.PERPS_BUILDER_FEE_REQUIRED);
+  const required = true;
   const parsed = parseBuilderFeeSettings(process.env);
   if (typeof parsed === 'string') return { active: null, off: parsed, required };
   if ((await readOpsFlags(now)).builderFeePaused) return { active: null, off: 'paused', required };

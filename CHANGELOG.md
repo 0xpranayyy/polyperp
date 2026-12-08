@@ -9,6 +9,11 @@
 - Point market navigation, footer links, and the sitemap at their canonical routes. Stream supplemental market directory data separately from the interactive market view.
 - Verification: Vercel Preview and Production builds passed; web ESLint and `git diff --check` pass. Production deployment `dpl_5dCPYQdCEjFhWEL4rY51QePbscGN` is READY. The official homepage, `/learn`, and `/api/health` return 200; `/markets` permanently redirects to `/`. GitHub CI jobs did not start because the account is locked due to a billing issue.
 
+## 2026-12-08 — Footer and mandatory trade attribution
+- Reworked the full footer and wallet sign-in guide with clearer type, dividers, stronger contrast and consistent controls.
+- Enforced PerpsX builder attribution on every web and MCP order, including reduce-only orders. Fee approval is required for opening or increasing exposure; an attribution outage pauses all order submissions, while order cancellation remains available. Updated the affected fee, rewards, privacy and error guidance.
+- Verification: web ESLint and focused attribution tests (24/24) pass; MCP typecheck, build and tests (120/120) pass. Local visual review was blocked by the isolated checkout's missing Privy app ID; web typecheck remains blocked by existing TipTap and card-onramp/viem dependency errors.
+
 ## 2026-12-06 — Builder receipt reporting accuracy
 - Added 90-day, 1-year, and all-retained views to the private admin receipt report. Receipt windows now exclude future-dated rows, show retained-history bounds, and identify when Polymarket’s 90-day source backfill cannot certify older coverage.
 - Kept saved receipt figures visible during collector outages while clearly marking incomplete coverage. Financial amounts and official-summary reconciliation now use exact decimal values; invalid or inconsistent summaries are not reported as reconciled.
