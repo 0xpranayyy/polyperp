@@ -10,18 +10,18 @@
   },
   "dependencies": {
     "@fastify/cors": "^10.0.2",
-    "@fastify/websocket": "^11.0.2",
+    "@fastify/websocket": "^11.3.8",
     "@polyperp/shared": "*",
     "better-sqlite3": "^11.8.1",
-    "fastify": "5.12.6",
+    "fastify": "5.12.8",
     "nanoid": "^5.1.0",
-    "viem": "^2.22.12",
+    "viem": "^2.58.10",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.12",
-    "@types/ws": "^8.5.14",
-    "tsx": "^4.19.2",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3"
   }
 }
