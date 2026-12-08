@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import {
-  ArrowDownToLine, Check, ChevronDown, Copy, ExternalLink, History, Keyboard, LogOut, PieChart, Settings, User, Wallet,
+  ArrowDownToLine, Bot, Check, ChevronDown, Copy, ExternalLink, History, Keyboard, LogOut, PieChart, Settings, User, Wallet,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useRewardsStore } from '@/lib/rewards-client';
@@ -101,6 +101,7 @@ const LINKS = [
   { href: '/wallet', label: 'Deposit & withdraw', icon: Wallet },
   { href: '/history', label: 'History', icon: History },
   { href: '/profile', label: 'Profile', icon: User },
+  { href: '/agent', label: 'Connect an agent', icon: Bot },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 

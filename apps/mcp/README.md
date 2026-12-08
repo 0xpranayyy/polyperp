@@ -59,7 +59,41 @@ npm run build -w @polyperp/mcp
 > `zod: ^4.6.7` as its own dependency. The lockfile nests 4.6.7 under `apps/mcp/node_modules` and leaves the rest
 > of the repo on 3.x, as intended.
 
-### 2. Authorise, once, on this machine
+### 2. Give it a key, once, on this machine
+
+There are two ways in. Both end with a delegated 7-day Perps key at
+`~/.perpsx-mcp/credentials.json`, mode `0600`, and neither ever stores the account wallet's own key.
+
+#### a. From the web app — the normal way
+
+In the PerpsX web app, open **/agent**, approve the fee if you have not already, and press
+**Generate agent key**. One wallet signature. The page shows a token once; copy it and run:
+
+```bash
+ npm run login -w @polyperp/mcp -- pxa1_…
+```
+
+Note the leading space, which keeps the token out of your shell history. Better still, leave the token off
+and paste it when prompted:
+
+```bash
+npm run login -w @polyperp/mcp
+```
+
+The token is a bearer credential: anyone holding it can trade the account until the key is revoked. It goes
+from the page to your terminal and is never sent to a PerpsX server — see the reasoning in
+`apps/web/src/lib/polymarket/agent-token.ts`. `login` validates it, proves it against Polymarket with one
+authenticated read, and only then writes it; a token that cannot read the account is never saved, so a failed
+login leaves a working credential untouched.
+
+Revoke it any time at **/agent**, or by signing out other sessions in **Settings**.
+
+Note that the token also carries the account's CLOB API credentials, which **do not expire**:
+`openPerpsSession` needs a `BaseSecureClient`, and without them the SDK asks the signer for a typed-data
+signature that an unattended server cannot give. Revoking the Perps key stops Perps trading but leaves those
+credentials valid.
+
+#### b. From the account wallet's private key — for an operator
 
 ```bash
  PERPSX_MCP_SIGNER_KEY=0x… npm run authorize -w @polyperp/mcp
@@ -410,7 +444,7 @@ All under `PERPSX_MCP_HOME` (`~/.perpsx-mcp` by default), all mode `0600`, all o
 ## Development
 
 ```bash
-npm run build     -w @polyperp/mcp   # esbuild -> dist/index.mjs, dist/authorize.mjs
+npm run build     -w @polyperp/mcp   # esbuild -> dist/index.mjs, dist/authorize.mjs, dist/login.mjs
 npm run typecheck -w @polyperp/mcp   # tsc --noEmit
 npm run test      -w @polyperp/mcp   # vitest
 npm run smoke     -w @polyperp/mcp   # live read tools + every refusal path; places nothing

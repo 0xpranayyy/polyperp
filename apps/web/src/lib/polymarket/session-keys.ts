@@ -6,7 +6,16 @@
  * but each new one replaces the previous unlabelled one, so PerpsX labels its
  * sessions (one per browser) and uses an unlabelled proxy only to recover when
  * every slot is taken.
+ *
+ * Keys handed to an agent carry their own label (AGENT_SESSION_LABEL) so they
+ * can be told apart and revoked on their own. They must stay labelled: an
+ * unlabelled key would be silently replaced by the next unlabelled one,
+ * including the recovery key `freeSessionSlots` opens.
  */
+import { AGENT_SESSION_LABEL } from './agent-token';
+
+export { AGENT_SESSION_LABEL };
+
 export const SESSION_LABEL = 'polyperp-web';
 export const PROXY_LIMIT = 10;
 
@@ -19,6 +28,13 @@ export type TradingSessionKey = {
   current: boolean;
   /** Created by PerpsX (on any browser or device), not by polymarket.com or another app. */
   perpsx: boolean;
+  /**
+   * Handed to an agent (an MCP server on the user's machine) from /agent, not
+   * held by a browser. Deliberately not `perpsx`: `slotsToFree` sacrifices only
+   * `perpsx` keys, so a live agent key is never deleted to free a slot for a
+   * browser session. An expired one is still reclaimed by `expiredLabelled`.
+   */
+  agent: boolean;
 };
 
 export type SavedSessionKeyState = 'valid' | 'invalid' | 'unavailable';
@@ -49,6 +65,7 @@ export function toSessionKeys(
       expired: k.expiresAt <= now,
       current: String(k.proxy).toLowerCase() === currentProxy.toLowerCase(),
       perpsx: k.label === SESSION_LABEL,
+      agent: k.label === AGENT_SESSION_LABEL,
     }))
     .sort((a, b) => Number(b.current) - Number(a.current) || Number(a.expired) - Number(b.expired) || b.expiresAt - a.expiresAt);
 }

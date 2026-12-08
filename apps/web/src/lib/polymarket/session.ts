@@ -956,10 +956,17 @@ export async function listTradingSessionKeys(): Promise<TradingSessionKey[]> {
   return fetchSessionKeys(creds);
 }
 
-/** Keys "sign out other sessions" deletes: other PerpsX browsers, and any expired labelled key. */
+/**
+ * Keys "sign out other sessions" deletes: other PerpsX browsers, any key handed
+ * to an agent, and any expired labelled key.
+ *
+ * Agent keys are included because a user who signs out every other session
+ * means it: leaving a live agent key behind would let an MCP server keep
+ * trading after they believed they had closed everything.
+ */
 export function otherSessionKeys(keys: TradingSessionKey[]): TradingSessionKey[] {
   const expired = expiredLabelled(keys);
-  return [...keys.filter((k) => k.perpsx && !k.current && !k.expired), ...expired];
+  return [...keys.filter((k) => (k.perpsx || k.agent) && !k.current && !k.expired), ...expired];
 }
 
 /**

@@ -39,11 +39,20 @@ export class ToolError extends Error {
 }
 
 export class SessionExpiredError extends ToolError {
+  /**
+   * Polymarket caps a delegated key at 7 days and will not extend one, so this
+   * is a routine end rather than a fault. Recovering it needs a human: either a
+   * fresh token from the web app, or the operator's own key. Naming both is
+   * deliberate — a user sent only to `authorize` would be asked for a private
+   * key they should never have to produce.
+   */
   constructor(expiresAt: number) {
     super(
       'session_expired',
       `Perps trading session expired at ${new Date(expiresAt).toISOString()}. `
-        + 'Re-authorise on this machine with `npm run authorize -w @polyperp/mcp`. '
+        + 'A human has to renew it: generate a new agent key at /agent in the PerpsX web app and run '
+        + '`npm run login -w @polyperp/mcp -- <token>`, or, with the account wallet\'s own key to hand, '
+        + '`npm run authorize -w @polyperp/mcp`. '
         + 'This server never opens a new trading session by itself, so no tool call will recover it.',
       { expiresAt: new Date(expiresAt).toISOString() },
     );
