@@ -1,0 +1,30 @@
+{
+  "name": "@polyperp/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "stdio MCP server: lets an agent read PerpsX market data and place real Polymarket Perps orders under risk limits enforced by the server",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/index.mjs",
+    "authorize": "npm run build --silent && node dist/authorize.mjs",
+    "smoke": "npm run build --silent && node scripts/smoke.mjs && node scripts/smoke-refusals.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@polymarket/bindings": "0.16.0",
+    "@polymarket/client": "0.17.0",
+    "@polyperp/shared": "*",
+    "viem": "^2.22.12",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "esbuild": "^0.28.1",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.11"
+  },
+  "main": "./dist/index.mjs"
+}

@@ -9,8 +9,8 @@
   "scripts": {
     "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @polyperp/api\" \"npm run dev -w @polyperp/web\"",
     "build": "npm run build -w @polyperp/shared && npm run build -w @polyperp/api && npm run build -w @polyperp/web",
-    "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web && npm run typecheck -w @polyperp/backup",
-    "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web && npm run test -w @polyperp/backup",
+    "typecheck": "npm run build -w @polyperp/shared && npm run typecheck -w @polyperp/api && npm run typecheck -w @polyperp/web && npm run typecheck -w @polyperp/backup && npm run typecheck -w @polyperp/mcp",
+    "test": "npm run test -w @polyperp/shared && npm run build -w @polyperp/shared && npm run test -w @polyperp/web && npm run test -w @polyperp/backup && npm run test -w @polyperp/mcp",
     "rewards:migrate": "tsx scripts/rewards-migrate.ts",
     "builder-earnings:worker": "tsx scripts/perps-builder-earnings-worker.ts",
     "deploy:production": "node scripts/deploy-production.mjs",
