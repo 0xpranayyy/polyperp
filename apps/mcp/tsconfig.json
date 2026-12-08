@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    // DOM is here for the same reason apps/backup includes it: shared browser-
+    // origin modules reference web-platform types (Crypto, fetch) that Node 20+
+    // implements at run time.
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "types": ["node"],
+    "baseUrl": ".",
+    // The order path and market-data adapters are imported from apps/web rather
+    // than duplicated, so this project compiles them under apps/web's own
+    // strictness settings.
+    "paths": {
+      "@/*": ["../web/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}
