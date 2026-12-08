@@ -22,7 +22,7 @@ import { Dialog, DialogActions } from './ui/dialog';
 import { WalletConnectButton } from './wallet-connect-button';
 import { RiskSizer } from './risk-sizer';
 import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-actions';
-import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
+import { normalizeTradingError } from '@/lib/trading-errors';
 import { approveBuilderFee, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { getActiveSession } from '@/lib/polymarket/session';
 
@@ -89,6 +89,9 @@ export function TradePanel({
   const [price, setPrice] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [attributionCheckFailed, setAttributionCheckFailed] = useState(false);
+  const [attributionCheckBusy, setAttributionCheckBusy] = useState(false);
+  const [attributionCheckMessage, setAttributionCheckMessage] = useState('');
   const [lastFill, setLastFill] = useState<string | null>(null);
   const [confirmOrders, setConfirmOrders] = useState(true);
   const [slippage, setSlippage] = useState(DEFAULT_SLIPPAGE_PCT);
@@ -199,6 +202,8 @@ export function TradePanel({
     submitInFlight.current = true;
     setLoading(true);
     setError('');
+    setAttributionCheckFailed(false);
+    setAttributionCheckMessage('');
     setLastFill(null);
     setFeeApprovalNeeded(false);
     setFeeApprovalError(null);
@@ -228,16 +233,43 @@ export function TradePanel({
       await refreshPositions();
       await refreshFills();
     } catch (e) {
-      if (e instanceof TradingError && e.code === 'FEE_APPROVAL') {
+      const normalized = normalizeTradingError(e);
+      if (normalized.code === 'FEE_APPROVAL') {
         setConfirmOpen(false);
         setFeeApprovalNeeded(true);
         setFeeApprovalError(null);
       } else {
-        setError(normalizeTradingError(e).message);
+        setError(normalized.message);
+        setAttributionCheckFailed(normalized.code === 'BUILDER_APPROVAL_STATUS' || normalized.code === 'ATTRIBUTION_UNAVAILABLE');
       }
     } finally {
       submitInFlight.current = false;
       setLoading(false);
+    }
+  };
+
+  const retryAttributionCheck = async () => {
+    if (!token || attributionCheckBusy) return;
+    setAttributionCheckBusy(true);
+    setAttributionCheckMessage('');
+    try {
+      await api.verifyOrderAttribution();
+      setError('');
+      setAttributionCheckFailed(false);
+      setAttributionCheckMessage('Checks verified. Review your order and submit it again.');
+    } catch (e) {
+      const normalized = normalizeTradingError(e);
+      if (normalized.code === 'FEE_APPROVAL') {
+        setError('');
+        setAttributionCheckFailed(false);
+        setFeeApprovalNeeded(true);
+        setFeeApprovalError(null);
+      } else {
+        setError(normalized.message);
+        setAttributionCheckFailed(normalized.code === 'BUILDER_APPROVAL_STATUS' || normalized.code === 'ATTRIBUTION_UNAVAILABLE');
+      }
+    } finally {
+      setAttributionCheckBusy(false);
     }
   };
 
@@ -568,7 +600,13 @@ export function TradePanel({
           </div>
         )}
 
-        {error && <p className="text-xs text-red">{error}</p>}
+        {error && <div className="space-y-2 rounded-[var(--radius-control)] border border-red/25 bg-red/5 p-3" role="alert">
+          <p className="text-xs leading-relaxed text-red">{error}</p>
+          {attributionCheckFailed && <Button variant="secondary" size="sm" className="w-full" loading={attributionCheckBusy} disabled={attributionCheckBusy} onClick={() => void retryAttributionCheck()}>
+            {attributionCheckBusy ? 'Verifying trading setup…' : 'Retry verification'}
+          </Button>}
+        </div>}
+        {attributionCheckMessage && <p className="text-xs text-green" role="status">{attributionCheckMessage}</p>}
         {lastFill && <p className="text-xs text-green">{lastFill}</p>}
 
         {!authenticated ? (

@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-09 — Order attribution recovery
+- Added a manual, no-order verification retry to the trade ticket. Approval lookup failures and stale PerpsX trading connections now have distinct safe guidance; a missing fee approval opens the consent flow. Every order remains blocked unless approval and builder attribution are confirmed.
+- Verification: web lint passes; focused builder/error tests pass (18/18); full web tests pass (649/649). The web typecheck remains blocked by existing missing analytics/editor packages and a funding type mismatch, with no changed-file diagnostics.
+
 ## 2026-12-09 — Restore a clear builder-approval path for every order
 - The Polymarket Perps SDK resolves a positive builder tag from positive saved fee approval. PerpsX now lets every order type, including reduce-only closes, reach the explicit fee-approval prompt when consent is missing; orders remain blocked until approval and the builder tag are verified.
 - Updated trading settings, fee disclosures, rewards copy, and safe order guidance to state that approval applies to every attributed order and the fee is charged only on fills.
