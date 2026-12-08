@@ -225,14 +225,21 @@ export class Venue {
     }
 
     let session: PerpsSession;
-    let tagged: string | null = null;
     try {
       session = await client.openPerpsSession({ ...request, builderAttribution: status.settings.builderAddress });
-      tagged = status.settings.builderAddress.toLowerCase();
     } catch (error) {
       if (!isBuilderSelectorRejection(error) || status.settings.required) throw error;
       session = await client.openPerpsSession(request);
     }
+
+    // A requested builder selector is intent, not evidence. The SDK resolves
+    // effective terms from the saved grant; only those terms prove that orders
+    // signed by this session will carry PerpsX attribution.
+    const attribution = session.builderAttribution;
+    const tagged = attribution?.builderAddress.toLowerCase() === status.settings.builderAddress.toLowerCase()
+      && Number(attribution.feeRate) > 0
+      ? status.settings.builderAddress.toLowerCase()
+      : null;
 
     this.builder = {
       ...status,

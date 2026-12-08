@@ -181,11 +181,16 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
 async function prepareOrderSession(reduceOnly?: boolean) {
   try {
     await refreshBuilderFeeSettings();
-    const attributed = await ensureBuilderAttributedSession();
+    // New-risk orders may need the user to approve the builder fee first. The
+    // subsequent gate only opens that approval flow; it still blocks submission.
+    // Reduce-only orders require the SDK to confirm a positive builder tag now.
+    const attributed = await ensureBuilderAttributedSession(!reduceOnly);
     if (!reduceOnly) await refreshBuilderApproval(attributed);
     return attributed;
-  } catch {
-    throw new TradingError('PerpsX builder attribution is unavailable; order submissions are paused', 'ATTRIBUTION_UNAVAILABLE');
+  } catch (err) {
+    // Keep SDK/network internals out of the order ticket while preserving the
+    // safe, actionable error category for the user.
+    throw normalizeTradingError(err);
   }
 }
 

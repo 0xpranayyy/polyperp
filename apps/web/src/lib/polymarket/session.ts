@@ -212,7 +212,7 @@ export function requireSession(): PerpsSession {
 }
 
 /** Recover sessions that were restored without a builder tag during a transient status outage. */
-export async function ensureBuilderAttributedSession(): Promise<PerpsSession> {
+export async function ensureBuilderAttributedSession(allowPendingApproval = false): Promise<PerpsSession> {
   const current = requireSession();
   const state = useBuilderFee.getState();
   if (state.selfBuilderAccount) return current;
@@ -227,6 +227,17 @@ export async function ensureBuilderAttributedSession(): Promise<PerpsSession> {
     return current;
   }
 
+  // The SDK's resolved builderAttribution is undefined until the trader has a
+  // positive saved approval. For a new-risk attempt, keep the current session
+  // so the order gate can show the fee-consent prompt instead of misreporting
+  // this expected first-use state as an attribution outage. No order is sent.
+  if (allowPendingApproval) {
+    await refreshBuilderApproval(current);
+    const refreshed = useBuilderFee.getState();
+    if (refreshed.sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) return current;
+    if (refreshed.approved !== true) return current;
+  }
+
   const client = secureClient;
   if (!client) throw new Error('Secure Perps session client unavailable');
   const next = await openTaggedSession(
@@ -234,7 +245,8 @@ export async function ensureBuilderAttributedSession(): Promise<PerpsSession> {
     { credentials: current.credentials },
     String(client.account.wallet),
   );
-  if (useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() !== settings.builderAddress.toLowerCase()) {
+  const confirmed = useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase();
+  if (!confirmed && !allowPendingApproval) {
     throw new Error('PerpsX builder attribution is still unavailable');
   }
   if (next !== current) {
