@@ -32,77 +32,171 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
         'Place a REAL order on Polymarket Perps with real money. Two steps, always.\n\n'
         + '1. Call without confirmationToken. Nothing is signed. You get back the quantized size, notional, '
         + 'initial margin, leverage, estimated liquidation price and fee estimate, plus a confirmationToken.\n'
-        + '2. Call again with the SAME parameters plus that token to submit.\n\n'
-        + 'The token is single-use, expires in seconds, is bound to those exact parameters, and does not survive a '
-        + 'restart of this server. Every limit (per-order notional, leverage, total open notional, daily loss, '
-        + 'allowed markets) is re-checked on the second call and refuses with the configured number next to the '
-        + 'actual one. An identical order that is already in flight is refused rather than sent twice. If the venue '
+        + '2. Call again with ONLY that token — place_order({confirmationToken}) — to submit exactly what was '
+        + 'previewed. You may instead resend the original parameters alongside the token; they must match.\n\n'
+        + 'Size: give either size (base units of the instrument, e.g. 0.01 BTC) or sizeUsd (notional in dollars), '
+        + 'not both. sizeUsd is converted at the same reference price the preview reports.\n\n'
+        + 'The token is single-use and does not survive a restart of this server. If it expires before you confirm, '
+        + 'this returns a FRESH preview with a new token and new numbers rather than an error — the market moved, so '
+        + 'read it again before confirming. Every limit (per-order notional, leverage, total open notional, daily '
+        + 'loss, allowed markets) is re-checked on the second call and refuses with the configured number next to '
+        + 'the actual one. An identical order already in flight is refused rather than sent twice. If the venue '
         + 'answer cannot be read, the result says "unconfirmed" — the order may be live, so check get_open_orders '
         + 'and get_fills for its clientOrderId and never resubmit.',
       inputSchema: {
-        market: marketArg,
-        side: z.enum(['buy', 'sell']),
-        type: z.enum(['market', 'limit']).default('limit'),
-        size: z.number().positive().describe('Size in base units of the instrument, not USD.'),
+        market: marketArg.optional().describe('Required for a preview. Omit when confirming with a token alone.'),
+        side: z.enum(['buy', 'sell']).optional().describe('Required for a preview. Omit when confirming with a token alone.'),
+        type: z.enum(['market', 'limit']).optional(),
+        size: z.number().positive().optional()
+          .describe('Size in BASE UNITS of the instrument (0.01 = 0.01 BTC), not dollars. Give this or sizeUsd.'),
+        sizeUsd: z.number().positive().optional()
+          .describe('Size as notional in US dollars, converted at the price the preview reports. Give this or size.'),
         price: z.number().positive().optional().describe('Limit price. Required in practice for type="limit".'),
-        leverage: z.number().positive().describe('Account leverage for this instrument. Set before the order goes out.'),
-        marginMode: z.enum(['isolated', 'cross']).default('isolated'),
+        leverage: z.number().positive().optional()
+          .describe('Account leverage for this instrument. Defaults to the leverage this account already has set for it, or 1x when that cannot be read.'),
+        marginMode: z.enum(['isolated', 'cross']).optional(),
         timeInForce: z.enum(['GTC', 'IOC', 'FOK']).optional(),
         postOnly: z.boolean().optional().describe('GTC limit orders only: reject rather than cross the book.'),
         reduceOnly: z.boolean().optional().describe('Only ever reduces the position. Exempt from the halt flag, the daily loss limit and the open-notional cap.'),
         takeProfitPrice: z.number().positive().optional(),
         stopLossPrice: z.number().positive().optional(),
         maxSlippagePct: z.number().positive().max(50).optional().describe('Market orders: sent as an IOC limit at the worst acceptable price.'),
-        confirmationToken: z.string().min(1).optional().describe('Omit for a preview. Pass the token from the preview to submit.'),
+        confirmationToken: z.string().min(1).optional().describe('Omit for a preview. Pass it alone to submit exactly what was previewed.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     writeTool('place_order', async (args) => {
       const config = loadConfig();
-      const order: PlaceOrderRequest = {
-        marketId: args.market,
-        side: args.side,
-        type: args.type as OrderType,
-        size: args.size,
-        leverage: args.leverage,
-        marginMode: args.marginMode as MarginMode,
-        ...(args.price != null ? { price: args.price } : {}),
-        ...(args.timeInForce ? { timeInForce: args.timeInForce as TimeInForce } : {}),
-        ...(args.postOnly != null ? { postOnly: args.postOnly } : {}),
-        ...(args.reduceOnly != null ? { reduceOnly: args.reduceOnly } : {}),
-        ...(args.takeProfitPrice != null ? { takeProfitPrice: args.takeProfitPrice } : {}),
-        ...(args.stopLossPrice != null ? { stopLossPrice: args.stopLossPrice } : {}),
-        ...(args.maxSlippagePct != null ? { maxSlippagePct: args.maxSlippagePct } : {}),
-      };
-      if (args.type === 'limit' && args.price == null) {
-        throw new ToolError('validation', 'A limit order needs a price. Pass price, or use type="market".');
+
+      // Confirming with the token alone: the order submitted is the one the
+      // preview was built from, read back from the record rather than rebuilt
+      // from arguments. This is why a mismatch cannot slip through.
+      const replay = args.confirmationToken != null && args.market == null
+        ? ctx.previews.peek(args.confirmationToken)
+        : null;
+      if (replay && replay.payload.tool !== 'place_order') {
+        throw new ToolError(
+          'preview_mismatch',
+          'That token was issued by close_position. Confirm it there, or request a new place_order preview.',
+        );
       }
 
-      const pre = await preflight(ctx, config, order);
+      let order: PlaceOrderRequest;
+      let sizeUsd: number | undefined;
 
-      if (!args.confirmationToken) {
+      if (replay) {
+        order = replay.payload.order;
+      } else {
+        if (args.market == null || args.side == null) {
+          throw new ToolError(
+            'validation',
+            'market and side are required to price an order. To submit one already previewed, pass only its confirmationToken.',
+          );
+        }
+        if ((args.size == null) === (args.sizeUsd == null)) {
+          throw new ToolError(
+            'validation',
+            args.size == null
+              ? 'Give a size: either size (base units of the instrument, e.g. 0.01 for 0.01 BTC) or sizeUsd (notional in dollars).'
+              : 'Give size OR sizeUsd, not both — they are two ways of saying the same thing and could disagree.',
+          );
+        }
+        const type = (args.type ?? 'limit') as OrderType;
+        if (type === 'limit' && args.price == null) {
+          throw new ToolError('validation', 'A limit order needs a price. Pass price, or use type="market".');
+        }
+
+        // An omitted leverage means "whatever this account already uses here",
+        // never a guess, and never an increase. 1x if the venue will not say.
+        const requestedMarket: string = args.market;
+        const market = await ctx.venue.market(requestedMarket);
+        const existing = args.leverage == null && market.instrumentId != null
+          ? await ctx.venue.currentLeverage(market.instrumentId)
+          : null;
+        const leverage = args.leverage ?? existing?.leverage ?? 1;
+        const marginMode = (args.marginMode
+          ?? (existing ? (existing.crossMargin ? 'cross' : 'isolated') : 'isolated')) as MarginMode;
+
+        sizeUsd = args.sizeUsd;
+        order = {
+          marketId: requestedMarket,
+          side: args.side,
+          type,
+          // Replaced inside preflight when sizeUsd is given, at the reference
+          // price the preview reports.
+          size: args.size ?? 1,
+          leverage,
+          marginMode,
+          ...(args.price != null ? { price: args.price } : {}),
+          ...(args.timeInForce ? { timeInForce: args.timeInForce as TimeInForce } : {}),
+          ...(args.postOnly != null ? { postOnly: args.postOnly } : {}),
+          ...(args.reduceOnly != null ? { reduceOnly: args.reduceOnly } : {}),
+          ...(args.takeProfitPrice != null ? { takeProfitPrice: args.takeProfitPrice } : {}),
+          ...(args.stopLossPrice != null ? { stopLossPrice: args.stopLossPrice } : {}),
+          ...(args.maxSlippagePct != null ? { maxSlippagePct: args.maxSlippagePct } : {}),
+        };
+      }
+
+      const pre = await preflight(ctx, config, order, sizeUsd != null ? { sizeUsd } : {});
+
+      const asPreview = (note: string, extra: Record<string, unknown> = {}) => {
         const preview = ctx.previews.create({
           fingerprint: pre.fingerprint,
           clientOrderId: '',
-          payload: pre.preview,
+          payload: { preview: pre.preview, order: pre.order, tool: 'place_order' },
           ttlMs: config.previewTtlMs,
         });
         return {
           value: {
             stage: 'preview',
             submitted: false,
-            note: 'Nothing has been sent. Call place_order again with the same parameters plus confirmationToken to submit.',
+            note,
             preview: pre.preview,
             confirmationToken: preview.token,
             tokenExpiresAt: new Date(preview.expiresAt).toISOString(),
             tokenTtlMs: config.previewTtlMs,
             limits: config,
+            ...extra,
           },
-          detail: `preview ${pre.market.symbol} ${order.side} ${pre.preview.size} @ ${pre.preview.referencePrice}`,
+          detail: `preview ${pre.market.symbol} ${pre.order.side} ${pre.preview.size} @ ${pre.preview.referencePrice}`,
         };
+      };
+
+      if (!args.confirmationToken) {
+        return asPreview(
+          'Nothing has been sent. To submit exactly this, call place_order again with only confirmationToken.',
+        );
       }
 
-      ctx.previews.consume(args.confirmationToken, pre.fingerprint);
+      if (!replay) {
+        // Parameters were resent alongside the token: they must describe the
+        // same order the token was issued for.
+        try {
+          ctx.previews.peek(args.confirmationToken);
+        } catch (error) {
+          if (error instanceof ToolError && error.code === 'preview_expired') {
+            return asPreview(
+              'That preview expired before it was confirmed, so NOTHING WAS SENT and this is a fresh one priced just '
+                + 'now. Check the numbers — the market may have moved — then confirm with the new confirmationToken.',
+              { previousPreviewExpired: true },
+            );
+          }
+          throw error;
+        }
+      }
+
+      try {
+        ctx.previews.consume(args.confirmationToken, pre.fingerprint);
+      } catch (error) {
+        if (error instanceof ToolError && error.code === 'preview_expired') {
+          return asPreview(
+            'That preview expired before it was confirmed, so NOTHING WAS SENT and this is a fresh one priced just '
+              + 'now. Check the numbers — the market may have moved — then confirm with the new confirmationToken.',
+            { previousPreviewExpired: true },
+          );
+        }
+        throw error;
+      }
       const outcome = await submit(ctx, pre, config);
       return {
         value: {
@@ -209,84 +303,132 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
         + 'is halted and past the daily loss limit. Two-step like place_order: the first call previews, the second '
         + 'with confirmationToken submits.',
       inputSchema: {
-        market: marketArg,
+        market: marketArg.optional().describe('Required for a preview. Omit when confirming with a token alone.'),
         percent: z.number().min(1).max(100).default(100).describe('Share of the position to close.'),
         type: z.enum(['market', 'limit']).default('market'),
         price: z.number().positive().optional().describe('Limit price when type="limit".'),
         maxSlippagePct: z.number().positive().max(50).optional().describe('Market close: worst acceptable price, as an IOC limit.'),
-        confirmationToken: z.string().min(1).optional(),
+        confirmationToken: z.string().min(1).optional()
+          .describe('Omit for a preview. Pass it alone to close exactly what was previewed.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     writeTool('close_position', async (args) => {
       const config = loadConfig();
-      const market = await ctx.venue.market(args.market);
-      const positions = await ctx.venue.positions(true);
-      const position = positions.find((candidate) => candidate.marketId === market.id);
-      if (!position || !(position.size > 0)) {
-        throw new ToolError('validation', `No open position in ${market.symbol}. Nothing to close.`);
-      }
-      if (args.type === 'limit' && args.price == null) {
-        throw new ToolError('validation', 'A limit close needs a price.');
-      }
 
-      let size: number;
-      try {
-        size = closeQuantity(
-          position.size,
-          args.percent / 100,
-          market.quantityDecimals ?? 4,
-          market.minOrderSize,
+      const replay = args.confirmationToken != null && args.market == null
+        ? ctx.previews.peek(args.confirmationToken)
+        : null;
+      if (replay && replay.payload.tool !== 'close_position') {
+        throw new ToolError(
+          'preview_mismatch',
+          'That token was issued by place_order. Confirm it there, or request a new close_position preview.',
         );
-      } catch (error) {
-        throw new ToolError('validation', error instanceof Error ? error.message : String(error));
       }
 
-      const order: PlaceOrderRequest = {
-        marketId: market.id,
-        // Closing a long sells, closing a short buys.
-        side: position.side === 'long' ? 'sell' : 'buy',
-        type: args.type as OrderType,
-        size,
-        leverage: position.leverage,
-        marginMode: position.marginMode,
-        reduceOnly: true,
-        ...(args.price != null ? { price: args.price } : {}),
-        ...(args.maxSlippagePct != null ? { maxSlippagePct: args.maxSlippagePct } : {}),
-      };
+      let order: PlaceOrderRequest;
+      if (replay) {
+        order = replay.payload.order;
+      } else {
+        if (args.market == null) {
+          throw new ToolError(
+            'validation',
+            'market is required to price a close. To submit one already previewed, pass only its confirmationToken.',
+          );
+        }
+        const market = await ctx.venue.market(args.market);
+        const positions = await ctx.venue.positions(true);
+        const position = positions.find((candidate) => candidate.marketId === market.id);
+        if (!position || !(position.size > 0)) {
+          throw new ToolError('validation', `No open position in ${market.symbol}. Nothing to close.`);
+        }
+        if (args.type === 'limit' && args.price == null) {
+          throw new ToolError('validation', 'A limit close needs a price.');
+        }
+
+        let size: number;
+        try {
+          size = closeQuantity(
+            position.size,
+            args.percent / 100,
+            market.quantityDecimals ?? 4,
+            market.minOrderSize,
+          );
+        } catch (error) {
+          throw new ToolError('validation', error instanceof Error ? error.message : String(error));
+        }
+
+        order = {
+          marketId: market.id,
+          // Closing a long sells, closing a short buys.
+          side: position.side === 'long' ? 'sell' : 'buy',
+          type: args.type as OrderType,
+          size,
+          leverage: position.leverage,
+          marginMode: position.marginMode,
+          reduceOnly: true,
+          ...(args.price != null ? { price: args.price } : {}),
+          ...(args.maxSlippagePct != null ? { maxSlippagePct: args.maxSlippagePct } : {}),
+        };
+      }
 
       const pre = await preflight(ctx, config, order);
       if (!args.confirmationToken) {
         const preview = ctx.previews.create({
           fingerprint: pre.fingerprint,
           clientOrderId: '',
-          payload: pre.preview,
+          payload: { preview: pre.preview, order: pre.order, tool: 'close_position' },
           ttlMs: config.previewTtlMs,
         });
         return {
           value: {
             stage: 'preview',
             submitted: false,
-            note: 'Nothing has been sent. Call close_position again with the same parameters plus confirmationToken to submit.',
+            note: 'Nothing has been sent. To submit exactly this, call close_position again with only confirmationToken.',
             closing: {
-              market: market.symbol,
-              positionSide: position.side,
-              positionSize: position.size,
+              market: pre.market.symbol,
+              closingSide: pre.order.side,
               percent: args.percent,
-              closingSize: size,
-              entryPrice: position.entryPrice,
-              markPrice: position.markPrice,
-              unrealizedPnl: position.unrealizedPnl,
+              closingSize: pre.preview.size,
+              markPrice: pre.preview.referencePrice,
+              existingPositionLiquidationPrice: pre.preview.existingPositionLiquidationPrice,
             },
             preview: pre.preview,
             confirmationToken: preview.token,
             tokenExpiresAt: new Date(preview.expiresAt).toISOString(),
+            tokenTtlMs: config.previewTtlMs,
           },
-          detail: `preview close ${args.percent}% of ${market.symbol} ${position.side}`,
+          detail: `preview close ${args.percent}% of ${pre.market.symbol} via ${pre.order.side}`,
         };
       }
 
-      ctx.previews.consume(args.confirmationToken, pre.fingerprint);
+      try {
+        ctx.previews.consume(args.confirmationToken, pre.fingerprint);
+      } catch (error) {
+        if (error instanceof ToolError && error.code === 'preview_expired') {
+          const fresh = ctx.previews.create({
+            fingerprint: pre.fingerprint,
+            clientOrderId: '',
+            payload: { preview: pre.preview, order: pre.order, tool: 'close_position' },
+            ttlMs: config.previewTtlMs,
+          });
+          return {
+            value: {
+              stage: 'preview',
+              submitted: false,
+              previousPreviewExpired: true,
+              note: 'That preview expired before it was confirmed, so NOTHING WAS SENT and this is a fresh one priced '
+                + 'just now. Check the numbers, then confirm with the new confirmationToken.',
+              preview: pre.preview,
+              confirmationToken: fresh.token,
+              tokenExpiresAt: new Date(fresh.expiresAt).toISOString(),
+              tokenTtlMs: config.previewTtlMs,
+            },
+            detail: `re-preview close ${pre.market.symbol} ${pre.preview.size}`,
+          };
+        }
+        throw error;
+      }
       const outcome = await submit(ctx, pre, config);
       return {
         value: {
@@ -295,11 +437,11 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
           clientOrderId: outcome.clientOrderId,
           venueStatus: outcome.venueStatus,
           message: outcome.message,
-          closedSize: size,
+          closedSize: pre.preview.size,
           order: outcome.order,
         },
         clientOrderId: outcome.clientOrderId,
-        detail: `close ${args.percent}% ${market.symbol} -> ${outcome.venueStatus}`,
+        detail: `close ${pre.market.symbol} ${pre.preview.size} -> ${outcome.venueStatus}`,
       };
     }),
   );

@@ -156,7 +156,7 @@ Revoke the `PerpsX MCP (agent trading)` session in the PerpsX web app's trading-
   "maxOpenNotional": 250,
   "dailyLossLimit": 50,
   "allowedMarkets": null,
-  "previewTtlMs": 20000
+  "previewTtlMs": 45000
 }
 ```
 
@@ -167,7 +167,7 @@ Revoke the `PerpsX MCP (agent trading)` session in the PerpsX web app's trading-
 | `maxOpenNotional` | yes | Cap on total mark-valued open position notional across all markets, *after* this order. |
 | `dailyLossLimit` | yes | Net realised loss for the current UTC day, USD, at which risk-increasing orders stop. |
 | `allowedMarkets` | no | Symbols or ids the agent may trade. `null` or absent means any listed market. `[]` blocks every market. |
-| `previewTtlMs` | no | How long a preview stays confirmable, 3 000–60 000. Default 20 000. |
+| `previewTtlMs` | no | How long a preview stays confirmable, 3 000–60 000. Default 45 000. An expired one re-prices rather than failing. |
 | `builderStatusUrl` | no | Where the builder-attribution policy is read from. Defaults to production. See [Builder attribution](#builder-attribution). |
 
 Unknown keys are rejected, so a typo cannot silently disable a limit. Zero and negative values are rejected.
@@ -286,17 +286,44 @@ Every price, balance, position, fill and order status comes from the venue. Ther
 - The estimated liquidation price is `null` with a stated reason when a position is already open in the market, because the venue recomputes it from the blended entry and only it can do that correctly.
 - An order whose outcome cannot be confirmed is reported as **unconfirmed**, never as filled and never as failed.
 
+### Saying how big
+
+Give **either** `size` or `sizeUsd`, never both:
+
+| | Means |
+| --- | --- |
+| `size: 0.01` | 0.01 of the instrument — 0.01 BTC, so roughly $900 on BTC-USD. |
+| `sizeUsd: 100` | $100 of notional, converted at the same reference price the preview reports. |
+
+Passing both is refused rather than reconciled: they are two ways of saying one thing and could disagree.
+Passing neither is refused with both options named. `size` alone was the original interface and is the
+footgun this removes — `0.01` reads like a dollar amount and is not one.
+
+`leverage` is optional. Omitted, it uses the leverage this account **already has set** for that instrument,
+falling back to **1x** when the venue will not say. It is never guessed and never silently raised.
+
 ### Two-step confirmation
 
 `place_order` and `close_position` cannot act in one call.
 
 **First call**, without `confirmationToken`: nothing is signed. You get the quantized size, notional, initial margin, leverage, reference price and its source, estimated liquidation price, fee estimate, available balance, open notional before and after — plus a `confirmationToken` and its expiry.
 
-**Second call**, the same parameters plus that token: submits.
+**Second call**, carrying **only** the token — `place_order({confirmationToken})` — submits exactly what was
+previewed. The order is read back from the preview record, not rebuilt from arguments, so there is nothing
+to get wrong. You may resend the original parameters alongside the token instead; they must then describe
+the same order.
 
-The token is single-use, bound to those exact parameters, expires in `previewTtlMs` (20s by default), and is held **in memory only** so a restart invalidates every outstanding preview. A preview priced against a market that has since moved cannot be confirmed. A token that is reused, expired, unknown, or presented with different parameters is refused — and is burned either way, so it cannot be retried.
+The token is single-use, bound to that exact order, expires in `previewTtlMs` (45s by default), and is held
+**in memory only**, so a restart invalidates every outstanding preview. A token that is reused, unknown, or
+presented with different parameters is refused and burned, so it cannot be retried.
 
-A token is consumed only *after* preflight passes, so a valid token is never burned on an order that was going to be refused anyway.
+**An expired token is not a dead end.** Confirming too late returns a **fresh preview with a new token and
+newly priced numbers**, flagged `previousPreviewExpired: true`, rather than an error. Nothing is sent. The
+guarantee that matters is intact — a quote that has gone stale can never be submitted — but recovering from
+it costs one more confirm rather than restarting the whole flow.
+
+A token is consumed only *after* preflight passes, so a valid token is never burned on an order that was
+going to be refused anyway.
 
 ### Idempotency
 
@@ -350,10 +377,10 @@ Leverage is a separate venue command from order placement and is handled the sam
 
 | Tool | Notes |
 | --- | --- |
-| `place_order` | Two-step. `market`, `side`, `type`, `size`, `price?`, `leverage`, `marginMode`, `timeInForce?`, `postOnly?`, `reduceOnly?`, `takeProfitPrice?`, `stopLossPrice?`, `maxSlippagePct?`, `confirmationToken?`. `size` is in base units of the instrument, not USD. A market order with `maxSlippagePct` is sent as an IOC limit at the worst acceptable price. |
+| `place_order` | Two-step. `market`, `side`, `type?`, `size` **or** `sizeUsd`, `price?`, `leverage?`, `marginMode?`, `timeInForce?`, `postOnly?`, `reduceOnly?`, `takeProfitPrice?`, `stopLossPrice?`, `maxSlippagePct?`, `confirmationToken?`. `size` is base units, `sizeUsd` is dollars. `leverage` defaults to the account's current setting for the instrument. Confirm with the token alone. A market order with `maxSlippagePct` is sent as an IOC limit at the worst acceptable price. |
 | `cancel_order` | By venue `orderId` or by `clientOrderId`. Works while halted. A venue-level rejection is reported as a failure, not a success. |
 | `cancel_all` | All resting orders, or one market's. Works while halted. Does not close positions. |
-| `close_position` | Two-step. Reduce-only, `percent` of the position, market or limit. Works while halted and past the daily loss limit. |
+| `close_position` | Two-step. Reduce-only, `percent` of the position, market or limit. Confirm with the token alone. Works while halted and past the daily loss limit. |
 | `set_leverage` | Per-instrument leverage and margin mode, read back from the venue before reporting success. Capped by `maxLeverage` as well as the instrument's maximum and tiers. Refused while halted. |
 | `halt_trading` | The kill switch. `halted`, optional `reason`. |
 

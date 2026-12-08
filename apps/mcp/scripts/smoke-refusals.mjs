@@ -129,6 +129,13 @@ try {
   await expectRefusal('get_balance on an expired session', 'get_balance', {}, 'session_expired', ['npm run authorize']);
   await expectRefusal('cancel_all on an expired session', 'cancel_all', {}, 'session_expired', ['npm run authorize']);
 
+  log('\nargument handling');
+  await expectRefusal('size and sizeUsd together', 'place_order', { ...order, sizeUsd: 100 }, 'validation', ['not both']);
+  await expectRefusal('neither size nor sizeUsd', 'place_order', { market: 'BTC-USD', side: 'buy', type: 'market', leverage: 1 }, 'validation', ['size (base units', 'sizeUsd']);
+  await expectRefusal('no market and no token', 'place_order', { side: 'buy', size: 0.001 }, 'validation', ['market and side are required']);
+  await expectRefusal('a token alone that is not real', 'place_order', { confirmationToken: 'pv_not_a_real_token' }, 'preview_required', ['single-use']);
+  await expectRefusal('close_position with no market and no token', 'close_position', {}, 'validation', ['market is required']);
+
   log('\nbuilder attribution');
   // The gate itself needs a live session to reach, so what is checked here is
   // the config surface and the fail-closed reporting. The policy logic, and its

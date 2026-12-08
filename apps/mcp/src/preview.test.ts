@@ -115,3 +115,45 @@ describe('preview/confirm token lifecycle', () => {
     expect(store.size()).toBe(1);
   });
 });
+
+describe('peek, for confirming with a token alone', () => {
+  const payload: Payload = { size: 3 };
+
+  it('returns the record without spending it', () => {
+    const { store } = storeWithClock();
+    const created = store.create({ fingerprint: 'fp', clientOrderId: 'c', payload, ttlMs: 10_000 });
+    expect(store.peek(created.token).payload).toBe(payload);
+    // Still redeemable: peeking is a read, not the single use.
+    expect(store.peek(created.token).payload).toBe(payload);
+    expect(store.consume(created.token, 'fp').payload).toBe(payload);
+  });
+
+  it('does not let a peeked token be redeemed twice', () => {
+    const { store } = storeWithClock();
+    const created = store.create({ fingerprint: 'fp', clientOrderId: 'c', payload, ttlMs: 10_000 });
+    store.peek(created.token);
+    store.consume(created.token, 'fp');
+    expect(code(() => store.consume(created.token, 'fp'))).toBe('preview_required');
+  });
+
+  it('refuses an unknown token', () => {
+    const { store } = storeWithClock();
+    expect(code(() => store.peek('pv_nope'))).toBe('preview_required');
+  });
+
+  it('burns an expired record so it cannot be peeked again', () => {
+    const { store, advance } = storeWithClock();
+    const created = store.create({ fingerprint: 'fp', clientOrderId: 'c', payload, ttlMs: 5_000 });
+    advance(6_000);
+    expect(code(() => store.peek(created.token))).toBe('preview_expired');
+    // Gone, not merely rejected — so a re-preview cannot be mistaken for a retry.
+    expect(code(() => store.peek(created.token))).toBe('preview_required');
+  });
+
+  it('leaves a fingerprint mismatch to consume, so peek can recover the order first', () => {
+    const { store } = storeWithClock();
+    const created = store.create({ fingerprint: 'fp', clientOrderId: 'c', payload, ttlMs: 10_000 });
+    expect(store.peek(created.token).fingerprint).toBe('fp');
+    expect(code(() => store.consume(created.token, 'other'))).toBe('preview_mismatch');
+  });
+});

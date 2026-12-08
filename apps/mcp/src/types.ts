@@ -1,3 +1,4 @@
+import type { PlaceOrderRequest } from '@polyperp/shared';
 import type { MarginMode, OrderType, TimeInForce } from '@polyperp/shared';
 
 /** What a `place_order` preview shows, and what its token is bound to. */
@@ -37,3 +38,15 @@ export type OrderPreview = {
   stopLossPrice: number | null;
   maxSlippagePct: number | null;
 };
+
+/**
+ * What a preview token stands for: the numbers shown AND the exact order they
+ * were built from, so a confirm that carries only the token submits precisely
+ * what was previewed rather than re-deriving it from arguments.
+ */
+export interface PendingOrder {
+  preview: OrderPreview;
+  order: PlaceOrderRequest;
+  /** Which tool issued it, so a token cannot be redeemed through the other one. */
+  tool: 'place_order' | 'close_position';
+}
