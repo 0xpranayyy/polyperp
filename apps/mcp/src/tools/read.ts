@@ -131,7 +131,7 @@ export function registerReadTools(server: McpServer, ctx: ServerContext): void {
       description: `OHLCV candles for one market. Intervals: ${CANDLE_INTERVALS.join(', ')}.`,
       inputSchema: {
         market: marketArg,
-        interval: z.string().default('1h').describe(`One of: ${CANDLE_INTERVALS.join(', ')}`),
+        interval: z.enum(CANDLE_INTERVALS).default('1h'),
         limit: z.number().int().min(1).max(1000).default(200),
       },
       annotations: { readOnlyHint: true, openWorldHint: true },

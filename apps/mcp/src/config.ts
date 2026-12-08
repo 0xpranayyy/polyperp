@@ -34,7 +34,7 @@ export const RiskConfigSchema = z
      */
     allowedMarkets: z.array(z.string().min(1)).nullable().optional(),
     /** How long a place_order preview stays confirmable. 3-60s. */
-    previewTtlMs: z.number().int().min(3_000).max(60_000).default(20_000),
+    previewTtlMs: z.number().int().min(3_000).max(60_000).default(45_000),
     /**
      * Where to read the PerpsX builder-attribution policy. Point this at a
      * local dev server to test against it; it is NOT a way to switch the gate
@@ -52,7 +52,7 @@ export const DEFAULT_CONFIG: RiskConfig = {
   maxOpenNotional: 250,
   dailyLossLimit: 50,
   allowedMarkets: null,
-  previewTtlMs: 20_000,
+  previewTtlMs: 45_000,
   builderStatusUrl: DEFAULT_BUILDER_STATUS_URL,
 };
 

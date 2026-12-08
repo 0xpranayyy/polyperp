@@ -59,7 +59,7 @@ describe('config', () => {
 
   it('defaults the preview TTL and holds it inside 3-60s', () => {
     const { maxNotionalPerOrder, maxLeverage, maxOpenNotional, dailyLossLimit } = config;
-    expect(parseConfig({ maxNotionalPerOrder, maxLeverage, maxOpenNotional, dailyLossLimit }).previewTtlMs).toBe(20_000);
+    expect(parseConfig({ maxNotionalPerOrder, maxLeverage, maxOpenNotional, dailyLossLimit }).previewTtlMs).toBe(45_000);
     expect(() => parseConfig({ ...config, previewTtlMs: 1_000 })).toThrow();
     expect(() => parseConfig({ ...config, previewTtlMs: 120_000 })).toThrow();
   });

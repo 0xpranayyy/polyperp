@@ -257,6 +257,26 @@ export class Venue {
     }
   }
 
+  /**
+   * The leverage this account currently has configured for an instrument.
+   *
+   * Used as the default when an order omits `leverage`, so an agent never has
+   * to guess one and never silently raises it. Returns null when the venue does
+   * not answer; the caller then falls back to the most conservative value
+   * rather than assuming.
+   */
+  async currentLeverage(instrumentId: number): Promise<{ leverage: number; crossMargin: boolean } | null> {
+    try {
+      const session = await this.authed();
+      const configs = await session.fetchAccountConfig({ instrumentId });
+      const config = configs.find((entry) => entry.instrumentId === instrumentId) ?? configs[0];
+      if (!config || !(Number(config.leverage) > 0)) return null;
+      return { leverage: Number(config.leverage), crossMargin: config.cross === true };
+    } catch {
+      return null;
+    }
+  }
+
   /** The attribution state of the open session, for session_status and the preview. */
   builderState(): BuilderSessionState {
     return this.builder;

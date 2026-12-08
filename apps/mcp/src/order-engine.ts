@@ -45,6 +45,7 @@ export async function preflight(
   ctx: ServerContext,
   config: RiskConfig,
   input: PlaceOrderRequest,
+  opts: { sizeUsd?: number } = {},
 ): Promise<PreflightResult> {
   const halt = readHalt();
   const reduceOnly = input.reduceOnly ?? false;
@@ -71,6 +72,19 @@ export async function preflight(
       `No usable price for ${market.symbol}: the order book could not be read and the venue reported no mark price. `
         + 'Nothing was sent and no price is being assumed.',
     );
+  }
+
+  // A size given in USD is converted here, against the same reference price the
+  // preview reports, so the notional an agent asked for is the notional it is
+  // shown. Doing it any earlier would need a second price read.
+  if (opts.sizeUsd != null) {
+    order.size = opts.sizeUsd / referencePrice;
+    if (!(order.size > 0)) {
+      throw new ToolError(
+        'validation',
+        `sizeUsd ${opts.sizeUsd} is too small to buy any ${market.symbol} at ${referencePrice}. Nothing was sent.`,
+      );
+    }
   }
 
   const [wallet, positions, openOrders, dailyPnl] = await Promise.all([

@@ -48,6 +48,35 @@ export class PreviewStore<T> {
    * or guessed token cannot be retried, and a confirmed order cannot be
    * submitted twice off one preview.
    */
+  /**
+   * Reads a record without spending it, so a confirm-by-token call can recover
+   * what was previewed and re-run the limit checks before the token is spent.
+   *
+   * Does NOT weaken single use: submission still goes through `consume`, which
+   * is the only method that deletes a live record. An expired record is deleted
+   * here, because it can never be used again anyway.
+   */
+  peek(token: string): PreviewRecord<T> {
+    this.sweep();
+    const record = this.find(token);
+    if (!record) {
+      throw new ToolError(
+        'preview_required',
+        'That confirmation token is not valid here. Call place_order without a token first to get a fresh preview, then confirm with the token it returns. '
+          + 'Tokens are single-use, expire within seconds, and do not survive a restart of this server.',
+      );
+    }
+    if (record.expiresAt <= this.now()) {
+      this.previews.delete(record.token);
+      throw new ToolError(
+        'preview_expired',
+        `That preview expired at ${new Date(record.expiresAt).toISOString()} and was not submitted — the market may have moved since it was priced.`,
+        { expiresAt: new Date(record.expiresAt).toISOString() },
+      );
+    }
+    return record;
+  }
+
   consume(token: string, fingerprint: string): PreviewRecord<T> {
     this.sweep();
     const record = this.find(token);
