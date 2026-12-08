@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-09 — Restore a clear builder-approval path for every order
+- The Polymarket Perps SDK resolves a positive builder tag from positive saved fee approval. PerpsX now lets every order type, including reduce-only closes, reach the explicit fee-approval prompt when consent is missing; orders remain blocked until approval and the builder tag are verified.
+- Updated trading settings, fee disclosures, rewards copy, and safe order guidance to state that approval applies to every attributed order and the fee is charged only on fills.
+- Verification: full web tests (649/649), full workspace typecheck, web ESLint, and `git diff --check` pass. Vercel Preview and Production builds passed.
+
 ## 2026-12-09 — Remove duplicate footer action
 - Removed the wallet/terminal CTA strip from the full footer because it duplicated the primary navigation action. Footer navigation, market status, and risk/legal information remain available; sign-in stays in the header and trading flows.
 - Verification pending deployment.

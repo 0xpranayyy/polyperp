@@ -9,9 +9,10 @@ import { fetchBuilderStatus, type PerpsBuilderFeeSettings } from '@/lib/polymark
  * (lib/server/builder-fee.ts); here we tag trading sessions with the builder
  * address, ask for the trader's one-time approval, and let them revoke it.
  *
- * Every order requires an active PerpsX builder configuration and a confirmed
- * builder-tagged session. New exposure also requires current fee consent;
- * reduce-only orders do not need separate fee approval.
+ * Every order requires an active PerpsX builder configuration, current fee
+ * consent, and a confirmed builder-tagged session. The SDK only resolves a
+ * positive builder tag from positive saved fee approval, including on
+ * reduce-only orders.
  */
 
 export interface BuilderApprovalLike {
@@ -52,26 +53,27 @@ export function formatFeeRate(rate: string | number): string {
   return `${pct.toFixed(8).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
-/** Whether an order must wait for confirmed fee approval. */
+/** Whether an order must wait for confirmed builder attribution and consent. */
 export type BuilderFeeOrderGate = 'allow' | 'attribution-unavailable' | 'approval-required' | 'approval-status-unavailable';
 
 export function builderFeeOrderGate(state: {
   settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null;
   selfBuilderAccount?: boolean; sessionTaggedBuilder?: string | null;
 }, reduceOnly: boolean): BuilderFeeOrderGate {
+  void reduceOnly;
   // The registered builder account cannot attribute trades to itself.
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
-  // A trader without a current approval cannot yet have resolved SDK terms.
-  // Let the UI request fee consent first; this branch still blocks submission.
-  if (!reduceOnly && state.approved === false) return 'approval-required';
-  if (!reduceOnly && state.approved == null) return 'approval-status-unavailable';
+  // The SDK resolves a positive builder tag only from a positive saved fee
+  // approval. This applies to closes and reductions too; without consent, the
+  // trade cannot be attributed. The UI can collect consent, but never submits
+  // the order while approval is missing or unknown.
+  if (state.approved === false) return 'approval-required';
+  if (state.approved == null) return 'approval-status-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) return 'attribution-unavailable';
   // Every signed order, including reductions and closes, must use the tagged
-  // PerpsX session. Closing does not require fee consent, but never skips the tag.
-  if (reduceOnly) return 'allow';
-  if (state.approved === true) return 'allow';
-  return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
+  // PerpsX session and the consent which makes that tag effective.
+  return 'allow';
 }
 
 export function builderFeeBlocksOrder(state: {
@@ -238,7 +240,7 @@ export async function revokeBuilderFee(session: PerpsSession): Promise<void> {
   useBuilderFee.setState({ busy: true });
   try {
     await session.revokeBuilderFee(settings?.builderAddress);
-    useBuilderFee.setState({ approved: false, approvedRate: 0, dismissed: true, promptOpen: false });
+    useBuilderFee.setState({ approved: false, approvedRate: 0, sessionTaggedBuilder: null, dismissed: true, promptOpen: false });
   } finally {
     useBuilderFee.setState({ busy: false });
   }

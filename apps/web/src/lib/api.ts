@@ -178,14 +178,15 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   }
 }
 
-async function prepareOrderSession(reduceOnly?: boolean) {
+async function prepareOrderSession() {
   try {
     await refreshBuilderFeeSettings();
-    // New-risk orders may need the user to approve the builder fee first. The
-    // subsequent gate only opens that approval flow; it still blocks submission.
-    // Reduce-only orders require the SDK to confirm a positive builder tag now.
-    const attributed = await ensureBuilderAttributedSession(!reduceOnly);
-    if (!reduceOnly) await refreshBuilderApproval(attributed);
+    // Polymarket only resolves a positive builder tag when the trader has a
+    // positive saved fee approval. For any order type, keep an unapproved
+    // session available long enough for the gate to show explicit consent;
+    // the gate still blocks submission until both approval and tag are verified.
+    const attributed = await ensureBuilderAttributedSession(true);
+    await refreshBuilderApproval(attributed);
     return attributed;
   } catch (err) {
     // Keep SDK/network internals out of the order ticket while preserving the
@@ -662,7 +663,7 @@ export const api = {
     marketId: string; side: 'buy' | 'sell'; legs: { price: number; size: number }[];
     leverage: number; marginMode: 'isolated' | 'cross'; postOnly: boolean; reduceOnly: boolean;
   }) => {
-    const session = await prepareOrderSession(input.reduceOnly);
+    const session = await prepareOrderSession();
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     await assertGeoOrderAllowed(input.reduceOnly);
     if (marketsCache.length === 0) await loadMarkets(true);
@@ -680,7 +681,7 @@ export const api = {
       reduceOnly: input.reduceOnly,
       clientOrderId: newClientOrderId(),
     }));
-    if (!input.reduceOnly) await refreshBuilderApproval(session);
+    await refreshBuilderApproval(session);
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     await assertGeoOrderAllowed(input.reduceOnly);
     const acks = await runSignedOnce('Scale orders', () => session.postOrders({ orders }));
@@ -704,7 +705,7 @@ export const api = {
     let fingerprint: string | null = null;
     let orderCommandSent = false;
     try {
-      session = await prepareOrderSession(order.reduceOnly);
+      session = await prepareOrderSession();
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
       if (marketsCache.length === 0) await loadMarkets(true);
@@ -776,7 +777,7 @@ export const api = {
         || (order.stopLossPrice != null && order.stopLossPrice > 0);
       // Recheck after all preflight reads/configuration and immediately before
       // crossing the point where the exchange may accept the order.
-      if (!order.reduceOnly) await refreshBuilderApproval(session);
+      await refreshBuilderApproval(session);
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
       orderCommandSent = true;

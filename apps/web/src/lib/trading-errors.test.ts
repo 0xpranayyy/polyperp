@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeTradingError, TRADING_ERROR_COPY, type TradingErrorCode } from './trading-errors';
+import { normalizeTradingError, TRADING_ERROR_COPY } from './trading-errors';
 
 describe('user-facing attribution failures', () => {
   it.each(['BUILDER_APPROVAL_STATUS', 'ATTRIBUTION_UNAVAILABLE'] as const)(
     '%s uses clear order guidance without exposing internal terms',
-    (code: TradingErrorCode) => {
+    (code) => {
       const presentation = TRADING_ERROR_COPY[code];
 
       expect(presentation.title).toBe('Order not placed');

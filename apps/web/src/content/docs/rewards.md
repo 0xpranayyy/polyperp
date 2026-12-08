@@ -5,7 +5,7 @@ category: rewards
 order: 1
 ---
 
-PerpsX Rewards is open to eligible PerpsX users. Joining is optional and takes one free wallet signature. There is no transaction and no gas. Points are awarded only for eligible trades with authenticated Polymarket builder receipts. Every order requires a tagged PerpsX session; opening or increasing exposure also requires approval of the builder fee, shown before approval. If you decline or revoke approval, opening or increasing orders pause. Reduce-only orders do not need fee approval, but still require the tagged session. Cancellations remain available.
+PerpsX Rewards is open to eligible PerpsX users. Joining is optional and takes one free wallet signature. There is no transaction and no gas. Points are awarded only for eligible trades with authenticated Polymarket builder receipts. Every order requires a tagged PerpsX session and approval of the builder fee, shown before approval. If you decline or revoke approval, all order types pause so PerpsX attribution remains intact. Cancellations remain available.
 
 > [!IMPORTANT]
 > Points have **no cash value**. They are not a token, security or claim on PerpsX, cannot be transferred or sold, and may be adjusted or reset. See the [Rewards terms](/legal/rewards).
