@@ -8,7 +8,7 @@ import { getFeatureFlags } from '@/lib/feature-flags';
 
 const PRODUCT = [
   { label: 'The Terminal', href: DEFAULT_TRADE_HREF },
-  { label: 'Browse markets', href: '/markets' },
+  { label: 'Browse markets', href: '/' },
   ...(getFeatureFlags().rewards ? [{ label: 'Rewards', href: '/rewards' }] : []),
   { label: 'Settings', href: '/settings' },
 ];
@@ -16,8 +16,8 @@ const LEARN = [
   { label: 'Blog', href: '/blog' },
   { label: 'Documentation', href: '/docs' },
   { label: 'Quickstart', href: '/docs/quickstart' },
-  { label: 'Features', href: '/#features' },
-  { label: 'FAQ', href: '/#faq' },
+  { label: 'Features', href: '/learn#features' },
+  { label: 'FAQ', href: '/learn#faq' },
   { label: 'Fees', href: '/legal/fees' },
   { label: 'Risk disclosure', href: '/legal/risk' },
   { label: 'Whitepaper', href: '/whitepaper' },
