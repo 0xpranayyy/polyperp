@@ -1,14 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
-import { usePrivy } from '@privy-io/react-auth';
 import { BRAND } from '@/lib/brand';
 import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { BrandMark } from '@/components/brand/logo';
 import { FeedStatusPill } from '@/components/feed-status-pill';
 import { getFeatureFlags } from '@/lib/feature-flags';
-import { requestWalletAuthPrompt } from '@/lib/wallet-auth-prompt';
 
 const PRODUCT = [
   { label: 'Markets', href: '/' },
@@ -53,8 +50,6 @@ function LinkColumn({ title, links }: {
 }
 
 export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
-  const { authenticated, ready } = usePrivy();
-
   if (variant === 'minimal') {
     return (
       <footer className="px-footer px-footer--minimal">
@@ -84,22 +79,6 @@ export function Footer({ variant = 'full' }: { variant?: 'full' | 'minimal' }) {
           <LinkColumn title="Trade" links={PRODUCT} />
           <LinkColumn title="Explore" links={RESOURCES} />
           <LinkColumn title="Legal" links={LEGAL} />
-        </div>
-
-        <div className="px-footer__cta">
-          <div className="px-footer__cta-copy-block">
-            <p className="px-footer__cta-title">{authenticated ? 'Your markets, ready when you are.' : 'Explore markets. Connect when you’re ready.'}</p>
-            <p className="px-footer__cta-copy">{authenticated ? 'Return to the trading terminal.' : 'Browse freely. A wallet is only needed to sign in and trade.'}</p>
-          </div>
-          {ready && authenticated ? (
-            <Link href={DEFAULT_TRADE_HREF} className="px-footer__cta-button">
-              Open terminal <ArrowRight aria-hidden="true" size={16} />
-            </Link>
-          ) : (
-            <button type="button" disabled={!ready} onClick={requestWalletAuthPrompt} className="px-footer__cta-button">
-              {ready ? 'Connect wallet' : 'Loading account'} <ArrowRight aria-hidden="true" size={16} />
-            </button>
-          )}
         </div>
 
         <div className="px-footer__bottom">

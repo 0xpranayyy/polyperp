@@ -1284,37 +1284,6 @@ body { padding-top: var(--ops-banner-h, 0px); }
   outline: 2px solid #c9ff33;
   outline-offset: 4px;
 }
-.px-footer__cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
-  padding: 1.25rem 0;
-  border-top: 1px solid #25282d;
-  border-bottom: 1px solid #25282d;
-}
-.px-footer__cta-title { color: #f3f4f6; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
-.px-footer__cta-copy { margin-top: 0.25rem; color: #9298a3; font-size: 0.8125rem; line-height: 1.5; }
-.px-footer__cta-button {
-  display: inline-flex;
-  min-height: 2.5rem;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 0 0.9rem;
-  border: 1px solid rgba(255, 255, 255, 0.17);
-  border-radius: 8px;
-  background: #c9ff33;
-  color: #0a0d08;
-  font-size: 0.8125rem;
-  font-weight: 650;
-  text-decoration: none;
-  transition: filter 140ms ease, transform 140ms ease;
-}
-.px-footer__cta-button:hover { filter: brightness(1.06); }
-.px-footer__cta-button:active { transform: translateY(1px); }
-.px-footer__cta-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .px-footer__bottom {
   display: flex;
   flex-wrap: wrap;
@@ -1357,8 +1326,6 @@ body { padding-top: var(--ops-banner-h, 0px); }
   .px-footer__heading { margin-bottom: 0.65rem; }
   .px-footer__links { gap: 0.45rem; }
   .px-footer__link { font-size: 0.8rem; }
-  .px-footer__cta { align-items: flex-start; flex-direction: column; gap: 0.9rem; padding: 1.1rem 0; }
-  .px-footer__cta-button { width: 100%; }
   .px-footer__bottom { flex-direction: column; gap: 0.65rem; }
   .px-footer--minimal { padding-inline: 1rem; }
   .px-footer__minimal-inner { padding-block: 0.85rem; }
@@ -1394,5 +1361,5 @@ body { padding-top: var(--ops-banner-h, 0px); }
 .px-auth-prompt__legal { margin-top: 1rem; padding-top: 0.8rem; border-top: 1px solid rgba(255, 255, 255, 0.12); color: rgba(255, 255, 255, 0.6); font-size: 0.6875rem; line-height: 1.55; text-align: center; }
 .px-auth-prompt__legal a { color: rgba(255, 255, 255, 0.9); text-decoration: underline; text-decoration-color: rgba(255, 255, 255, 0.35); text-underline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
-  .px-footer__link, .px-footer__cta-button, .px-auth-prompt__primary { transition: none; }
+  .px-footer__link, .px-auth-prompt__primary { transition: none; }
 }
