@@ -40,6 +40,7 @@ const result = await build({
   entryPoints: {
     index: resolve(root, 'src/index.ts'),
     authorize: resolve(root, 'src/authorize.ts'),
+    login: resolve(root, 'src/login.ts'),
   },
   outdir: resolve(root, 'dist'),
   outExtension: { '.js': '.mjs' },
@@ -57,4 +58,4 @@ const result = await build({
 });
 
 if (result.errors.length > 0) process.exit(1);
-process.stdout.write('built dist/index.mjs and dist/authorize.mjs\n');
+process.stdout.write('built dist/index.mjs, dist/authorize.mjs and dist/login.mjs\n');

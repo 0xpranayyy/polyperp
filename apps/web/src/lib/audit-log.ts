@@ -17,7 +17,10 @@ export type AuditAction =
   | 'deposit'
   | 'withdraw'
   | 'settings.update'
-  | 'builder_fee';
+  | 'builder_fee'
+  /** A delegated trading key was handed to an agent, or taken back. */
+  | 'agent.grant'
+  | 'agent.revoke';
 
 export type AuditEntry = {
   id: string;
