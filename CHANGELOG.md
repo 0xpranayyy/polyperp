@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-09 — Footer cleanup and clearer order errors
+- Replaced the oversized market-striped footer wordmark and decorative contour background with a compact PerpsX brand lockup, simpler link groups, and restrained dark styling. The footer action now waits for account readiness and changes from wallet connection to opening the terminal when signed in.
+- Replaced internal builder-attribution failure details with a clear “Order not placed” message, a plain explanation, and next steps. The trading gate remains fail-closed; no order was sent.
+- Verification: focused copy tests (3/3), full web tests (649/649), web ESLint, and `git diff --check` pass. Local production build could not complete because this isolated checkout lacks optional analytics/Tiptap dependencies and ran out of disk during compilation; deployment build remains to verify.
+
 ## 2026-12-08 — Restore full homepage footer
 - Render the full footer directly after the market homepage and retain one footer instance on `/`. Restore the contour artwork used by the full footer.
 - Verification and production release pending.
