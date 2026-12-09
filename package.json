@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.5",
-    "tsx": "^4.23.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3"
   },
   "allowScripts": {
@@ -46,7 +46,7 @@
     }
   },
   "dependencies": {
-    "@neon/config": "^1.9.3",
-    "@neon/env": "^1.6.4"
+    "@neon/config": "^1.14.17",
+    "@neon/env": "^1.6.15"
   }
 }
