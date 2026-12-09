@@ -22,6 +22,24 @@ export interface BuilderApprovalLike {
   sequence?: number;
 }
 
+// Perps SDK 0.17 resolves builderAttribution during connect(), not when the
+// session object is created. Share that connection attempt between attribution
+// verification and the event listener so we neither inspect too early nor
+// open a duplicate WebSocket.
+const sessionConnections = new WeakMap<PerpsSession, Promise<void>>();
+
+export function connectPerpsSessionOnce(session: PerpsSession): Promise<void> {
+  const existing = sessionConnections.get(session);
+  if (existing) return existing;
+
+  const connecting = session.connect().catch((error: unknown) => {
+    sessionConnections.delete(session);
+    throw error;
+  });
+  sessionConnections.set(session, connecting);
+  return connecting;
+}
+
 /** The rate in the trader's latest grant to `builder`; 0 when none or revoked. */
 export function approvedRate(approvals: readonly BuilderApprovalLike[], builder: string): number {
   const mine = approvals.filter((a) => a.builder.toLowerCase() === builder.toLowerCase());
@@ -172,16 +190,19 @@ export async function openTaggedSession<R extends object>(
     return open(request);
   }
   useBuilderFee.setState({ selfBuilderAccount: false, sessionTaggedBuilder: null });
+  let taggedSession: PerpsSession | null = null;
   try {
-    const session = await open({ ...request, builderAttribution: settings.builderAddress });
-    // The SDK resolves the effective tag from the trader's saved approval.
-    // A requested builder selector alone is not proof that orders are tagged.
-    const attribution = session.builderAttribution;
+    taggedSession = await open({ ...request, builderAttribution: settings.builderAddress });
+    // The SDK resolves the effective tag from the saved approval while
+    // connecting. A requested builder selector alone is not proof of tagging.
+    await connectPerpsSessionOnce(taggedSession);
+    const attribution = taggedSession.builderAttribution;
     const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
       && Number(attribution.feeRate) > 0;
     useBuilderFee.setState({ sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null });
-    return session;
+    return taggedSession;
   } catch (err) {
+    if (taggedSession) await taggedSession.close().catch(() => {});
     const msg = err instanceof Error ? `${err.name} ${err.message}` : String(err);
     if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
     // Recovery-only session: all order paths remain blocked until a tagged

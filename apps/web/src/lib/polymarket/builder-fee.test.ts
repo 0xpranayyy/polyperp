@@ -6,12 +6,12 @@ vi.mock('@/lib/polymarket/builder-auth', () => ({
   fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee, perpsFeeRequired: status.perpsFeeRequired }),
 }));
 
-const { approvalCovers, approvedRate, builderFeeBlocksOrder, builderFeeOrderGate, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
+const { approvalCovers, approvedRate, builderFeeBlocksOrder, builderFeeOrderGate, connectPerpsSessionOnce, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
 const { parsePerpsFee } = await vi.importActual<typeof import('./builder-auth')>('./builder-auth');
 
 const B = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
 const fee = { builderAddress: B, feeRate: '0.0002', required: false };
-const fakeSession = {} as PerpsSession;
+const fakeSession = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}) } as unknown as PerpsSession;
 
 describe('builder fee approval', () => {
   it('uses the latest grant for this builder and treats revoked as zero', () => {
@@ -96,11 +96,30 @@ describe('openTaggedSession', () => {
 
   it('tags with the builder address while the fee is on', async () => {
     status.perpsFee = fee;
-    const taggedSession = { builderAttribution: { builderAddress: B, feeRate: fee.feeRate } } as unknown as PerpsSession;
+    const taggedSession = { builderAttribution: { builderAddress: B, feeRate: fee.feeRate }, connect: vi.fn(async () => {}), close: vi.fn(async () => {}) } as unknown as PerpsSession;
     const open = vi.fn(async (_: object) => taggedSession);
     await openTaggedSession(open, { expiresIn: 1 });
     expect(open).toHaveBeenCalledWith({ expiresIn: 1, builderAttribution: B });
+    expect(taggedSession.connect).toHaveBeenCalledTimes(1);
     expect(useBuilderFee.getState().sessionTaggedBuilder).toBe(B);
+  });
+
+  it('waits for SDK connection to resolve builder attribution before checking the tag', async () => {
+    status.perpsFee = fee;
+    const taggedSession = {
+      builderAttribution: undefined as { builderAddress: string; feeRate: string } | undefined,
+      connect: vi.fn(async () => { taggedSession.builderAttribution = { builderAddress: B, feeRate: fee.feeRate }; }),
+      close: vi.fn(async () => {}),
+    } as unknown as PerpsSession;
+    await openTaggedSession(async () => taggedSession, { credentials: 'c' });
+    expect(taggedSession.connect).toHaveBeenCalledTimes(1);
+    expect(useBuilderFee.getState().sessionTaggedBuilder).toBe(B);
+  });
+
+  it('shares the connection promise with the trading event listener', async () => {
+    const session = { connect: vi.fn(async () => {}) } as unknown as PerpsSession;
+    await Promise.all([connectPerpsSessionOnce(session), connectPerpsSessionOnce(session)]);
+    expect(session.connect).toHaveBeenCalledTimes(1);
   });
 
   it('does not mark the session tagged before the SDK resolves positive builder terms', async () => {

@@ -18,6 +18,7 @@ vi.mock('@polymarket/client', async (importOriginal) => ({
 vi.mock('@polymarket/client/viem', () => ({ signerFrom: vi.fn(() => ({ signTypedData: mocks.signTypedData })) }));
 
 vi.mock('@/lib/polymarket/builder-fee', () => ({
+  connectPerpsSessionOnce: (session: { connect: () => Promise<void> }) => session.connect(),
   openTaggedSession: (open: (request: object) => Promise<PerpsSession>, request: object) => open(request),
   refreshBuilderApproval: vi.fn(),
   useBuilderFee: { setState: mocks.setBuilderState },

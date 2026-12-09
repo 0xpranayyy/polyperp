@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-09 — Fix builder session verification timing
+- Wait for the Polymarket Perps SDK connection handshake before checking the session's resolved builder attribution. Share that connection with the trading event stream so the verification fix does not open a duplicate WebSocket; orders remain blocked unless approval and attribution are confirmed.
+- Verification: focused builder/session/error tests pass (31/31), full web suite passes (651/651), web ESLint and `git diff --check` pass. Preview and production release pending.
+
 ## 2026-12-09 — Order attribution recovery
 - Added a manual, no-order verification retry to the trade ticket. Approval lookup failures and stale PerpsX trading connections now have distinct safe guidance; a missing fee approval opens the consent flow. Every order remains blocked unless approval and builder attribution are confirmed.
 - Verification: web lint passes; focused builder/error tests pass (18/18); full web tests pass (649/649). The web typecheck remains blocked by existing missing analytics/editor packages and a funding type mismatch, with no changed-file diagnostics.
