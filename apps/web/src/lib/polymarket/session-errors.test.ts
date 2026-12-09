@@ -6,9 +6,10 @@ describe('session error messages', () => {
     expect(sessionErrorMessage(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'), 'x')).toMatch(/too many trading sessions/);
   });
 
-  it('recognizes a cancelled signature and passes other errors through', () => {
+  it('recognizes cancelled signatures without exposing raw provider diagnostics', () => {
     expect(sessionErrorMessage(new Error('User rejected the request.'), 'x')).toBe('You cancelled the signature in your wallet.');
-    expect(sessionErrorMessage(new Error('network down'), 'x')).toBe('network down');
+    expect(sessionErrorMessage(new Error('Invalid parameters were provided to the RPC method. chainId should be same as current chainId'), 'fallback')).toBe('Switch your wallet to Polygon, then retry the session check.');
+    expect(sessionErrorMessage(new Error('network down (https://rpc.example/private) trace=abc'), 'fallback')).toBe('fallback');
     expect(sessionErrorMessage(null, 'fallback')).toBe('fallback');
   });
 });

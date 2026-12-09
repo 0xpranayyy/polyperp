@@ -72,7 +72,7 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 }
 
 export function WalletAuthSync() {
-  const { address, walletClient, walletReady, walletsReady, privyReady, authenticated } = usePolymarketWalletClient();
+  const { address, walletClient, walletReady, walletNetworkMismatch, walletsReady, privyReady, authenticated } = usePolymarketWalletClient();
   const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
     token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
     logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
@@ -316,6 +316,19 @@ export function WalletAuthSync() {
           }
           return;
         }
+        // Avoid background wallet signatures on a different active network.
+        // The terminal's retry action performs an explicit Polygon switch.
+        if (walletNetworkMismatch) {
+          logSessionDiagnostic('auth_sync_early_exit', {
+            reason: 'wallet_network_mismatch',
+            routeCategory: getAuthSyncRouteCategory(pathnameRef.current),
+            walletReady: true,
+            walletClientAvailable: !!walletClient,
+            setupRequired: walletSetupRequired,
+            existingSessionConnected: meta.connected,
+          });
+          return;
+        }
         setSessionSyncing(true, signer, 'restoring_session');
         const opening = openPolymarketSession(walletClient, undefined, isCurrentSigner);
         const outcome = await waitForSessionUi(opening, SESSION_RESTORE_UI_TIMEOUT_MS, () => {
@@ -368,6 +381,7 @@ export function WalletAuthSync() {
     address,
     walletClient,
     walletReady,
+    walletNetworkMismatch,
     walletsReady,
     token,
     user,

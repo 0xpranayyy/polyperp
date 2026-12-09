@@ -24,6 +24,30 @@ export function usePolymarketWalletClient() {
   const walletsRef = useRef(wallets);
   walletsRef.current = wallets;
   const retryWallet = useCallback(() => setRetryNonce((n) => n + 1), []);
+  const connectedWallet = wallets.find((w) => w.address.toLowerCase() === address?.toLowerCase());
+  const walletNetworkMismatch = !!connectedWallet && connectedWallet.chainId !== `eip155:${polygon.id}`;
+
+  /** Switch only from a visible user action, then reacquire and verify the provider. */
+  const ensurePolygonWalletClient = useCallback(async (): Promise<WalletClient> => {
+    if (!address) throw new Error('Connect your wallet to continue.');
+    const wallet = walletsRef.current.find((w) => w.address.toLowerCase() === address.toLowerCase());
+    if (!wallet) throw new Error('Your wallet is still connecting. Try again in a moment.');
+    if (wallet.chainId !== `eip155:${polygon.id}`) await wallet.switchChain(polygon.id);
+    // Privy documents that switchChain does not update existing provider instances.
+    const provider = await wallet.getEthereumProvider();
+    const chainId = await provider.request({ method: 'eth_chainId' });
+    const chainNumber = typeof chainId === 'string' ? Number.parseInt(chainId, 16) : Number(chainId);
+    if (chainNumber !== polygon.id) throw new Error('Switch your wallet to Polygon and try again.');
+    const client = createWalletClient({
+      account: address,
+      chain: polygon,
+      transport: custom(provider),
+    });
+    setWalletClient(client);
+    setWalletClientAddress(address.toLowerCase());
+    setFailed(false);
+    return client;
+  }, [address]);
 
   // Mobile wallet browsers suspend this tab while showing their signing UI.
   // Rebuilding the provider on return can invalidate that in-flight signer,
@@ -146,6 +170,8 @@ export function usePolymarketWalletClient() {
     /** Wallet is connected but a signer could not be built within the timeout — show a retry, not a spinner. */
     walletFailed: failed,
     retryWallet,
+    walletNetworkMismatch,
+    ensurePolygonWalletClient,
     privyReady,
     walletsReady,
   };
