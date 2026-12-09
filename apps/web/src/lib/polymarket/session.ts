@@ -15,7 +15,7 @@ import { clearAccountCredentials, clearSessionCredentials, clearStoredCredential
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
-import { openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
@@ -266,7 +266,7 @@ export function onSessionEvent(handler: (event: PerpsSessionEvent) => void) {
 
 async function runSessionEventLoop(session: PerpsSession, signal: AbortSignal) {
   try {
-    await session.connect();
+    await connectPerpsSessionOnce(session);
   } catch {
     /* WS reconnect handled by SDK */
   }
