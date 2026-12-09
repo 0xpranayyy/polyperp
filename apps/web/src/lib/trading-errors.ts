@@ -13,6 +13,7 @@ export type TradingErrorCode =
   | 'RESTRICTED'
   | 'GEO_RESTRICTED'
   | 'FEE_APPROVAL'
+  | 'BUILDER_SELF_ACCOUNT'
   | 'BUILDER_APPROVAL_STATUS'
   | 'ATTRIBUTION_UNAVAILABLE'
   | 'UNKNOWN';
@@ -38,6 +39,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   RESTRICTED: { title: 'This wallet is restricted on PerpsX', detail: 'New positions cannot be opened from this wallet here. Position-closing orders still require a verified builder-tagged session; cancellations and withdrawals remain available.', action: 'Contact the PerpsX team if you think this is a mistake.', retryable: false },
   GEO_RESTRICTED: { title: 'Order unavailable in this location', detail: 'Polymarket’s current location check does not allow this order. Close-only access may still let you reduce an existing position.', action: 'If you think this is a mistake, refresh and contact Polymarket support.', retryable: false },
   FEE_APPROVAL: { title: 'PerpsX approval needed', detail: 'This order was not sent. Approve the displayed PerpsX fee once so every order can carry PerpsX attribution.', action: 'The fee applies only to filled orders. You can still cancel open orders.', retryable: false },
+  BUILDER_SELF_ACCOUNT: { title: 'Use a separate trading account', detail: 'This Perps account is registered as the PerpsX builder account. Polymarket requires a different account to trade through a builder.', action: 'Switch to a separate Polymarket Perps account. Open orders can still be cancelled.', retryable: false },
   BUILDER_APPROVAL_STATUS: { title: 'Couldn’t verify your trading approval', detail: 'We could not confirm the fee approval needed for this order, so it was not sent.', action: 'Retry verification. If it still cannot be checked, reconnect your wallet. Open orders can still be cancelled.', retryable: true },
   ATTRIBUTION_UNAVAILABLE: { title: 'Refresh your trading connection', detail: 'We could not verify that this session is ready to trade through PerpsX, so the order was not sent.', action: 'Retry verification to refresh the connection. Open orders can still be cancelled.', retryable: true },
   UNKNOWN: { title: 'Something went wrong', detail: 'The order could not be completed.', action: 'Check your open orders and try again if no order was created.', retryable: true },
