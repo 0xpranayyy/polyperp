@@ -4,9 +4,9 @@
 
 # Changelog
 
-## 2026-12-09 — Explain full Polymarket session limit
+## 2026-12-09 — Explain full Polymarket session limit (deployed)
 - Recognize `proxy_limit_reached` through wrapped SDK errors and show clear steps to sign out an unused Polymarket trading session. Automatic cleanup still only removes expired or older PerpsX sessions; it does not revoke live sessions from other apps.
-- Verification: focused session/error tests (13/13), changed-file ESLint, and `git diff --check` pass. Production release pending.
+- Verification: focused session/error tests (13/13), changed-file ESLint, and `git diff --check` pass. Merged as `b1bd60916b5112c188ba5d3e2362c9af100f2382`; Vercel Production deployment `dpl_9giYBkbeWDtkmketCW1w1hFh2wSL` is READY and aliased to `www.perpsx.site`.
 
 ## 2026-12-09 — Improve interface readability
 - Set a consistent 13px utility and 15px secondary type scale, and raise the smallest market labels, APR, leverage badges, mover values, and explanatory copy for easier scanning. Dense price and position data stays compact.
