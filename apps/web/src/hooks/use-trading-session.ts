@@ -38,6 +38,7 @@ export type TradingSessionState = {
   walletReady: boolean;
   walletLoading: boolean;
   walletFailed: boolean;
+  walletNetworkMismatch: boolean;
   identityState: 'loading' | 'connected' | 'disconnected';
   sessionSyncing: boolean;
   sessionStatus: SessionIndicatorStatus;
@@ -49,7 +50,7 @@ export type TradingSessionState = {
 };
 
 export function useTradingSession(): TradingSessionState {
-  const { walletClient, walletReady, walletLoading, walletFailed, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
+  const { walletClient, walletReady, walletLoading, walletFailed, walletNetworkMismatch, ensurePolygonWalletClient, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
   const { sessionSyncing, sessionSyncingSigner, token } = useStore(useShallow((s) => ({
     sessionSyncing: s.sessionSyncing,
     sessionSyncingSigner: s.sessionSyncingSigner,
@@ -106,13 +107,16 @@ export function useTradingSession(): TradingSessionState {
     }
     setRenewing(true);
     try {
+      // This is called only by an explicit user action. Never switch chains
+      // during auth hydration or background session restoration.
+      const signingClient = await ensurePolygonWalletClient();
       const current = getSessionMeta(address);
       const shouldRestore = restoreState === 'failed' || restoreState === 'timed_out'
         || (restoreState === 'idle' && !current.connected && !current.expired);
       const walletAddress = address ?? walletClient.account?.address;
       const operation = shouldRestore
-        ? openPolymarketSession(walletClient)
-        : renewPolymarketSession(walletClient);
+        ? openPolymarketSession(signingClient)
+        : renewPolymarketSession(signingClient);
       const finish = async (session: Awaited<typeof operation>) => {
         if (!walletAddress || currentAddress.current !== walletAddress.toLowerCase()) return;
         const store = useStore.getState();
@@ -166,7 +170,7 @@ export function useTradingSession(): TradingSessionState {
     } finally {
       setRenewing(false);
     }
-  }, [walletClient, walletReady, walletLoading, address, restoreState]);
+  }, [walletClient, walletReady, walletLoading, address, restoreState, ensurePolygonWalletClient]);
 
   return {
     ...meta,
@@ -175,6 +179,7 @@ export function useTradingSession(): TradingSessionState {
     walletReady,
     walletLoading,
     walletFailed,
+    walletNetworkMismatch,
     identityState,
     sessionSyncing: syncingCurrentWallet,
     sessionStatus,

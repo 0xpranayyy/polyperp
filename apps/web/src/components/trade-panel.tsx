@@ -69,7 +69,7 @@ export function TradePanel({
   const { address, authenticated } = usePolymarketWalletClient();
   const { token, wallet, orderPrefill, setOrderPrefill, refreshWallet, refreshPositions, refreshFills, sessionSyncing, sessionSyncingSigner, sessionSyncStage } = useStore(useShallow((s) => ({ token: s.token, wallet: s.wallet, orderPrefill: s.orderPrefill, setOrderPrefill: s.setOrderPrefill, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, sessionSyncing: s.sessionSyncing, sessionSyncingSigner: s.sessionSyncingSigner, sessionSyncStage: s.sessionSyncStage })));
   const currentSessionSyncing = sessionSyncing && sessionSyncingSigner === address?.toLowerCase();
-  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed, retryWallet, restoreState, sessionOpenPending, sessionStatus } = useTradingSession();
+  const { canTrade, expired, nearExpiry, renewing, renew, walletReady, walletLoading, walletFailed, walletNetworkMismatch, retryWallet, restoreState, sessionOpenPending, sessionStatus } = useTradingSession();
   // Only for the rewards account that matches the connected wallet; the store is not tick-driven.
   const rewardsProfile = useRewardsStore((s) =>
     s.status === 'joined' && s.profile && address && s.profile.address === address.toLowerCase() ? s.profile : null);
@@ -623,17 +623,17 @@ export function TradePanel({
         ) : authenticated && !token && (restoreState === 'timed_out' || restoreState === 'failed') ? (
           <div className="space-y-2">
             <p className="text-xs text-amber-400 text-center">
-              {sessionOpenPending ? 'Polymarket is still checking the existing session. No second session will be started.' : 'The session check needs a retry.'}
+              {sessionOpenPending ? 'Polymarket is still checking the existing session. No second session will be started.' : walletNetworkMismatch ? 'Switch your wallet to Polygon to refresh your trading session.' : 'The session check needs a retry.'}
             </p>
             <Button variant="secondary" size="lg" className="w-full" disabled={sessionOpenPending || renewing || !walletReady} onClick={() => void renew()}>
-              {sessionOpenPending ? 'Session check still running…' : renewing ? 'Checking…' : 'Retry session check'}
+              {sessionOpenPending ? 'Session check still running…' : renewing ? (walletNetworkMismatch ? 'Switching network…' : 'Checking…') : walletNetworkMismatch ? 'Switch to Polygon & retry' : 'Retry session check'}
             </Button>
           </div>
         ) : authenticated && !token && restoreState === 'approval_required' && !currentSessionSyncing && walletReady ? (
           <div className="space-y-2">
-            <p className="text-xs text-text-muted text-center">Tap to approve a 7-day Polymarket trading session. This signature does not move funds.</p>
+            <p className="text-xs text-text-muted text-center">{walletNetworkMismatch ? 'Switch your wallet to Polygon before approving the 7-day trading session. This signature does not move funds.' : 'Tap to approve a 7-day Polymarket trading session. This signature does not move funds.'}</p>
             <Button variant="secondary" size="lg" className="w-full" disabled={renewing || sessionOpenPending} onClick={() => void renew()}>
-              {sessionOpenPending ? 'Checking session…' : renewing ? 'Waiting for wallet…' : 'Approve trading session'}
+              {sessionOpenPending ? 'Checking session…' : renewing ? (walletNetworkMismatch ? 'Switching network…' : 'Waiting for wallet…') : walletNetworkMismatch ? 'Switch to Polygon & continue' : 'Approve trading session'}
             </Button>
           </div>
         ) : currentSessionSyncing || walletLoading || !walletReady || !token ? (
@@ -665,7 +665,7 @@ export function TradePanel({
                       : 'Trading approval needed'}
             </p>
             <Button variant="secondary" size="lg" className="w-full" disabled={renewing || walletLoading || sessionStatus === 'checking' || !walletReady} onClick={() => void renew()}>
-              {renewing ? 'Checking…' : walletLoading ? 'Waiting…' : sessionStatus === 'checking' ? 'Checking session…' : sessionStatus === 'unavailable' ? 'Retry session check' : sessionStatus === 'disconnected' ? 'Connect wallet' : 'Approve session'}
+              {renewing ? (walletNetworkMismatch ? 'Switching network…' : 'Checking…') : walletLoading ? 'Waiting…' : sessionStatus === 'checking' ? 'Checking session…' : sessionStatus === 'unavailable' ? (walletNetworkMismatch ? 'Switch to Polygon & retry' : 'Retry session check') : sessionStatus === 'disconnected' ? 'Connect wallet' : walletNetworkMismatch ? 'Switch to Polygon & continue' : 'Approve session'}
             </Button>
           </div>
         ) : (

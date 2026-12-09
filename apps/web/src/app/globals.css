@@ -35,10 +35,10 @@
   --color-red-dim: #ff525220;
   --color-accent: #ffffff;
   /* Use installed system fonts so production builds do not depend on Google Fonts being reachable. */
-  --font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+  --font-sans: Inter, "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", ui-monospace, monospace;
   /* Numbers use the same system sans stack with tabular figures; monospace is for code only. */
-  --font-data: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", ui-sans-serif, sans-serif;
+  --font-data: Inter, "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
   --radius-control: 0.875rem;
   --radius-panel: 1.25rem;
   --radius-pill: 9999px;
