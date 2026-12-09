@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-09 — Improve interface readability
+- Set a consistent 13px utility and 15px secondary type scale, and raise the smallest market labels, APR, leverage badges, mover values, and explanatory copy for easier scanning. Dense price and position data stays compact.
+- Verification: web ESLint and `git diff --check` pass. Local production build is blocked by missing shared-install dependencies (`@vercel/analytics` and Tiptap); Vercel Preview validation is pending.
+
 ## 2026-12-09 — Session restore and account menu polish
 - Reuse the same account when preparing and restoring a Polymarket session, avoiding a second SecureClient and unnecessary repeat authorization when the SDK would otherwise choose a different default account. Builder attribution remains mandatory for every order.
 - Refined the wallet dropdown with clearer Trading and Account groups, compact wallet status, active-page states, and a viewport-bounded scroll area.
