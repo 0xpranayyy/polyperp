@@ -163,6 +163,10 @@ function assertOrderSubmissionAllowed(opts: { reduceOnly?: boolean } = {}): void
   if (!opts.reduceOnly && isWalletRestricted()) {
     throw new TradingError('Wallet restricted', 'RESTRICTED');
   }
+  const builderFeeState = useBuilderFee.getState();
+  if (builderFeeState.selfBuilderAccount) {
+    throw new TradingError('The PerpsX builder account cannot trade through its own attribution', 'BUILDER_SELF_ACCOUNT');
+  }
   const builderFeeGate = builderFeeOrderGate(useBuilderFee.getState(), !!opts.reduceOnly);
   if (builderFeeGate !== 'allow') {
     if (builderFeeGate === 'attribution-unavailable') {
@@ -657,7 +661,11 @@ export const api = {
   /** Re-check fee approval and repair a stale/missing attributed session without placing an order. */
   verifyOrderAttribution: async () => {
     await prepareOrderSession();
-    const gate = builderFeeOrderGate(useBuilderFee.getState(), false);
+    const state = useBuilderFee.getState();
+    if (state.selfBuilderAccount) {
+      throw new TradingError('The PerpsX builder account cannot trade through its own attribution', 'BUILDER_SELF_ACCOUNT');
+    }
+    const gate = builderFeeOrderGate(state, false);
     if (gate === 'approval-required') {
       throw new TradingError('Builder fee approval required', 'FEE_APPROVAL');
     }

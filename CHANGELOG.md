@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2026-12-09 — Explain builder-account trading restriction
+- If the connected Perps account is the PerpsX builder account, show a clear instruction to switch accounts instead of offering a retry that can never succeed. Polymarket requires the trader and builder accounts to differ; orders remain blocked on the builder account.
+- Verification: pending.
+
 ## 2026-12-09 — Fix builder session verification timing
 - Wait for the Polymarket Perps SDK connection handshake before checking the session's resolved builder attribution. Share that connection with the trading event stream so the verification fix does not open a duplicate WebSocket; orders remain blocked unless approval and attribution are confirmed.
 - Verification: focused builder/session/error tests pass (31/31), full web suite passes (651/651), web ESLint and `git diff --check` pass. Preview and production release pending.
