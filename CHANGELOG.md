@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2026-12-09 — Session restore and account menu polish
+- Reuse the same account when preparing and restoring a Polymarket session, avoiding a second SecureClient and unnecessary repeat authorization when the SDK would otherwise choose a different default account. Builder attribution remains mandatory for every order.
+- Refined the wallet dropdown with clearer Trading and Account groups, compact wallet status, active-page states, and a viewport-bounded scroll area.
+- Verification: full web suite (653/653), full web ESLint, and `git diff --check` pass. A signed-in wallet flow and live trade have not been exercised.
+
 ## 2026-12-09 — Explain builder-account trading restriction
 - If the connected Perps account is the PerpsX builder account, show a clear instruction to switch accounts instead of offering a retry that can never succeed. Polymarket requires the trader and builder accounts to differ; orders remain blocked on the builder account.
 - Verification: pending.

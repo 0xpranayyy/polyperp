@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import {
-  ArrowDownToLine, Bot, Check, ChevronDown, Copy, ExternalLink, History, Keyboard, LogOut, PieChart, Settings, User, Wallet,
+  ArrowDownToLine, Bot, Check, ChevronDown, Copy, ExternalLink, History, Keyboard, LogOut, PieChart, Settings, User, Wallet, Wifi,
 } from 'lucide-react';
 import { useStore } from '@/lib/store';
 import { useRewardsStore } from '@/lib/rewards-client';
@@ -97,12 +98,12 @@ function RewardsStrip({ address, onNavigate }: { address: string | null; onNavig
 }
 
 const LINKS = [
-  { href: '/portfolio', label: 'Portfolio', icon: PieChart },
-  { href: '/wallet', label: 'Deposit & withdraw', icon: Wallet },
-  { href: '/history', label: 'History', icon: History },
-  { href: '/profile', label: 'Profile', icon: User },
-  { href: '/agent', label: 'Connect an agent', icon: Bot },
-  { href: '/settings', label: 'Settings', icon: Settings },
+  { group: 'Trading', href: '/portfolio', label: 'Portfolio', icon: PieChart },
+  { group: 'Trading', href: '/wallet', label: 'Deposit & withdraw', icon: Wallet },
+  { group: 'Trading', href: '/history', label: 'History', icon: History },
+  { group: 'Account', href: '/profile', label: 'Profile', icon: User },
+  { group: 'Account', href: '/agent', label: 'Connect an agent', icon: Bot },
+  { group: 'Account', href: '/settings', label: 'Settings', icon: Settings },
 ];
 
 /** Shared body for the desktop dropdown and the mobile sheet. */
@@ -115,6 +116,7 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
 }) {
   const { user, wallet, positions, address, upnl } = useAccountSummary();
   const { authenticated, walletFailed, retryWallet } = usePolymarketWalletClient();
+  const pathname = usePathname();
   const token = useStore((s) => s.token);
   const walletSetupDismissedFor = useStore((s) => s.walletSetupDismissedFor);
   const setWalletSetupDismissedFor = useStore((s) => s.setWalletSetupDismissedFor);
@@ -124,36 +126,37 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
     <div>
       <div className="flex items-center gap-3 px-4 pb-3 pt-4">
         <Link href="/profile" onClick={onNavigate} aria-label="Open profile" className="shrink-0 rounded-full focus-ring">
-          <AddressAvatar address={address} size={34} />
+          <AddressAvatar address={address} size={32} />
         </Link>
         <div className="min-w-0 flex-1">
           <Link href="/profile" onClick={onNavigate} className="block truncate rounded-sm text-sm font-medium hover:text-white focus-ring">
             {user?.displayName ?? 'Trader'}
           </Link>
-          {address && (
-            <p className="flex items-center gap-0.5 font-mono text-xs text-text-dim">
-              {address.slice(0, 6)}…{address.slice(-4)}
-              <CopyAddress address={address} />
-              <a href={`https://polygonscan.com/address/${address}`} target="_blank" rel="noopener noreferrer"
-                aria-label="View address on Polygonscan (opens in a new tab)"
-                className="flex h-8 w-8 items-center justify-center rounded-lg hover:text-white hover:bg-white/[0.06] focus-ring">
-                <ExternalLink aria-hidden="true" size={12} />
-              </a>
-            </p>
-          )}
+          {address && <div className="mt-0.5 flex items-center gap-1 font-mono text-xs text-text-dim">
+            <span>{address.slice(0, 6)}…{address.slice(-4)}</span>
+            <CopyAddress address={address} />
+            <a href={`https://polygonscan.com/address/${address}`} target="_blank" rel="noopener noreferrer"
+              aria-label="View address on Polygonscan (opens in a new tab)"
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-text-dim transition-colors hover:bg-white/[0.06] hover:text-white focus-ring">
+              <ExternalLink aria-hidden="true" size={12} />
+            </a>
+          </div>}
         </div>
+        {authenticated && <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-green/20 bg-green/[0.06] px-2 py-1 text-[10px] font-medium text-green">
+          <span className="h-1.5 w-1.5 rounded-full bg-green" />Connected
+        </span>}
       </div>
 
       {!token && authenticated && (
-        <div className="mx-2 mb-2 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-          <p className="text-xs font-medium text-white">Wallet connected</p>
-          <p className="mt-1 text-xs leading-relaxed text-text-dim">
-            {walletFailed ? 'PerpsX could not prepare this wallet. Retry or switch accounts below.' : 'PerpsX sign-in and Polymarket trading approval are separate steps.'}
+        <div className="mx-3 mb-3 flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-3 py-2">
+          <Wifi aria-hidden="true" size={14} className={walletFailed ? 'shrink-0 text-amber-400' : 'shrink-0 text-green'} />
+          <p className="min-w-0 flex-1 text-xs leading-5 text-text-muted">
+            {walletFailed ? 'Wallet setup needs attention.' : 'Wallet connected. Trading approval is separate.'}
           </p>
-          {walletFailed && <button type="button" onClick={() => { retryWallet(); onNavigate?.(); }} className="mt-2 min-h-11 rounded-lg px-2 text-xs font-medium text-white hover:bg-white/[0.06] focus-ring">Retry wallet connection</button>}
+          {walletFailed && <button type="button" onClick={() => { retryWallet(); onNavigate?.(); }} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-white/[0.08] focus-ring">Retry</button>}
           {walletSetupDismissedFor === address?.toLowerCase() && (
-            <button type="button" onClick={() => { setWalletSetupDismissedFor(null); setWalletSetupRequired(true); onNavigate?.(); }} className="mt-1 flex min-h-11 items-center rounded-lg px-2 text-xs font-medium text-white hover:bg-white/[0.06] focus-ring">
-              Continue Polymarket wallet setup
+            <button type="button" onClick={() => { setWalletSetupDismissedFor(null); setWalletSetupRequired(true); onNavigate?.(); }} className="shrink-0 rounded-md px-2 py-1 text-xs font-medium text-white transition-colors hover:bg-white/[0.08] focus-ring">
+              Continue setup
             </button>
           )}
         </div>
@@ -176,38 +179,42 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
 
       <RewardsStrip address={address} onNavigate={onNavigate} />
 
-      <div className={clsx('border-t border-white/[0.06] py-1.5', compact && 'grid grid-cols-2')}>
-        {LINKS.filter(({ href }) => href !== '/profile' || !!address).map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href} onClick={onNavigate}
-            className="mx-1 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
-            <Icon aria-hidden="true" size={15} className="text-text-dim" />{label}
-          </Link>
-        ))}
-        {!compact && (
-          <button type="button" onClick={() => { onNavigate?.(); setShortcutsOpen(true); }}
-            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
-            <Keyboard aria-hidden="true" size={14} />Keyboard shortcuts
-            <kbd className="ml-auto rounded-md bg-white/[0.06] px-1.5 py-0.5 text-micro text-text-dim">?</kbd>
-          </button>
-        )}
-      </div>
-      <div className={clsx('border-t border-white/[0.06] py-1.5', compact && 'grid grid-cols-2')}>
+      {(['Trading', 'Account'] as const).map((group) => (
+        <section key={group} className="border-t border-white/[0.07] px-2 py-2">
+          <h2 className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-dim">{group}</h2>
+          <div className={clsx(compact && 'grid grid-cols-2')}>
+            {LINKS.filter(({ href, group: linkGroup }) => linkGroup === group && (href !== '/profile' || !!address)).map(({ href, label, icon: Icon }) => {
+              const active = pathname === href || pathname.startsWith(`${href}/`);
+              return <Link key={href} href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+                className={clsx('mx-1 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-ring', active ? 'bg-white/[0.07] text-white' : 'text-text-muted hover:bg-white/[0.05] hover:text-white')}>
+                <Icon aria-hidden="true" size={15} className={active ? 'text-brand' : 'text-text-dim'} />{label}
+              </Link>;
+            })}
+            {group === 'Account' && !compact && (
+              <button type="button" onClick={() => { onNavigate?.(); setShortcutsOpen(true); }}
+                className="mx-1 flex min-h-10 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:bg-white/[0.05] hover:text-white focus-ring">
+                <Keyboard aria-hidden="true" size={14} className="text-text-dim" />Keyboard shortcuts
+                <kbd className="ml-auto rounded-md border border-white/[0.07] bg-white/[0.04] px-1.5 py-0.5 text-micro text-text-dim">?</kbd>
+              </button>
+            )}
+          </div>
+        </section>
+      ))}
+      <div className={clsx('border-t border-white/[0.07] px-2 py-2', compact && 'grid grid-cols-2')}>
         {authenticated || token ? <>
           <button type="button" onClick={() => { onNavigate?.(); onSwitchWallet(); }}
-            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
-            <User aria-hidden="true" size={14} />Switch wallet
+            className="mx-1 flex min-h-10 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:bg-white/[0.05] hover:text-white focus-ring">
+            <User aria-hidden="true" size={14} className="text-text-dim" />Switch wallet
           </button>
           <button type="button" onClick={() => { onNavigate?.(); onLogout(); }}
-            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:text-white hover:bg-white/[0.045] focus-ring">
-            <LogOut aria-hidden="true" size={14} />Log out of PerpsX
+            className="mx-1 flex min-h-10 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-text-muted transition-colors hover:bg-white/[0.05] hover:text-white focus-ring">
+            <LogOut aria-hidden="true" size={14} className="text-text-dim" />Log out of PerpsX
           </button>
           <button type="button" onClick={() => { onNavigate?.(); onDisconnect(); }}
-            className="mx-1 flex min-h-11 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-red transition-colors hover:bg-red/[0.06] focus-ring">
+            className="mx-1 flex min-h-10 w-[calc(100%-0.5rem)] items-center gap-3 rounded-lg px-3 text-sm font-medium text-red transition-colors hover:bg-red/[0.06] focus-ring">
             <LogOut aria-hidden="true" size={14} />Disconnect wallet
           </button>
-          <p className={clsx('px-3 py-2 text-[11px] leading-relaxed text-text-dim', compact && 'col-span-2')}>
-            Logging out does not revoke a Polymarket trading key. Revoke trading access in Settings → Privacy.
-          </p>
+          {!compact && <p className="px-3 pt-1 text-[10px] leading-relaxed text-text-dim">Logging out keeps your Polymarket trading approval. Revoke it in Settings → Privacy.</p>}
         </> : <div className={clsx('px-2 py-2', compact && 'col-span-2')}><WalletConnectButton className="w-full justify-center" /></div>}
       </div>
     </div>
@@ -262,7 +269,7 @@ export function AccountMenu({ onLogout, onDisconnect, onSwitchWallet, showPnl }:
         </button>
       </div>
       <div id="account-panel" hidden={!open}
-        className="absolute right-0 top-[calc(100%+8px)] w-[19rem] floating-nav-dropdown animate-fade-in z-50 overflow-hidden">
+        className="absolute right-0 top-[calc(100%+8px)] max-h-[min(42rem,calc(100dvh-6rem))] w-[min(22rem,calc(100vw-1.5rem))] floating-nav-dropdown animate-fade-in z-50 overflow-x-hidden overflow-y-auto overscroll-contain">
         {open && <AccountPanel onNavigate={() => setOpen(false)} onLogout={onLogout} onDisconnect={onDisconnect} onSwitchWallet={onSwitchWallet} />}
       </div>
     </div>

@@ -16,7 +16,7 @@ import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/
 import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { pushToast } from '@/lib/toast-store';
 import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
-import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
+import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
 
@@ -724,10 +724,9 @@ async function openSessionOnce(
     if (registration === 'unknown') throw new PerpsAccountLookupError();
     if (registration === 'not_registered') throw new WalletSetupRequiredError();
   }
-  const rememberedAccount = accountWallet ?? loadResolvedAccount(signerAddress) ?? storedForSigner?.accountWallet;
   // With no prior mapping, use the connected signer; otherwise use the
   // explicitly remembered or credential-scoped Perps account.
-  const preferred = rememberedAccount ?? signerAddress;
+  const preferred = resolveSessionAccount(signerAddress, accountWallet, loadResolvedAccount(signerAddress), storedForSigner?.accountWallet);
 
   let opened: Awaited<ReturnType<typeof openWith>>;
   setSessionRestoreStage('polymarket', signerAddress);

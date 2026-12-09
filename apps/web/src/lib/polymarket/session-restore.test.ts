@@ -1,5 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi, withBoundedSessionLock } from './session-restore';
+import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi, withBoundedSessionLock } from './session-restore';
+
+describe('resolveSessionAccount', () => {
+  it('uses the same account precedence for SecureClient prewarming and restore', () => {
+    expect(resolveSessionAccount('signer', null, 'mapped', 'saved')).toBe('mapped');
+    expect(resolveSessionAccount('signer', null, null, 'saved')).toBe('saved');
+    expect(resolveSessionAccount('signer', null, null, null)).toBe('signer');
+    expect(resolveSessionAccount('signer', 'explicit', 'mapped', 'saved')).toBe('explicit');
+  });
+});
 
 describe('waitForSessionUi', () => {
   it('returns a bounded timeout without cancelling the original operation', async () => {
