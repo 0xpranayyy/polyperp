@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import {
   ArrowDownToLine, Bot, Check, ChevronDown, Copy, ExternalLink, History, Keyboard, LogOut, PieChart, Settings, User, Wallet, Wifi,
