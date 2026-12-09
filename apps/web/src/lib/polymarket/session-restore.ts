@@ -3,6 +3,16 @@ export const SESSION_RESTORE_UI_TIMEOUT_MS = 20_000;
 export const SESSION_LOCK_WAIT_TIMEOUT_MS = 15_000;
 export const BETA_SESSION_TIMEOUT_MS = 10_000;
 
+/** Keep the prewarmed SecureClient and session restore on the same Perps account. */
+export function resolveSessionAccount(
+  signer: string,
+  explicit?: string | null,
+  mapped?: string | null,
+  saved?: string | null,
+): string {
+  return explicit ?? mapped ?? saved ?? signer;
+}
+
 export type SessionWaitResult<T> =
   | { status: 'completed'; value: T }
   | { status: 'failed'; error: unknown }

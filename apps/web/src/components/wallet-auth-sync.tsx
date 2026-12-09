@@ -28,7 +28,7 @@ import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
-import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
+import { BETA_SESSION_TIMEOUT_MS, resolveSessionAccount, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { clearAccountCredentials, clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
@@ -275,8 +275,13 @@ export function WalletAuthSync() {
           return;
         }
         setSessionSyncing(true, signer, 'restoring_session');
-        await preparePolymarketSessionClient(walletClient, loadResolvedAccount(address) ?? undefined);
         const savedRecord = await loadCredentialsForSigner(address);
+        // Warm the exact SecureClient that restore will use. Passing no account
+        // here lets the SDK choose a Deposit Wallet, while openPolymarketSession
+        // may select the signer's EOA; that mismatch creates a second client
+        // and can trigger another CLOB authorization signature on first setup.
+        const sessionAccount = resolveSessionAccount(address, null, loadResolvedAccount(address), savedRecord?.accountWallet);
+        await preparePolymarketSessionClient(walletClient, sessionAccount);
         const saved = savedRecord?.credentials ?? null;
         if (!saved) console.debug('[perps-session] no-creds');
         const canResumeSavedSession = !!saved && saved.expiresAt > Date.now() + SESSION_RESUME_SKEW_MS;
