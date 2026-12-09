@@ -68,6 +68,7 @@ describe('agent keys', () => {
 
 it('recognizes the limit error', () => {
   expect(isProxyLimitError(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'))).toBe(true);
+  expect(isProxyLimitError(Object.assign(new Error('Request failed'), { cause: { response: { data: { error: 'proxy_limit_reached' } } } }))).toBe(true);
   expect(isProxyLimitError(new Error('network down'))).toBe(false);
 });
 

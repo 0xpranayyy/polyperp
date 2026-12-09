@@ -13,6 +13,7 @@
  * including the recovery key `freeSessionSlots` opens.
  */
 import { AGENT_SESSION_LABEL } from './agent-token';
+import { errorTextForMatching } from './error-text';
 
 export { AGENT_SESSION_LABEL };
 
@@ -96,4 +97,4 @@ export function slotsToFree(keys: TradingSessionKey[]): TradingSessionKey[] {
 }
 
 export const isProxyLimitError = (err: unknown): boolean =>
-  /proxy_limit_reached/i.test(err instanceof Error ? err.message : String(err ?? ''));
+  /proxy_limit_reached/i.test(errorTextForMatching(err));
