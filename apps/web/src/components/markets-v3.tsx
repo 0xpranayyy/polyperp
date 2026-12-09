@@ -118,7 +118,7 @@ function MetricCard({ label, value, note, loading, icon: Icon }: {
       <div className="mt-3 font-data text-xl font-semibold tabular-nums text-white sm:text-2xl">
         {loading ? <Skeleton className="h-7 w-24" /> : value ?? '—'}
       </div>
-      {note && <p className="mt-1 text-[11px] text-text-dim">{note}</p>}
+      {note && <p className="mt-1 text-xs text-text-dim">{note}</p>}
     </div>
   );
 }
@@ -137,10 +137,10 @@ function MoverCard({ title, markets, metric }: { title: string; markets: Market[
               <li key={market.id}>
                 <button type="button" onClick={() => router.push(`/trade/${market.id}`)}
                   className="flex min-h-11 w-full items-center gap-2 rounded-lg px-1 text-left transition-colors hover:bg-white/[0.035] focus-ring">
-                  <span className="w-4 text-[10px] text-text-dim">{index + 1}</span>
+                  <span className="w-4 text-[11px] text-text-dim">{index + 1}</span>
                   <MarketIcon market={market} size="xs" />
                   <span className="min-w-0 flex-1 truncate text-xs font-medium text-white">{market.displaySymbol ?? market.symbol}</span>
-                  <span className={clsx('font-data text-[11px] tabular-nums', metric === 'change' && positive ? 'text-green' : metric === 'change' ? 'text-red' : 'text-text-muted')}>{value}</span>
+                  <span className={clsx('font-data text-xs tabular-nums', metric === 'change' && positive ? 'text-green' : metric === 'change' ? 'text-red' : 'text-text-muted')}>{value}</span>
                 </button>
               </li>
             );
@@ -171,7 +171,7 @@ function MarketHeatmap({ markets, selectedId, onSelect, loading, unavailable }: 
               selectedId === market.id ? 'border-brand shadow-[inset_0_0_0_1px_rgba(198,244,50,0.55)]' : 'border-white/[0.08]')} style={{ backgroundColor: heatmapColor(change) }}>
             <div className="flex items-start justify-between gap-2">
               <MarketIcon market={market} size={featured ? 'md' : 'sm'} />
-              <span className="rounded-full bg-black/25 px-2 py-1 text-[10px] text-white/80">{market.maxLeverage}×</span>
+              <span className="rounded-full bg-black/25 px-2 py-1 text-[11px] text-white/80">{market.maxLeverage}×</span>
             </div>
             <div className="mt-3 min-w-0">
               <div className="truncate text-sm font-semibold text-white">{market.displaySymbol ?? market.symbol}</div>
@@ -235,9 +235,9 @@ function MarketTable({ markets, selectedId, sort, onSort, onSelect, onOpen, load
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="truncate font-semibold text-white">{market.displaySymbol ?? market.symbol}</span>
-                        <span className="rounded bg-white/[0.05] px-1 py-0.5 text-[9px] text-text-dim">{market.maxLeverage}×</span>
+                        <span className="rounded bg-white/[0.05] px-1 py-0.5 text-[11px] text-text-dim">{market.maxLeverage}×</span>
                       </div>
-                      <div className="truncate text-[11px] text-text-dim">{market.name} · {marketClassLabel(market)}</div>
+                      <div className="truncate text-xs text-text-dim">{market.name} · {marketClassLabel(market)}</div>
                     </div>
                   </div>
                 </td>
@@ -246,8 +246,8 @@ function MarketTable({ markets, selectedId, sort, onSort, onSelect, onOpen, load
                   <span className={clsx('rounded-md px-2 py-1 font-data text-xs tabular-nums', !knownChange ? 'text-text-dim' : market.change24h >= 0 ? 'bg-green/[0.1] text-green' : 'bg-red/[0.1] text-red')}>{formatChange(market)}</span>
                 </td>
                 <td className="py-3 pr-2">
-                  <div className="font-data text-xs tabular-nums text-white">{ticker ? fmtFundingRate(market.fundingRate) : '—'} <span className="font-sans text-[10px] text-text-dim">/{fundingIntervalLabel(market)}</span></div>
-                  <div className="mt-1 text-[10px] text-text-dim">{apr == null ? '—' : `${apr > 0 ? '+' : ''}${apr.toFixed(2)}% APR`}</div>
+                  <div className="font-data text-xs tabular-nums text-white">{ticker ? fmtFundingRate(market.fundingRate) : '—'} <span className="font-sans text-[11px] text-text-dim">/{fundingIntervalLabel(market)}</span></div>
+                  <div className="mt-1 text-[12px] text-text-dim">{apr == null ? '—' : `${apr > 0 ? '+' : ''}${apr.toFixed(2)}% APR`}</div>
                 </td>
                 <td className="py-3 pr-2 font-data text-xs tabular-nums text-white">{ticker ? fmtUsd(openInterestNotional(market.openInterest, market.markPrice)) : '—'}</td>
                 <td className="py-3 pr-2">
@@ -376,7 +376,7 @@ function SelectedMarketPanel({ market, onOpen, onSide }: {
       <button type="button" onClick={() => onOpen(market)} className="mt-2 flex min-h-11 w-full items-center justify-center gap-1 rounded-[var(--radius-control)] border border-white/[0.1] text-sm font-medium text-text-muted transition-colors hover:bg-white/[0.035] hover:text-white focus-ring">
         Open in terminal <ChevronRight size={15} aria-hidden="true" />
       </button>
-      <p className="mt-3 text-center text-[10px] text-text-dim">Buttons open the order ticket; no order is submitted here.</p>
+      <p className="mt-3 text-center text-xs text-text-dim">Buttons open the order ticket; no order is submitted here.</p>
     </aside>
   );
 }
@@ -477,7 +477,7 @@ export function MarketsV3({ directory, initialMarkets = [] }: { directory?: Reac
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <FeedStatusPill />
-            <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 text-[11px] text-text-muted">
+            <span className="inline-flex min-h-8 items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.025] px-3 text-xs text-text-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-brand" />Polymarket Perps
             </span>
           </div>
@@ -549,12 +549,12 @@ export function MarketsV3({ directory, initialMarkets = [] }: { directory?: Reac
                     className={clsx('min-h-8 shrink-0 rounded-full border px-3 text-xs transition-colors focus-ring', chip === item.id ? 'border-brand/40 bg-brand/[0.09] text-white' : 'border-white/[0.08] bg-white/[0.02] text-text-muted hover:text-white')}>{item.label}</button>
                 ))}
                 {(chip || category !== 'all' || query) && <button type="button" onClick={clearFilters} className="min-h-8 shrink-0 px-2 text-xs text-text-muted underline underline-offset-2 hover:text-white focus-ring">Clear all</button>}
-                <span className="ml-auto hidden shrink-0 text-[11px] text-text-dim sm:inline" role="status" aria-live="polite">{unavailable ? 'Market data unavailable' : `${rows.length} results${chipLabel ? ` · ${chipLabel}` : ''}`}</span>
+                <span className="ml-auto hidden shrink-0 text-xs text-text-dim sm:inline" role="status" aria-live="polite">{unavailable ? 'Market data unavailable' : `${rows.length} results${chipLabel ? ` · ${chipLabel}` : ''}`}</span>
               </div>
             </div>
           </div>
 
-          <div className="mb-2 flex items-center justify-between gap-3 text-[11px] text-text-dim sm:hidden">
+          <div className="mb-2 flex items-center justify-between gap-3 text-xs text-text-dim sm:hidden">
             <span>{unavailable ? 'Feed unavailable' : `${rows.length} results`}</span><span>Swipe table for more columns</span>
           </div>
           <div className="flex min-w-0 flex-col gap-4 lg:flex-row lg:items-start">
@@ -567,7 +567,7 @@ export function MarketsV3({ directory, initialMarkets = [] }: { directory?: Reac
               <SelectedMarketPanel market={selected} onOpen={openMarket} onSide={openSide} />
             </div>
           </div>
-          <p className="mt-3 text-[11px] leading-5 text-text-dim">Funding is shown per market interval; APR annualizes that rate using the interval reported by Polymarket. Missing venue data is shown as unavailable.</p>
+          <p className="mt-3 text-xs leading-5 text-text-dim">Funding is shown per market interval; APR annualizes that rate using the interval reported by Polymarket. Missing venue data is shown as unavailable.</p>
         </section>
         {directory}
       </main>
