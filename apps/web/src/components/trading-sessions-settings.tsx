@@ -5,7 +5,7 @@ import { LogOut, RefreshCw, ShieldOff, Upload } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { useTradingSession } from '@/hooks/use-trading-session';
-import { closePolymarketSession, discoverPolymarketSessionKeys, getAccountIdentity, getSessionMeta, listTradingSessionKeys, otherSessionKeys, preparePolymarketSessionClient, renewPolymarketSession, revokeOtherTradingSessions, revokePolymarketSession, setStoredCredentials, type TradingSessionKey } from '@/lib/polymarket/session';
+import { closePolymarketSession, discoverPolymarketSessionKeys, getAccountIdentity, getSessionMeta, listTradingSessionKeys, otherSessionKeys, preparePolymarketSessionClient, renewPolymarketSession, revokeOtherTradingSessions, revokePolymarketSession, SessionDiscoveryError, setStoredCredentials, type TradingSessionKey } from '@/lib/polymarket/session';
 import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { listRegisteredTradingSessions, recordTradingSession, type RegisteredTradingSession } from '@/lib/polymarket/session-registry';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -19,6 +19,22 @@ const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
 type RecoveryChoice = { accountWallet: string; proxy: string; label: string | null; expiresAt: number; revokedAt: number | null; perpsx: boolean; source: 'saved' | 'imported' };
 const recoveryKey = (session: Pick<RecoveryChoice, 'accountWallet' | 'proxy'>) => `${session.accountWallet.toLowerCase()}:${session.proxy.toLowerCase()}`;
+
+function discoveryFailureMessage(error: unknown): string {
+  if (!(error instanceof SessionDiscoveryError)) {
+    return sessionErrorMessage(error, 'Could not start session discovery. Check the owner-wallet prompt and retry. No existing session was changed.');
+  }
+  if (error.stage === 'account') {
+    return `PerpsX could not prepare the signed-in owner account (${error.message}). Reconnect the Polymarket owner wallet, then retry. No session was changed.`;
+  }
+  if (error.stage === 'create') {
+    if (error.venueCode === 'proxy_limit_reached') {
+      return `Polymarket returned proxy_limit_reached while PerpsX requested an unlabelled recovery proxy (${error.message}). No old session was deleted. Polymarket’s documented recovery flow says an unlabelled proxy should not use a labelled slot, so this response is an account/API mismatch. Do not revoke a guessed session. Save the time and HTTP status for Polymarket support; if you already have a credential-list response, import it under Advanced and choose only a confirmed expired PerpsX proxy.`;
+    }
+    return `Polymarket did not create the temporary, unlabelled recovery proxy (${error.message}). No existing session was deleted. Confirm the connected wallet is the Polymarket account owner and approve the wallet request. If this repeats, share the HTTP status and time with support.`;
+  }
+  return `The temporary recovery proxy was created, but Polymarket did not return the account session list (${error.message}). No existing session was deleted. Retry the list request; if it repeats, share the HTTP status and time with support.`;
+}
 
 function expiresIn(at: number): string {
   const ms = at - Date.now();
@@ -126,7 +142,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       setRecoveryAccount(discovered.accountWallet);
       if (discovered.sessions.length === 0) setRecoveryError('Polymarket returned an empty credential list. No labelled session was deleted. You can retry discovery or register a new PerpsX session.');
     } catch (err) {
-      setRecoveryError(sessionErrorMessage(err, 'Could not discover Polymarket sessions. No saved or labelled session was deleted. Check the owner wallet prompt and retry.'));
+      setRecoveryError(discoveryFailureMessage(err));
     } finally {
       setRecoveryStep(null);
       setRecoveryBusy(false);

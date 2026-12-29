@@ -18,6 +18,7 @@ import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, ref
 import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
+import { errorTextForMatching } from '@/lib/polymarket/error-text';
 
 export type { TradingSessionKey };
 
@@ -927,13 +928,32 @@ export async function discoverPolymarketSessionKeys(
   walletClient: WalletClient,
   accountWallet?: string,
 ): Promise<{ accountWallet: string; recoveryProxy: string; sessions: TradingSessionKey[] }> {
-  const client = await preparePolymarketSessionClient(walletClient, accountWallet);
-  const session = await client.openPerpsSession({ expiresIn: 30 * 60 * 1000 });
+  let client: SecureClient;
   try {
+    client = await preparePolymarketSessionClient(walletClient, accountWallet);
+  } catch (error) {
+    throw new SessionDiscoveryError('account', error);
+  }
+  let session: PerpsSession;
+  try {
+    // Omitting `label` is significant: Polymarket documents this as an
+    // unlabelled recovery proxy, which replaces only the previous unlabelled
+    // proxy and does not consume one of the ten labelled slots.
+    session = await client.openPerpsSession({ expiresIn: 30 * 60 * 1000 });
+  } catch (error) {
+    throw new SessionDiscoveryError('create', error);
+  }
+  try {
+    let sessions: TradingSessionKey[];
+    try {
+      sessions = await fetchSessionKeys(session.credentials);
+    } catch (error) {
+      throw new SessionDiscoveryError('list', error);
+    }
     return {
       accountWallet: String(client.account.wallet).toLowerCase(),
       recoveryProxy: session.credentials.proxy.toLowerCase(),
-      sessions: await fetchSessionKeys(session.credentials),
+      sessions,
     };
   } finally {
     // Closing the client-side iterator does not delete its proxy; the API
@@ -941,6 +961,27 @@ export async function discoverPolymarketSessionKeys(
     // this function's memory.
     await session.close().catch(() => {});
   }
+}
+
+/** A safe, stage-aware discovery failure; never includes proxy credentials. */
+export class SessionDiscoveryError extends Error {
+  readonly venueCode: 'proxy_limit_reached' | null;
+  constructor(readonly stage: 'account' | 'create' | 'list', cause: unknown) {
+    const status = getHttpStatus(cause);
+    const label = stage === 'account' ? 'account setup' : stage === 'create' ? 'temporary recovery proxy creation' : 'credential-list request';
+    super(`${label} failed${status ? ` (HTTP ${status})` : ''}`);
+    this.name = 'SessionDiscoveryError';
+    this.cause = cause;
+    this.venueCode = /proxy_limit_reached/i.test(errorTextForMatching(cause)) ? 'proxy_limit_reached' : null;
+  }
+}
+
+function getHttpStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const value = error as { status?: unknown; response?: { status?: unknown }; cause?: unknown };
+  const status = value.status ?? value.response?.status;
+  if (typeof status === 'number' && Number.isInteger(status)) return status;
+  return value.cause && value.cause !== error ? getHttpStatus(value.cause) : undefined;
 }
 
 class SessionCredentialRequestError extends Error {
