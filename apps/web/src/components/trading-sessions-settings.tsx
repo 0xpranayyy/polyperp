@@ -26,7 +26,7 @@ function discoveryFailureMessage(error: unknown): string {
     return sessionErrorMessage(error, 'Could not start session discovery. Check the owner-wallet prompt and retry. No existing session was changed.');
   }
   if (error.stage === 'account') {
-    return `PerpsX could not prepare the signed-in owner account (${error.message}). Reconnect the Polymarket owner wallet, then retry. No session was changed.`;
+    return sessionErrorMessage(error.cause, `Polymarket authentication did not finish (${error.message}). The session list was not requested. No session was changed.`);
   }
   if (error.stage === 'create') {
     if (error.venueCode === 'insufficient_margin') {
