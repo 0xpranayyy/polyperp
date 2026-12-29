@@ -13,8 +13,7 @@ import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import type { ApiKeyCreds } from '@polymarket/bindings/clob';
 import { clearAccountCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
-import { expiredLabelled, isProxyLimitError, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, slotsToFree, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
-import { pushToast } from '@/lib/toast-store';
+import { otherPerpsxSessions, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
@@ -693,20 +692,10 @@ async function openSessionOnce(
       logSessionDiagnostic('new_session_requested', { signer: maskWallet(signerAddress), maker: maskWallet(String(resolved)), reason: 'no_matching_saved_credential' });
       return open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
     };
-    try {
-      const session = await create();
-      lastSessionOpenMode = 'created';
-      sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
-      return { client, session, resolved };
-    } catch (err) {
-      // Every slot is taken. Free one and retry once; if nothing can be
-      // freed, the original error reaches the user.
-      if (!isProxyLimitError(err) || !(await freeSessionSlots(client))) throw err;
-      const session = await create();
-      lastSessionOpenMode = 'created';
-      sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
-      return { client, session, resolved };
-    }
+    const session = await create();
+    lastSessionOpenMode = 'created';
+    sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
+    return { client, session, resolved };
   };
 
   // A persisted, account-scoped trading key is stronger evidence than the
@@ -805,30 +794,6 @@ async function saveOpenedCredentials(
       sessionFingerprint: await sessionIdFingerprint(opened.session.credentials.proxy),
       result: 'kept_existing_encrypted_copy',
     });
-  }
-}
-
-/** Lifetime of the unlabelled key used only to list and delete keys. */
-const RECOVERY_TTL_MS = 10 * 60 * 1000;
-
-/**
- * Recover from `proxy_limit_reached`. Opens a short-lived unlabelled key (it
- * does not count toward the limit), lists every key on the account with it,
- * and deletes what `slotsToFree` picks, each signed by the wallet. Returns
- * whether at least one slot was freed.
- */
-async function freeSessionSlots(client: SecureClient): Promise<boolean> {
-  const recovery = await client.openPerpsSession({ expiresIn: RECOVERY_TTL_MS });
-  try {
-    const keys = await fetchSessionKeys(recovery.credentials);
-    const doomed = slotsToFree(keys);
-    if (!doomed.length) return false;
-    pushToast(`Polymarket's limit of trading sessions is full. Approve ${doomed.length} signature${doomed.length === 1 ? '' : 's'} in your wallet to clear old ones.`, 'info');
-    let freed = 0;
-    for (const k of doomed) if (await revokeProxyWith(client, k.proxy)) freed += 1;
-    return freed > 0;
-  } finally {
-    await recovery.close().catch(() => {});
   }
 }
 
@@ -976,15 +941,12 @@ export async function listTradingSessionKeys(): Promise<TradingSessionKey[]> {
  * trading after they believed they had closed everything.
  */
 export function otherSessionKeys(keys: TradingSessionKey[]): TradingSessionKey[] {
-  const expired = expiredLabelled(keys);
-  return [...keys.filter((k) => (k.perpsx || k.agent) && !k.current && !k.expired), ...expired];
+  return otherPerpsxSessions(keys);
 }
 
 /**
- * Revoke the PerpsX keys other browsers and devices hold, keeping this one,
- * plus every expired key. Each revocation is signed by the wallet. Live keys
- * made by polymarket.com or other apps are left alone so the user is not
- * signed out there.
+ * Revoke only PerpsX browser keys on other devices. Agent credentials,
+ * Polymarket keys, and keys made by other apps are never included.
  */
 export async function revokeOtherTradingSessions(
   onProgress?: (done: number, total: number) => void,

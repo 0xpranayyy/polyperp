@@ -6,6 +6,7 @@ import { Button } from '@/components/ui';
 import { Card } from '@/components/ui';
 import { usePrivy } from '@privy-io/react-auth';
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useBetaClientStatus } from '@/lib/beta-client';
 import { useStore } from '@/lib/store';
 import type { useAccountData } from '@/hooks/use-account-data';
@@ -154,6 +155,7 @@ export function AccountPageGate({
             <Button variant="secondary" size="sm" disabled={renewing || !walletReady} onClick={() => void renew()}>
               {renewing ? 'Working…' : restoreState === 'failed' ? 'Retry session check' : 'Approve trading session'}
             </Button>
+            {restoreState === 'failed' && <Link href="/settings?tab=privacy" className="mt-4 inline-block text-sm text-text-muted underline underline-offset-4 hover:text-white">Review PerpsX sessions on this or another device</Link>}
           </Card>
         </div>
       );
@@ -202,6 +204,7 @@ export function AccountPageGate({
           <Button disabled={renewing || sessionOpenPending || !walletReady} onClick={() => void renew()}>
             {renewing ? 'Checking…' : restoreState === 'failed' ? 'Retry session check' : 'Approve trading session'}
           </Button>
+          {restoreState === 'failed' && <Link href="/settings?tab=privacy" className="mt-4 inline-block text-sm text-text-muted underline underline-offset-4 hover:text-white">Review PerpsX sessions on this or another device</Link>}
         </Card>
       </div>
     );
