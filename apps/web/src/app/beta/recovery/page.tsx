@@ -12,7 +12,9 @@ import { PRIVATE_PAGE } from '@/lib/seo';
 
 export const metadata: Metadata = { ...PRIVATE_PAGE, title: 'Account recovery' };
 
-export default async function BetaRecoveryPage() {
+export default async function BetaRecoveryPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
+  const params = await searchParams;
+  const sessionLimit = params.reason === 'session_limit';
   let inviteRequired = false;
   try {
     const token = (await cookies()).get(BETA_SESSION_COOKIE)?.value;
@@ -25,8 +27,12 @@ export default async function BetaRecoveryPage() {
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/[0.08] text-amber-200"><ShieldAlert size={19} aria-hidden="true" /></div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Account recovery</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
-          <p className="mt-2 text-sm leading-6 text-text-muted">{inviteRequired ? 'This account needs an access invite before it can open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.' : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{sessionLimit ? 'Trading session limit reached' : inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
+          <p className="mt-2 text-sm leading-6 text-text-muted">{sessionLimit
+            ? 'Polymarket rejected the normal PerpsX trading-session request because this account has no labelled proxy slots left. You are now in recovery; no session was revoked and no funds or positions were changed.'
+            : inviteRequired
+              ? 'This account needs an access invite before it can open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'
+              : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
         </div>
         {inviteRequired && <Button asChild variant="secondary" className="w-full"><Link href="/invite">Redeem an invite code</Link></Button>}
         <div className="grid gap-2 sm:grid-cols-2">
@@ -36,7 +42,9 @@ export default async function BetaRecoveryPage() {
         <BetaRecoveryActions />
         <section className="space-y-2">
           <h2 className="text-sm font-semibold">Trading session recovery</h2>
-          <p className="text-xs leading-5 text-text-muted">If Polymarket says this wallet has too many sessions, review and replace one session here. You do not need another device if you have the session-list response to paste below.</p>
+          <p className="text-xs leading-5 text-text-muted">{sessionLimit
+            ? 'There are two separate approvals. First choose “Find all Polymarket sessions”: the wallet signs a temporary, unlabelled CreateProxy request (Rabby may call it “Unknown Signature Type”; check Polygon and the addr, exp, salt and ts fields). It does not move funds or create trading access. PerpsX uses that temporary proxy to read every session and expiry. Then remove expired proxies first, or explicitly choose a session you recognize if all slots are active. Finally register the replacement: that is a second CreateProxy signature for the labelled PerpsX trading session. Nothing is revoked unless you select it and approve the delete.'
+            : 'If Polymarket says this wallet has too many sessions, review and replace one session here. You do not need another device if you have the session-list response to paste below.'}</p>
           <TradingSessionsSettings recoveryOnly />
         </section>
         <p className="text-xs leading-5 text-text-dim">PerpsX controls access to this app. You can also reach Polymarket directly for account support.</p>

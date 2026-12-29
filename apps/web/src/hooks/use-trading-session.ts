@@ -23,6 +23,8 @@ import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { getSessionIndicatorStatus, type SessionIndicatorStatus } from '@/lib/polymarket/session-indicator-state';
+import { useRouter } from 'next/navigation';
+import { sessionErrorCategory } from '@/lib/polymarket/session-errors';
 
 export type TradingSessionState = {
   connected: boolean;
@@ -53,6 +55,7 @@ export type TradingSessionState = {
 };
 
 export function useTradingSession(): TradingSessionState {
+  const router = useRouter();
   const { walletClient, walletReady, walletLoading, walletFailed, walletNetworkMismatch, ensurePolygonWalletClient, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
   const { sessionSyncing, sessionSyncingSigner, token } = useStore(useShallow((s) => ({
     sessionSyncing: s.sessionSyncing,
@@ -172,12 +175,16 @@ export function useTradingSession(): TradingSessionState {
         return false;
       }
       captureException(err, { source: 'renew-session' });
-      pushToast(sessionErrorMessage(err, 'Failed to renew session'), 'error');
+      if (sessionErrorCategory(err) === 'session_limit') {
+        router.push('/beta/recovery?reason=session_limit');
+      } else {
+        pushToast(sessionErrorMessage(err, 'Failed to renew session'), 'error');
+      }
       return false;
     } finally {
       setRenewing(false);
     }
-  }, [walletClient, walletReady, walletLoading, address, restoreState, ensurePolygonWalletClient]);
+  }, [walletClient, walletReady, walletLoading, address, restoreState, ensurePolygonWalletClient, router]);
 
   return {
     ...meta,
