@@ -240,6 +240,15 @@ export async function saveClobApiCredentials(signer: string, accountWallet: stri
   await transactionDone(transaction);
 }
 
+/** Clear only the SDK CLOB auth credential; preserve the user's Perps session key. */
+export async function clearClobApiCredentials(signer: string, accountWallet: string): Promise<void> {
+  await migrateLegacyCredentials();
+  const database = await openDatabase();
+  const transaction = database.transaction(CREDENTIAL_STORE, 'readwrite');
+  transaction.objectStore(CREDENTIAL_STORE).delete(clobRecordId(signer, accountWallet));
+  await transactionDone(transaction);
+}
+
 /** Prepare secure persistence before asking a wallet to authorize a new proxy. */
 export async function prepareSecureCredentialStorage(): Promise<void> {
   await migrateLegacyCredentials();

@@ -11,7 +11,7 @@ import { signerFrom } from '@polymarket/client/viem';
 import type { WalletClient } from 'viem';
 import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import type { ApiKeyCreds } from '@polymarket/bindings/clob';
-import { clearAccountCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
+import { clearAccountCredentials, clearClobApiCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { otherPerpsxSessions, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
@@ -391,7 +391,22 @@ async function getPreparedSecureClient(walletClient: WalletClient, accountWallet
         ? await loadClobApiCredentials(signerAddress, resolvedAccount)
         : null;
       const { createSecureClient } = await import('@polymarket/client');
-      const client = await createSecureClient(secureClientOptions(walletClient, resolvedAccount, credentials ?? undefined));
+      let client: SecureClient;
+      try {
+        client = await createSecureClient(secureClientOptions(walletClient, resolvedAccount, credentials ?? undefined));
+      } catch (error) {
+        // A cached CLOB API key can be revoked or rotated server-side while the
+        // separately scoped Perps session key remains valid. Retry once through
+        // the SDK's normal owner-authorized create/derive flow. Never clear the
+        // Perps credential and never retry transport, signing, or server errors.
+        const status = error && typeof error === 'object' && 'status' in error
+          ? Number((error as { status?: unknown }).status)
+          : NaN;
+        if (!credentials || (status !== 400 && status !== 401) || !resolvedAccount) throw error;
+        await clearClobApiCredentials(signerAddress, resolvedAccount);
+        console.info('[perps-session] cached-clob-credential-rejected', { status, retry: 'fresh_authorization' });
+        client = await createSecureClient(secureClientOptions(walletClient, resolvedAccount));
+      }
       // Keep the SDK's separate, sensitive API credentials encrypted and
       // account-scoped so subsequent refreshes authenticate without a prompt.
       await saveClobApiCredentials(signerAddress, String(client.account.wallet), client.credentials);
