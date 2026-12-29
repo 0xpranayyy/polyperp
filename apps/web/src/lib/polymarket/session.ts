@@ -376,8 +376,10 @@ async function getPreparedSecureClient(walletClient: WalletClient, accountWallet
   // credentials. Without reusing these CLOB API credentials, createSecureClient
   // asks for a wallet Authorization typed-data signature on every page load.
   const savedPerps = await loadCredentialsForSigner(signerAddress);
-  const resolvedAccount = accountWallet ?? loadResolvedAccount(signerAddress) ?? savedPerps?.accountWallet ?? undefined;
-  const key = resolvedAccount?.toLowerCase() ?? '';
+  // Match restore and prewarming on a fresh browser. Omitting wallet here
+  // otherwise starts the SDK's separate default Deposit Wallet setup flow.
+  const resolvedAccount = resolveSessionAccount(signerAddress, accountWallet, loadResolvedAccount(signerAddress), savedPerps?.accountWallet);
+  const key = resolvedAccount.toLowerCase();
   let clients = preparedSecureClients.get(walletClient);
   if (!clients) {
     clients = new Map();
@@ -389,9 +391,7 @@ async function getPreparedSecureClient(walletClient: WalletClient, accountWallet
       // Make sure IndexedDB encryption and writes work before allowing the SDK
       // to prompt for a new CLOB auth signature.
       await prepareSecureCredentialStorage();
-      const credentials = resolvedAccount
-        ? await loadClobApiCredentials(signerAddress, resolvedAccount)
-        : null;
+      const credentials = await loadClobApiCredentials(signerAddress, resolvedAccount);
       const { createSecureClient } = await import('@polymarket/client');
       let client: SecureClient;
       try {
@@ -404,10 +404,13 @@ async function getPreparedSecureClient(walletClient: WalletClient, accountWallet
         const status = error && typeof error === 'object' && 'status' in error
           ? Number((error as { status?: unknown }).status)
           : NaN;
-        if (!credentials || (status !== 400 && status !== 401) || !resolvedAccount) throw error;
+        if (!credentials || (status !== 400 && status !== 401)) throw error;
         await clearClobApiCredentials(signerAddress, resolvedAccount);
         console.info('[perps-session] cached-clob-credential-rejected', { status, retry: 'fresh_authorization' });
         client = await createSecureClient(secureClientOptions(walletClient, resolvedAccount));
+      }
+      if (client.account.wallet.toLowerCase() !== key || client.account.signer.toLowerCase() !== signerAddress.toLowerCase()) {
+        throw new Error('Polymarket account or signer mismatch');
       }
       // Keep the SDK's separate, sensitive API credentials encrypted and
       // account-scoped so subsequent refreshes authenticate without a prompt.
