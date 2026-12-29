@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { WalletClient } from 'viem';
-import { discoverPolymarketSessionKeys, preparePolymarketSessionClient } from './session';
+import { discoverPolymarketSessionKeys, preparePolymarketSessionClient, renewPolymarketSession, closePolymarketSession, isLabelledPerpsXSession } from './session';
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), mapped: vi.fn() }));
 vi.mock('@polymarket/client', async (original) => ({
@@ -8,6 +8,7 @@ vi.mock('@polymarket/client', async (original) => ({
 }));
 vi.mock('@polymarket/client/viem', () => ({ signerFrom: () => ({}) }));
 vi.mock('./credentials', () => ({
+  loadStoredCredentials: vi.fn(), loadSessionCredentials: vi.fn(), saveResolvedAccount: vi.fn(), saveSessionCredentials: vi.fn(),
   loadCredentialsForSigner: vi.fn(), loadResolvedAccount: mocks.mapped,
   prepareSecureCredentialStorage: vi.fn(), loadClobApiCredentials: vi.fn(), saveClobApiCredentials: vi.fn(),
 }));
@@ -29,4 +30,24 @@ it.each([undefined, mapped])('discovery reuses the restore client with mapping %
     expect(openPerpsSession).toHaveBeenCalledWith();
     expect(result.sessions[0]?.current).toBe(true);
   } finally { vi.unstubAllGlobals(); }
+});
+
+vi.mock('./builder-fee', () => ({
+  useBuilderFee: { setState: vi.fn() },
+  openTaggedSession: (open: (request: object) => unknown, request: object) => open(request),
+  connectPerpsSessionOnce: vi.fn(), refreshBuilderApproval: vi.fn(),
+}));
+
+it('opens an explicitly requested unlabelled session without revoking a labelled proxy', async () => {
+  const wallet = { account: { address: signer } } as WalletClient;
+  mocks.mapped.mockReturnValue(undefined);
+  const revokePerpsCredentials = vi.fn();
+  const openPerpsSession = vi.fn().mockResolvedValue({ credentials: { proxy, expiresAt: Date.now()+60000 }, close: async () => {} });
+  mocks.create.mockResolvedValue({ account: { signer, wallet: signer }, openPerpsSession, revokePerpsCredentials });
+  try {
+    await renewPolymarketSession(wallet, signer, false, true);
+    expect(openPerpsSession).toHaveBeenCalledExactlyOnceWith({ expiresIn: 604800000 });
+    expect(isLabelledPerpsXSession(proxy)).toBe(false);
+    expect(revokePerpsCredentials).not.toHaveBeenCalled();
+  } finally { await closePolymarketSession(); }
 });

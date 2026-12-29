@@ -11,6 +11,7 @@ import {
   closePolymarketSession,
   getSessionMeta,
   getLastSessionOpenMode,
+  isLabelledPerpsXSession,
   SessionApprovalRequiredError,
   SessionRestoreUnavailableError,
   markSessionApprovalRequired,
@@ -34,7 +35,7 @@ import { BETA_SESSION_TIMEOUT_MS, resolveSessionAccount, SESSION_RESTORE_UI_TIME
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { clearAccountCredentials, clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
-import { requiresSessionRecovery } from '@/lib/polymarket/session-errors';
+import { requiresSessionRecovery, sessionRecoveryPath } from '@/lib/polymarket/session-errors';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
 function isAdminRoute(pathname: string | null): boolean {
@@ -69,7 +70,6 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
   }
   if (requiresSessionRecovery(error)) {
     markSessionRestoreFailed(address);
-    setBetaClientStatus('error');
     onSessionLimit(error);
     return;
   }
@@ -214,7 +214,7 @@ export function WalletAuthSync() {
           // Backfill the cross-device recovery registry for legacy sessions too.
           // A resumed key was verified against Polymarket above, so it is safe
           // to upsert the proxy address even when this browser did not create it.
-          if (account) void recordTradingSession({
+          if (account && isLabelledPerpsXSession(session.credentials.proxy)) void recordTradingSession({
             accountWallet: String(account), proxy: session.credentials.proxy, expiresAt: session.credentials.expiresAt,
           }).catch(() => console.warn('[perps-session] recovery registry update failed'));
           if (!isCurrentSigner()) return;
@@ -391,7 +391,7 @@ export function WalletAuthSync() {
             error,
             address,
             isCurrentSigner,
-            (error) => router.replace(`/beta/recovery?reason=${error instanceof Error && error.name === 'SessionRegistrationRejectedError' ? 'session_rejected' : 'session_limit'}`),
+            (error) => router.replace(sessionRecoveryPath(error)),
           ));
           return;
         }
@@ -412,8 +412,7 @@ export function WalletAuthSync() {
         }
         if (requiresSessionRecovery(err)) {
           markSessionRestoreFailed(address);
-          setBetaClientStatus('error');
-          router.replace(`/beta/recovery?reason=${err instanceof Error && err.name === 'SessionRegistrationRejectedError' ? 'session_rejected' : 'session_limit'}`);
+          router.replace(sessionRecoveryPath(err));
           return;
         }
         const errorType = err instanceof Error ? err.name : 'UnknownError';

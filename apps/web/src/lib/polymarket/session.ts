@@ -32,6 +32,10 @@ let publicClient: ReturnType<typeof createPublicClient> | null = null;
 let secureClient: SecureClient | null = null;
 const preparedSecureClients = new WeakMap<WalletClient, Map<string, Promise<SecureClient>>>();
 let activeSession: PerpsSession | null = null;
+const labelledProxies = new Set<string>();
+export function isLabelledPerpsXSession(proxy: string) {
+  return labelledProxies.has(proxy.toLowerCase());
+}
 export type SessionRestoreState = 'idle' | 'restoring' | 'approval_required' | 'failed' | 'timed_out';
 export type SessionRestoreStage = 'initializing' | 'account_lookup' | 'credential_check' | 'waiting_for_another_tab' | 'polymarket' | 'ready' | 'failed';
 const restoreBySigner = new Map<string, { state: SessionRestoreState; stage: SessionRestoreStage }>();
@@ -621,6 +625,7 @@ async function openSessionOnce(
   accountWallet?: string,
   isCurrent: () => boolean = () => true,
   allowResume = true,
+  unlabelled = false,
 ): Promise<PerpsSession> {
   const signerAddress = walletClient.account?.address;
   if (!signerAddress) throw new Error('Wallet address unavailable');
@@ -710,7 +715,7 @@ async function openSessionOnce(
     await prepareSecureCredentialStorage();
     const create = () => {
       logSessionDiagnostic('new_session_requested', { signer: maskWallet(signerAddress), maker: maskWallet(String(resolved)), reason: 'no_matching_saved_credential' });
-      return open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL }).catch((error: unknown) => {
+      return open({ expiresIn: SESSION_TTL_MS, ...(unlabelled ? {} : { label: SESSION_LABEL }) }).catch((error: unknown) => {
         // The SDK can surface Polymarket's proxy-capacity response as only an
         // HTTP 422, without preserving `proxy_limit_reached` from the body.
         // Scope this translation to CreateProxy; a 422 elsewhere is not a
@@ -722,6 +727,7 @@ async function openSessionOnce(
       });
     };
     const session = await create();
+    if (!unlabelled) labelledProxies.add(session.credentials.proxy.toLowerCase());
     lastSessionOpenMode = 'created';
     sessionOpenModeBySigner.set(signerAddress.toLowerCase(), lastSessionOpenMode);
     return { client, session, resolved };
@@ -839,6 +845,7 @@ export function renewPolymarketSession(
   walletClient: WalletClient,
   accountWallet?: string,
   revokePrevious = true,
+  unlabelled = false,
 ): Promise<PerpsSession> {
   const signer = walletClient.account?.address;
   if (!signer) return Promise.reject(new Error('Wallet address unavailable'));
@@ -869,7 +876,7 @@ export function renewPolymarketSession(
       // Force a replacement without deleting the last known-good credential.
       // A rejected signature, transient API failure, or timeout must not turn a
       // valid saved session into a mandatory new approval on the next refresh.
-      session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, current, () => true, false));
+      session = await withSessionLock(signer.toLowerCase(), () => openSessionOnce(walletClient, current, () => true, false, unlabelled));
       setSessionRestoreState('idle', signer);
     } catch (error) {
       setSessionRestoreState('failed', signer);
@@ -877,7 +884,7 @@ export function renewPolymarketSession(
     } finally {
       clearTimeout(timeout);
     }
-    if (revokePrevious && previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
+    if (!unlabelled && revokePrevious && previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
       await revokeProxy(previous.proxy);
     }
     return session;
@@ -1017,6 +1024,7 @@ type SavedCredentialValidation = 'valid' | 'invalid' | 'unavailable';
 async function validateSavedCredential(creds: PerpsCredentials): Promise<SavedCredentialValidation> {
   try {
     const keys = await fetchSessionKeys(creds);
+    if (keys.some(key => key.current && key.perpsx)) labelledProxies.add(creds.proxy.toLowerCase());
     return savedSessionKeyState(keys, creds.proxy);
   } catch (error) {
     if (error instanceof SessionCredentialRequestError) return savedSessionRequestFailure(error.status);
