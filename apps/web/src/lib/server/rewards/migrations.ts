@@ -728,6 +728,29 @@ export const MIGRATIONS: Migration[] = [
         for each row execute function rewards_fill_receipt_id_default();
     `,
   },
+  {
+    version: 22,
+    name: 'cross-device PerpsX session recovery registry',
+    restorePrerequisiteTables: ['perpsx_trading_sessions'],
+    sql: `
+      -- Only public proxy identifiers are stored. Session secrets and wallet
+      -- signatures remain in the user's browser and are never sent here.
+      create table if not exists perpsx_trading_sessions (
+        user_id uuid not null references beta_users(id) on delete cascade,
+        account_wallet text not null check (account_wallet ~ '^0x[0-9a-f]{40}$'),
+        proxy text not null check (proxy ~ '^0x[0-9a-f]{40}$'),
+        label text not null check (label = 'polyperp-web'),
+        expires_at timestamptz not null,
+        revoked_at timestamptz,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        primary key (user_id, account_wallet, proxy)
+      );
+      create index if not exists perpsx_trading_sessions_account_active
+        on perpsx_trading_sessions(user_id, account_wallet, expires_at desc)
+        where revoked_at is null;
+    `,
+  },
 ];
 
 export interface MigrationResult {

@@ -41,6 +41,25 @@ describe('schema migrations', () => {
     expect(again).toEqual({ applied: [], current: LATEST });
   }, 60_000);
 
+  it('stores only account-scoped PerpsX proxy addresses for cross-device recovery', async () => {
+    const db = wrapPglite(new PGlite());
+    await runMigrations(db);
+    const userId = '00000000-0000-4000-8000-000000000001';
+    await db.query('insert into beta_users (id, privy_subject) values ($1, $2)', [userId, 'did:privy:session-test']);
+    await db.query(
+      `insert into perpsx_trading_sessions (user_id, account_wallet, proxy, label, expires_at)
+       values ($1, $2, $3, 'polyperp-web', now() + interval '7 days')`,
+      [userId, A, B],
+    );
+    const [saved] = await db.query<{ account_wallet: string; proxy: string; label: string }>(
+      'select account_wallet, proxy, label from perpsx_trading_sessions where user_id = $1', [userId]);
+    expect(saved).toEqual({ account_wallet: A, proxy: B, label: 'polyperp-web' });
+    await expect(db.query(
+      `insert into perpsx_trading_sessions (user_id, account_wallet, proxy, label, expires_at)
+       values ($1, $2, $3, 'other-app', now() + interval '7 days')`, [userId, A, '0x' + 'c'.repeat(40)],
+    )).rejects.toThrow();
+  }, 60_000);
+
   it('convert existing floating-point points to exact decimals', async () => {
     const db = wrapPglite(new PGlite());
     await runMigrations(db, MIGRATIONS.filter((m) => m.version === 1));

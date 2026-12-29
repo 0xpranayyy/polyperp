@@ -4,6 +4,8 @@ import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getSessionMeta,
+  getAccountIdentity,
+  getLastSessionOpenMode,
   isSessionOpenPending,
   getSessionRestoreState,
   getSessionRestoreStage,
@@ -11,6 +13,7 @@ import {
   openPolymarketSession,
   renewPolymarketSession,
 } from '@/lib/polymarket/session';
+import { recordTradingSession } from '@/lib/polymarket/session-registry';
 import { captureException } from '@/lib/observability';
 import { pushToast } from '@/lib/toast-store';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -139,6 +142,10 @@ export function useTradingSession(): TradingSessionState {
         }
         if (currentAddress.current !== walletAddress.toLowerCase()) return;
         setMeta(getSessionMeta(walletAddress));
+        const account = getAccountIdentity()?.wallet;
+        if (account && getLastSessionOpenMode(walletAddress) === 'created') void recordTradingSession({
+          accountWallet: String(account), proxy: session.credentials.proxy, expiresAt: session.credentials.expiresAt,
+        }).catch(() => console.warn('[perps-session] recovery registry update failed'));
         pushToast(shouldRestore ? 'Trading session ready' : 'Trading session renewed', 'success');
       };
       const outcome = await waitForSessionUi(operation, SESSION_RESTORE_UI_TIMEOUT_MS, () => {
@@ -151,7 +158,7 @@ export function useTradingSession(): TradingSessionState {
         operation.then(finish).catch((error) => {
           if (currentAddress.current !== walletAddress?.toLowerCase()) return;
           captureException(error, { source: 'renew-session-late' });
-          pushToast(sessionErrorMessage(error, 'Wallet approval did not complete. You can retry now.'), 'error');
+          pushToast(sessionErrorMessage(error, 'Polymarket could not establish the trading session. Check your wallet connection, then retry.'), 'error');
         });
         return false;
       }
