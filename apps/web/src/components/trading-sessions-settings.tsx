@@ -10,7 +10,7 @@ import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { listRegisteredTradingSessions, recordTradingSession, type RegisteredTradingSession } from '@/lib/polymarket/session-registry';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { upsertAccount } from '@/lib/accounts';
-import { pushToast } from '@/lib/toast-store';
+import { pushToast, useToastStore } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
 import { Dialog, DialogActions } from '@/components/ui/dialog';
 import { parseSessionRecoveryImport, type ImportedTradingSession } from '@/lib/polymarket/session-recovery-import';
@@ -129,6 +129,15 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
 
   const discoverAllPolymarketSessions = async () => {
     setConfirmDiscovery(false);
+    // A session-limit toast can come from the earlier automatic restore. It is
+    // stale once the user starts the explicit recovery flow and otherwise
+    // makes the current wallet-signature prompt look like another failure.
+    const toastStore = useToastStore.getState();
+    for (const toast of toastStore.toasts) {
+      if (toast.kind === 'error' && /trading.session limit|proxy_limit_reached/i.test(toast.message)) {
+        toastStore.dismiss(toast.id);
+      }
+    }
     setRecoveryBusy(true);
     setRecoveryError(null);
     setRecoveryStep('Creating an unlabelled recovery proxy and reading the account credential list…');
@@ -352,7 +361,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       <Dialog open={confirmDiscovery} onClose={() => setConfirmDiscovery(false)} title="Create an unlabelled recovery proxy?" size="sm" footer={
         <DialogActions onCancel={() => setConfirmDiscovery(false)} onConfirm={() => void discoverAllPolymarketSessions()} confirmLabel="Sign and find sessions" loading={recoveryBusy} />
       }>
-        <p className="text-sm leading-relaxed text-text-muted">Polymarket’s documented recovery method creates an unlabelled proxy, then uses its temporary secret to fetch every proxy and expiry on this account. The unlabelled proxy does not use one of the 10 labelled slots, but it replaces any previous unlabelled proxy. PerpsX does not save its secret. No existing labelled session is deleted by this step.</p>
+        <p className="text-sm leading-relaxed text-text-muted">Your wallet may call this an “Unknown Signature Type.” This is Polymarket’s CreateProxy typed-data request; check that the wallet shows Polygon and the addr, exp, salt and ts fields. It creates an unlabelled recovery proxy so PerpsX can fetch every session and expiry. It does not move funds, place a trade or revoke a session. PerpsX does not save its secret. The new unlabelled proxy replaces any previous unlabelled one and does not use one of the 10 labelled slots.</p>
       </Dialog>
       <Dialog open={confirmExpiredCleanup} onClose={() => setConfirmExpiredCleanup(false)} title={`Delete ${selectedExpiredProxies.length} expired ${selectedExpiredProxies.length === 1 ? 'proxy' : 'proxies'}?`} size="sm" footer={
         <DialogActions onCancel={() => setConfirmExpiredCleanup(false)} onConfirm={() => void deleteSelectedExpiredSessions()} confirmLabel="Delete selected expired proxies" confirmVariant="danger" loading={recoveryBusy} />
