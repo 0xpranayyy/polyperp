@@ -7,6 +7,7 @@ export type TradingErrorCode =
   | 'LEVERAGE_UNCONFIRMED'
   | 'PRE_SUBMISSION_FAILURE'
   | 'REJECTED'
+  | 'BALANCE_OR_ALLOWANCE'
   | 'NETWORK'
   | 'RATE_LIMIT'
   | 'PAUSED'
@@ -33,6 +34,7 @@ export const TRADING_ERROR_COPY: Record<Exclude<TradingErrorCode, 'VALIDATION'>,
   LEVERAGE_UNCONFIRMED: { title: 'Leverage not confirmed', detail: 'The exchange did not confirm the requested leverage and margin mode, so the order was not sent.', action: 'Refresh account state, verify the leverage setting, then try again.', retryable: false },
   PRE_SUBMISSION_FAILURE: { title: 'Order not submitted', detail: 'A required exchange check failed before the order was sent.', action: 'Refresh the market and account state, then try again.', retryable: true },
   REJECTED: { title: 'Order rejected', detail: 'The venue did not accept this order.', action: 'Review the order details and try again if they are correct.', retryable: false },
+  BALANCE_OR_ALLOWANCE: { title: 'Balance or trading approval needed', detail: 'Polymarket reports that this account lacks available collateral or a required trading approval.', action: 'Refresh the account balance and trading approval, then review the order before trying again.', retryable: false },
   NETWORK: { title: 'Connection problem', detail: 'The request did not complete.', action: 'Check your connection and retry; verify order status before resubmitting.', retryable: true },
   RATE_LIMIT: { title: 'Slow down for a moment', detail: 'Polymarket is rate limiting this account, so the order was not placed.', action: 'Wait about a minute and try again — repeated attempts extend the limit.', retryable: true },
   PAUSED: { title: 'New orders are paused', detail: 'PerpsX has temporarily paused orders that add exposure. Reduce-only orders still require a verified builder-tagged session; cancellations remain available.', action: 'Check the notice at the top of the page and try again later.', retryable: false },
@@ -92,6 +94,12 @@ export function normalizeTradingError(err: unknown): TradingError {
   if (err instanceof TradingError) return err;
   const msg = err instanceof Error ? err.message : String(err);
   const lower = msg.toLowerCase();
+  const errorFields = err && typeof err === 'object'
+    ? err as { status?: unknown; code?: unknown; restriction?: unknown }
+    : undefined;
+  const status = typeof errorFields?.status === 'number' ? errorFields.status : undefined;
+  const errorCode = typeof errorFields?.code === 'string' ? errorFields.code.toLowerCase() : '';
+  const restriction = typeof errorFields?.restriction === 'string' ? errorFields.restriction.toLowerCase() : '';
 
   // The user-facing copy deliberately hides the upstream string, which left no
   // way to diagnose a failure from a real session. The raw error goes to the
@@ -105,6 +113,26 @@ export function normalizeTradingError(err: unknown): TradingError {
   }
   if (/builder approval/i.test(lower)) {
     return new TradingError(msg, 'BUILDER_APPROVAL_STATUS');
+  }
+
+  // Polymarket's Perps client exposes a stable rejection status/code separately
+  // from message text. Use those fields as well so a 4xx isn't flattened into
+  // the generic "Something went wrong" state when the SDK wording changes.
+  if (/not enough balance\s*\/\s*allowance|missing approvals|allowance is not enough/i.test(lower)
+    || /balance.*allowance|missing_approval/.test(errorCode)) {
+    return new TradingError(msg, 'BALANCE_OR_ALLOWANCE');
+  }
+  if (/insufficient.*margin|margin.*insufficient|not enough (?:p?usd|balance|margin)/i.test(lower)
+    || /insufficient[_-](?:margin|balance)|not_enough_balance/.test(errorCode)) {
+    return new TradingError(msg, 'INSUFFICIENT_MARGIN');
+  }
+  if (/account is frozen|account is paused|account.*closed.only|closed.only mode/i.test(lower)
+    || /account_(?:frozen|paused)|closed_only/.test(errorCode + restriction)) {
+    return new TradingError(msg, 'REJECTED');
+  }
+  if (/invalid order payload|size .*lower than the minimum|price .*minimum tick|post.only mode/i.test(lower)
+    || /invalid_order|minimum_size|tick_size/.test(errorCode)) {
+    return new TradingError(msg, 'VALIDATION');
   }
 
   // The SDK prefixes its socket-transport errors with "Perps session …", so
@@ -136,5 +164,6 @@ export function normalizeTradingError(err: unknown): TradingError {
   if (/insufficient.*margin|margin.*insufficient/i.test(lower)) return new TradingError(msg, 'INSUFFICIENT_MARGIN');
   if (/invalid|minimum|size|notional|post.only/i.test(lower)) return new TradingError(msg, 'VALIDATION');
   if (/network|timeout|fetch failed|econnreset|503|502/i.test(lower)) return new TradingError(msg, 'NETWORK');
+  if (status != null && status >= 400 && status < 500) return new TradingError(msg, 'REJECTED');
   return new TradingError(msg, 'UNKNOWN');
 }

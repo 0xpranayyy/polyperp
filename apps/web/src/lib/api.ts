@@ -841,12 +841,14 @@ export const api = {
         if (fingerprint) releaseClientOrderId(fingerprint);
         throw new TradingError(normalized.message, 'PRE_SUBMISSION_FAILURE');
       }
-      if (orderCommandSent && normalized.code === 'UNEXPECTED_RESPONSE' && clientOrderId && fingerprint) {
-        // The SDK reports a malformed WebSocket acknowledgement after sending
-        // the signed command. The exchange may have accepted it even though the
-        // SDK rejected the reply. Reconcile by the same client order id before
-        // showing a failure or freeing the id for a potentially duplicate
-        // order submission.
+      const outcomeMayBeUnknown = normalized.code === 'UNEXPECTED_RESPONSE'
+        || normalized.code === 'NETWORK'
+        || normalized.code === 'UNKNOWN';
+      if (orderCommandSent && outcomeMayBeUnknown && clientOrderId && fingerprint) {
+        // Once the signed command has been handed to the session, a transport
+        // failure, timeout, or unrecognized SDK error does not prove that the
+        // exchange rejected it. Reconcile by the same client order id before
+        // showing a failure or freeing the id for a duplicate submission.
         let resolvedOrder: Order | undefined;
         try {
           // Query by cloid, not just Open Orders: market IOC orders are usually
