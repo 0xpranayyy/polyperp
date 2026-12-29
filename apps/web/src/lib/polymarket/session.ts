@@ -921,8 +921,9 @@ async function fetchSessionKeys(creds: PerpsCredentials): Promise<TradingSession
 /**
  * Discover the complete Polymarket Perps credential list even when PerpsX has
  * no saved proxy secret. The SDK request intentionally omits `label`, creating
- * the documented unlabelled recovery proxy. It is short lived, replaces only
- * a prior unlabelled proxy, and is never stored by PerpsX.
+ * the documented unlabelled recovery proxy. Use the SDK's supported default
+ * expiry: the API may reject an unusually short expiry, and this proxy does
+ * not consume a labelled slot. Its secret is never stored by PerpsX.
  */
 export async function discoverPolymarketSessionKeys(
   walletClient: WalletClient,
@@ -939,7 +940,7 @@ export async function discoverPolymarketSessionKeys(
     // Omitting `label` is significant: Polymarket documents this as an
     // unlabelled recovery proxy, which replaces only the previous unlabelled
     // proxy and does not consume one of the ten labelled slots.
-    session = await client.openPerpsSession({ expiresIn: 30 * 60 * 1000 });
+    session = await client.openPerpsSession();
   } catch (error) {
     throw new SessionDiscoveryError('create', error);
   }
