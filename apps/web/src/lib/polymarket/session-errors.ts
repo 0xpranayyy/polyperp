@@ -5,7 +5,7 @@ export type SessionErrorCategory = 'user_rejected' | 'wallet_request_pending' | 
 /** Categorize wallet/venue failures without exposing provider payloads to users. */
 export function sessionErrorCategory(err: unknown): SessionErrorCategory {
   const raw = errorTextForMatching(err);
-  if (/proxy_limit_reached/i.test(raw)) return 'session_limit';
+  if (/proxy_limit_reached|trading-session limit|trading session limit|session limit reached/i.test(raw)) return 'session_limit';
   if (/\b422\b|unprocessable entity/i.test(raw)) return 'account_request_rejected';
   if (/\b4001\b|user rejected|rejected the request|request was rejected|user denied|user cancelled|user canceled/i.test(raw)) return 'user_rejected';
   if (/\-32002|already pending|request pending|pending request|resource unavailable/i.test(raw)) return 'wallet_request_pending';
@@ -19,7 +19,7 @@ export function sessionErrorCategory(err: unknown): SessionErrorCategory {
 export function sessionErrorMessage(err: unknown, fallback: string): string {
   const category = sessionErrorCategory(err);
   if (category === 'session_limit') {
-    return 'Polymarket reports that this account has reached its trading-session limit. Use Recover on this screen to review a saved PerpsX session, sign to revoke it, and register a new one. Other app sessions are left alone. If no PerpsX sessions are listed, a device with a working PerpsX session needs to sync them once.';
+    return 'Polymarket reports that this account has reached its trading-session limit. Use Recover below to review PerpsX-saved sessions or paste a session-list response you already have. Choose one session to revoke, sign with the account owner, then register a new session. Unknown or other-app sessions are never revoked automatically.';
   }
   if (category === 'user_rejected') return 'The wallet approval was cancelled. Reopen the approval prompt to try again.';
   if (category === 'wallet_request_pending') return 'A wallet request is already open. Finish or dismiss it in your wallet, then retry PerpsX.';

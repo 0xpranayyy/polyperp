@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowDownToLine, ArrowUpRight, ShieldAlert } from 'lucide-react';
 import { Card, Button } from '@/components/ui';
 import { BetaRecoveryActions } from '@/components/beta-recovery-actions';
+import { TradingSessionsSettings } from '@/components/trading-sessions-settings';
 import { cookies } from 'next/headers';
 import { BETA_SESSION_COOKIE, readBetaSession } from '@/lib/server/beta/auth';
 import { betaAccess } from '@/lib/server/beta/service';
@@ -33,6 +34,11 @@ export default async function BetaRecoveryPage() {
           <Button asChild variant="secondary"><Link href="/wallet?mode=withdraw"><ArrowDownToLine size={14} aria-hidden="true" />Withdraw funds</Link></Button>
         </div>
         <BetaRecoveryActions />
+        <section className="space-y-2">
+          <h2 className="text-sm font-semibold">Trading session recovery</h2>
+          <p className="text-xs leading-5 text-text-muted">If Polymarket says this wallet has too many sessions, review and replace one session here. You do not need another device if you have the session-list response to paste below.</p>
+          <TradingSessionsSettings recoveryOnly />
+        </section>
         <p className="text-xs leading-5 text-text-dim">PerpsX controls access to this app. You can also reach Polymarket directly for account support.</p>
         <a className="inline-flex items-center gap-1 text-xs text-text-muted underline-offset-2 hover:text-white hover:underline" href="https://polymarket.com/perps" target="_blank" rel="noreferrer">Open Polymarket Perps<ArrowUpRight size={12} aria-hidden="true" /></a>
       </Card>
