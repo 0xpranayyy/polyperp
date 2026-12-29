@@ -30,9 +30,9 @@ export default async function BetaRecoveryPage({ searchParams }: { searchParams:
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Account recovery</p>
           <h1 className="mt-2 text-2xl font-semibold tracking-tight">{sessionLimit ? 'Trading session limit reached' : sessionRejected ? 'Trading session could not be registered' : inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
           <p className="mt-2 text-sm leading-6 text-text-muted">{sessionLimit
-            ? 'Polymarket rejected the normal PerpsX trading-session request because this account has no labelled proxy slots left. You are now in recovery; no session was revoked and no funds or positions were changed.'
+            ? 'All labelled session slots are full. Use the unlabelled slot below or manage your old sessions.'
             : sessionRejected
-              ? 'Polymarket rejected the request to create a trading session (HTTP 422). This can happen when the account’s labelled proxy slots are full, including expired proxies. Start by reviewing the full credential list; PerpsX will not remove anything without your selection and owner-wallet signature.'
+              ? 'Polymarket rejected registration (HTTP 422). The reason is unconfirmed. You can try the unlabelled slot without deleting a labelled session.'
             : inviteRequired
               ? 'This account needs an access invite before it can open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'
               : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>

@@ -6,7 +6,7 @@ import { LogOut, RefreshCw, ShieldOff, Upload } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { useTradingSession } from '@/hooks/use-trading-session';
-import { closePolymarketSession, discoverPolymarketSessionKeys, getAccountIdentity, getSessionMeta, listTradingSessionKeys, otherSessionKeys, preparePolymarketSessionClient, renewPolymarketSession, revokeOtherTradingSessions, revokePolymarketSession, SessionDiscoveryError, setStoredCredentials, type TradingSessionKey } from '@/lib/polymarket/session';
+import { closePolymarketSession, discoverPolymarketSessionKeys, getAccountIdentity, getSessionMeta, requireSession, listTradingSessionKeys, otherSessionKeys, preparePolymarketSessionClient, renewPolymarketSession, revokeOtherTradingSessions, revokePolymarketSession, SessionDiscoveryError, setStoredCredentials, type TradingSessionKey } from '@/lib/polymarket/session';
 import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { listRegisteredTradingSessions, recordTradingSession, type RegisteredTradingSession } from '@/lib/polymarket/session-registry';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
@@ -77,6 +77,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const [discoveredAccount, setDiscoveredAccount] = useState<string | null>(null);
   const [discoveredSessions, setDiscoveredSessions] = useState<TradingSessionKey[] | null>(null);
   const [discoveryProxy, setDiscoveryProxy] = useState<string | null>(null);
+  const [confirmDirect, setConfirmDirect] = useState(false);
   const [confirmDiscovery, setConfirmDiscovery] = useState(false);
 
   const [replacementProxy, setReplacementProxy] = useState<string | null>(null);
@@ -172,8 +173,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     }
   };
 
-  const recoverOnThisDevice = async (registerOnly = false) => {
-    if (!recoveryAccount || (!pendingReplacement && !registerOnly && selectedRecovery.length === 0)) return;
+  const recoverOnThisDevice = async (registerOnly = false, direct = false) => {
+    if ((!recoveryAccount && !direct) || (!pendingReplacement && !registerOnly && selectedRecovery.length === 0)) return;
     if (getSessionMeta(wallet.address).connected) {
       setRecoveryError('This device has a live trading session. Recovery is paused so it cannot interrupt trading here.');
       setConfirmActiveRecovery(false);
@@ -186,7 +187,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     try {
       setRecoveryStep('Preparing owner-wallet authorization…');
       const signingWallet = await ensurePolygonWalletClient();
-      const client = await preparePolymarketSessionClient(signingWallet, registerOnly ? undefined : recoveryAccount);
+      const client = await preparePolymarketSessionClient(signingWallet, registerOnly ? undefined : recoveryAccount ?? undefined);
       const targetAccount = String(client.account.wallet).toLowerCase();
       if (!registerOnly && targetAccount !== recoveryAccount) throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
       setRecoveryAccount(targetAccount);
@@ -213,16 +214,17 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         setSelectedRecovery([]);
       }
       setRecoveryStep('Approve the new trading session in your wallet…');
-      const opened = await renewPolymarketSession(signingWallet, targetAccount, false);
+      if (getSessionMeta(wallet.address).connected) return;
+      const opened = await renewPolymarketSession(signingWallet, targetAccount, false, direct);
       setReplacementProxy(opened.credentials.proxy.toLowerCase());
-      void recordTradingSession({ accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
+      if (!direct) void recordTradingSession({ accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
         .catch(() => console.warn('[perps-session] recovery registry update failed'));
       upsertAccount(signingWallet.account?.address ?? targetAccount);
       const store = useStore.getState();
       if (store.user && store.token && store.user.walletAddress.toLowerCase() === (signingWallet.account?.address ?? '').toLowerCase()) {
         await store.loginWithWallet({ user: { ...store.user, proxyWalletAddress: opened.credentials.proxy }, token: store.token });
       }
-      setRecoverySessions((prior) => [
+      if (!direct) setRecoverySessions((prior) => [
         ...(prior ?? []).filter((session) => session.proxy !== opened.credentials.proxy),
         { accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt, revokedAt: null },
       ]);
@@ -247,6 +249,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     setError(false);
     try {
       const currentKeys = await listTradingSessionKeys();
+      if (recoveryOnly || replacementProxy) await requireSession().fetchPortfolio();
       setKeys(currentKeys);
       const account = getAccountIdentity()?.wallet?.toLowerCase();
       if (account) {
@@ -257,28 +260,34 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       }
     }
     catch { setError(true); }
-  }, []);
+  }, [recoveryOnly, replacementProxy]);
 
   useEffect(() => { if (connected) void load(); else setKeys(null); }, [connected, load]);
 
   const eligible = recoveryChoices.filter((choice) => choice.source === 'live')
     .sort((a, b) => a.expiresAt - b.expiresAt);
   const unavailable = connected || recoveryBusy || !authenticated || !walletReady;
+  const directOption = <div className="space-y-2">
+    <Button variant="primary" disabled={unavailable} onClick={() => setConfirmDirect(true)}>Enable trading on this device</Button>
+    <p className="text-xs leading-5 text-text-muted">Uses the unlabelled session slot. This replaces any previous unlabelled key, including one used by another app. Labelled sessions stay connected.</p>
+  </div>;
   const recoveryPanel = (
     <section className="space-y-4 rounded-2xl border border-border bg-surface-2 p-4" aria-label="Recover a trading session on this device">
       <div>
-        <p className="text-xs font-medium text-text-dim">{pendingReplacement ? 'Step 3 of 3' : discoveredSessions ? 'Step 2 of 3' : 'Step 1 of 3'}</p>
-        <h3 className="mt-1 text-base font-semibold text-white">{pendingReplacement ? 'Finish registration' : discoveredSessions ? 'Choose a session' : 'Find your trading sessions'}</h3>
+        <h3 className="mt-1 text-base font-semibold text-white">{pendingReplacement ? 'Finish registration' : discoveredSessions ? 'Choose a session' : 'Restore trading access'}</h3>
       </div>
       {!authenticated && <Button size="sm" onClick={() => void login()}>Connect owner wallet</Button>}
       {authenticated && !walletReady && <p role="status" className="text-sm text-text-muted">Unlock your wallet and connect the account signed in to PerpsX.</p>}
       {recoveryStep && <p role="status" className="text-sm text-text-muted">{recoveryStep}</p>}
       {recoveryError && <p role="alert" className="rounded-lg border border-red/25 p-3 text-sm text-red">{recoveryError}</p>}
+      {!pendingReplacement && directOption}
       {pendingReplacement ? <>
         <p className="text-sm text-text-muted">The old session was removed. Only the new session needs approval.</p>
         <Button disabled={unavailable} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>
+        {recoveryError && directOption}
       </> : <>
-        {!discoveredSessions && <p className="text-sm text-text-muted">Sign to see sessions across devices. This replaces any previous unlabelled session.</p>}
+        <details open={!!discoveredSessions || undefined} className="space-y-3 border-t border-border pt-3">
+          <summary className="cursor-pointer text-sm">Manage old sessions</summary>
         {discoveredSessions && discoveredAccount && <>
           <p className="text-sm text-text-muted">{shortAddr(discoveredAccount)} · {eligible.length} PerpsX sessions. {eligible.some(s => s.expiresAt <= Date.now()) ? 'Replace an expired session first.' : 'Replacing an active session disconnects that device.'}</p>
           {eligible.map((session) => (
@@ -299,8 +308,9 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
             {discoveredSessions.map(s => <p key={s.proxy} className="mt-2 break-all">{s.current ? 'Recovery key' : s.label || 'Unlabelled'} · {s.proxy} · {s.expired ? 'Expired' : 'Expires'} {new Date(s.expiresAt).toLocaleString()}</p>)}
           </details>
         </>}
-        <Button size="sm" variant={discoveredSessions ? 'ghost' : 'primary'} disabled={unavailable} onClick={() => setConfirmDiscovery(true)}>{discoveredSessions ? 'Refresh session list' : 'Find all Polymarket sessions'}</Button>
+        <Button size="sm" variant="secondary" disabled={unavailable} onClick={() => setConfirmDiscovery(true)}>{discoveredSessions ? 'Refresh session list' : 'Find all Polymarket sessions'}</Button>
         {recoveryAccount && <Button size="sm" variant="secondary" disabled={unavailable} onClick={() => void recoverOnThisDevice(true)}>Register without revoking</Button>}
+        </details>
         <details className="space-y-3 text-xs text-text-muted">
           <summary className="cursor-pointer">Other recovery options</summary>
       <details className="rounded-lg border border-border p-3">
@@ -334,6 +344,11 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         <p className="text-sm leading-relaxed text-text-muted">Sign twice. First remove this session, then approve a new one on this device. {selectedRecoverySession?.perpsx ? 'If active, the old device will lose trading access.' : 'This unlabelled key may belong to another app. Only continue if you recognize it.'} Open positions remain unchanged.</p>
         {selectedRecoverySession && <p className="mt-4 rounded-lg border border-border p-3 break-all font-mono text-xs text-text-muted">Account {selectedRecoverySession.accountWallet}<br />Session {selectedRecoverySession.proxy} · {selectedRecoverySession.label ?? 'unlabeled'} · {selectedRecoverySession.expiresAt <= Date.now() ? 'expired' : `expires in ${expiresIn(selectedRecoverySession.expiresAt)}`}</p>}
       </Dialog>
+      <Dialog open={confirmDirect} onClose={() => setConfirmDirect(false)} title="Enable trading for 7 days?" size="sm" footer={
+        <DialogActions onCancel={() => setConfirmDirect(false)} onConfirm={() => { setConfirmDirect(false); void recoverOnThisDevice(true, true); }} confirmLabel="Continue to wallet" loading={recoveryBusy} />
+      }>
+        <p className="text-sm leading-relaxed text-text-muted">Your signature authorizes trading on this browser. Polymarket replaces the previous unlabelled key, which can stop another device or app from managing orders. PerpsX stores the new key encrypted on this device. No order is placed.</p>
+      </Dialog>
       <Dialog open={confirmDiscovery} onClose={() => setConfirmDiscovery(false)} title="Create an unlabelled recovery proxy?" size="sm" footer={
         <DialogActions onCancel={() => setConfirmDiscovery(false)} onConfirm={() => void discoverAllPolymarketSessions()} confirmLabel="Sign and find sessions" loading={recoveryBusy} />
       }>
@@ -343,7 +358,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   );
 
   if (!connected) return recoveryPanel;
-  const verified = keys?.some(k => k.current && !k.expired && (!replacementProxy || k.proxy.toLowerCase() === replacementProxy));
+  const verified = !error && keys?.some(k => k.current && !k.expired && (!replacementProxy || k.proxy.toLowerCase() === replacementProxy));
   const confirmation = <div role="status" className="mt-3 space-y-2 text-sm">
     {verified ? <><p>Trading session confirmed by Polymarket.</p><Link href="/markets" className="underline">Continue to markets</Link></>
       : error || keys ? <><p>Could not confirm the new session. Check again before registering another one.</p><Button onClick={() => void load()}>Check session</Button></>

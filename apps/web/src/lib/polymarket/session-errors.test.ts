@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { requiresSessionRecovery, SessionRegistrationRejectedError, sessionErrorCategory, sessionErrorMessage } from './session-errors';
+import { sessionRecoveryPath, requiresSessionRecovery, SessionRegistrationRejectedError, sessionErrorCategory, sessionErrorMessage } from './session-errors';
 
 describe('session error messages', () => {
   it('explains the per-wallet session limit', () => {
@@ -27,6 +27,7 @@ describe('session error messages', () => {
 
   it('routes a confirmed proxy limit to full session recovery', () => {
     const error = new SessionRegistrationRejectedError(Object.assign(new Error('Request rejected'), { status: 422, code: 'proxy_limit_reached' }));
+    expect(sessionRecoveryPath(error)).toBe('/beta/recovery?reason=session_limit');
     expect(error.venueCode).toBe('proxy_limit_reached');
     expect(sessionErrorCategory(error)).toBe('session_limit');
     expect(requiresSessionRecovery(error)).toBe(true);

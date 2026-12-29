@@ -66,3 +66,9 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
   // Never render those raw messages in a consumer-facing alert.
   return fallback;
 }
+
+export function sessionRecoveryPath(error: unknown): string {
+  return sessionErrorCategory(error) === 'session_limit'
+    ? '/beta/recovery?reason=session_limit'
+    : '/beta/recovery?reason=session_rejected';
+}
