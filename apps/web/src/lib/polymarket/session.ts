@@ -713,7 +713,7 @@ async function openSessionOnce(
         // Scope this translation to CreateProxy; a 422 elsewhere is not a
         // session-capacity signal. Never revoke a proxy from this catch.
         if (/\b422\b|unprocessable entity/i.test(errorTextForMatching(error))) {
-          throw new SessionRegistrationRejectedError();
+          throw new SessionRegistrationRejectedError(error);
         }
         throw error;
       });
@@ -976,14 +976,16 @@ export async function discoverPolymarketSessionKeys(
 
 /** A safe, stage-aware discovery failure; never includes proxy credentials. */
 export class SessionDiscoveryError extends Error {
-  readonly venueCode: 'proxy_limit_reached' | null;
+  readonly venueCode: 'proxy_limit_reached' | 'insufficient_margin' | null;
   constructor(readonly stage: 'account' | 'create' | 'list', cause: unknown) {
     const status = getHttpStatus(cause);
     const label = stage === 'account' ? 'account setup' : stage === 'create' ? 'temporary recovery proxy creation' : 'credential-list request';
     super(`${label} failed${status ? ` (HTTP ${status})` : ''}`);
     this.name = 'SessionDiscoveryError';
     this.cause = cause;
-    this.venueCode = /proxy_limit_reached/i.test(errorTextForMatching(cause)) ? 'proxy_limit_reached' : null;
+    const raw = errorTextForMatching(cause);
+    this.venueCode = /proxy_limit_reached/i.test(raw) ? 'proxy_limit_reached'
+      : /insufficient_margin/i.test(raw) ? 'insufficient_margin' : null;
   }
 }
 

@@ -104,9 +104,12 @@ describe('saved Perps session resume and renewal', () => {
   });
 
   it('routes a CreateProxy HTTP 422 to guided recovery and does not save or revoke credentials', async () => {
-    mocks.openPerpsSession.mockRejectedValueOnce(Object.assign(new Error('Request failed'), { status: 422 }));
+    mocks.openPerpsSession.mockRejectedValueOnce(Object.assign(new Error('Request failed'), { status: 422, code: 'proxy_limit_reached' }));
 
-    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRegistrationRejectedError);
+    await expect(openPolymarketSession(walletClient)).rejects.toMatchObject({
+      name: 'SessionRegistrationRejectedError',
+      venueCode: 'proxy_limit_reached',
+    });
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
     expect(mocks.openPerpsSession).toHaveBeenCalledTimes(1);
   });

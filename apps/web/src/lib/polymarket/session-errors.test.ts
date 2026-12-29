@@ -12,10 +12,24 @@ describe('session error messages', () => {
   });
 
   it('routes a normal proxy creation 422 to guided recovery without claiming a confirmed limit', () => {
-    const error = new SessionRegistrationRejectedError();
+    const error = new SessionRegistrationRejectedError(Object.assign(new Error('Request failed'), { status: 422 }));
     expect(sessionErrorCategory(error)).toBe('session_recovery');
     expect(requiresSessionRecovery(error)).toBe(true);
     expect(sessionErrorMessage(error, 'fallback')).toMatch(/response did not confirm that/i);
+  });
+
+  it('preserves Polymarket machine codes so an insufficient-margin response does not send users to session cleanup', () => {
+    const error = new SessionRegistrationRejectedError(Object.assign(new Error('Request rejected'), { status: 422, code: 'insufficient_margin' }));
+    expect(error.venueCode).toBe('insufficient_margin');
+    expect(requiresSessionRecovery(error)).toBe(false);
+    expect(sessionErrorMessage(error, 'fallback')).toMatch(/not evidence of a session limit/i);
+  });
+
+  it('routes a confirmed proxy limit to full session recovery', () => {
+    const error = new SessionRegistrationRejectedError(Object.assign(new Error('Request rejected'), { status: 422, code: 'proxy_limit_reached' }));
+    expect(error.venueCode).toBe('proxy_limit_reached');
+    expect(sessionErrorCategory(error)).toBe('session_limit');
+    expect(requiresSessionRecovery(error)).toBe(true);
   });
 
   it('recognizes cancelled signatures without exposing raw provider diagnostics', () => {

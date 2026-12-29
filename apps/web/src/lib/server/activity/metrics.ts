@@ -32,6 +32,7 @@ export interface ActivityOverview {
   windowEnd: string;
   generatedAt: string;
   freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; browserReportedEvents: number; serverRecordedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
+  sessionHealth: { opened: number; renewed: number; failed: number; browserReported: number; serverRecorded: number; latestFailureAt: string | null; failureReasons: { reason: string; count: number }[] };
   current: Kpis;
   previous: Kpis;
   series: SeriesPoint[];
@@ -93,7 +94,7 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
     ? "date_trunc('hour', at at time zone 'UTC') at time zone 'UTC'"
     : "date_trunc('day', at at time zone 'UTC') at time zone 'UTC'";
 
-  const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified, freshness] = await Promise.all([
+  const [current, previous, series, pv, funnel, failures, markets, recent, retention, verified, freshness, sessionEvents, sessionFailures] = await Promise.all([
     kpis(db, from, to),
     kpis(db, prevFrom, from),
     db.query<{ t: Date | string; wallets: unknown; volume: unknown; orders: unknown }>(
@@ -131,6 +132,18 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
          (select count(*) from activity_events where source = 'app_server' and at >= $1 and at < $2) as app_server,
          (select count(*) from activity_events where source = 'browser_reported' and at >= $1 and at < $2 and address is not null) as wallet_events,
          (select count(*) from activity_events where source = 'browser_reported' and at >= $1 and at < $2 and address is not null and identity_kind <> 'wallet_matched') as unverified_wallet_events`, [from, to]),
+    db.query<{ opened: unknown; renewed: unknown; failed: unknown; browser_reported: unknown; server_recorded: unknown; latest_failure: Date | string | null }>(
+      `select
+         count(*) filter (where type = 'session_opened') as opened,
+         count(*) filter (where type = 'session_renewed') as renewed,
+         count(*) filter (where type = 'session_failed') as failed,
+         count(*) filter (where source = 'browser_reported') as browser_reported,
+         count(*) filter (where source = 'app_server') as server_recorded,
+         max(at) filter (where type = 'session_failed') as latest_failure
+       from activity_events where type in ('session_opened','session_renewed','session_failed') and at >= $1 and at < $2`, [from, to]),
+    db.query<{ reason: string | null; c: unknown }>(
+      `select coalesce(reason, 'unknown') as reason, count(*) as c from activity_events
+       where type = 'session_failed' and at >= $1 and at < $2 group by 1 order by 2 desc limit 8`, [from, to]),
   ]);
 
   const key = (t: Date | string) => new Date(t).getTime();
@@ -150,6 +163,15 @@ export async function activityOverview(db: Db, period: Period, now = Date.now())
       serverRecordedEvents: n(freshness[0]?.app_server),
       walletEvents: n(freshness[0]?.wallet_events),
       unverifiedWalletEvents: n(freshness[0]?.unverified_wallet_events),
+    },
+    sessionHealth: {
+      opened: n(sessionEvents[0]?.opened),
+      renewed: n(sessionEvents[0]?.renewed),
+      failed: n(sessionEvents[0]?.failed),
+      browserReported: n(sessionEvents[0]?.browser_reported),
+      serverRecorded: n(sessionEvents[0]?.server_recorded),
+      latestFailureAt: sessionEvents[0]?.latest_failure ? new Date(sessionEvents[0].latest_failure).toISOString() : null,
+      failureReasons: sessionFailures.map((row) => ({ reason: row.reason ?? 'unknown', count: n(row.c) })),
     },
     current,
     previous,

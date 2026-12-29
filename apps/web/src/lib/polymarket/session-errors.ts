@@ -4,20 +4,31 @@ export type SessionErrorCategory = 'user_rejected' | 'wallet_request_pending' | 
 
 /** A 422 returned specifically while creating the normal labelled PerpsX proxy. */
 export class SessionRegistrationRejectedError extends Error {
-  constructor() {
+  readonly venueCode: 'proxy_limit_reached' | 'insufficient_margin' | null;
+
+  constructor(cause?: unknown) {
     super('Polymarket rejected creation of a PerpsX trading proxy (HTTP 422).');
     this.name = 'SessionRegistrationRejectedError';
+    this.cause = cause;
+    const raw = errorTextForMatching(cause).toLowerCase();
+    this.venueCode = raw.includes('proxy_limit_reached') ? 'proxy_limit_reached'
+      : raw.includes('insufficient_margin') ? 'insufficient_margin' : null;
   }
 }
 
 export function requiresSessionRecovery(err: unknown): boolean {
+  if (err instanceof SessionRegistrationRejectedError) return err.venueCode !== 'insufficient_margin';
   const category = sessionErrorCategory(err);
   return category === 'session_limit' || category === 'session_recovery';
 }
 
 /** Categorize wallet/venue failures without exposing provider payloads to users. */
 export function sessionErrorCategory(err: unknown): SessionErrorCategory {
-  if (err instanceof SessionRegistrationRejectedError) return 'session_recovery';
+  if (err instanceof SessionRegistrationRejectedError) {
+    if (err.venueCode === 'proxy_limit_reached') return 'session_limit';
+    if (err.venueCode === 'insufficient_margin') return 'account_request_rejected';
+    return 'session_recovery';
+  }
   const raw = errorTextForMatching(err);
   if (/proxy_limit_reached|proxy limit|trading-session limit|trading session limit|session limit reached/i.test(raw)) return 'session_limit';
   if (/\b422\b|unprocessable entity/i.test(raw)) return 'account_request_rejected';
@@ -32,6 +43,9 @@ export function sessionErrorCategory(err: unknown): SessionErrorCategory {
 /** Safe, plain-language messages for wallet and Polymarket session failures. */
 export function sessionErrorMessage(err: unknown, fallback: string): string {
   const category = sessionErrorCategory(err);
+  if (err instanceof SessionRegistrationRejectedError && err.venueCode === 'insufficient_margin') {
+    return 'Polymarket rejected session creation because the account response reported insufficient margin. This is not evidence of a session limit. Check the Polymarket Perps account’s available margin, then retry; no existing session was revoked.';
+  }
   if (category === 'session_limit') {
     return 'Polymarket rejected a new trading session because this account is at its proxy limit. Open the guided recovery screen to review the complete session list. PerpsX will not revoke a session automatically.';
   }
