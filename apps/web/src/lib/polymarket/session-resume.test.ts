@@ -253,4 +253,18 @@ describe('saved Perps session resume and renewal', () => {
     await expect(openPolymarketSession(walletClient)).resolves.toMatchObject({ credentials: { proxy: PROXY } });
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
   });
+
+  it('renews an explicitly verified account without checking registration on the signer address', async () => {
+    const replacement = { ...credentials, proxy: '0x4444444444444444444444444444444444444444' } as unknown as PerpsCredentials;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes('/v1/info/registered')) return new Response(JSON.stringify({ registered: false }));
+      return responseFor(String(input));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mocks.openPerpsSession.mockImplementation(async () => makeSession(replacement));
+
+    await expect(renewPolymarketSession(walletClient, ACCOUNT)).resolves.toMatchObject({ credentials: { proxy: replacement.proxy } });
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/v1/info/registered'))).toBe(false);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(replacement);
+  });
 });
