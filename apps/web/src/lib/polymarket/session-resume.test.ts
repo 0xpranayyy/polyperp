@@ -27,6 +27,7 @@ vi.mock('@/lib/polymarket/builder-fee', () => ({
 import { closePolymarketSession, openPolymarketSession, renewPolymarketSession, SessionApprovalRequiredError } from './session';
 import { clearStoredCredentials, loadSessionCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
 import { SessionRestoreUnavailableError } from './session';
+import { SessionRegistrationRejectedError } from './session-errors';
 
 const SIGNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT = '0x1111111111111111111111111111111111111111';
@@ -100,6 +101,14 @@ describe('saved Perps session resume and renewal', () => {
     expect(session.credentials.proxy).toBe(newlyCreated.proxy);
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(newlyCreated);
     expect((window.localStorage as Storage).getItem('polyperp:perps-credentials')).toBeNull();
+  });
+
+  it('routes a CreateProxy HTTP 422 to guided recovery and does not save or revoke credentials', async () => {
+    mocks.openPerpsSession.mockRejectedValueOnce(Object.assign(new Error('Request failed'), { status: 422 }));
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRegistrationRejectedError);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
+    expect(mocks.openPerpsSession).toHaveBeenCalledTimes(1);
   });
 
   it('resumes the same valid credential through ten refresh-like session restores', async () => {

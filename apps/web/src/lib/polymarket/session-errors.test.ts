@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sessionErrorCategory, sessionErrorMessage } from './session-errors';
+import { requiresSessionRecovery, SessionRegistrationRejectedError, sessionErrorCategory, sessionErrorMessage } from './session-errors';
 
 describe('session error messages', () => {
   it('explains the per-wallet session limit', () => {
@@ -9,6 +9,13 @@ describe('session error messages', () => {
     expect(message).toMatch(/will not revoke a session automatically/);
     expect(sessionErrorCategory(message)).toBe('session_limit');
     expect(sessionErrorMessage(Object.assign(new Error('Request failed'), { cause: { response: { data: { error: 'proxy_limit_reached' } } } }), 'x')).toMatch(/proxy limit/);
+  });
+
+  it('routes a normal proxy creation 422 to guided recovery without claiming a confirmed limit', () => {
+    const error = new SessionRegistrationRejectedError();
+    expect(sessionErrorCategory(error)).toBe('session_recovery');
+    expect(requiresSessionRecovery(error)).toBe(true);
+    expect(sessionErrorMessage(error, 'fallback')).toMatch(/response did not confirm that/i);
   });
 
   it('recognizes cancelled signatures without exposing raw provider diagnostics', () => {

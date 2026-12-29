@@ -34,7 +34,7 @@ import { BETA_SESSION_TIMEOUT_MS, resolveSessionAccount, SESSION_RESTORE_UI_TIME
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { clearAccountCredentials, clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
-import { sessionErrorCategory } from '@/lib/polymarket/session-errors';
+import { requiresSessionRecovery } from '@/lib/polymarket/session-errors';
 
 /** Internal team tools use the admin wallet allowlist, not beta entitlements. */
 function isAdminRoute(pathname: string | null): boolean {
@@ -59,7 +59,7 @@ function logAuthSyncGateExit(input: {
   });
 }
 
-function reportSessionFailure(error: unknown, address: string, isCurrent: () => boolean, onSessionLimit: () => void) {
+function reportSessionFailure(error: unknown, address: string, isCurrent: () => boolean, onSessionLimit: (error: unknown) => void) {
   if (!isCurrent()) return;
   if (error instanceof SessionApprovalRequiredError || error instanceof SessionRestoreUnavailableError) {
     logAudit('session.approval_required', error instanceof SessionApprovalRequiredError ? error.reason : 'Could not verify saved session; no new key was created', { wallet: address, ok: false });
@@ -67,10 +67,10 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
     pushToast(error.message, error instanceof SessionApprovalRequiredError ? 'info' : 'error');
     return;
   }
-  if (sessionErrorCategory(error) === 'session_limit') {
+  if (requiresSessionRecovery(error)) {
     markSessionRestoreFailed(address);
     setBetaClientStatus('error');
-    onSessionLimit();
+    onSessionLimit(error);
     return;
   }
   const errorType = error instanceof Error ? error.name : 'UnknownError';
@@ -391,7 +391,7 @@ export function WalletAuthSync() {
             error,
             address,
             isCurrentSigner,
-            () => router.replace('/beta/recovery?reason=session_limit'),
+            (error) => router.replace(`/beta/recovery?reason=${error instanceof Error && error.name === 'SessionRegistrationRejectedError' ? 'session_rejected' : 'session_limit'}`),
           ));
           return;
         }
@@ -410,10 +410,10 @@ export function WalletAuthSync() {
           pushToast(err.message, err instanceof SessionApprovalRequiredError ? 'info' : 'error');
           return;
         }
-        if (sessionErrorCategory(err) === 'session_limit') {
+        if (requiresSessionRecovery(err)) {
           markSessionRestoreFailed(address);
           setBetaClientStatus('error');
-          router.replace('/beta/recovery?reason=session_limit');
+          router.replace(`/beta/recovery?reason=${err instanceof Error && err.name === 'SessionRegistrationRejectedError' ? 'session_rejected' : 'session_limit'}`);
           return;
         }
         const errorType = err instanceof Error ? err.name : 'UnknownError';

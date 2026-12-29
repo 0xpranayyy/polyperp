@@ -15,6 +15,7 @@ export const metadata: Metadata = { ...PRIVATE_PAGE, title: 'Account recovery' }
 export default async function BetaRecoveryPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
   const params = await searchParams;
   const sessionLimit = params.reason === 'session_limit';
+  const sessionRejected = params.reason === 'session_rejected';
   let inviteRequired = false;
   try {
     const token = (await cookies()).get(BETA_SESSION_COOKIE)?.value;
@@ -27,9 +28,11 @@ export default async function BetaRecoveryPage({ searchParams }: { searchParams:
         <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-amber-300/20 bg-amber-300/[0.08] text-amber-200"><ShieldAlert size={19} aria-hidden="true" /></div>
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">Account recovery</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{sessionLimit ? 'Trading session limit reached' : inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">{sessionLimit ? 'Trading session limit reached' : sessionRejected ? 'Trading session could not be registered' : inviteRequired ? 'Invite required' : 'Account recovery'}</h1>
           <p className="mt-2 text-sm leading-6 text-text-muted">{sessionLimit
             ? 'Polymarket rejected the normal PerpsX trading-session request because this account has no labelled proxy slots left. You are now in recovery; no session was revoked and no funds or positions were changed.'
+            : sessionRejected
+              ? 'Polymarket rejected the request to create a trading session (HTTP 422). This response alone does not confirm why. You can inspect the account session list or try registering once without revoking anything. PerpsX will not remove a session without your explicit selection and wallet signature.'
             : inviteRequired
               ? 'This account needs an access invite before it can open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'
               : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
@@ -44,6 +47,8 @@ export default async function BetaRecoveryPage({ searchParams }: { searchParams:
           <h2 className="text-sm font-semibold">Trading session recovery</h2>
           <p className="text-xs leading-5 text-text-muted">{sessionLimit
             ? 'There are two separate approvals. First choose “Find all Polymarket sessions”: the wallet signs a temporary, unlabelled CreateProxy request (Rabby may call it “Unknown Signature Type”; check Polygon and the addr, exp, salt and ts fields). It does not move funds or create trading access. PerpsX uses that temporary proxy to read every session and expiry. Then remove expired proxies first, or explicitly choose a session you recognize if all slots are active. Finally register the replacement: that is a second CreateProxy signature for the labelled PerpsX trading session. Nothing is revoked unless you select it and approve the delete.'
+            : sessionRejected
+              ? 'Start with “Check PerpsX-saved sessions.” If a saved PerpsX session is listed, select only the one you intend to remove. If no saved session is listed, try “Register without revoking.” If Polymarket still rejects it, choose “Find all Polymarket sessions” to inspect the credential list. Expired proxies can keep counting; remove only a confirmed expired proxy after reviewing the account and approving the owner-wallet signature.'
             : 'If Polymarket says this wallet has too many sessions, review and replace one session here. You do not need another device if you have the session-list response to paste below.'}</p>
           <TradingSessionsSettings recoveryOnly />
         </section>

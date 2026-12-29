@@ -19,6 +19,7 @@ import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
 import { errorTextForMatching } from '@/lib/polymarket/error-text';
+import { SessionRegistrationRejectedError } from '@/lib/polymarket/session-errors';
 
 export type { TradingSessionKey };
 
@@ -706,7 +707,16 @@ async function openSessionOnce(
     await prepareSecureCredentialStorage();
     const create = () => {
       logSessionDiagnostic('new_session_requested', { signer: maskWallet(signerAddress), maker: maskWallet(String(resolved)), reason: 'no_matching_saved_credential' });
-      return open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL });
+      return open({ expiresIn: SESSION_TTL_MS, label: SESSION_LABEL }).catch((error: unknown) => {
+        // The SDK can surface Polymarket's proxy-capacity response as only an
+        // HTTP 422, without preserving `proxy_limit_reached` from the body.
+        // Scope this translation to CreateProxy; a 422 elsewhere is not a
+        // session-capacity signal. Never revoke a proxy from this catch.
+        if (/\b422\b|unprocessable entity/i.test(errorTextForMatching(error))) {
+          throw new SessionRegistrationRejectedError();
+        }
+        throw error;
+      });
     };
     const session = await create();
     lastSessionOpenMode = 'created';

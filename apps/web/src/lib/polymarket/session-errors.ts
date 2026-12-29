@@ -1,9 +1,23 @@
 import { errorTextForMatching } from './error-text';
 
-export type SessionErrorCategory = 'user_rejected' | 'wallet_request_pending' | 'wallet_disconnected' | 'wrong_network' | 'service_unavailable' | 'account_request_rejected' | 'session_limit' | 'unknown';
+export type SessionErrorCategory = 'user_rejected' | 'wallet_request_pending' | 'wallet_disconnected' | 'wrong_network' | 'service_unavailable' | 'account_request_rejected' | 'session_limit' | 'session_recovery' | 'unknown';
+
+/** A 422 returned specifically while creating the normal labelled PerpsX proxy. */
+export class SessionRegistrationRejectedError extends Error {
+  constructor() {
+    super('Polymarket rejected creation of a PerpsX trading proxy (HTTP 422).');
+    this.name = 'SessionRegistrationRejectedError';
+  }
+}
+
+export function requiresSessionRecovery(err: unknown): boolean {
+  const category = sessionErrorCategory(err);
+  return category === 'session_limit' || category === 'session_recovery';
+}
 
 /** Categorize wallet/venue failures without exposing provider payloads to users. */
 export function sessionErrorCategory(err: unknown): SessionErrorCategory {
+  if (err instanceof SessionRegistrationRejectedError) return 'session_recovery';
   const raw = errorTextForMatching(err);
   if (/proxy_limit_reached|proxy limit|trading-session limit|trading session limit|session limit reached/i.test(raw)) return 'session_limit';
   if (/\b422\b|unprocessable entity/i.test(raw)) return 'account_request_rejected';
@@ -20,6 +34,9 @@ export function sessionErrorMessage(err: unknown, fallback: string): string {
   const category = sessionErrorCategory(err);
   if (category === 'session_limit') {
     return 'Polymarket rejected a new trading session because this account is at its proxy limit. Open the guided recovery screen to review the complete session list. PerpsX will not revoke a session automatically.';
+  }
+  if (category === 'session_recovery') {
+    return 'Polymarket rejected creation of the trading session (HTTP 422). This may be an account proxy limit, but the response did not confirm that. Open guided recovery to inspect sessions or try registering once without revoking anything.';
   }
   if (category === 'user_rejected') return 'The wallet approval was cancelled. Reopen the approval prompt to try again.';
   if (category === 'wallet_request_pending') return 'A wallet request is already open. Finish or dismiss it in your wallet, then retry PerpsX.';
