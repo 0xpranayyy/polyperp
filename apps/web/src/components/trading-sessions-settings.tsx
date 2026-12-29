@@ -51,6 +51,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const [importedAccount, setImportedAccount] = useState<string | null>(null);
   const [importedSessions, setImportedSessions] = useState<ImportedTradingSession[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pendingReplacement, setPendingReplacement] = useState(false);
+  const [recoveryStep, setRecoveryStep] = useState<string | null>(null);
 
   const recoveryChoices = useMemo(() => {
     const choices = new Map<string, RecoveryChoice>();
@@ -72,6 +74,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       setRecoverySessions(null);
       const expiredPerpsx = parsed.sessions.find((session) => session.perpsx && session.expired);
       setSelectedRecovery(expiredPerpsx ? [expiredPerpsx.proxy] : []);
+      setPendingReplacement(false);
       setImportError(null);
       setRecoveryError(null);
     } catch (err) {
@@ -101,7 +104,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   }, [ensurePolygonWalletClient, importedAccount]);
 
   const recoverOnThisDevice = async () => {
-    if (!recoveryAccount || selectedRecovery.length === 0) return;
+    if (!recoveryAccount || (!pendingReplacement && selectedRecovery.length === 0)) return;
     if (getSessionMeta(wallet.address).connected) {
       setRecoveryError('This device has a live trading session. Recovery is paused so it cannot interrupt trading here.');
       setConfirmActiveRecovery(false);
@@ -109,16 +112,28 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     }
     setRecoveryBusy(true);
     setRecoveryError(null);
+    let revokedInThisAttempt = false;
     try {
+      setRecoveryStep('Preparing owner-wallet authorization…');
       const signingWallet = await ensurePolygonWalletClient();
       const client = await preparePolymarketSessionClient(signingWallet, recoveryAccount);
       if (String(client.account.wallet).toLowerCase() !== recoveryAccount) throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
-      const selected = recoveryChoices.find((session) => selectedRecovery.includes(session.proxy));
-      if (!selected) throw new Error('Select one session to revoke.');
-      if (!selected.perpsx && selected.label) throw new Error('PerpsX will not revoke a session labelled for another app.');
-      await client.revokePerpsCredentials({ proxy: selected.proxy as `0x${string}` });
-      if (selected.perpsx) void recordTradingSession({ accountWallet: recoveryAccount, proxy: selected.proxy, expiresAt: selected.expiresAt, action: 'revoked' })
-        .catch(() => console.warn('[perps-session] recovery registry update failed'));
+      if (!pendingReplacement) {
+        const selected = recoveryChoices.find((session) => selectedRecovery.includes(session.proxy));
+        if (!selected) throw new Error('Select one session to revoke.');
+        if (!selected.perpsx && selected.label) throw new Error('PerpsX will not revoke a session labelled for another app.');
+        setRecoveryStep('Revoking the selected session…');
+        await client.revokePerpsCredentials({ proxy: selected.proxy as `0x${string}` });
+        revokedInThisAttempt = true;
+        setPendingReplacement(true);
+        if (selected.perpsx) void recordTradingSession({ accountWallet: recoveryAccount, proxy: selected.proxy, expiresAt: selected.expiresAt, action: 'revoked' })
+          .catch(() => console.warn('[perps-session] recovery registry update failed'));
+        setRecoverySessions((prior) => (prior ?? []).map((session) => session.proxy === selected.proxy
+          ? { ...session, revokedAt: Date.now() } : session));
+        setImportedSessions((prior) => prior.filter((session) => session.proxy !== selected.proxy));
+        setSelectedRecovery([]);
+      }
+      setRecoveryStep('Registering the replacement session…');
       const opened = await renewPolymarketSession(signingWallet, recoveryAccount);
       void recordTradingSession({ accountWallet: recoveryAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
         .catch(() => console.warn('[perps-session] recovery registry update failed'));
@@ -128,16 +143,18 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         await store.loginWithWallet({ user: { ...store.user, proxyWalletAddress: opened.credentials.proxy }, token: store.token });
       }
       setRecoverySessions((prior) => [
-        ...(prior ?? []).map((session) => session.proxy === selected.proxy
-          ? { ...session, revokedAt: Date.now() } : session),
+        ...(prior ?? []).filter((session) => session.proxy !== opened.credentials.proxy),
         { proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt, revokedAt: null },
       ]);
-      setImportedSessions((prior) => prior.filter((session) => session.proxy !== selected.proxy));
       setSelectedRecovery([]);
+      setPendingReplacement(false);
       pushToast('Old PerpsX session revoked and a new trading session is ready.', 'success');
     } catch (err) {
-      setRecoveryError(sessionErrorMessage(err, 'Could not recover your PerpsX trading session'));
+      setRecoveryError((pendingReplacement || revokedInThisAttempt)
+        ? `The old session was revoked, but a new one is not ready yet. Use “Register new session” to retry without revoking another key. ${sessionErrorMessage(err, 'Polymarket did not complete session registration.')}`
+        : sessionErrorMessage(err, 'Could not recover your PerpsX trading session'));
     } finally {
+      setRecoveryStep(null);
       setRecoveryBusy(false);
     }
   };
@@ -173,6 +190,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!importText.trim()} onClick={importRecoverySessions}><Upload size={14} aria-hidden="true" />Show sessions from pasted list</Button>{importedSessions.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setImportedAccount(null); setImportedSessions([]); setImportText(''); setSelectedRecovery([]); setImportError(null); }}>Clear pasted list</Button>}</div>
       <p className="text-[11px] leading-relaxed text-text-dim">Only proxy address, expiry and label are used. Any other fields are ignored. Sessions labelled <span className="font-data">polyperp-web</span> are identified as PerpsX; unlabeled entries are unknown and require your explicit choice. Sessions labelled for another app cannot be selected.</p>
       {importError && <p role="alert" className="text-xs text-red">{importError}</p>}
+      {recoveryStep && <p role="status" className="text-xs text-text-muted">{recoveryStep}</p>}
       {connected && <p role="status" className="text-xs text-text-muted">A live session is open on this device. Recovery is paused here to keep the current trading flow uninterrupted.</p>}
       {recoveryError && <p role="alert" className="text-xs text-red">{recoveryError}</p>}
       {recoverySessions && recoveryChoices.length === 0 && importedSessions.length === 0 && <p className="text-xs text-text-dim">No PerpsX sessions are saved for this account yet. If you have a Polymarket session-list response, paste it above; you do not need another signed-in device.</p>}
@@ -190,7 +208,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         <Button size="sm" variant="secondary" disabled={!authenticated || !walletReady || recoveryBusy || connected} loading={recoveryBusy} onClick={() => void inspectRecoverySessions()}>
           {recoverySessions ? 'Refresh PerpsX-saved sessions' : 'Check PerpsX-saved sessions'}
         </Button>
-        {selectedRecoverySession && <Button size="sm" variant="danger" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? setConfirmActiveRecovery(true) : void recoverOnThisDevice()}>
+        {pendingReplacement && <Button size="sm" variant="primary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>}
+        {!pendingReplacement && selectedRecoverySession && <Button size="sm" variant="danger" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? setConfirmActiveRecovery(true) : void recoverOnThisDevice()}>
           {selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? 'Review selected session' : 'Revoke expired session and register new'}
         </Button>}
       </div>

@@ -706,7 +706,11 @@ async function openSessionOnce(
   // again on every refresh. Registration lookup is only needed for a signer
   // that has no saved credential.
   const storedForSigner = await loadCredentialsForSigner(signerAddress);
-  if (!storedForSigner) {
+  // Recovery passes an owner-verified Polymarket account explicitly. Checking
+  // registration against the signer here is wrong for Deposit Wallet and
+  // other account-backed setups where signer != account wallet; it can reject
+  // an otherwise valid, owner-signed replacement after the user approves it.
+  if (!storedForSigner && !accountWallet) {
     setSessionRestoreStage('account_lookup', signerAddress);
     const registration = await isPerpsAccountRegistered(signerAddress);
     logSessionDiagnostic('registration_lookup', { signer: maskWallet(signerAddress), result: registration });
