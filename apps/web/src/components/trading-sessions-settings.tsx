@@ -17,7 +17,8 @@ import { parseSessionRecoveryImport, type ImportedTradingSession } from '@/lib/p
 
 const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
-type RecoveryChoice = { proxy: string; label: string | null; expiresAt: number; revokedAt: number | null; perpsx: boolean; source: 'saved' | 'imported' };
+type RecoveryChoice = { accountWallet: string; proxy: string; label: string | null; expiresAt: number; revokedAt: number | null; perpsx: boolean; source: 'saved' | 'imported' };
+const recoveryKey = (session: Pick<RecoveryChoice, 'accountWallet' | 'proxy'>) => `${session.accountWallet.toLowerCase()}:${session.proxy.toLowerCase()}`;
 
 function expiresIn(at: number): string {
   const ms = at - Date.now();
@@ -56,13 +57,15 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
 
   const recoveryChoices = useMemo(() => {
     const choices = new Map<string, RecoveryChoice>();
-    for (const session of recoverySessions ?? []) choices.set(session.proxy.toLowerCase(), { ...session, label: 'polyperp-web', perpsx: true, source: 'saved' });
+    for (const session of recoverySessions ?? []) choices.set(recoveryKey(session), { ...session, label: 'polyperp-web', perpsx: true, source: 'saved' });
     for (const session of importedSessions) {
-      if (!choices.has(session.proxy.toLowerCase())) choices.set(session.proxy.toLowerCase(), { ...session, revokedAt: null, source: 'imported' });
+      const imported = { ...session, accountWallet: importedAccount ?? '', revokedAt: null, source: 'imported' as const };
+      if (!choices.has(recoveryKey(imported))) choices.set(recoveryKey(imported), imported);
     }
     return [...choices.values()].filter((session) => !session.revokedAt && session.label !== 'perpsx-agent');
-  }, [importedSessions, recoverySessions]);
-  const selectedRecoverySession = recoveryChoices.find((session) => selectedRecovery.includes(session.proxy));
+  }, [importedAccount, importedSessions, recoverySessions]);
+  const hasPerpsxRecoveryChoice = recoveryChoices.some((session) => session.perpsx);
+  const selectedRecoverySession = recoveryChoices.find((session) => selectedRecovery.includes(recoveryKey(session)));
   const selectedActiveRecovery = selectedRecoverySession && selectedRecoverySession.expiresAt > Date.now() ? [selectedRecoverySession] : [];
 
   const applyImportedText = (text: string) => {
@@ -73,7 +76,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       setRecoveryAccount(parsed.accountWallet);
       setRecoverySessions(null);
       const expiredPerpsx = parsed.sessions.find((session) => session.perpsx && session.expired);
-      setSelectedRecovery(expiredPerpsx ? [expiredPerpsx.proxy] : []);
+      setSelectedRecovery(expiredPerpsx ? [recoveryKey({ accountWallet: parsed.accountWallet, proxy: expiredPerpsx.proxy })] : []);
       setPendingReplacement(false);
       setImportError(null);
       setRecoveryError(null);
@@ -87,21 +90,20 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const inspectRecoverySessions = useCallback(async () => {
     setRecoveryBusy(true);
     setRecoveryError(null);
+    setRecoveryStep('Loading sessions PerpsX has saved for your signed-in account…');
     try {
-      const signingWallet = await ensurePolygonWalletClient();
-      const client = await preparePolymarketSessionClient(signingWallet);
-      const account = String(client.account.wallet).toLowerCase();
-      if (importedAccount && account !== importedAccount) throw new Error('The pasted session list belongs to a different wallet. Connect the owner wallet shown in that file.');
-      const registered = await listRegisteredTradingSessions(account);
-      setRecoveryAccount(account);
+      if (!wallet.address) throw new Error('Sign in with the account owner first. PerpsX cannot load this account’s saved sessions until you are signed in.');
+      const registered = await listRegisteredTradingSessions();
       setRecoverySessions(registered);
-      setSelectedRecovery(registered.filter((session) => !session.revokedAt && session.expiresAt <= Date.now()).map((session) => session.proxy));
+      setSelectedRecovery([]);
+      setRecoveryAccount(registered[0]?.accountWallet.toLowerCase() ?? wallet.address.toLowerCase());
     } catch (err) {
-      setRecoveryError(sessionErrorMessage(err, 'Could not check your saved PerpsX sessions'));
+      setRecoveryError(sessionErrorMessage(err, 'Could not load the PerpsX recovery list. Check that you are signed in, then retry. If this keeps failing, the PerpsX session registry is unavailable; no Polymarket session was changed.'));
     } finally {
+      setRecoveryStep(null);
       setRecoveryBusy(false);
     }
-  }, [ensurePolygonWalletClient, importedAccount]);
+  }, [wallet.address]);
 
   const recoverOnThisDevice = async (registerOnly = false) => {
     if (!recoveryAccount || (!pendingReplacement && !registerOnly && selectedRecovery.length === 0)) return;
@@ -116,17 +118,20 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     try {
       setRecoveryStep('Preparing owner-wallet authorization…');
       const signingWallet = await ensurePolygonWalletClient();
-      const client = await preparePolymarketSessionClient(signingWallet, recoveryAccount);
-      if (String(client.account.wallet).toLowerCase() !== recoveryAccount) throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
+      const client = await preparePolymarketSessionClient(signingWallet, registerOnly ? undefined : recoveryAccount);
+      const targetAccount = String(client.account.wallet).toLowerCase();
+      if (!registerOnly && targetAccount !== recoveryAccount) throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
+      setRecoveryAccount(targetAccount);
       if (!pendingReplacement && !registerOnly) {
-        const selected = recoveryChoices.find((session) => selectedRecovery.includes(session.proxy));
+        const selected = recoveryChoices.find((session) => selectedRecovery.includes(recoveryKey(session)));
         if (!selected) throw new Error('Select one session to revoke.');
+        if (selected.accountWallet.toLowerCase() !== targetAccount) throw new Error('The selected session belongs to a different Polymarket account. Reload the list and select a session for the connected owner account.');
         if (!selected.perpsx && selected.label) throw new Error('PerpsX will not revoke a session labelled for another app.');
         setRecoveryStep('Revoking the selected session…');
         await client.revokePerpsCredentials({ proxy: selected.proxy as `0x${string}` });
         revokedInThisAttempt = true;
         setPendingReplacement(true);
-        if (selected.perpsx) void recordTradingSession({ accountWallet: recoveryAccount, proxy: selected.proxy, expiresAt: selected.expiresAt, action: 'revoked' })
+        if (selected.perpsx) void recordTradingSession({ accountWallet: targetAccount, proxy: selected.proxy, expiresAt: selected.expiresAt, action: 'revoked' })
           .catch(() => console.warn('[perps-session] recovery registry update failed'));
         setRecoverySessions((prior) => (prior ?? []).map((session) => session.proxy === selected.proxy
           ? { ...session, revokedAt: Date.now() } : session));
@@ -134,21 +139,21 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         setSelectedRecovery([]);
       }
       setRecoveryStep('Registering the replacement session…');
-      const opened = await renewPolymarketSession(signingWallet, recoveryAccount);
-      void recordTradingSession({ accountWallet: recoveryAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
+      const opened = await renewPolymarketSession(signingWallet, targetAccount, false);
+      void recordTradingSession({ accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
         .catch(() => console.warn('[perps-session] recovery registry update failed'));
-      upsertAccount(signingWallet.account?.address ?? recoveryAccount);
+      upsertAccount(signingWallet.account?.address ?? targetAccount);
       const store = useStore.getState();
       if (store.user && store.token && store.user.walletAddress.toLowerCase() === (signingWallet.account?.address ?? '').toLowerCase()) {
         await store.loginWithWallet({ user: { ...store.user, proxyWalletAddress: opened.credentials.proxy }, token: store.token });
       }
       setRecoverySessions((prior) => [
         ...(prior ?? []).filter((session) => session.proxy !== opened.credentials.proxy),
-        { proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt, revokedAt: null },
+        { accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt, revokedAt: null },
       ]);
       setSelectedRecovery([]);
       setPendingReplacement(false);
-      pushToast('Old PerpsX session revoked and a new trading session is ready.', 'success');
+      pushToast(registerOnly ? 'New trading session is ready. Existing sessions were left unchanged.' : 'Old PerpsX session revoked and a new trading session is ready.', 'success');
     } catch (err) {
       setRecoveryError((pendingReplacement || revokedInThisAttempt)
         ? `The old session was revoked, but a new one is not ready yet. Use “Register new session” to retry without revoking another key. ${sessionErrorMessage(err, 'Polymarket did not complete session registration.')}`
@@ -181,35 +186,39 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     <section className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-2 p-3" aria-label="Recover a trading session on this device">
       <div>
         <h3 className="text-sm font-medium text-white">Recover a trading session</h3>
-        <p className="mt-1 text-xs leading-relaxed text-text-muted">Connect the account owner and check sessions saved by PerpsX, or paste a session-list response you already have. The pasted list is read only in this browser; PerpsX does not upload or save it.</p>
+        <p className="mt-1 text-xs leading-relaxed text-text-muted">Step 1: sign in with the owner account and load PerpsX’s saved session list. This first step does not open a Polymarket trading client or ask you to sign. Step 2: choose one PerpsX session to revoke, then approve the revoke and replacement session in your wallet.</p>
       </div>
       {!authenticated && <div className="flex flex-wrap items-center gap-2"><p className="text-xs text-text-muted">Sign in with the wallet that owns these sessions to review and revoke one.</p><Button size="sm" onClick={() => void login()}>Connect owner wallet</Button></div>}
-      <label className="block text-xs font-medium text-text-muted" htmlFor="perps-session-list">Paste saved Polymarket session list</label>
-      <textarea id="perps-session-list" value={importText} onChange={(event) => setImportText(event.target.value)} rows={3} spellCheck={false} autoComplete="off" className="w-full resize-y rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 font-mono text-[11px] text-text-muted outline-none focus:border-brand" placeholder={'{ "address": "0x…", "keys": [{ "proxy": "0x…", "expiry": 1798543917452, "label": "polyperp-web" }] }'} />
-      <label className="flex flex-wrap items-center gap-2 text-xs text-text-muted">Or choose a local JSON/text file<input type="file" accept=".json,.txt,application/json,text/plain" className="max-w-full text-xs file:mr-2 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2 file:text-xs file:text-white" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (!file) return; if (file.size > 1_000_000) { setImportError('This session list is too large to import.'); return; } void file.text().then((text) => { setImportText(text); applyImportedText(text); }).catch(() => setImportError('Could not read that local file.')); }} /></label>
-      <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!importText.trim()} onClick={importRecoverySessions}><Upload size={14} aria-hidden="true" />Show sessions from pasted list</Button>{importedSessions.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setImportedAccount(null); setImportedSessions([]); setImportText(''); setSelectedRecovery([]); setImportError(null); }}>Clear pasted list</Button>}</div>
-      <p className="text-[11px] leading-relaxed text-text-dim">Only proxy address, expiry and label are used. Any other fields are ignored. Sessions labelled <span className="font-data">polyperp-web</span> are identified as PerpsX; unlabeled entries are unknown and require your explicit choice. Sessions labelled for another app cannot be selected.</p>
+      <details className="rounded-lg border border-border p-3">
+        <summary className="cursor-pointer text-xs font-medium text-text-muted">Advanced: import a session list you already have</summary>
+        <p className="mt-2 text-[11px] leading-relaxed text-text-dim">Use this only if the PerpsX list is empty and you already have a Polymarket session-list response. It is read only in this browser; PerpsX does not upload or save it.</p>
+        <label className="mt-3 block text-xs font-medium text-text-muted" htmlFor="perps-session-list">Paste saved Polymarket session list</label>
+        <textarea id="perps-session-list" value={importText} onChange={(event) => setImportText(event.target.value)} rows={3} spellCheck={false} autoComplete="off" className="mt-2 w-full resize-y rounded-[var(--radius-control)] border border-border bg-surface px-3 py-2 font-mono text-[11px] text-text-muted outline-none focus:border-brand" placeholder={'{ "address": "0x…", "keys": [{ "proxy": "0x…", "expiry": 1798543917452, "label": "polyperp-web" }] }'} />
+        <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-text-muted">Or choose a local JSON/text file<input type="file" accept=".json,.txt,application/json,text/plain" className="max-w-full text-xs file:mr-2 file:rounded-lg file:border file:border-border file:bg-surface file:px-3 file:py-2 file:text-xs file:text-white" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (!file) return; if (file.size > 1_000_000) { setImportError('This session list is too large to import.'); return; } void file.text().then((text) => { setImportText(text); applyImportedText(text); }).catch(() => setImportError('Could not read that local file.')); }} /></label>
+        <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={!importText.trim()} onClick={importRecoverySessions}><Upload size={14} aria-hidden="true" />Show imported sessions</Button>{importedSessions.length > 0 && <Button size="sm" variant="ghost" onClick={() => { setImportedAccount(null); setImportedSessions([]); setImportText(''); setSelectedRecovery([]); setImportError(null); }}>Clear imported list</Button>}</div>
+        <p className="mt-2 text-[11px] leading-relaxed text-text-dim">Only proxy address, expiry and label are used. Other-app sessions cannot be selected.</p>
+      </details>
       {importError && <p role="alert" className="text-xs text-red">{importError}</p>}
       {recoveryStep && <p role="status" className="text-xs text-text-muted">{recoveryStep}</p>}
       {connected && <p role="status" className="text-xs text-text-muted">A live session is open on this device. Recovery is paused here to keep the current trading flow uninterrupted.</p>}
       {recoveryError && <p role="alert" className="text-xs text-red">{recoveryError}</p>}
-      {recoverySessions && recoveryChoices.length === 0 && importedSessions.length === 0 && <p className="text-xs text-text-dim">No PerpsX sessions are saved for this account yet. If you have a Polymarket session-list response, paste it above; you do not need another signed-in device.</p>}
+      {recoverySessions && !hasPerpsxRecoveryChoice && <div className="space-y-2 rounded-lg border border-border bg-surface p-3"><p className="text-xs font-medium text-white">No saved PerpsX sessions found</p><p className="text-xs leading-relaxed text-text-muted">You can try registering a new session without revoking anything. If Polymarket still says the session limit is reached, PerpsX cannot safely revoke an unknown key. Import a session list you already have, or contact Polymarket support to identify the old session.</p></div>}
       {recoveryChoices.length > 0 && <ul className="divide-y divide-border rounded-[var(--radius-control)] border border-border text-xs">
         {recoveryChoices.map((session) => {
           const expired = session.expiresAt <= Date.now();
-          return <li key={session.proxy} className="flex items-center gap-3 px-3 py-2">
-            <input aria-label={`Select ${session.perpsx ? 'PerpsX' : 'unlabeled'} session ${shortAddr(session.proxy)} to revoke`} type="radio" name="recovery-session" checked={selectedRecovery.includes(session.proxy)} disabled={recoveryBusy || connected || (!!session.label && !session.perpsx)} onChange={() => setSelectedRecovery([session.proxy])} />
+          return <li key={recoveryKey(session)} className="flex items-center gap-3 px-3 py-2">
+            <input aria-label={`Select ${session.perpsx ? 'PerpsX' : 'unlabeled'} session ${shortAddr(session.proxy)} for account ${shortAddr(session.accountWallet)} to revoke`} type="radio" name="recovery-session" checked={selectedRecovery.includes(recoveryKey(session))} disabled={recoveryBusy || connected || (!!session.label && !session.perpsx)} onChange={() => { setSelectedRecovery([recoveryKey(session)]); setRecoveryAccount(session.accountWallet.toLowerCase()); }} />
             <span className="min-w-0 flex-1 font-data text-text-muted">{shortAddr(session.proxy)}</span>
-            <span className="text-right text-text-dim">{session.perpsx ? 'PerpsX' : session.label ? session.label : 'Unknown app'} · {expired ? 'expired' : `expires in ${expiresIn(session.expiresAt)}`}</span>
+            <span className="text-right text-text-dim">{session.perpsx ? 'PerpsX' : session.label ? session.label : 'Unknown app'} · {shortAddr(session.accountWallet)} · {expired ? 'expired' : `expires in ${expiresIn(session.expiresAt)}`}</span>
           </li>;
         })}
       </ul>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" disabled={!authenticated || !walletReady || recoveryBusy || connected} loading={recoveryBusy} onClick={() => void inspectRecoverySessions()}>
+        <Button size="sm" variant="secondary" disabled={!authenticated || recoveryBusy || connected} loading={recoveryBusy} onClick={() => void inspectRecoverySessions()}>
           {recoverySessions ? 'Refresh PerpsX-saved sessions' : 'Check PerpsX-saved sessions'}
         </Button>
       {pendingReplacement && <Button size="sm" variant="primary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>}
-      {!pendingReplacement && recoveryAccount && <Button size="sm" variant="secondary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice(true)}>Try registration without revoking</Button>}
+      {!pendingReplacement && recoveryAccount && <Button size="sm" variant="secondary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice(true)}>Try registering without revoking</Button>}
         {!pendingReplacement && selectedRecoverySession && <Button size="sm" variant="danger" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? setConfirmActiveRecovery(true) : void recoverOnThisDevice()}>
           {selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? 'Review selected session' : 'Revoke expired session and register new'}
         </Button>}

@@ -13,16 +13,25 @@ const wallet = (value: unknown) => typeof value === 'string' && /^0x[0-9a-f]{40}
 export async function GET(req: NextRequest) {
   const auth = await requireBetaApi(req, { recovery: true });
   if (!auth.ok) return auth.response;
-  const account = req.nextUrl.searchParams.get('accountWallet')?.toLowerCase();
-  if (!wallet(account)) return NextResponse.json({ error: 'invalid_account' }, { status: 400, headers: betaNoStore });
+  const rawAccount = req.nextUrl.searchParams.get('accountWallet');
+  const account = rawAccount?.toLowerCase();
+  if (account && !wallet(account)) return NextResponse.json({ error: 'invalid_account' }, { status: 400, headers: betaNoStore });
   try {
-    const rows = await (await rewardsDb()).query<{
-      proxy: string; expires_at: string; revoked_at: string | null; created_at: string;
-    }>(`select proxy, expires_at, revoked_at, created_at
+    const db = await rewardsDb();
+    const rows = account ? await db.query<{
+      account_wallet: string; proxy: string; expires_at: string; revoked_at: string | null; created_at: string;
+    }>(`select account_wallet, proxy, expires_at, revoked_at, created_at
         from perpsx_trading_sessions
         where user_id = $1 and account_wallet = $2
-        order by expires_at desc, created_at desc`, [auth.userId, account]);
+        order by account_wallet, expires_at desc, created_at desc`, [auth.userId, account])
+      : await db.query<{
+        account_wallet: string; proxy: string; expires_at: string; revoked_at: string | null; created_at: string;
+      }>(`select account_wallet, proxy, expires_at, revoked_at, created_at
+          from perpsx_trading_sessions
+          where user_id = $1
+          order by account_wallet, expires_at desc, created_at desc`, [auth.userId]);
     return NextResponse.json({ sessions: rows.map((row) => ({
+      accountWallet: row.account_wallet,
       proxy: row.proxy,
       expiresAt: new Date(row.expires_at).getTime(),
       revokedAt: row.revoked_at ? new Date(row.revoked_at).getTime() : null,

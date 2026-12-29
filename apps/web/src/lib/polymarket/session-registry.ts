@@ -1,6 +1,7 @@
 'use client';
 
 export type RegisteredTradingSession = {
+  accountWallet: string;
   proxy: string;
   expiresAt: number;
   revokedAt: number | null;
@@ -12,9 +13,9 @@ async function checkedJson(response: Response) {
   return body;
 }
 
-export async function listRegisteredTradingSessions(accountWallet: string): Promise<RegisteredTradingSession[]> {
-  const query = new URLSearchParams({ accountWallet });
-  const response = await fetch(`/api/beta/trading-sessions?${query}`, {
+export async function listRegisteredTradingSessions(accountWallet?: string): Promise<RegisteredTradingSession[]> {
+  const query = accountWallet ? `?${new URLSearchParams({ accountWallet })}` : '';
+  const response = await fetch(`/api/beta/trading-sessions${query}`, {
     credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8_000),
   });
   const body = await checkedJson(response) as { sessions?: unknown };
