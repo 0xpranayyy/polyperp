@@ -79,8 +79,6 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const [discoveredSessions, setDiscoveredSessions] = useState<TradingSessionKey[] | null>(null);
   const [discoveryProxy, setDiscoveryProxy] = useState<string | null>(null);
   const [waitForRemovedSession, setWaitForRemovedSession] = useState<((proxy: string) => Promise<boolean>) | null>(null);
-  const [confirmDirect, setConfirmDirect] = useState(false);
-  const [confirmDiscovery, setConfirmDiscovery] = useState(false);
 
   const [replacementProxy, setReplacementProxy] = useState<string | null>(null);
   const recoveryChoices = useMemo(() => {
@@ -145,7 +143,6 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   }, [wallet.address]);
 
   const discoverAllPolymarketSessions = async () => {
-    setConfirmDiscovery(false);
     // A session-limit toast can come from the earlier automatic restore. It is
     // stale once the user starts the explicit recovery flow and otherwise
     // makes the current wallet-signature prompt look like another failure.
@@ -284,8 +281,10 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     .sort((a, b) => a.expiresAt - b.expiresAt);
   const unavailable = connected || recoveryBusy || !authenticated || !walletReady;
   const directOption = <div className="space-y-2">
-    <Button variant="primary" disabled={unavailable} onClick={() => setConfirmDirect(true)}>Enable trading on this device</Button>
-    <p className="text-xs leading-5 text-text-muted">Uses the unlabelled session slot. This replaces any previous unlabelled key, including one used by another app. Labelled sessions stay connected.</p>
+    <Button variant="primary" disabled={unavailable} loading={recoveryBusy} onClick={() => void recoverOnThisDevice(true, true)}>
+      {recoveryBusy ? 'Waiting for wallet…' : 'Enable trading on this device'}
+    </Button>
+    <p className="text-xs leading-5 text-text-muted">Opens your owner wallet now to approve a 7-day session. It uses Polymarket&apos;s unlabelled slot, which replaces any previous unlabelled key (possibly from another app). Labelled sessions stay connected. No trade or transfer is made.</p>
   </div>;
   const recoveryPanel = (
     <section className="space-y-4 rounded-2xl border border-border bg-surface-2 p-4" aria-label="Recover a trading session on this device">
@@ -325,7 +324,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
             {discoveredSessions.map(s => <p key={s.proxy} className="mt-2 break-all">{s.current ? 'Recovery key' : s.label || 'Unlabelled'} · {s.proxy} · {s.expired ? 'Expired' : 'Expires'} {new Date(s.expiresAt).toLocaleString()}</p>)}
           </details>
         </>}
-        <Button size="sm" variant="secondary" disabled={unavailable} onClick={() => setConfirmDiscovery(true)}>{discoveredSessions ? 'Refresh session list' : 'Find all Polymarket sessions'}</Button>
+        <Button size="sm" variant="secondary" disabled={unavailable} loading={recoveryBusy} onClick={() => void discoverAllPolymarketSessions()}>{discoveredSessions ? 'Refresh session list' : 'Find all Polymarket sessions'}</Button>
+        <p className="text-xs leading-5 text-text-dim">This opens the owner wallet to create a temporary unlabelled recovery proxy and read the account list. It can replace a previous unlabelled proxy; labelled sessions are not changed.</p>
         {recoveryAccount && <Button size="sm" variant="secondary" disabled={unavailable} onClick={() => void recoverOnThisDevice(true)}>Register without revoking</Button>}
         </details>
         <details className="space-y-3 text-xs text-text-muted">
@@ -360,16 +360,6 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       }>
         <p className="text-sm leading-relaxed text-text-muted">Sign twice. First remove this session, then approve a new one on this device. {selectedRecoverySession?.perpsx ? 'If active, the old device will lose trading access.' : 'This unlabelled key may belong to another app. Only continue if you recognize it.'} Open positions remain unchanged.</p>
         {selectedRecoverySession && <p className="mt-4 rounded-lg border border-border p-3 break-all font-mono text-xs text-text-muted">Account {selectedRecoverySession.accountWallet}<br />Session {selectedRecoverySession.proxy} · {selectedRecoverySession.label ?? 'unlabeled'} · {selectedRecoverySession.expiresAt <= Date.now() ? 'expired' : `expires in ${expiresIn(selectedRecoverySession.expiresAt)}`}</p>}
-      </Dialog>
-      <Dialog open={confirmDirect} onClose={() => setConfirmDirect(false)} title="Enable trading for 7 days?" size="sm" footer={
-        <DialogActions onCancel={() => setConfirmDirect(false)} onConfirm={() => { setConfirmDirect(false); void recoverOnThisDevice(true, true); }} confirmLabel="Continue to wallet" loading={recoveryBusy} />
-      }>
-        <p className="text-sm leading-relaxed text-text-muted">Your signature authorizes trading on this browser. Polymarket replaces the previous unlabelled key, which can stop another device or app from managing orders. PerpsX stores the new key encrypted on this device. No order is placed.</p>
-      </Dialog>
-      <Dialog open={confirmDiscovery} onClose={() => setConfirmDiscovery(false)} title="Create an unlabelled recovery proxy?" size="sm" footer={
-        <DialogActions onCancel={() => setConfirmDiscovery(false)} onConfirm={() => void discoverAllPolymarketSessions()} confirmLabel="Sign and find sessions" loading={recoveryBusy} />
-      }>
-        <p className="text-sm leading-relaxed text-text-muted">Your wallet may call this an “Unknown Signature Type.” This is Polymarket’s CreateProxy typed-data request; check that the wallet shows Polygon and the addr, exp, salt and ts fields. It creates an unlabelled recovery proxy so PerpsX can fetch every session and expiry. It does not move funds, place a trade or revoke a session. PerpsX does not save its secret. The new unlabelled proxy replaces any previous unlabelled one and does not use one of the 10 labelled slots.</p>
       </Dialog>
     </section>
   );
