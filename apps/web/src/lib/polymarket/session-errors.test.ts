@@ -4,11 +4,11 @@ import { sessionErrorCategory, sessionErrorMessage } from './session-errors';
 describe('session error messages', () => {
   it('explains the per-wallet session limit', () => {
     const message = sessionErrorMessage(new Error('proxy_limit_reached (https://api.perpetuals.polymarket.com/v1/account/proxy)'), 'x');
-    expect(message).toMatch(/trading-session limit/);
-    expect(message).toMatch(/Recover below/);
-    expect(message).toMatch(/never revoked automatically/);
+    expect(message).toMatch(/proxy limit/);
+    expect(message).toMatch(/guided recovery screen/);
+    expect(message).toMatch(/will not revoke a session automatically/);
     expect(sessionErrorCategory(message)).toBe('session_limit');
-    expect(sessionErrorMessage(Object.assign(new Error('Request failed'), { cause: { response: { data: { error: 'proxy_limit_reached' } } } }), 'x')).toMatch(/trading-session limit/);
+    expect(sessionErrorMessage(Object.assign(new Error('Request failed'), { cause: { response: { data: { error: 'proxy_limit_reached' } } } }), 'x')).toMatch(/proxy limit/);
   });
 
   it('recognizes cancelled signatures without exposing raw provider diagnostics', () => {
