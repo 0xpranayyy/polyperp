@@ -917,6 +917,32 @@ async function fetchSessionKeys(creds: PerpsCredentials): Promise<TradingSession
   return toSessionKeys(keys, creds.proxy, Date.now());
 }
 
+/**
+ * Discover the complete Polymarket Perps credential list even when PerpsX has
+ * no saved proxy secret. The SDK request intentionally omits `label`, creating
+ * the documented unlabelled recovery proxy. It is short lived, replaces only
+ * a prior unlabelled proxy, and is never stored by PerpsX.
+ */
+export async function discoverPolymarketSessionKeys(
+  walletClient: WalletClient,
+  accountWallet?: string,
+): Promise<{ accountWallet: string; recoveryProxy: string; sessions: TradingSessionKey[] }> {
+  const client = await preparePolymarketSessionClient(walletClient, accountWallet);
+  const session = await client.openPerpsSession({ expiresIn: 30 * 60 * 1000 });
+  try {
+    return {
+      accountWallet: String(client.account.wallet).toLowerCase(),
+      recoveryProxy: session.credentials.proxy.toLowerCase(),
+      sessions: await fetchSessionKeys(session.credentials),
+    };
+  } finally {
+    // Closing the client-side iterator does not delete its proxy; the API
+    // response contains only public session metadata and the secret stays in
+    // this function's memory.
+    await session.close().catch(() => {});
+  }
+}
+
 class SessionCredentialRequestError extends Error {
   constructor(readonly status: number) {
     super(`Polymarket returned ${status} while checking the saved session`);
