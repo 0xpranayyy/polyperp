@@ -103,8 +103,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     }
   }, [ensurePolygonWalletClient, importedAccount]);
 
-  const recoverOnThisDevice = async () => {
-    if (!recoveryAccount || (!pendingReplacement && selectedRecovery.length === 0)) return;
+  const recoverOnThisDevice = async (registerOnly = false) => {
+    if (!recoveryAccount || (!pendingReplacement && !registerOnly && selectedRecovery.length === 0)) return;
     if (getSessionMeta(wallet.address).connected) {
       setRecoveryError('This device has a live trading session. Recovery is paused so it cannot interrupt trading here.');
       setConfirmActiveRecovery(false);
@@ -118,7 +118,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       const signingWallet = await ensurePolygonWalletClient();
       const client = await preparePolymarketSessionClient(signingWallet, recoveryAccount);
       if (String(client.account.wallet).toLowerCase() !== recoveryAccount) throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
-      if (!pendingReplacement) {
+      if (!pendingReplacement && !registerOnly) {
         const selected = recoveryChoices.find((session) => selectedRecovery.includes(session.proxy));
         if (!selected) throw new Error('Select one session to revoke.');
         if (!selected.perpsx && selected.label) throw new Error('PerpsX will not revoke a session labelled for another app.');
@@ -208,7 +208,8 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         <Button size="sm" variant="secondary" disabled={!authenticated || !walletReady || recoveryBusy || connected} loading={recoveryBusy} onClick={() => void inspectRecoverySessions()}>
           {recoverySessions ? 'Refresh PerpsX-saved sessions' : 'Check PerpsX-saved sessions'}
         </Button>
-        {pendingReplacement && <Button size="sm" variant="primary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>}
+      {pendingReplacement && <Button size="sm" variant="primary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>}
+      {!pendingReplacement && recoveryAccount && <Button size="sm" variant="secondary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice(true)}>Try registration without revoking</Button>}
         {!pendingReplacement && selectedRecoverySession && <Button size="sm" variant="danger" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? setConfirmActiveRecovery(true) : void recoverOnThisDevice()}>
           {selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? 'Review selected session' : 'Revoke expired session and register new'}
         </Button>}
