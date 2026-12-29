@@ -38,20 +38,12 @@ export default async function BetaRecoveryPage({ searchParams }: { searchParams:
               : 'PerpsX access is no longer active. You cannot open or increase positions. You can still review your account, cancel open orders, reduce or close positions, and withdraw available funds.'}</p>
         </div>
         {inviteRequired && <Button asChild variant="secondary" className="w-full"><Link href="/invite">Redeem an invite code</Link></Button>}
+        <TradingSessionsSettings recoveryOnly />
         <div className="grid gap-2 sm:grid-cols-2">
           <Button asChild><Link href="/portfolio">Review positions</Link></Button>
           <Button asChild variant="secondary"><Link href="/wallet?mode=withdraw"><ArrowDownToLine size={14} aria-hidden="true" />Withdraw funds</Link></Button>
         </div>
         <BetaRecoveryActions />
-        <section className="space-y-2">
-          <h2 className="text-sm font-semibold">Trading session recovery</h2>
-          <p className="text-xs leading-5 text-text-muted">{sessionLimit
-            ? 'Choose “Find all Polymarket sessions” and sign to load the list. Delete an expired key or replace an active PerpsX session you recognize. Removing a key and registering the replacement each require a separate wallet signature.'
-            : sessionRejected
-              ? 'First choose “Find all Polymarket sessions.” Sign the unlabelled recovery-proxy request, then inspect the returned labels and expiry times. If an expired proxy is listed, select only the one you intend to delete and approve its separate wallet signature. Then register a new PerpsX session. If discovery itself fails, the error names whether creation or list retrieval failed.'
-            : 'If Polymarket says this wallet has too many sessions, review and replace one session here. You do not need another device if you have the session-list response to paste below.'}</p>
-          <TradingSessionsSettings recoveryOnly prioritizeFullDiscovery={sessionLimit || sessionRejected} />
-        </section>
         <p className="text-xs leading-5 text-text-dim">PerpsX controls access to this app. You can also reach Polymarket directly for account support.</p>
         <a className="inline-flex items-center gap-1 text-xs text-text-muted underline-offset-2 hover:text-white hover:underline" href="https://polymarket.com/perps" target="_blank" rel="noreferrer">Open Polymarket Perps<ArrowUpRight size={12} aria-hidden="true" /></a>
       </Card>
