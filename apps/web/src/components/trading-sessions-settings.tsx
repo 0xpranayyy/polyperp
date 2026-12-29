@@ -51,7 +51,7 @@ function expiresIn(at: number): string {
  * browser or device that opens PerpsX gets one, and Polymarket caps how many a
  * wallet may hold, so users can sign out the ones they no longer use.
  */
-export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDiscovery = false }: { recoveryOnly?: boolean; prioritizeFullDiscovery?: boolean } = {}) {
+export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly?: boolean } = {}) {
   const { connected } = useTradingSession();
   const wallet = usePolymarketWalletClient();
   const { authenticated, walletReady, ensurePolygonWalletClient } = wallet;
@@ -77,10 +77,9 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
   const [discoveredAccount, setDiscoveredAccount] = useState<string | null>(null);
   const [discoveredSessions, setDiscoveredSessions] = useState<TradingSessionKey[] | null>(null);
   const [discoveryProxy, setDiscoveryProxy] = useState<string | null>(null);
-  const [selectedExpiredProxies, setSelectedExpiredProxies] = useState<string[]>([]);
   const [confirmDiscovery, setConfirmDiscovery] = useState(false);
-  const [confirmExpiredCleanup, setConfirmExpiredCleanup] = useState(false);
 
+  const [replacementProxy, setReplacementProxy] = useState<string | null>(null);
   const recoveryChoices = useMemo(() => {
     const choices = new Map<string, RecoveryChoice>();
     for (const session of recoverySessions ?? []) choices.set(recoveryKey(session), { ...session, label: 'polyperp-web', perpsx: true, source: 'saved' });
@@ -93,16 +92,14 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
         const key = recoveryKey({ accountWallet: discoveredAccount, proxy: session.proxy });
         // Live labels take precedence over cached or imported metadata.
         choices.delete(key);
-        if (session.perpsx && !session.current && !session.expired && session.proxy.toLowerCase() !== discoveryProxy) {
+        if (session.perpsx && !session.current && session.proxy.toLowerCase() !== discoveryProxy) {
           choices.set(key, { ...session, accountWallet: discoveredAccount, revokedAt: null, source: 'live' });
         }
       }
     }
     return [...choices.values()].filter((session) => !session.revokedAt && session.label !== 'perpsx-agent');
   }, [importedAccount, importedSessions, recoverySessions, discoveredAccount, discoveredSessions, discoveryProxy]);
-  const hasPerpsxRecoveryChoice = recoveryChoices.some((session) => session.perpsx);
   const selectedRecoverySession = recoveryChoices.find((session) => selectedRecovery.includes(recoveryKey(session)));
-  const selectedActiveRecovery = selectedRecoverySession && selectedRecoverySession.expiresAt > Date.now() ? [selectedRecoverySession] : [];
 
   const applyImportedText = (text: string) => {
     try {
@@ -164,61 +161,11 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
       setDiscoveredAccount(discovered.accountWallet);
       setDiscoveryProxy(discovered.recoveryProxy);
       setDiscoveredSessions(discovered.sessions);
-      setSelectedExpiredProxies([]);
       setRecoveryAccount(discovered.accountWallet);
+      setImportError(null);
       if (discovered.sessions.length === 0) setRecoveryError('Polymarket returned an empty credential list. No labelled session was deleted. You can retry discovery or register a new PerpsX session.');
     } catch (err) {
       setRecoveryError(discoveryFailureMessage(err));
-    } finally {
-      setRecoveryStep(null);
-      setRecoveryBusy(false);
-    }
-  };
-
-  const deleteSelectedExpiredSessions = async () => {
-    if (!discoveredAccount || !discoveredSessions) return;
-    const selected = discoveredSessions.filter((session) => selectedExpiredProxies.includes(session.proxy.toLowerCase())
-      && session.expired && session.proxy.toLowerCase() !== discoveryProxy?.toLowerCase());
-    if (!selected.length) return;
-    setConfirmExpiredCleanup(false);
-    setRecoveryBusy(true);
-    setRecoveryError(null);
-    let deleted = 0;
-    const failed: string[] = [];
-    try {
-      const signingWallet = await ensurePolygonWalletClient();
-      const client = await preparePolymarketSessionClient(signingWallet, discoveredAccount);
-      if (String(client.account.wallet).toLowerCase() !== discoveredAccount.toLowerCase()) {
-        throw new Error('The connected wallet resolved to a different Polymarket account. Reconnect the account that owns these sessions.');
-      }
-      for (let index = 0; index < selected.length; index += 1) {
-        const session = selected[index];
-        if (!session) continue;
-        setRecoveryStep(`Deleting expired proxy ${index + 1} of ${selected.length}… approve each owner-wallet signature.`);
-        try {
-          await client.revokePerpsCredentials({ proxy: session.proxy as `0x${string}` });
-          deleted += 1;
-          if (session.perpsx) {
-            await recordTradingSession({ accountWallet: discoveredAccount, proxy: session.proxy, expiresAt: session.expiresAt, action: 'revoked' }).catch(() => {
-              console.warn('[perps-session] recovery registry update failed');
-            });
-          }
-        } catch {
-          failed.push(...selected.slice(index).map((remaining) => remaining.proxy));
-          break;
-        }
-      }
-      setDiscoveredSessions((prior) => (prior ?? []).filter((session) => !selected
-        .some((candidate) => candidate.proxy.toLowerCase() === session.proxy.toLowerCase() && !failed.includes(candidate.proxy))));
-      setSelectedExpiredProxies(failed);
-      setRecoverySessions((prior) => (prior ?? []).map((session) => selected.some((candidate) => candidate.perpsx
-        && candidate.proxy.toLowerCase() === session.proxy.toLowerCase() && !failed.includes(candidate.proxy)
-        && discoveredAccount.toLowerCase() === session.accountWallet.toLowerCase())
-        ? { ...session, revokedAt: Date.now() } : session));
-      if (failed.length) setRecoveryError(`${deleted} expired ${deleted === 1 ? 'proxy' : 'proxies'} deleted. ${failed.length} could not be deleted; those entries remain selected so you can retry. No new PerpsX session was created.`);
-      else pushToast(`${deleted} expired ${deleted === 1 ? 'proxy' : 'proxies'} deleted. No new session was created yet.`, 'success');
-    } catch (err) {
-      setRecoveryError(sessionErrorMessage(err, 'Could not delete the selected expired proxies. Any earlier successful deletions remain complete; retry only the entries still listed.'));
     } finally {
       setRecoveryStep(null);
       setRecoveryBusy(false);
@@ -235,6 +182,7 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
     setRecoveryBusy(true);
     setRecoveryError(null);
     let revokedInThisAttempt = false;
+    let revoking = false;
     try {
       setRecoveryStep('Preparing owner-wallet authorization…');
       const signingWallet = await ensurePolygonWalletClient();
@@ -247,9 +195,12 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
         if (!selected) throw new Error('Select one session to revoke.');
         if (selected.accountWallet.toLowerCase() !== targetAccount) throw new Error('The selected session belongs to a different Polymarket account. Reload the list and select a session for the connected owner account.');
         if (!selected.perpsx && selected.label) throw new Error('PerpsX will not revoke a session labelled for another app.');
-        setRecoveryStep('Revoking the selected session…');
+        if (getSessionMeta(wallet.address).connected) return;
+        revoking = true;
+        setRecoveryStep('Approve removal of the selected session in your wallet…');
         await client.revokePerpsCredentials({ proxy: selected.proxy as `0x${string}` });
         revokedInThisAttempt = true;
+        revoking = false;
         setDiscoveredSessions((prior) => discoveredAccount === targetAccount
           ? prior?.filter((session) => session.proxy.toLowerCase() !== selected.proxy.toLowerCase()) ?? null
           : prior);
@@ -261,8 +212,9 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
         setImportedSessions((prior) => prior.filter((session) => session.proxy !== selected.proxy));
         setSelectedRecovery([]);
       }
-      setRecoveryStep('Registering the replacement session…');
+      setRecoveryStep('Approve the new trading session in your wallet…');
       const opened = await renewPolymarketSession(signingWallet, targetAccount, false);
+      setReplacementProxy(opened.credentials.proxy.toLowerCase());
       void recordTradingSession({ accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
         .catch(() => console.warn('[perps-session] recovery registry update failed'));
       upsertAccount(signingWallet.account?.address ?? targetAccount);
@@ -276,8 +228,12 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
       ]);
       setSelectedRecovery([]);
       setPendingReplacement(false);
-      pushToast(registerOnly ? 'New trading session is ready. Existing sessions were left unchanged.' : 'Old PerpsX session revoked and a new trading session is ready.', 'success');
+      pushToast('Registration complete. Checking the new session with Polymarket…', 'success');
     } catch (err) {
+      if (revoking) {
+        setRecoveryError(sessionErrorMessage(err, 'Removal was not confirmed. Refresh the session list before trying again.'));
+        return;
+      }
       setRecoveryError((pendingReplacement || revokedInThisAttempt)
         ? `The old session was revoked, but a new one is not ready yet. Use “Register new session” to retry without revoking another key. ${sessionErrorMessage(err, 'Polymarket did not complete session registration.')}`
         : sessionErrorMessage(err, 'Could not recover your PerpsX trading session'));
@@ -305,58 +261,48 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
 
   useEffect(() => { if (connected) void load(); else setKeys(null); }, [connected, load]);
 
-  const discoveryPanel = (
-    <section className={`space-y-3 rounded-lg border p-3 ${prioritizeFullDiscovery ? 'border-amber-300/30 bg-amber-300/[0.04]' : 'border-border bg-surface'}`} aria-label="Discover Polymarket Perps sessions">
-      <div>
-        <h4 className="text-xs font-medium text-white">{prioritizeFullDiscovery ? 'First: inspect the full Polymarket session list' : 'Full Polymarket session list'}</h4>
-        <p className="mt-1 text-[11px] leading-relaxed text-text-muted">A rejected create request can mean the labelled-proxy limit is full, including expired entries. Sign once to create a short-lived unlabelled recovery proxy and read the full credential list. This proxy replaces the previous unlabelled proxy and does not use a labelled slot. PerpsX will not delete anything until you select an entry and sign the deletion.</p>
-      </div>
-      {!authenticated && <p className="text-[11px] text-text-muted">Connect the Polymarket account owner first. You will then review the returned addresses, labels and expiry times.</p>}
-      <Button size="sm" variant={prioritizeFullDiscovery ? 'primary' : 'secondary'} disabled={!authenticated || !walletReady || recoveryBusy || connected} loading={recoveryBusy} onClick={() => setConfirmDiscovery(true)}>{recoveryBusy ? 'Reading account sessions…' : 'Find all Polymarket sessions'}</Button>
-      {discoveredSessions && <div className="space-y-2">
-        <p className="text-[11px] text-text-dim">Account {discoveredAccount ? shortAddr(discoveredAccount) : '—'} · {discoveredSessions.length} credential{discoveredSessions.length === 1 ? '' : 's'} returned</p>
-        {discoveredSessions.length === 0 ? <p className="rounded-lg border border-border p-3 text-xs text-text-muted">Polymarket returned no credentials. Try registering a new PerpsX session. If Polymarket rejects that too, share the exact stage and HTTP status shown here with support.</p> : <ul className="divide-y divide-border rounded-lg border border-border text-xs">
-          {discoveredSessions.map((session) => {
-            const recoveryKeyProxy = session.proxy.toLowerCase() === discoveryProxy?.toLowerCase();
-            return <li key={session.proxy} className="flex flex-wrap items-center gap-3 px-3 py-2">
-              <input type="checkbox" aria-label={`Select expired ${session.label ?? 'unlabelled'} proxy ${shortAddr(session.proxy)} for deletion`} checked={selectedExpiredProxies.includes(session.proxy.toLowerCase())} disabled={!session.expired || recoveryKeyProxy || recoveryBusy || connected} onChange={(event) => setSelectedExpiredProxies((prior) => event.target.checked
-                ? [...new Set([...prior, session.proxy.toLowerCase()])]
-                : prior.filter((proxy) => proxy !== session.proxy.toLowerCase()))} />
-              <span className="min-w-0 flex-1 font-data text-text-muted">{shortAddr(session.proxy)}</span>
-              <span className="text-right text-text-dim">{recoveryKeyProxy ? 'Recovery key · unlabelled' : session.label ?? 'Unlabelled'} · {session.expired ? 'expired' : `expires in ${expiresIn(session.expiresAt)}`}</span>
-              {session.perpsx && !session.expired && !session.current && !recoveryKeyProxy && discoveredAccount && !pendingReplacement &&
-                <Button variant="secondary" size="sm" disabled={connected || recoveryBusy || !authenticated || !walletReady} onClick={() => {
-                  setRecoveryAccount(discoveredAccount);
-                  setSelectedRecovery([recoveryKey({ accountWallet: discoveredAccount, proxy: session.proxy })]);
-                  setConfirmActiveRecovery(true);
-                }}>Replace this session</Button>}
-            </li>;
-          })}
-        </ul>}
-        {discoveredSessions.length > 0 && <>
-          <p className="text-[11px] leading-relaxed text-text-dim">Expired proxies can still count toward the account limit. Select only an expired address you recognize and intend to remove. To free an active PerpsX slot, choose “Replace this session” and review the session address before signing.</p>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="ghost" disabled={recoveryBusy || connected} onClick={() => setSelectedExpiredProxies(discoveredSessions.filter((session) => session.expired && session.proxy.toLowerCase() !== discoveryProxy?.toLowerCase()).map((session) => session.proxy.toLowerCase()))}>Select all expired proxies</Button>
-            <Button size="sm" variant="danger" disabled={!selectedExpiredProxies.length || recoveryBusy || connected || !walletReady} loading={recoveryBusy} onClick={() => setConfirmExpiredCleanup(true)}>Delete {selectedExpiredProxies.length || ''} selected expired {selectedExpiredProxies.length === 1 ? 'proxy' : 'proxies'}</Button>
-          </div>
-        </>}
-      </div>}
-    </section>
-  );
-
+  const eligible = recoveryChoices.filter((choice) => choice.source === 'live')
+    .sort((a, b) => a.expiresAt - b.expiresAt);
+  const unavailable = connected || recoveryBusy || !authenticated || !walletReady;
   const recoveryPanel = (
-    <section className="space-y-3 rounded-[var(--radius-control)] border border-border bg-surface-2 p-3" aria-label="Recover a trading session on this device">
+    <section className="space-y-4 rounded-2xl border border-border bg-surface-2 p-4" aria-label="Recover a trading session on this device">
       <div>
-        <h3 className="text-sm font-medium text-white">Recover a trading session</h3>
-        <p className="mt-1 text-xs leading-relaxed text-text-muted">{prioritizeFullDiscovery
-          ? 'The normal session request was rejected. Start by creating the unlabelled recovery proxy to inspect Polymarket’s complete list, including expired proxies. Then remove only a reviewed entry you choose, or try a new PerpsX session if no cleanup is needed.'
-          : 'Review saved PerpsX sessions or inspect Polymarket’s full credential list. Choose only a session you intend to remove. Every deletion and replacement requires its own owner-wallet signature.'}</p>
+        <p className="text-xs font-medium text-text-dim">{pendingReplacement ? 'Step 3 of 3' : discoveredSessions ? 'Step 2 of 3' : 'Step 1 of 3'}</p>
+        <h3 className="mt-1 text-base font-semibold text-white">{pendingReplacement ? 'Finish registration' : discoveredSessions ? 'Choose a session' : 'Find your trading sessions'}</h3>
       </div>
-      {!authenticated && <div className="flex flex-wrap items-center gap-2"><p className="text-xs text-text-muted">Sign in with the wallet that owns these sessions to review and revoke one.</p><Button size="sm" onClick={() => void login()}>Connect owner wallet</Button></div>}
-      {connected && <p role="status" className="text-xs text-text-muted">A live session is open on this device. Recovery is paused here to keep the current trading flow uninterrupted.</p>}
-      {recoveryStep && <p role="status" className="text-xs text-text-muted">{recoveryStep}</p>}
-      {recoveryError && <p role="alert" className="rounded-lg border border-red/25 bg-red/[0.06] p-3 text-xs leading-relaxed text-red">{recoveryError}</p>}
-      {prioritizeFullDiscovery && discoveryPanel}
+      {!authenticated && <Button size="sm" onClick={() => void login()}>Connect owner wallet</Button>}
+      {authenticated && !walletReady && <p role="status" className="text-sm text-text-muted">Unlock your wallet and connect the account signed in to PerpsX.</p>}
+      {recoveryStep && <p role="status" className="text-sm text-text-muted">{recoveryStep}</p>}
+      {recoveryError && <p role="alert" className="rounded-lg border border-red/25 p-3 text-sm text-red">{recoveryError}</p>}
+      {pendingReplacement ? <>
+        <p className="text-sm text-text-muted">The old session was removed. Only the new session needs approval.</p>
+        <Button disabled={unavailable} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>
+      </> : <>
+        {!discoveredSessions && <p className="text-sm text-text-muted">Sign to see sessions across devices. This replaces any previous unlabelled session.</p>}
+        {discoveredSessions && discoveredAccount && <>
+          <p className="text-sm text-text-muted">{shortAddr(discoveredAccount)} · {eligible.length} PerpsX sessions. {eligible.some(s => s.expiresAt <= Date.now()) ? 'Replace an expired session first.' : 'Replacing an active session disconnects that device.'}</p>
+          {eligible.map((session) => (
+            <div key={session.proxy} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-3">
+              <div className="text-sm">
+                <p className="font-data text-white">{shortAddr(session.proxy)}</p>
+                <p className="text-xs text-text-muted">{session.expiresAt <= Date.now() ? 'Expired' : 'Active until'} · {new Date(session.expiresAt).toLocaleString()}</p>
+              </div>
+              <Button variant="secondary" size="sm" disabled={unavailable} onClick={() => {
+                setRecoveryAccount(discoveredAccount);
+                setSelectedRecovery([recoveryKey(session)]);
+                setConfirmActiveRecovery(true);
+              }}>Replace this session</Button>
+            </div>
+          ))}
+          <details className="text-xs text-text-muted">
+            <summary className="cursor-pointer">All Polymarket sessions ({discoveredSessions.length})</summary>
+            {discoveredSessions.map(s => <p key={s.proxy} className="mt-2 break-all">{s.current ? 'Recovery key' : s.label || 'Unlabelled'} · {s.proxy} · {s.expired ? 'Expired' : 'Expires'} {new Date(s.expiresAt).toLocaleString()}</p>)}
+          </details>
+        </>}
+        <Button size="sm" variant={discoveredSessions ? 'ghost' : 'primary'} disabled={unavailable} onClick={() => setConfirmDiscovery(true)}>{discoveredSessions ? 'Refresh session list' : 'Find all Polymarket sessions'}</Button>
+        {recoveryAccount && <Button size="sm" variant="secondary" disabled={unavailable} onClick={() => void recoverOnThisDevice(true)}>Register without revoking</Button>}
+        <details className="space-y-3 text-xs text-text-muted">
+          <summary className="cursor-pointer">Other recovery options</summary>
       <details className="rounded-lg border border-border p-3">
         <summary className="cursor-pointer text-xs font-medium text-text-muted">Advanced: import a session list you already have</summary>
         <p className="mt-2 text-[11px] leading-relaxed text-text-dim">Use this only if the PerpsX list is empty and you already have a Polymarket session-list response. It is read only in this browser; PerpsX does not upload or save it.</p>
@@ -367,7 +313,7 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
         <p className="mt-2 text-[11px] leading-relaxed text-text-dim">Only proxy address, expiry and label are used. Other-app sessions cannot be selected.</p>
       </details>
       {importError && <p role="alert" className="text-xs text-red">{importError}</p>}
-      {recoverySessions && !hasPerpsxRecoveryChoice && <div className="space-y-2 rounded-lg border border-border bg-surface p-3"><p className="text-xs font-medium text-white">No saved PerpsX sessions found</p><p className="text-xs leading-relaxed text-text-muted">You can try registering a new session without revoking anything. If Polymarket still says the session limit is reached, PerpsX cannot safely revoke an unknown key. Import a session list you already have, or contact Polymarket support to identify the old session.</p></div>}
+      {recoverySessions?.length === 0 && <p>No saved sessions found.</p>}
       {recoveryChoices.some((choice) => choice.source !== 'live') && <ul className="divide-y divide-border rounded-[var(--radius-control)] border border-border text-xs">
         {recoveryChoices.filter((choice) => choice.source !== 'live').map((session) => {
           const expired = session.expiresAt <= Date.now();
@@ -378,22 +324,14 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
           </li>;
         })}
       </ul>}
-      {!prioritizeFullDiscovery && discoveryPanel}
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" disabled={!authenticated || recoveryBusy || connected} loading={recoveryBusy} onClick={() => void inspectRecoverySessions()}>
-          {recoverySessions ? 'Refresh PerpsX-saved sessions' : 'Check PerpsX-saved sessions'}
-        </Button>
-      {pendingReplacement && <Button size="sm" variant="primary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>}
-      {!pendingReplacement && recoveryAccount && <Button size="sm" variant="secondary" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => void recoverOnThisDevice(true)}>Register without revoking</Button>}
-        {!pendingReplacement && selectedRecoverySession && selectedRecoverySession.source !== 'live' && <Button size="sm" variant="danger" disabled={recoveryBusy || !walletReady || connected || !authenticated} loading={recoveryBusy} onClick={() => selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? setConfirmActiveRecovery(true) : void recoverOnThisDevice()}>
-          {selectedActiveRecovery.length || !selectedRecoverySession.perpsx ? 'Review selected session' : 'Revoke expired session and register new'}
-        </Button>}
-      </div>
-      <p className="text-[11px] leading-relaxed text-text-dim">Only one session is revoked per recovery. Revoking an active session signs out that device and can interrupt order management there. The selected session and new session each require an owner-wallet signature. Open positions and funds are not moved.</p>
-      <Dialog open={confirmActiveRecovery} onClose={() => setConfirmActiveRecovery(false)} title={selectedRecoverySession?.perpsx ? 'Revoke this active PerpsX session?' : 'Revoke this unknown session?'} size="sm" footer={
+      <Button size="sm" variant="secondary" disabled={!authenticated || recoveryBusy || connected} onClick={() => void inspectRecoverySessions()}>Check PerpsX-saved sessions</Button>
+      {selectedRecoverySession && selectedRecoverySession.source !== 'live' && <Button size="sm" variant="danger" disabled={unavailable} onClick={() => setConfirmActiveRecovery(true)}>Review selected session</Button>}
+        </details>
+      </>}
+      <Dialog open={confirmActiveRecovery} onClose={() => setConfirmActiveRecovery(false)} title={selectedRecoverySession?.perpsx ? 'Replace this PerpsX session?' : 'Revoke this unknown session?'} size="sm" footer={
         <DialogActions onCancel={() => setConfirmActiveRecovery(false)} onConfirm={() => { setConfirmActiveRecovery(false); void recoverOnThisDevice(); }} confirmLabel="Revoke selected session and register new" confirmVariant="danger" loading={recoveryBusy} />
       }>
-        <p className="text-sm leading-relaxed text-text-muted">{selectedRecoverySession?.perpsx ? 'This immediately disables the selected active PerpsX session on its device. That device may lose the ability to send or manage orders until it approves a new session.' : 'This entry has no PerpsX label, so its app is unknown. Revoking it could sign out another app. Only continue if you recognize this proxy address as a PerpsX session.'} The selected device’s open positions remain at Polymarket; this does not close them or move funds.</p>
+        <p className="text-sm leading-relaxed text-text-muted">Sign twice. First remove this session, then approve a new one on this device. {selectedRecoverySession?.perpsx ? 'If active, the old device will lose trading access.' : 'This unlabelled key may belong to another app. Only continue if you recognize it.'} Open positions remain unchanged.</p>
         {selectedRecoverySession && <p className="mt-4 rounded-lg border border-border p-3 break-all font-mono text-xs text-text-muted">Account {selectedRecoverySession.accountWallet}<br />Session {selectedRecoverySession.proxy} · {selectedRecoverySession.label ?? 'unlabeled'} · {selectedRecoverySession.expiresAt <= Date.now() ? 'expired' : `expires in ${expiresIn(selectedRecoverySession.expiresAt)}`}</p>}
       </Dialog>
       <Dialog open={confirmDiscovery} onClose={() => setConfirmDiscovery(false)} title="Create an unlabelled recovery proxy?" size="sm" footer={
@@ -401,24 +339,18 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
       }>
         <p className="text-sm leading-relaxed text-text-muted">Your wallet may call this an “Unknown Signature Type.” This is Polymarket’s CreateProxy typed-data request; check that the wallet shows Polygon and the addr, exp, salt and ts fields. It creates an unlabelled recovery proxy so PerpsX can fetch every session and expiry. It does not move funds, place a trade or revoke a session. PerpsX does not save its secret. The new unlabelled proxy replaces any previous unlabelled one and does not use one of the 10 labelled slots.</p>
       </Dialog>
-      <Dialog open={confirmExpiredCleanup} onClose={() => setConfirmExpiredCleanup(false)} title={`Delete ${selectedExpiredProxies.length} expired ${selectedExpiredProxies.length === 1 ? 'proxy' : 'proxies'}?`} size="sm" footer={
-        <DialogActions onCancel={() => setConfirmExpiredCleanup(false)} onConfirm={() => void deleteSelectedExpiredSessions()} confirmLabel="Delete selected expired proxies" confirmVariant="danger" loading={recoveryBusy} />
-      }>
-        <p className="text-sm leading-relaxed text-text-muted">Only the expired proxy addresses you selected will be deleted. Each deletion requires an owner-wallet signature. A proxy may belong to another app if its label says so; deleting it can affect that app. Open positions and funds are not moved. PerpsX will not create a new trading session until you choose the registration action.</p>
-      </Dialog>
     </section>
   );
 
-  if (recoveryOnly && connected) return <div role="status" className="mt-3 space-y-2 text-sm">
-    <p>Trading session connected.</p>
-    <Link href="/markets" className="underline">Continue to markets</Link>
+  if (!connected) return recoveryPanel;
+  const verified = keys?.some(k => k.current && !k.expired && (!replacementProxy || k.proxy.toLowerCase() === replacementProxy));
+  const confirmation = <div role="status" className="mt-3 space-y-2 text-sm">
+    {verified ? <><p>Trading session confirmed by Polymarket.</p><Link href="/markets" className="underline">Continue to markets</Link></>
+      : error || keys ? <><p>Could not confirm the new session. Check again before registering another one.</p><Button onClick={() => void load()}>Check session</Button></>
+      : <p>Checking the new session with Polymarket…</p>}
   </div>;
-  if (recoveryOnly) return <div className="mt-3">{recoveryPanel}</div>;
 
-  if (!connected) {
-    return <div className="space-y-3">{recoveryPanel}<p className="text-xs text-text-dim">Use “Find all Polymarket sessions” to review sessions from other devices.</p></div>;
-  }
-
+  if (recoveryOnly) return confirmation;
   const others = keys ? otherSessionKeys(keys) : [];
   const external = keys?.filter((k) => !k.perpsx && !k.current && !k.expired).length ?? 0;
   const currentSession = keys?.find((k) => k.current);
@@ -463,7 +395,7 @@ export function TradingSessionsSettings({ recoveryOnly = false, prioritizeFullDi
 
   return (
     <div className="space-y-3">
-      {recoveryPanel}
+      {replacementProxy && confirmation}
       <p className="text-xs leading-relaxed text-text-muted">
         This browser’s trading key is encrypted in this device’s browser storage and remains valid for up to 7 days. Signing out of PerpsX keeps the encrypted key here so you can sign back in without approving another session. It does not sync to another device or site address. Use “Revoke this browser” before leaving a shared device; revocation ends this key at Polymarket. Your positions and funds are not affected.
       </p>
