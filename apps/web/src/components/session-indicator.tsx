@@ -85,14 +85,17 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
           </span>
         </div>
         {needsAction && (
-          <button
-            type="button"
-            onClick={() => walletFailed ? retryWallet() : void renew()}
-            disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
-            className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
-          >
-            {sessionOpenPending ? 'Checking…' : renewing ? '…' : actionLabel}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => walletFailed ? retryWallet() : void renew()}
+              disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
+              className="px-2 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              {sessionOpenPending ? 'Checking…' : renewing ? '…' : actionLabel}
+            </button>
+            {status === 'unavailable' && <a href="/settings?tab=privacy" className="px-2 py-1 rounded-full border border-border text-text-muted text-micro uppercase tracking-wider hover:text-white">Recover</a>}
+          </>
         )}
       </div>
     );
@@ -120,14 +123,17 @@ export function SessionIndicator({ compact = false }: { compact?: boolean }) {
         </div>
       )}
       {needsAction && (
-        <button
-          type="button"
-          onClick={() => walletFailed ? retryWallet() : void renew()}
-          disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
-          className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
-        >
-          {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : walletFailed ? 'Retry wallet' : status === 'unavailable' ? 'Retry session' : status === 'renewal_due' ? 'Renew session' : 'Approve session'}
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={() => walletFailed ? retryWallet() : void renew()}
+            disabled={renewing || sessionOpenPending || walletLoading || (!walletReady && !walletFailed)}
+            className="px-2.5 py-1 rounded-full border border-amber-500/40 bg-amber-500/10 text-amber-300 text-micro uppercase tracking-wider hover:bg-amber-500/20 disabled:opacity-50"
+          >
+            {sessionOpenPending ? 'Still checking…' : renewing ? 'Working…' : walletLoading ? 'Wallet…' : walletFailed ? 'Retry wallet' : status === 'unavailable' ? 'Retry session' : status === 'renewal_due' ? 'Renew session' : 'Approve session'}
+          </button>
+          {status === 'unavailable' && <a href="/settings?tab=privacy" className="px-2.5 py-1 rounded-full border border-border text-text-muted text-micro uppercase tracking-wider hover:text-white">Recover</a>}
+        </>
       )}
     </div>
   );

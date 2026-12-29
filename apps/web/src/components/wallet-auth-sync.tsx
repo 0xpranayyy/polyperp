@@ -74,7 +74,7 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 }
 
 export function WalletAuthSync() {
-  const { address, walletClient, walletReady, walletNetworkMismatch, walletsReady, privyReady, authenticated } = usePolymarketWalletClient();
+  const { address, walletClient, walletReady, walletNetworkMismatch, walletsReady, privyReady, authenticated, retryWallet } = usePolymarketWalletClient();
   const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
     token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
     logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
@@ -85,6 +85,9 @@ export function WalletAuthSync() {
   const readinessDebugLogged = useRef(false);
   const lastAuthenticatedSigner = useRef<string | null>(null);
   const [identityRevision, setIdentityRevision] = useState(0);
+  const [bfcacheRevision, setBfcacheRevision] = useState(0);
+  const handledBfcacheRevision = useRef(0);
+  const walletClientBeforeBfcache = useRef(walletClient);
   const currentSigner = useRef<string | null>(null);
   currentSigner.current = authenticated ? address?.toLowerCase() ?? null : null;
   if (authenticated && address) lastAuthenticatedSigner.current = address.toLowerCase();
@@ -95,6 +98,19 @@ export function WalletAuthSync() {
   pathnameRef.current = pathname;
   const { ready: privyAuthReady, user: privyUser, getAccessToken } = usePrivy();
   currentIdentity.current = privyUser?.id ?? null;
+
+  // A BFCache-restored tab may retain a dead Perps WebSocket. Rebuild the
+  // provider and run one regular saved-session restore; this never revokes a key.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || !authenticated || !address) return;
+      walletClientBeforeBfcache.current = walletClient;
+      setBfcacheRevision((revision) => revision + 1);
+      retryWallet();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, [authenticated, address, retryWallet, walletClient]);
 
   useEffect(() => {
     // Wait for the persisted app identity before deciding that this is a new
@@ -110,6 +126,9 @@ export function WalletAuthSync() {
       return;
     }
     readinessDebugLogged.current = false;
+    const forceBfcacheRestore = bfcacheRevision > handledBfcacheRevision.current
+      && !!walletClient && walletClient !== walletClientBeforeBfcache.current;
+    if (forceBfcacheRestore) handledBfcacheRevision.current = bfcacheRevision;
 
     if (!authenticated) {
       if (authSyncPausedFor) setAuthSyncPausedFor(null);
@@ -268,7 +287,7 @@ export function WalletAuthSync() {
         const meta = getSessionMeta(address);
         // Keep an unexpired key through its final hour. The indicator offers an
         // explicit renewal; login itself must not unexpectedly open a signer.
-        if (sameWallet && meta.connected && !meta.expired) {
+        if (sameWallet && meta.connected && !meta.expired && !forceBfcacheRestore) {
           if (pathnameRef.current === '/invite' && !beta.inviteRequired) router.replace(betaReturnPathFromLocation());
           const reason = getAuthSyncGateReason({ routeCategory: getAuthSyncRouteCategory(pathnameRef.current), betaEntitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly, walletClientReady: true, setupRequired: walletSetupRequired, existingSessionConnected: true });
           if (reason) logAuthSyncGateExit({ reason, pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: true });
@@ -377,10 +396,14 @@ export function WalletAuthSync() {
           return;
         }
         const errorType = err instanceof Error ? err.name : 'UnknownError';
+        const errorStatus = err && typeof err === 'object' && 'status' in err ? Number((err as { status?: unknown }).status) : undefined;
+        const errorCode = err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code.slice(0, 80)
+          : undefined;
         markSessionRestoreFailed(address);
-        console.warn('[perps-session] auth sync failed', { errorType, outcome: 'failed' });
+        console.warn('[perps-session] auth sync failed', { errorType, status: errorStatus, code: errorCode, outcome: 'failed' });
         setBetaClientStatus('error');
-        captureException(new Error('PerpsX authentication or session restoration failed'), { source: 'wallet-auth-sync', errorType });
+        captureException(new Error('PerpsX authentication or session restoration failed'), { source: 'wallet-auth-sync', errorType, status: errorStatus, code: errorCode });
         pushToast(
           sessionErrorMessage(err, 'Could not open your trading session'),
           'error',
@@ -419,6 +442,7 @@ export function WalletAuthSync() {
     privyUser?.id,
     getAccessToken,
     identityRevision,
+    bfcacheRevision,
   ]);
 
   // Refresh the server's entitlement while the tab stays open so revocation
