@@ -19,7 +19,7 @@ export function sessionErrorCategory(err: unknown): SessionErrorCategory {
 export function sessionErrorMessage(err: unknown, fallback: string): string {
   const category = sessionErrorCategory(err);
   if (category === 'session_limit') {
-    return 'Polymarket reports that this account has reached its trading-session limit. Use Recover below to review PerpsX-saved sessions or paste a session-list response you already have. Choose one session to revoke, sign with the account owner, then register a new session. Unknown or other-app sessions are never revoked automatically.';
+    return 'Polymarket says this account has reached its trading-session limit. Open Settings → Privacy → Recover, load the PerpsX-saved list, and choose one session to revoke. If no PerpsX sessions are listed, try registering without revoking first. If Polymarket still blocks registration, the old key is not in PerpsX’s registry; PerpsX will not revoke an unknown or other-app session automatically.';
   }
   if (category === 'user_rejected') return 'The wallet approval was cancelled. Reopen the approval prompt to try again.';
   if (category === 'wallet_request_pending') return 'A wallet request is already open. Finish or dismiss it in your wallet, then retry PerpsX.';

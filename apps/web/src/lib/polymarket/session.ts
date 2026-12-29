@@ -817,13 +817,14 @@ async function saveOpenedCredentials(
 }
 
 /**
- * Force a new session (the wallet prompts to sign). The replaced key is
- * always revoked at Polymarket: an expired key still holds one of the
- * account's limited slots until it is deleted.
+ * Force a new session (the wallet prompts to sign). Callers may preserve the
+ * previous key when a recovery attempt deliberately must not revoke anything.
+ * An expired key still holds one of the account's limited slots until deleted.
  */
 export function renewPolymarketSession(
   walletClient: WalletClient,
   accountWallet?: string,
+  revokePrevious = true,
 ): Promise<PerpsSession> {
   const signer = walletClient.account?.address;
   if (!signer) return Promise.reject(new Error('Wallet address unavailable'));
@@ -862,7 +863,7 @@ export function renewPolymarketSession(
     } finally {
       clearTimeout(timeout);
     }
-    if (previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
+    if (revokePrevious && previous && previous.proxy.toLowerCase() !== session.credentials.proxy.toLowerCase()) {
       await revokeProxy(previous.proxy);
     }
     return session;
