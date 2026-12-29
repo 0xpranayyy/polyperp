@@ -204,7 +204,10 @@ export function WalletAuthSync() {
             token: address,
           });
           const account = getAccountIdentity()?.wallet;
-          if (!resumed && account) void recordTradingSession({
+          // Backfill the cross-device recovery registry for legacy sessions too.
+          // A resumed key was verified against Polymarket above, so it is safe
+          // to upsert the proxy address even when this browser did not create it.
+          if (account) void recordTradingSession({
             accountWallet: String(account), proxy: session.credentials.proxy, expiresAt: session.credentials.expiresAt,
           }).catch(() => console.warn('[perps-session] recovery registry update failed'));
           if (!isCurrentSigner()) return;
