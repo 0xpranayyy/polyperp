@@ -46,6 +46,10 @@ export async function ensureBetaUser(db: Db, privySubject: string): Promise<stri
 }
 
 export async function currentBetaMode(db: Db): Promise<BetaMode> {
+  // Public launch can be forced by deployment config during the invite-gate
+  // retirement. This leaves all existing invite/KOL attribution records intact
+  // while making new access independent of an invite entitlement.
+  if (process.env.BETA_INVITES_DISABLED?.trim().toLowerCase() === 'true') return 'PUBLIC';
   const rows = await db.query<{ mode: BetaMode }>('select mode from beta_launch_mode where singleton = true');
   if (!rows[0] || !['INVITE_ONLY', 'PUBLIC'].includes(rows[0].mode)) throw new BetaError('beta_unavailable', 503);
   return rows[0].mode;
@@ -282,6 +286,9 @@ export async function disableKolInviteBatch(db: Db, batchId: number) {
 }
 
 export async function setLaunchMode(db: Db, actor: string, mode: BetaMode): Promise<void> {
+  if (mode === 'INVITE_ONLY' && process.env.BETA_INVITES_DISABLED?.trim().toLowerCase() === 'true') {
+    throw new BetaError('invite_gate_retired', 409);
+  }
   if (mode !== 'INVITE_ONLY' && mode !== 'PUBLIC') throw new BetaError('invalid_launch_mode', 400);
   await db.query(
     `update beta_launch_mode set mode = $1, updated_by = $2, updated_at = now() where singleton = true`, [mode, actor]);

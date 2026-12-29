@@ -24,7 +24,7 @@ import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { getSessionIndicatorStatus, type SessionIndicatorStatus } from '@/lib/polymarket/session-indicator-state';
 import { useRouter } from 'next/navigation';
-import { sessionErrorCategory } from '@/lib/polymarket/session-errors';
+import { requiresSessionRecovery } from '@/lib/polymarket/session-errors';
 
 export type TradingSessionState = {
   connected: boolean;
@@ -175,8 +175,8 @@ export function useTradingSession(): TradingSessionState {
         return false;
       }
       captureException(err, { source: 'renew-session' });
-      if (sessionErrorCategory(err) === 'session_limit') {
-        router.push('/beta/recovery?reason=session_limit');
+      if (requiresSessionRecovery(err)) {
+        router.push(`/beta/recovery?reason=${err instanceof Error && err.name === 'SessionRegistrationRejectedError' ? 'session_rejected' : 'session_limit'}`);
       } else {
         pushToast(sessionErrorMessage(err, 'Failed to renew session'), 'error');
       }

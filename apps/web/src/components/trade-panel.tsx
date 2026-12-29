@@ -25,7 +25,7 @@ import { registerTradeActions, unregisterTradeActions } from '@/lib/trade-action
 import { normalizeTradingError } from '@/lib/trading-errors';
 import { approveBuilderFee, formatFeeRate, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { getActiveSession } from '@/lib/polymarket/session';
-import { sessionErrorCategory } from '@/lib/polymarket/session-errors';
+import { requiresSessionRecovery } from '@/lib/polymarket/session-errors';
 import { TradingSessionsSettings } from '@/components/trading-sessions-settings';
 
 type AmountMode = 'usd' | 'size';
@@ -604,7 +604,7 @@ export function TradePanel({
 
         {error && <div className="space-y-2 rounded-[var(--radius-control)] border border-red/25 bg-red/5 p-3" role="alert">
           <p className="text-xs leading-relaxed text-red">{error}</p>
-          {sessionErrorCategory(error) === 'session_limit' && <TradingSessionsSettings recoveryOnly />}
+          {requiresSessionRecovery(error) && <TradingSessionsSettings recoveryOnly />}
           {attributionCheckFailed && <Button variant="secondary" size="sm" className="w-full" loading={attributionCheckBusy} disabled={attributionCheckBusy} onClick={() => void retryAttributionCheck()}>
             {attributionCheckBusy ? 'Verifying trading setup…' : 'Retry verification'}
           </Button>}

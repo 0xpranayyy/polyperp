@@ -80,14 +80,12 @@ export function BetaAccessPanel() {
       {data?.role && <p className="text-[11px] text-text-dim">Signed-in role: <span className="font-medium text-white">{data.role === 'operator' ? 'Operator · can manage access' : 'Viewer · read only'}</span></p>}
       {data?.role === 'viewer' && <p className="rounded-xl border border-amber-300/20 bg-amber-300/[0.05] px-3 py-2.5 text-xs leading-5 text-amber-100/80">This wallet can view the team dashboard, but it cannot create or manage invite codes. An operator must add it to the server&apos;s <span className="font-mono">OPERATOR_ADDRESSES</span> setting.</p>}
       {error && <p role="alert" className="rounded-xl border border-red/20 bg-red/[0.05] px-3 py-2.5 text-xs leading-5 text-red">{accessError}</p>}
-      {data?.role === 'operator' && data.mode === 'PUBLIC' && <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" disabled={!canAct} onClick={() => void act('set_mode', { mode: 'INVITE_ONLY' })}>Restore invite-only access</Button>
-      </div>}
       {data?.role === 'operator' && data.mode === 'INVITE_ONLY' && <div className="space-y-2">
         <p className="text-[11px] leading-5 text-text-dim">Public mode lets any eligible signed-in user use PerpsX, subject to Polymarket geographic restrictions. Existing revocations remain in force. The change is recorded in the operator audit log.</p>
         <Button size="sm" variant="secondary" disabled={!canAct || reason.trim().length < 5} onClick={() => void act('set_mode', { mode: 'PUBLIC' })}>Open public access</Button>
       </div>}
-      {data?.role !== 'operator' && <p className="text-[11px] leading-5 text-text-dim">New access is controlled by private invite codes.</p>}
+      {data?.mode === 'PUBLIC' && <p className="text-[11px] leading-5 text-text-dim">New users can access PerpsX without an invite. Explicitly revoked accounts remain restricted; invite and KOL links continue to track attribution.</p>}
+      {data?.role !== 'operator' && data?.mode !== 'PUBLIC' && <p className="text-[11px] leading-5 text-text-dim">New access is controlled by private invite codes.</p>}
       {data?.role === 'operator' && <Input label="Audit reason for the next change (required)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this access change needed?" />}
     </Card>
 

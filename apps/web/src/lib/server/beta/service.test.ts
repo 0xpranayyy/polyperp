@@ -45,6 +45,24 @@ describe('beta invitations and entitlements', () => {
     expect(await betaAccess(db, account)).toMatchObject({ entitled: true, recoveryOnly: false, source: 'invite' });
   });
 
+  it('disables the invite gate when the public-launch override is enabled and keeps revocations intact', async () => {
+    const account = await user('no-invite-needed');
+    const revoked = await user('still-revoked');
+    await grantUserAccess(db, OP, revoked);
+    await revokeUserAccess(db, OP, revoked, 'Existing explicit restriction');
+    const previous = process.env.BETA_INVITES_DISABLED;
+    process.env.BETA_INVITES_DISABLED = 'true';
+    try {
+      expect(await currentBetaMode(db)).toBe('PUBLIC');
+      expect(await betaAccess(db, account)).toMatchObject({ entitled: true, recoveryOnly: false, inviteRequired: false, revoked: false });
+      expect(await betaAccess(db, revoked)).toMatchObject({ entitled: false, recoveryOnly: true, inviteRequired: false, revoked: true });
+      await expect(setLaunchMode(db, OP, 'INVITE_ONLY')).rejects.toMatchObject({ code: 'invite_gate_retired', status: 409 });
+    } finally {
+      if (previous === undefined) delete process.env.BETA_INVITES_DISABLED;
+      else process.env.BETA_INVITES_DISABLED = previous;
+    }
+  });
+
   it('continues to redeem a previously issued long-format code', async () => {
     const account = await user('legacy-code');
     const legacyCode = 'PX-01234567-89ABCDEF-01234567-89ABCDEF';

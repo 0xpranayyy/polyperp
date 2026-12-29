@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { BetaError, createAdminInvite, disableAdminInvite, grantUserAccess, listBetaInvites, listBetaUsers, revokeUserAccess, setLaunchMode, setReferralAllowance } from '@/lib/server/beta/service';
+import { BetaError, createAdminInvite, currentBetaMode, disableAdminInvite, grantUserAccess, listBetaInvites, listBetaUsers, revokeUserAccess, setLaunchMode, setReferralAllowance } from '@/lib/server/beta/service';
 import { betaNoStore } from '@/lib/server/beta/http';
 import { gateBetaAdmin } from '@/lib/server/admin/auth';
 import { audit } from '@/lib/server/admin/controls';
@@ -16,10 +16,13 @@ export async function GET(req: NextRequest) {
   try {
     const db = await rewardsDb();
     const [users, invites] = await Promise.all([listBetaUsers(db), listBetaInvites(db)]);
-    const modeRows = await db.query<{ mode: string; updated_at: string; updated_by: string | null }>(
-      'select mode, updated_at, updated_by from beta_launch_mode where singleton = true');
+    const [mode, modeRows] = await Promise.all([
+      currentBetaMode(db),
+      db.query<{ updated_at: string; updated_by: string | null }>(
+        'select updated_at, updated_by from beta_launch_mode where singleton = true'),
+    ]);
     if (!modeRows[0]) throw new BetaError('beta_unavailable', 503);
-    return NextResponse.json({ users, invites, mode: modeRows[0].mode, modeUpdatedAt: modeRows[0].updated_at, modeUpdatedBy: modeRows[0].updated_by, role: gate.role }, { headers: betaNoStore });
+    return NextResponse.json({ users, invites, mode, modeUpdatedAt: modeRows[0].updated_at, modeUpdatedBy: modeRows[0].updated_by, role: gate.role }, { headers: betaNoStore });
   } catch (error) {
     return NextResponse.json({ error: error instanceof BetaError ? error.code : 'beta_unavailable' }, { status: error instanceof BetaError ? error.status : 503, headers: betaNoStore });
   }
