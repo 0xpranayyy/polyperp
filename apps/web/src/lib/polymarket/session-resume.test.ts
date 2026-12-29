@@ -27,7 +27,6 @@ vi.mock('@/lib/polymarket/builder-fee', () => ({
 import { closePolymarketSession, openPolymarketSession, renewPolymarketSession, SessionApprovalRequiredError } from './session';
 import { clearStoredCredentials, loadSessionCredentials, saveResolvedAccount, saveSessionCredentials } from './credentials';
 import { SessionRestoreUnavailableError } from './session';
-import { SessionRegistrationRejectedError } from './session-errors';
 
 const SIGNER = '0x1111111111111111111111111111111111111111';
 const ACCOUNT = '0x1111111111111111111111111111111111111111';
