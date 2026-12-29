@@ -14,6 +14,7 @@ interface Kpis { pageViews: number; walletsConnected: number; activeTraders: num
 interface Overview {
   available: boolean; period: Period; generatedAt: string; windowEnd: string;
   freshness: { latestActivityAt: string | null; latestPageViewHour: string | null; reportedEvents: number; browserReportedEvents: number; serverRecordedEvents: number; walletEvents: number; unverifiedWalletEvents: number };
+  sessionHealth: { opened: number; renewed: number; failed: number; browserReported: number; serverRecorded: number; latestFailureAt: string | null; failureReasons: { reason: string; count: number }[] };
   current: Kpis; previous: Kpis;
   series: { t: string; pageViews: number; activeWallets: number; volume: number; orders: number }[];
   funnel: { step: string; value: number }[];
@@ -133,6 +134,21 @@ export function ActivityOverview({ adminAddress, isOperator, onOpenUser }: { adm
           Orders, fills, volume, deposits and withdrawals here are PerpsX browser reports, not venue or ledger confirmations. A wallet match confirms which signed-in account sent a report; it does not verify execution or settlement. Only Polymarket builder receipts in Attribution confirm attributed fills. Venue-wide open positions and position value remain unavailable. Page loads are anonymous counts, not unique visitors.
           {data?.verifiedShare != null && <> {Math.round(data.verifiedShare * 100)}% of address-linked browser reports came from a session signed in as that wallet; this is identity matching, not venue verification.</>}
         </p>
+      </Section>
+
+      <Section title="Trading session reliability">
+        <dl className="grid grid-cols-2 divide-border sm:grid-cols-4 [&>div]:border-b [&>div]:border-border">
+          <ReceiptKpi label="Session opens / resumes" value={num(data?.sessionHealth.opened ?? 0)} />
+          <ReceiptKpi label="Session renewals" value={num(data?.sessionHealth.renewed ?? 0)} />
+          <ReceiptKpi label="Reported session failures" value={num(data?.sessionHealth.failed ?? 0)} />
+          <ReceiptKpi label="Latest reported failure" value={data?.sessionHealth.latestFailureAt ? timeAgo(data.sessionHealth.latestFailureAt) : 'None'} />
+        </dl>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 text-[11px] text-text-dim">
+          <span>{num(data?.sessionHealth.browserReported ?? 0)} browser reports</span>
+          <span>{num(data?.sessionHealth.serverRecorded ?? 0)} server events</span>
+          {(data?.sessionHealth.failureReasons ?? []).map((row) => <span key={row.reason}>{row.reason.replace(/_/g, ' ')}: {num(row.count)}</span>)}
+        </div>
+        <p className="border-t border-border px-4 py-2 text-[11px] text-text-dim">These are app telemetry events, not a live Polymarket credential check. Browser reports can be missed or altered; use the account’s Polymarket session list to confirm current credentials.</p>
       </Section>
 
       <Section title="Verified Polymarket builder receipts">

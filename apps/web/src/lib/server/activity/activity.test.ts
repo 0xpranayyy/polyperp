@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDb, resetTestDb } from '@/test/pglite-db';
 import type { Db } from '../rewards/db';
-import { parseActivity, recordActivity } from './ingest';
+import { parseActivity, recordActivity, recordAppActivity } from './ingest';
 import { activityOverview, bucketStarts, retentionCohorts } from './metrics';
 import { pruneActivity } from './retention';
 
@@ -73,6 +73,25 @@ describe('recordActivity', () => {
 });
 
 describe('activityOverview', () => {
+  it('reports session telemetry with browser and server provenance kept separate', async () => {
+    await recordActivity(db, A, true, [
+      { type: 'session_opened', ref: 'session-open', at: NOW - H },
+      { type: 'session_failed', ref: 'session-fail', reason: 'proxy_rejected', at: NOW - 50 * 60_000 },
+    ], NOW);
+    await recordAppActivity(db, { type: 'session_renewed', ref: 'session-renew', at: NOW - 40 * 60_000 }, A, NOW);
+
+    const overview = await activityOverview(db, '24h', NOW);
+    expect(overview.sessionHealth).toMatchObject({
+      opened: 1,
+      renewed: 1,
+      failed: 1,
+      browserReported: 2,
+      serverRecorded: 1,
+      latestFailureAt: new Date(NOW - 50 * 60_000).toISOString(),
+      failureReasons: [{ reason: 'proxy_rejected', count: 1 }],
+    });
+  });
+
   it('computes KPIs for the period and the one before, the funnel, failures, markets and series', async () => {
     // Previous 24h: B traded once.
     await recordActivity(db, B, true, [{ type: 'order_filled', ref: 'f0', market: 'ETH-USD', notionalUsd: 50, at: NOW - 30 * H }], NOW);
