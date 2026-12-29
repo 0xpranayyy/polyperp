@@ -73,10 +73,12 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const [importedSessions, setImportedSessions] = useState<ImportedTradingSession[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
   const [pendingReplacement, setPendingReplacement] = useState(false);
+  const [replacementReady, setReplacementReady] = useState(false);
   const [recoveryStep, setRecoveryStep] = useState<string | null>(null);
   const [discoveredAccount, setDiscoveredAccount] = useState<string | null>(null);
   const [discoveredSessions, setDiscoveredSessions] = useState<TradingSessionKey[] | null>(null);
   const [discoveryProxy, setDiscoveryProxy] = useState<string | null>(null);
+  const [waitForRemovedSession, setWaitForRemovedSession] = useState<((proxy: string) => Promise<boolean>) | null>(null);
   const [confirmDirect, setConfirmDirect] = useState(false);
   const [confirmDiscovery, setConfirmDiscovery] = useState(false);
 
@@ -109,9 +111,11 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       setImportedSessions(parsed.sessions);
       setRecoveryAccount(parsed.accountWallet);
       setRecoverySessions(null);
+      setWaitForRemovedSession(null);
       const expiredPerpsx = parsed.sessions.find((session) => session.perpsx && session.expired);
       setSelectedRecovery(expiredPerpsx ? [recoveryKey({ accountWallet: parsed.accountWallet, proxy: expiredPerpsx.proxy })] : []);
       setPendingReplacement(false);
+      setReplacementReady(false);
       setImportError(null);
       setRecoveryError(null);
     } catch (err) {
@@ -124,6 +128,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
   const inspectRecoverySessions = useCallback(async () => {
     setRecoveryBusy(true);
     setRecoveryError(null);
+    setWaitForRemovedSession(null);
     setRecoveryStep('Loading sessions PerpsX has saved for your signed-in account…');
     try {
       if (!wallet.address) throw new Error('Sign in with the account owner first. PerpsX cannot load this account’s saved sessions until you are signed in.');
@@ -152,6 +157,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
     }
     setRecoveryBusy(true);
     setRecoveryError(null);
+    setWaitForRemovedSession(null);
     setRecoveryStep('Creating an unlabelled recovery proxy and reading the account credential list…');
     try {
       const signingWallet = await ensurePolygonWalletClient();
@@ -162,6 +168,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       setDiscoveredAccount(discovered.accountWallet);
       setDiscoveryProxy(discovered.recoveryProxy);
       setDiscoveredSessions(discovered.sessions);
+      setWaitForRemovedSession(() => discovered.waitUntilRemoved);
       setRecoveryAccount(discovered.accountWallet);
       setImportError(null);
       if (discovered.sessions.length === 0) setRecoveryError('Polymarket returned an empty credential list. No labelled session was deleted. You can retry discovery or register a new PerpsX session.');
@@ -201,6 +208,7 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
         setRecoveryStep('Approve removal of the selected session in your wallet…');
         await client.revokePerpsCredentials({ proxy: selected.proxy as `0x${string}` });
         revokedInThisAttempt = true;
+        setReplacementReady(false);
         revoking = false;
         setDiscoveredSessions((prior) => discoveredAccount === targetAccount
           ? prior?.filter((session) => session.proxy.toLowerCase() !== selected.proxy.toLowerCase()) ?? null
@@ -212,6 +220,14 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
           ? { ...session, revokedAt: Date.now() } : session));
         setImportedSessions((prior) => prior.filter((session) => session.proxy !== selected.proxy));
         setSelectedRecovery([]);
+        if (waitForRemovedSession && selected.source === 'live') {
+          setRecoveryStep('Polymarket accepted the removal. Confirming the old session is gone before registering its replacement…');
+          const removed = await waitForRemovedSession(selected.proxy);
+          if (!removed) {
+            throw new Error('Polymarket accepted the removal but still lists the old proxy. Refresh the session list, then register the new session; no second proxy was created.');
+          }
+        }
+        setReplacementReady(true);
       }
       setRecoveryStep('Approve the new trading session in your wallet…');
       if (getSessionMeta(wallet.address).connected) return;
@@ -282,8 +298,9 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       {recoveryError && <p role="alert" className="rounded-lg border border-red/25 p-3 text-sm text-red">{recoveryError}</p>}
       {!pendingReplacement && directOption}
       {pendingReplacement ? <>
-        <p className="text-sm text-text-muted">The old session was removed. Only the new session needs approval.</p>
-        <Button disabled={unavailable} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>
+        <p className="text-sm text-text-muted">{replacementReady ? 'The old session is confirmed removed. Only the new session needs approval.' : 'Waiting for Polymarket to confirm the old session is removed.'}</p>
+        {!replacementReady && <p role="status" className="text-sm text-text-muted">Waiting for Polymarket to confirm the old proxy is removed. This prevents a second registration from hitting the same limit.</p>}
+        <Button disabled={unavailable || !replacementReady} loading={recoveryBusy} onClick={() => void recoverOnThisDevice()}>Register new session</Button>
         {recoveryError && directOption}
       </> : <>
         <details open={!!discoveredSessions || undefined} className="space-y-3 border-t border-border pt-3">

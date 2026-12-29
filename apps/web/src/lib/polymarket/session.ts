@@ -689,8 +689,15 @@ async function openSessionOnce(
     // Tagged with the PerpsX builder only when the fee is switched on (see
     // lib/polymarket/builder-fee.ts). Resumed sessions need the tag too:
     // stored credentials do not carry attribution.
-    const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) =>
-      openTaggedSession((r) => client.openPerpsSession(r), request, resolved);
+    const open = (request: Parameters<typeof client.openPerpsSession>[0] & object) => {
+      // Keep account recovery independent of the optional builder-attribution
+      // handshake. Recovery must be able to create the venue's documented
+      // unlabelled proxy even when builder status/terms are unavailable. The
+      // fee gate can attach confirmed builder terms later by resuming these
+      // credentials; resuming does not create another proxy.
+      if (unlabelled) return client.openPerpsSession(request);
+      return openTaggedSession((r) => client.openPerpsSession(r), request, resolved);
+    };
     if (reusable) {
       let session: PerpsSession;
       try {
@@ -948,7 +955,13 @@ async function fetchSessionKeys(creds: PerpsCredentials): Promise<TradingSession
 export async function discoverPolymarketSessionKeys(
   walletClient: WalletClient,
   accountWallet?: string,
-): Promise<{ accountWallet: string; recoveryProxy: string; sessions: TradingSessionKey[] }> {
+): Promise<{
+  accountWallet: string;
+  recoveryProxy: string;
+  sessions: TradingSessionKey[];
+  /** Poll Polymarket's authenticated credential list after a signed deletion. */
+  waitUntilRemoved(proxy: string): Promise<boolean>;
+}> {
   let client: SecureClient;
   try {
     client = await preparePolymarketSessionClient(walletClient, accountWallet);
@@ -975,6 +988,19 @@ export async function discoverPolymarketSessionKeys(
       accountWallet: String(client.account.wallet).toLowerCase(),
       recoveryProxy: session.credentials.proxy.toLowerCase(),
       sessions,
+      // DELETE can be accepted before the credential list reflects the removal.
+      // Keep the temporary recovery secret inside this closure and wait for the
+      // read model to confirm the selected slot is free before creating its
+      // replacement. The secret is never returned to UI state or persisted.
+      waitUntilRemoved: async (proxy: string) => {
+        const target = proxy.toLowerCase();
+        for (let attempt = 0; attempt < 10; attempt += 1) {
+          const latest = await fetchSessionKeys(session.credentials);
+          if (!latest.some((key) => key.proxy.toLowerCase() === target)) return true;
+          if (attempt < 9) await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+        return false;
+      },
     };
   } finally {
     // Closing the client-side iterator does not delete its proxy; the API
