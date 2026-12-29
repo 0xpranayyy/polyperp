@@ -39,9 +39,8 @@
  * Label on the delegated key, so an agent key is distinguishable from a browser
  * key in Polymarket's session list and can be revoked on its own.
  *
- * It must differ from `SESSION_LABEL`: `slotsToFree` only ever deletes keys
- * carrying the web label, so a live agent key is never sacrificed to make room
- * for a browser session.
+ * It must differ from `SESSION_LABEL` so an operator can review browser and
+ * agent credentials separately. PerpsX never revokes one automatically.
  */
 export const AGENT_SESSION_LABEL = 'polyperp-agent';
 

@@ -9,6 +9,7 @@ import { closePolymarketSession, listTradingSessionKeys, otherSessionKeys, revok
 import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
 import { pushToast } from '@/lib/toast-store';
 import { Button } from '@/components/ui';
+import { Dialog, DialogActions } from '@/components/ui/dialog';
 
 const shortAddr = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,6 +33,7 @@ export function TradingSessionsSettings() {
   const [error, setError] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
+  const [confirmRevokeOthers, setConfirmRevokeOthers] = useState(false);
 
   const load = useCallback(async () => {
     setError(false);
@@ -50,6 +52,7 @@ export function TradingSessionsSettings() {
   const currentSession = keys?.find((k) => k.current);
 
   const signOutOthers = async () => {
+    setConfirmRevokeOthers(false);
     setProgress(`Approve in your wallet (0 of ${others.length})`);
     try {
       const { revoked, failed } = await revokeOtherTradingSessions((done, total) => setProgress(`Approve in your wallet (${done} of ${total})`));
@@ -94,7 +97,7 @@ export function TradingSessionsSettings() {
       {error && <p className="text-xs text-red">Could not load your sessions from Polymarket.</p>}
       {keys && (
         <ul className="divide-y divide-border rounded-[var(--radius-control)] border border-border text-xs">
-          {keys.filter((k) => k.perpsx || k.current || k.expired).map((k) => (
+          {keys.filter((k) => k.perpsx || k.current).map((k) => (
             <li key={k.proxy} className="flex items-center justify-between gap-3 px-3 py-2">
               <span className="font-data text-text-muted">{shortAddr(k.proxy)}{k.current && <span className="ml-2 font-sans text-white">This browser</span>}</span>
               <span className="text-text-dim">{k.expired ? 'expired' : `expires in ${expiresIn(k.expiresAt)}`}</span>
@@ -102,10 +105,10 @@ export function TradingSessionsSettings() {
           ))}
         </ul>
       )}
-      {external > 0 && <p className="text-xs text-text-dim">{external} more from polymarket.com or other apps. Those are left signed in.</p>}
+      {external > 0 && <p className="text-xs text-text-dim">{external} active session{external === 1 ? '' : 's'} belong to Polymarket or another app. PerpsX will not revoke them.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" variant="secondary" disabled={!others.length} loading={!!progress} onClick={() => void signOutOthers()}>
-          <LogOut aria-hidden="true" size={14} />{others.length ? `Sign out ${others.length} other session${others.length === 1 ? '' : 's'}` : 'No other sessions'}
+        <Button size="sm" variant="secondary" disabled={!others.length || !!progress} loading={!!progress} onClick={() => setConfirmRevokeOthers(true)}>
+          <LogOut aria-hidden="true" size={14} />{others.length ? `Review ${others.length} other PerpsX session${others.length === 1 ? '' : 's'}` : 'No other PerpsX sessions'}
         </Button>
         <Button size="sm" variant="ghost" disabled={!!progress} onClick={() => void load()} aria-label="Refresh sessions"><RefreshCw aria-hidden="true" size={14} /></Button>
         <Button size="sm" variant="secondary" disabled={!currentSession || !!progress} onClick={() => setConfirmRevoke(true)}>
@@ -121,6 +124,21 @@ export function TradingSessionsSettings() {
           </div>
         </div>
       )}
+      <Dialog open={confirmRevokeOthers} onClose={() => setConfirmRevokeOthers(false)} title="Sign out other PerpsX sessions" size="sm" footer={
+        <DialogActions
+          onCancel={() => setConfirmRevokeOthers(false)}
+          onConfirm={() => void signOutOthers()}
+          confirmLabel={`Revoke ${others.length} session${others.length === 1 ? '' : 's'}`}
+          confirmVariant="danger"
+          loading={!!progress}
+        />
+      }>
+        <p className="text-sm leading-relaxed text-text-muted">This revokes {others.length} PerpsX browser session{others.length === 1 ? '' : 's'} on other devices. Review the addresses below before continuing. Each revocation requires a wallet signature. Polymarket, other app, and agent sessions are not included.</p>
+        <ul className="mt-4 divide-y divide-border rounded-[var(--radius-control)] border border-border text-xs">
+          {others.map((key) => <li key={key.proxy} className="flex items-center justify-between gap-3 px-3 py-2"><span className="font-data text-text-muted">{shortAddr(key.proxy)}</span><span className="text-text-dim">{key.expired ? 'expired' : `expires in ${expiresIn(key.expiresAt)}`}</span></li>)}
+        </ul>
+        <p className="mt-3 text-xs text-text-dim">Revoking session access does not close positions or move funds. A signed-out device must approve a new session before trading again.</p>
+      </Dialog>
       {progress && <p className="text-xs text-text-muted" aria-live="polite">{progress}. Each one needs a signature.</p>}
     </div>
   );

@@ -78,19 +78,24 @@ export function builderFeeOrderGate(state: {
   settings: PerpsBuilderFeeSettings | null; required?: boolean; approved: boolean | null;
   selfBuilderAccount?: boolean; sessionTaggedBuilder?: string | null;
 }, reduceOnly: boolean): BuilderFeeOrderGate {
-  void reduceOnly;
   // The registered builder account cannot attribute trades to itself.
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
+  // A reduce-only order can still close exposure after fee consent has been
+  // revoked or cannot be read, but it must use a session with verified builder
+  // attribution. New exposure requires a positive fee grant.
+  if (reduceOnly) {
+    return state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase()
+      ? 'allow'
+      : 'attribution-unavailable';
+  }
   // The SDK resolves a positive builder tag only from a positive saved fee
-  // approval. This applies to closes and reductions too; without consent, the
-  // trade cannot be attributed. The UI can collect consent, but never submits
-  // the order while approval is missing or unknown.
+  // approval. The UI can collect consent, but never submits new exposure while
+  // approval is missing or unknown.
   if (state.approved === false) return 'approval-required';
   if (state.approved == null) return 'approval-status-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) return 'attribution-unavailable';
-  // Every signed order, including reductions and closes, must use the tagged
-  // PerpsX session and the consent which makes that tag effective.
+  // Every signed order must use the tagged PerpsX session.
   return 'allow';
 }
 

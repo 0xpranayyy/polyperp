@@ -50,10 +50,11 @@ describe('builder fee approval', () => {
     expect(formatFeeRate('0.00000001')).toBe('0.000001%');
   });
 
-  it('requires builder attribution for every order and fee consent for new exposure', () => {
+  it('requires builder attribution for every order and fee consent only for new exposure', () => {
     const req = { ...fee, required: true };
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, false)).toBe(true);
-    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: B }, true)).toBe(true); // a close needs fee consent to resolve its builder tag
+    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: B }, true)).toBe(false); // close needs a builder tag, not fee consent
+    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: null }, true)).toBe(true); // close cannot be untagged
     expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
     expect(builderFeeBlocksOrder({ settings: req, approved: true, sessionTaggedBuilder: B }, false)).toBe(false);
     expect(builderFeeBlocksOrder({ settings: fee, required: false, approved: false, sessionTaggedBuilder: B }, false)).toBe(true); // optional legacy mode still requires consent
@@ -70,9 +71,9 @@ describe('builder fee approval', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, false)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, true)).toBe('allow');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('approval-required');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('approval-required');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null }, true)).toBe('approval-status-unavailable');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('attribution-unavailable');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, true)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
     expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('attribution-unavailable');
   });
@@ -106,11 +107,12 @@ describe('openTaggedSession', () => {
 
   it('waits for SDK connection to resolve builder attribution before checking the tag', async () => {
     status.perpsFee = fee;
-    const taggedSession = {
+    const sessionShape: { builderAttribution?: { builderAddress: string; feeRate: string }; connect: () => Promise<void>; close: () => Promise<void> } = {
       builderAttribution: undefined as { builderAddress: string; feeRate: string } | undefined,
-      connect: vi.fn(async () => { taggedSession.builderAttribution = { builderAddress: B, feeRate: fee.feeRate }; }),
+      connect: vi.fn(async () => { sessionShape.builderAttribution = { builderAddress: B, feeRate: fee.feeRate }; }),
       close: vi.fn(async () => {}),
-    } as unknown as PerpsSession;
+    };
+    const taggedSession = sessionShape as unknown as PerpsSession;
     await openTaggedSession(async () => taggedSession, { credentials: 'c' });
     expect(taggedSession.connect).toHaveBeenCalledTimes(1);
     expect(useBuilderFee.getState().sessionTaggedBuilder).toBe(B);

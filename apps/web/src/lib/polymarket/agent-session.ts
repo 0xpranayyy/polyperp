@@ -18,16 +18,13 @@ import {
  *
  * This is deliberately separate from the browser's own session. The key it
  * creates carries its own label, so it appears on its own line in Polymarket's
- * session list, is revoked on its own, and is never sacrificed when the browser
- * needs to free a proxy slot. The browser's active session is not touched:
+ * session list and is revoked on its own. The browser's active session is not touched:
  * `openPerpsSession` is called on the already-prepared secure client, which
  * neither replaces `activeSession` nor writes anything to browser storage.
  *
- * Exactly one agent key per account at a time. Polymarket caps an account at
- * PROXY_LIMIT labelled keys, and `slotsToFree` will not delete an agent key to
- * make room, so minting without first clearing the previous one would let a
- * handful of visits to this page exhaust the account's slots and leave the user
- * unable to open a browser session at all.
+ * Exactly one agent key per account at a time. Polymarket caps labelled keys,
+ * so minting first revokes the user's previous agent key after explicit wallet
+ * approval. Browser-session recovery never deletes an agent key.
  */
 
 /** Live keys currently held by an agent. Usually none or one. */

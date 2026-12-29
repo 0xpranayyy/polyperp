@@ -159,6 +159,10 @@ export default function SettingsPage() {
   const [sentryConsent, setSentryConsentState] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
+  useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab === 'privacy') setTab('privacy');
+  }, []);
   useEffect(() => setSentryConsentState(getSentryConsent()), []);
   const flags = getFeatureFlags();
 

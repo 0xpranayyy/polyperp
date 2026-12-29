@@ -105,17 +105,15 @@ export interface BuilderGateState {
 export function builderFeeOrderGate(state: BuilderGateState, reduceOnly: boolean): BuilderFeeOrderGate {
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
-  // The SDK resolves builder terms only after the trader has a positive saved
-  // grant. Let new-risk requests explain the missing consent before requiring
-  // those terms; this still blocks submission until the user approves.
+  // New exposure requires positive fee consent. A reduce-only order can still
+  // close risk without consent, but never from an untagged session.
   if (!reduceOnly && state.approved === false) return 'approval-required';
   if (!reduceOnly && state.approved == null) return 'approval-status-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) {
     return 'attribution-unavailable';
   }
   if (reduceOnly) return 'allow';
-  if (state.approved === true) return 'allow';
-  return state.approved === false ? 'approval-required' : 'approval-status-unavailable';
+  return state.approved === true ? 'allow' : 'approval-status-unavailable';
 }
 
 /** "0.0003" → "0.03%". */
