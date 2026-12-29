@@ -16,8 +16,10 @@ import {
   markSessionApprovalRequired,
   markSessionRestoreFailed,
   preparePolymarketSessionClient,
+  getAccountIdentity,
   SESSION_RESUME_SKEW_MS,
 } from '@/lib/polymarket/session';
+import { recordTradingSession } from '@/lib/polymarket/session-registry';
 import { captureException } from '@/lib/observability';
 import { displayNameFor, upsertAccount } from '@/lib/accounts';
 import { logAudit } from '@/lib/audit-log';
@@ -182,6 +184,10 @@ export function WalletAuthSync() {
             user: walletUser(session.credentials.proxy),
             token: address,
           });
+          const account = getAccountIdentity()?.wallet;
+          if (!resumed && account) void recordTradingSession({
+            accountWallet: String(account), proxy: session.credentials.proxy, expiresAt: session.credentials.expiresAt,
+          }).catch(() => console.warn('[perps-session] recovery registry update failed'));
           if (!isCurrentSigner()) return;
           const currentPath = pathnameRef.current;
           if (currentPath === '/' || currentPath.startsWith('/auth') || (currentPath === '/invite' && !beta.inviteRequired)) {
@@ -281,7 +287,20 @@ export function WalletAuthSync() {
         // may select the signer's EOA; that mismatch creates a second client
         // and can trigger another CLOB authorization signature on first setup.
         const sessionAccount = resolveSessionAccount(address, null, loadResolvedAccount(address), savedRecord?.accountWallet);
-        await preparePolymarketSessionClient(walletClient, sessionAccount);
+        // Client preparation can include wallet authorization and secure-storage
+        // setup. Bound the UI wait so a dismissed/stalled wallet prompt cannot
+        // leave the header in "Checking session…" forever. The underlying
+        // operation is observed and deduplicated by the prepared-client cache;
+        // a retry can safely await that same attempt if it is still settling.
+        const prepareResult = await waitForSessionUi(
+          preparePolymarketSessionClient(walletClient, sessionAccount),
+          SESSION_RESTORE_UI_TIMEOUT_MS,
+          () => {},
+        );
+        if (prepareResult.status === 'timed_out') {
+          throw new Error('Polymarket session client preparation timed out; check for a pending wallet prompt and retry.');
+        }
+        if (prepareResult.status === 'failed') throw prepareResult.error;
         const saved = savedRecord?.credentials ?? null;
         if (!saved) console.debug('[perps-session] no-creds');
         const canResumeSavedSession = !!saved && saved.expiresAt > Date.now() + SESSION_RESUME_SKEW_MS;

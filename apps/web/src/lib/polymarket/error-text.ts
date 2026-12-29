@@ -10,11 +10,15 @@ export function errorTextForMatching(error: unknown): string {
       parts.push(current.slice(0, 1_000));
       continue;
     }
+    if (typeof current === 'number' || typeof current === 'bigint') {
+      parts.push(String(current));
+      continue;
+    }
     if (!current || typeof current !== 'object' || seen.has(current)) continue;
     seen.add(current);
 
     const value = current as Record<string, unknown>;
-    for (const key of ['message', 'error', 'code', 'details', 'body', 'data', 'cause', 'response']) {
+    for (const key of ['message', 'error', 'code', 'status', 'details', 'body', 'data', 'cause', 'response']) {
       if (key in value) queue.push(value[key]);
     }
   }
