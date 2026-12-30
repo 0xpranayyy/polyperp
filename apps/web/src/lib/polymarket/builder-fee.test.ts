@@ -6,7 +6,7 @@ vi.mock('@/lib/polymarket/builder-auth', () => ({
   fetchBuilderStatus: async () => ({ builderCredentialsConfigured: true, builderCode: null, perpsFee: status.perpsFee, perpsFeeRequired: status.perpsFeeRequired }),
 }));
 
-const { approvalCovers, approvedRate, builderFeeBlocksOrder, builderFeeOrderGate, connectPerpsSessionOnce, effectiveBuilderFeeRate, formatFeeRate, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
+const { approvalCovers, approvedRate, builderFeeBlocksOrder, builderFeeOrderGate, connectPerpsSessionOnce, effectiveBuilderFeeRate, formatFeeRate, matchesConfiguredAttribution, openTaggedSession, refreshBuilderApproval, useBuilderFee } = await import('./builder-fee');
 const { parsePerpsFee } = await vi.importActual<typeof import('./builder-auth')>('./builder-auth');
 
 const B = '0x56687bf447db6ffa42ffe2204a05edaa20f55839';
@@ -14,6 +14,21 @@ const fee = { builderAddress: B, feeRate: '0.0002', required: false };
 const fakeSession = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}) } as unknown as PerpsSession;
 
 describe('builder fee approval', () => {
+  it('requires the resolved session fee to match the displayed fee', async () => {
+    const terms = { builderAddress: B, feeRate: '0.0005' };
+    expect(matchesConfiguredAttribution(terms, fee)).toBe(false);
+    expect(matchesConfiguredAttribution({ ...terms, feeRate: '0.000200' }, fee)).toBe(true);
+    status.perpsFee = fee;
+    useBuilderFee.setState({ settings: fee, selfBuilderAccount: false });
+    const session = {
+      builderAttribution: terms,
+      fetchBuilderApprovals: async () => [{ builder: B, maxFeeRate: '0.0005' }],
+    } as unknown as PerpsSession;
+    await refreshBuilderApproval(session);
+    expect(useBuilderFee.getState()).toMatchObject({ approved: false, sessionTaggedBuilder: null });
+    expect(builderFeeOrderGate(useBuilderFee.getState(), false)).toBe('approval-required');
+  });
+
   it('uses the latest grant for this builder and treats revoked as zero', () => {
     expect(approvalCovers([], B, '0.0002')).toBe(false);
     expect(approvalCovers([{ builder: B.toUpperCase(), maxFeeRate: '0.0002', approvalVersion: 1 }], B, '0.0002')).toBe(true);
@@ -72,7 +87,7 @@ describe('builder fee approval', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, true)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('allow');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('attribution-unavailable');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('approval-required');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, true)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
     expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('attribution-unavailable');

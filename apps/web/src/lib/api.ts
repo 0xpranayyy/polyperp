@@ -225,8 +225,13 @@ async function ensureMarketLeverage(
     if (await matchesRequestedConfig()) return;
 
     try {
-      await session.updateLeverage(request);
-      return;
+      const updated = await session.updateLeverage(request);
+      if (updated.instrumentId === request.instrumentId
+        && updated.leverage === request.leverage
+        && updated.crossMargin === request.crossMargin) return;
+      // An acknowledgement for different settings is not confirmation.
+      // Read back the account configuration before allowing the order.
+      throw new Error('Leverage acknowledgement does not match requested settings');
     } catch (err) {
       if (isRateLimitError(err)) {
         noteRateLimited(retryAfterSeconds(err));
@@ -870,6 +875,14 @@ export const api = {
         ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
         : await session.placeOrder(request as PlacePerpsOrderRequest);
       const mapped = perpsOrderToOrder(perpsOrder, order.marketId);
+      // An order update can itself be a terminal rejection. Do not report it
+      // as a successful placement merely because the SDK returned normally.
+      if (mapped.status === 'rejected' && mapped.filledSize === 0) {
+        throw normalizeTradingError({ name: 'RequestRejectedError', status: 200, code: mapped.venueStatus, message: mapped.venueStatus });
+      }
+      if (mapped.status === 'unknown') {
+        throw new TradingError('The exchange order status is unknown', 'INDETERMINATE');
+      }
       releaseClientOrderId(fingerprint);
       useStore.getState().reconcilePendingOrder(clientOrderId, mapped);
       logAudit(
@@ -924,8 +937,10 @@ export const api = {
             const match = exchangeOrders.find((candidate) => candidate.clientOrderId === clientOrderId);
             if (match) {
               const matchedMarket = marketsCache.find((candidate) => candidate.instrumentId === match.instrumentId);
-              resolvedOrder = perpsOrderToOrder(match, matchedMarket?.id ?? String(match.instrumentId));
-            } else if (attempt < 2) {
+              const candidate = perpsOrderToOrder(match, matchedMarket?.id ?? String(match.instrumentId));
+              if (candidate.status !== 'unknown') resolvedOrder = candidate;
+            }
+            if (!resolvedOrder && attempt < 2) {
               await new Promise((resolve) => setTimeout(resolve, 250 * (2 ** attempt)));
             }
           }

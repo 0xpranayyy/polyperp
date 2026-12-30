@@ -65,6 +65,16 @@ export function effectiveBuilderFeeRate(settings: PerpsBuilderFeeSettings | null
   return Math.min(configured, maximum);
 }
 
+/** The SDK resolves the venue cap against consent, which can exceed our displayed fee. */
+export function matchesConfiguredAttribution(
+  attribution: PerpsSession['builderAttribution'],
+  settings: PerpsBuilderFeeSettings,
+): boolean {
+  return attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
+    && Number(attribution.feeRate) === Number(settings.feeRate)
+    && Number(settings.feeRate) > 0;
+}
+
 /** "0.0003" → "0.03%". */
 export function formatFeeRate(rate: string | number): string {
   const pct = Number(rate) * 100;
@@ -85,6 +95,7 @@ export function builderFeeOrderGate(state: {
   // revoked or cannot be read, but it must use a session with verified builder
   // attribution. New exposure requires a positive fee grant.
   if (reduceOnly) {
+    if (state.approved === false && !state.sessionTaggedBuilder) return 'approval-required';
     return state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase()
       ? 'allow'
       : 'attribution-unavailable';
@@ -202,8 +213,7 @@ export async function openTaggedSession<R extends object>(
     // connecting. A requested builder selector alone is not proof of tagging.
     await connectPerpsSessionOnce(taggedSession);
     const attribution = taggedSession.builderAttribution;
-    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
-      && Number(attribution.feeRate) > 0;
+    const tagged = matchesConfiguredAttribution(attribution, settings);
     useBuilderFee.setState({ sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null });
     return taggedSession;
   } catch (err) {
@@ -229,17 +239,24 @@ export async function refreshBuilderApproval(session: PerpsSession): Promise<voi
   if (!settings) { useBuilderFee.setState({ approved: null, approvedRate: null }); return; }
   try {
     const approvals = (await session.fetchBuilderApprovals({ builder: settings.builderAddress })) as unknown as BuilderApprovalLike[];
-    const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate);
     const rate = approvedRate(approvals, settings.builderAddress);
     const attribution = session.builderAttribution;
-    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
-      && Number(attribution.feeRate) > 0;
+    const tagged = matchesConfiguredAttribution(attribution, settings);
+    // An older grant may authorize more than the fee shown here. The SDK
+    // adopts the venue cap or grant, whichever is lower, for new orders.
+    // Require explicit approval of the configured rate before using a
+    // session whose resolved rate exceeds it.
+    const excessiveTag = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
+      && Number(attribution.feeRate) > Number(settings.feeRate);
+    const approved = approvalCovers(approvals, settings.builderAddress, settings.feeRate) && !excessiveTag;
     // Approval state is checked quietly when the session opens. Do not interrupt
     // the user on refresh; the approval prompt is opened only after they choose
     // to submit an order that requires builder attribution.
     useBuilderFee.setState({ approved, approvedRate: rate, sessionTaggedBuilder: tagged ? settings.builderAddress.toLowerCase() : null, promptOpen: false });
   } catch {
-    useBuilderFee.setState({ approved: null, approvedRate: null, promptOpen: false });
+    // A failed refresh cannot establish that the current session still has
+    // valid terms. Clear the cached tag so reduce-only orders fail closed too.
+    useBuilderFee.setState({ approved: null, approvedRate: null, sessionTaggedBuilder: null, promptOpen: false });
   }
 }
 
@@ -251,8 +268,7 @@ export async function approveBuilderFee(session: PerpsSession): Promise<void> {
   try {
     await session.approveBuilderFee({ builderAddress: settings.builderAddress, maxFeeRate: settings.feeRate });
     const attribution = session.builderAttribution;
-    const tagged = attribution?.builderAddress.toLowerCase() === settings.builderAddress.toLowerCase()
-      && Number(attribution.feeRate) > 0;
+    const tagged = matchesConfiguredAttribution(attribution, settings);
     useBuilderFee.setState({
       approved: true,
       approvedRate: Number(settings.feeRate),

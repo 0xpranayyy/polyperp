@@ -106,7 +106,7 @@ export function normalizeTradingError(err: unknown): TradingError {
   // The Perps WebSocket SDK puts the venue's rejection code in the message
   // of RequestRejectedError and sets status 200. REST responses may instead
   // populate .code. Only accept a complete code-shaped message here.
-  const messageCode = /^(?:builder_[a-z_]+|insufficient_[a-z_]+|invalid_[a-z_]+|account_[a-z_]+|signature_expired|submission_outcome_unknown|upstream_unavailable|mark_price_stale)$/.test(lower.trim())
+  const messageCode = /^(?:builder_[a-z_]+|insufficient_[a-z_]+|invalid_[a-z_]+|account_[a-z_]+|signature_expired|submission_outcome_unknown|upstream_unavailable|internal_error|mark_price_stale)$/.test(lower.trim())
     ? lower.trim() : '';
   const errorCode = typeof objectError?.code === 'string' && objectError.code
     ? objectError.code.toLowerCase() : messageCode;
@@ -172,7 +172,8 @@ export function normalizeTradingError(err: unknown): TradingError {
     return present('SESSION');
   }
   if (errorCode === 'mark_price_stale') return present('VALIDATION');
-  if (errorCode === 'submission_outcome_unknown' || errorCode === 'upstream_unavailable') {
+  if (errorCode === 'submission_outcome_unknown' || errorCode === 'upstream_unavailable'
+    || (errorCode === 'internal_error' && objectError?.name === 'RequestRejectedError')) {
     return present('INDETERMINATE');
   }
 

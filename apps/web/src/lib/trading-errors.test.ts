@@ -7,6 +7,7 @@ describe('user-facing attribution failures', () => {
     ['builder_to_self', 'BUILDER_SELF_ACCOUNT'],
     ['insufficient_margin_at_fill', 'INSUFFICIENT_MARGIN'],
     ['submission_outcome_unknown', 'INDETERMINATE'],
+    ['internal_error', 'INDETERMINATE'],
     ['unrecognized_venue_rejection', 'REJECTED'],
   ] as const)('handles a WebSocket rejection %s with HTTP 200', (message, code) => {
     const error = normalizeTradingError({ name: 'RequestRejectedError', status: 200, message });
