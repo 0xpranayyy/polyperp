@@ -238,6 +238,16 @@ function validateSlug(value: unknown, field: string): string {
   return slug;
 }
 
+function displayLinkCode(value: unknown, canonical: string): string {
+  const submitted = clean(value, 40);
+  return submitted.toLowerCase() === canonical ? submitted : canonical;
+}
+
+async function assertNoRewardsCodeCollision(db: Pick<Db, 'query'>, code: string) {
+  const [existing] = await db.query('select 1 from rewards_accounts where referral_code = upper($1) limit 1', [code]);
+  if (existing) throw new RewardsError('slug_or_code_in_use', 409);
+}
+
 function validateDestination(value: unknown): string {
   const path = clean(value || '/', 300);
   if (!path.startsWith('/') || path.startsWith('//') || /[\s\\]/.test(path) || /[\u0000-\u001f]/.test(path)) {
@@ -275,6 +285,7 @@ export async function createKolCampaign(db: Db, input: KolCreateInput, operator:
   const destination = validateDestination(input.destinationPath);
 
   return db.tx(async (tx) => {
+    await assertNoRewardsCodeCollision(tx, linkCode);
     let creatorId = Number(input.creatorId) || 0;
     if (creatorId) {
       const [found] = await tx.query('select id from kol_creators where id = $1', [creatorId]);
@@ -295,9 +306,9 @@ export async function createKolCampaign(db: Db, input: KolCreateInput, operator:
       [creatorId, name, platform, startsAt, endsAt, operator],
     );
     const [link] = await tx.query<{ id: number }>(
-      `insert into kol_links (campaign_id, code, label, platform, destination_path, created_by)
-       values ($1, $2, $3, $4, $5, $6) returning id`,
-      [campaign.id, linkCode, linkLabel, platform, destination, operator],
+      `insert into kol_links (campaign_id, code, label, platform, destination_path, created_by, display_code)
+       values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+      [campaign.id, linkCode, linkLabel, platform, destination, operator, displayLinkCode(input.linkCode, linkCode)],
     );
     return { creatorId, campaignId: Number(campaign.id), linkId: Number(link.id), code: linkCode };
   });
@@ -309,12 +320,13 @@ export async function createKolLink(db: Db, campaignId: number, body: Record<str
   if (!label || !platform) throw new RewardsError('link_label_required', 400);
   const code = validateSlug(body.code, 'link_code');
   const destination = validateDestination(body.destinationPath);
+  await assertNoRewardsCodeCollision(db, code);
   const [campaign] = await db.query('select id from kol_campaigns where id = $1', [campaignId]);
   if (!campaign) throw new RewardsError('campaign_not_found', 404);
   const [link] = await db.query<{ id: number }>(
-    `insert into kol_links (campaign_id, code, label, platform, destination_path, created_by)
-     values ($1, $2, $3, $4, $5, $6) returning id`,
-    [campaignId, code, label, platform, destination, operator],
+    `insert into kol_links (campaign_id, code, label, platform, destination_path, created_by, display_code)
+     values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+    [campaignId, code, label, platform, destination, operator, displayLinkCode(body.code, code)],
   );
   return { id: Number(link.id), code };
 }
@@ -409,7 +421,7 @@ export async function listKolCampaigns(db: Db, options: { page: number; pageSize
        union all
        select r.user_id, r.beta_admitted_at as admitted_at from kol_registrations r where r.campaign_id = c.id and r.beta_admitted_at is not null
      ) admissions where ($1::timestamptz is null or admissions.admitted_at >= $1) and admissions.admitted_at < $2) beta_admissions on true
-     left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'label', l.label, 'platform', l.platform,
+     left join lateral (select json_agg(json_build_object('id', l.id, 'code', l.code, 'displayCode', l.display_code, 'label', l.label, 'platform', l.platform,
        'destinationPath', l.destination_path, 'active', l.active, 'clicks', coalesce(d.value, 0), 'createdAt', l.created_at,
        'signups', (select count(*) from kol_attributions a where a.link_id = l.id and ($1::timestamptz is null or a.attributed_at >= $1) and a.attributed_at < $2),
        'authenticatedAccounts', (select count(*) from kol_registrations r where r.link_id = l.id and ($1::timestamptz is null or r.registered_at >= $1) and r.registered_at < $2),

@@ -63,6 +63,20 @@ describe('KOL campaign reporting', () => {
     expect(afterAdmission.campaigns[0]).toMatchObject({ betaAdmissions: 1, links: [{ betaAdmissions: 1 }] });
   }, 60_000);
 
+  it('preserves branded display case while enforcing unique case insensitive codes', async () => {
+    const created = await createKolCampaign(db, {
+      creatorName: 'HeyZing', creatorSlug: 'heyzing-test', campaignName: 'Launch',
+      platform: 'x', linkCode: 'HeyZing', linkLabel: 'Main link',
+    }, '0x' + 'a'.repeat(40));
+    const [link] = await db.query<{ code: string; display_code: string }>(
+      'select code, display_code from kol_links where id = $1', [created.linkId],
+    );
+    expect(link).toEqual({ code: 'heyzing', display_code: 'HeyZing' });
+    await expect(createKolLink(db, created.campaignId, {
+      code: 'HEYzing', label: 'Duplicate', platform: 'x',
+    }, 'operator')).rejects.toMatchObject({ code: '23505' });
+  }, 60_000);
+
   it('uses inclusive UTC day starts and exclusive event ends', () => {
     expect(kolUtcWindow('7d', Date.parse('2026-10-30T12:34:56.000Z'))).toEqual({
       from: '2026-10-24T00:00:00.000Z', to: '2026-10-30T12:34:56.000Z',

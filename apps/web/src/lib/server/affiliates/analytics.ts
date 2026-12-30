@@ -106,7 +106,7 @@ export async function report(
     [...args, search, (page - 1) * 50],
   );
   const campaigns = await db.query(
-    `select c.id,c.name,c.status,c.starts_at,c.ends_at,coalesce(json_agg(json_build_object('id',l.id,'code',l.code,'label',l.label,'active',l.active)) filter(where l.id is not null),'[]') as links
+    `select c.id,c.name,c.status,c.starts_at,c.ends_at,coalesce(json_agg(json_build_object('id',l.id,'code',l.code,'displayCode',coalesce(l.display_code,l.code),'label',l.label,'active',l.active)) filter(where l.id is not null),'[]') as links
     from kol_campaigns c join affiliate_partners p on p.creator_id=c.creator_id left join kol_links l on l.campaign_id=c.id where p.id=$1 group by c.id order by c.id desc limit 200`,
     [partnerId],
   );

@@ -813,6 +813,16 @@ export const MIGRATIONS: Migration[] = [
         on funding_attempts(owner_user_id,wallet,kind,intent) where state not in ('cancelled','failed');
     `,
   },
+  {
+    version: 25,
+    name: 'preserve branded KOL referral code capitalization',
+    sql: `
+      alter table kol_links add column if not exists display_code text;
+      update kol_links set display_code = code where display_code is null;
+      alter table kol_links drop constraint if exists kol_links_display_code_matches;
+      alter table kol_links add constraint kol_links_display_code_matches check (lower(display_code) = code);
+    `,
+  },
 ];
 
 export interface MigrationResult {

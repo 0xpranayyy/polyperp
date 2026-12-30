@@ -688,6 +688,7 @@ export function AffiliateDashboard({
                     c.links as {
                       id: number;
                       code: string;
+                      displayCode?: string;
                       label: string;
                       active: boolean;
                     }[]
@@ -701,20 +702,20 @@ export function AffiliateDashboard({
                       </p>
                       <Link
                         className="inline-flex items-center gap-2 break-all text-sm text-accent"
-                        href={`/r/${l.code}`}
+                        href={`/ref/${l.displayCode ?? l.code}`}
                       >
                         <Link2 size={14} />
-                        {`/r/${l.code}`}
+                        {`/ref/${l.displayCode ?? l.code}`}
                         <ArrowUpRight size={13} />
                       </Link>
                       <p className="mt-2 text-xs text-text-muted">
-                        Code: {l.code}
+                        Code: {l.displayCode ?? l.code}
                       </p>
                       <button
                         className="mt-2 text-xs underline"
                         onClick={() =>
                           void navigator.clipboard
-                            .writeText(`${window.location.origin}/r/${l.code}`)
+                            .writeText(`${window.location.origin}/ref/${l.displayCode ?? l.code}`)
                             .then(() => setNotice("Link copied."))
                             .catch(() => setError("Could not copy link"))
                         }

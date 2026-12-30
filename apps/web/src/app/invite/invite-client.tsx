@@ -309,7 +309,7 @@ export default function InvitePage() {
         setMessage(MESSAGES.rewards_referral_not_beta);
         return;
       }
-      const route = pastedUrl.pathname.match(/^\/r\/([a-z0-9_-]+)\/?$/i);
+      const route = pastedUrl.pathname.match(/^\/(?:r|ref)\/([a-z0-9_-]+)\/?$/i);
       if (route) {
         const destination = new URL(`/r/${encodeURIComponent(route[1])}`, window.location.origin);
         const invite = pastedUrl.searchParams.get('invite');
