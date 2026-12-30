@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import type { Candle, Market, Position, OrderBook, Trade } from '@polyperp/shared';
 import { PriceChart, type ChartInterval } from '@/components/price-chart';
@@ -67,6 +67,24 @@ export function MobileTerminal({
   const [flow, setFlow] = useState<'book' | 'trades'>('book');
   const [history, setHistory] = useState<'open' | 'fills'>('open');
   const [sheetSide, setSheetSide] = useState<'buy' | 'sell' | null>(null);
+  const mobileChartRef = useRef<HTMLDivElement>(null);
+  const [chartFullscreen, setChartFullscreen] = useState(false);
+
+  useEffect(() => {
+    const syncFullscreen = () => setChartFullscreen(document.fullscreenElement === mobileChartRef.current);
+    document.addEventListener('fullscreenchange', syncFullscreen);
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen);
+  }, []);
+
+  const toggleChartFullscreen = useCallback(() => {
+    const chart = mobileChartRef.current;
+    if (!chart) return;
+    if (document.fullscreenElement === chart) {
+      void document.exitFullscreen();
+    } else {
+      void chart.requestFullscreen().catch(() => { /* Browser policy can deny fullscreen. */ });
+    }
+  }, []);
 
   const token = useStore((s) => s.token);
   const wallet = useStore((s) => s.wallet);
@@ -115,18 +133,22 @@ export function MobileTerminal({
         {tab === 'chart' && (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <MobileMarketStats market={market} />
-            <Card className="min-h-0 flex-1 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]" padding={false}>
-              <PriceChart
-                candles={candles}
-                symbol={market.symbol}
-                interval={chartInterval}
-                onIntervalChange={onIntervalChange}
-                dataStatus={candleSnapshot?.status ?? 'loading'}
-                dataError={candleSnapshot?.error ?? null}
-                onRetry={onRetryCandles}
-                lines={chartLines}
-              />
-            </Card>
+            <div ref={mobileChartRef} className="mobile-chart-fullscreen min-h-0 flex-1">
+              <Card className="h-full min-h-0 overflow-hidden terminal-panel !rounded-[var(--radius-panel)]" padding={false}>
+                <PriceChart
+                  candles={candles}
+                  symbol={market.symbol}
+                  interval={chartInterval}
+                  onIntervalChange={onIntervalChange}
+                  dataStatus={candleSnapshot?.status ?? 'loading'}
+                  dataError={candleSnapshot?.error ?? null}
+                  onRetry={onRetryCandles}
+                  onToggleFullscreen={toggleChartFullscreen}
+                  isFullscreen={chartFullscreen}
+                  lines={chartLines}
+                />
+              </Card>
+            </div>
           </div>
         )}
 
@@ -205,7 +227,7 @@ export function MobileTerminal({
         role="group"
         aria-label="Open the order ticket"
       >
-        <div className="mx-auto max-w-[34rem] rounded-2xl border border-white/[0.11] bg-[#101112]/95 p-2 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl">
+        <div className="mx-auto max-w-[34rem] rounded-[10px] border border-border bg-surface/95 p-2 shadow-float backdrop-blur-xl">
           <p className="px-1 pb-1.5 text-[10px] text-text-dim">
             Available{' '}
             <span className="font-data tabular-nums text-text-muted">
@@ -219,7 +241,7 @@ export function MobileTerminal({
                 type="button"
                 onClick={() => setSheetSide(side)}
                 className={clsx(
-                  'h-12 rounded-xl text-[15px] font-semibold text-black transition-[filter,transform] focus-ring active:scale-[0.99] active:brightness-95 motion-reduce:transition-none motion-reduce:active:scale-100',
+                  'h-12 rounded-md text-[15px] font-semibold text-black transition-[filter,transform] focus-ring active:scale-[0.99] active:brightness-95 motion-reduce:transition-none motion-reduce:active:scale-100',
                   side === 'buy' ? 'bg-green' : 'bg-red',
                 )}
               >

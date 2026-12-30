@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Market } from '@polyperp/shared';
-import { buildPlaceOrderRequest, newClientOrderId } from './orders';
+import { buildPlaceOrderRequest, formatLimitOrderPrice, newClientOrderId, validateOrderPreTrade } from './orders';
 
 const market = { id: '6', instrumentId: 6, symbol: 'BTC-USD', markPrice: 82_759, priceDecimals: 1, quantityDecimals: 5, minOrderSize: 0.0001 } as unknown as Market;
 const book = { asks: [{ price: '82760.0', quantity: '1' }], bids: [{ price: '82758.0', quantity: '1' }] } as never;
@@ -52,5 +52,25 @@ describe('market orders with a slippage limit', () => {
   it('still sends an unbounded market order only when no tolerance is given', () => {
     const req = buildPlaceOrderRequest(market, { marketId: '6', side: 'buy', type: 'market', size: 0.1, leverage: 5, marginMode: 'isolated' }, book) as { price?: string };
     expect(req.price).toBeUndefined();
+  });
+});
+
+describe('conservative limit-price precision', () => {
+  it('does not make a buy or sell limit more aggressive when rounding', () => {
+    expect(formatLimitOrderPrice('buy', 82760.49, 1)).toBe('82760.0');
+    expect(formatLimitOrderPrice('sell', 82760.41, 1)).toBe('82761.0');
+  });
+});
+
+describe('pre-trade numeric validation', () => {
+  const order = { marketId: '6', side: 'buy', type: 'market', size: 0.1, leverage: 5, marginMode: 'isolated' } as const;
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects non-finite size %s before request construction', (size) => {
+    expect(() => validateOrderPreTrade({ ...order, size }, market, null, market.markPrice)).toThrow(/valid order size/i);
+  });
+
+  it('rejects non-finite leverage and slippage before signing', () => {
+    expect(() => validateOrderPreTrade({ ...order, leverage: Number.NaN }, market, null, market.markPrice)).toThrow(/greater than zero/i);
+    expect(() => validateOrderPreTrade({ ...order, maxSlippagePct: Number.POSITIVE_INFINITY }, market, null, market.markPrice)).toThrow(/slippage limit/i);
   });
 });

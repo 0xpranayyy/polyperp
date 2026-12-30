@@ -14,7 +14,7 @@ test('landing page loads with live market stats', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await expect(page.getByRole('link', { name: /launch app/i }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /start trading/i }).first()).toBeVisible();
   await expect(page.getByText(/markets$/).first()).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -75,7 +75,7 @@ test('legal pages and robots are served', async ({ page }) => {
 test('search engines get structured data, a sitemap and noindex on account pages', async ({ page }) => {
   await page.goto('/');
   const ld = await page.locator('script[type="application/ld+json"]').first().textContent();
-  expect(ld).toContain('"FAQPage"');
+  expect(ld).toContain('"WebApplication"');
   const sitemap = await (await page.request.get('/sitemap.xml')).text();
   expect(sitemap).toContain('/docs/quickstart');
   expect(sitemap).toContain('/markets/btc');

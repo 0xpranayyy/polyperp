@@ -751,6 +751,40 @@ export const MIGRATIONS: Migration[] = [
         where revoked_at is null;
     `,
   },
+  {
+    version: 23,
+    name: 'account-scoped funding operation journal',
+    restorePrerequisiteTables: ['funding_operations'],
+    sql: `
+      create table if not exists funding_operations (
+        owner_user_id uuid not null references beta_users(id) on delete cascade,
+        operation_id text not null check (length(operation_id) between 1 and 80),
+        polymarket_wallet text not null check (polymarket_wallet ~ '^0x[0-9a-f]{40}$'),
+        kind text not null check (kind in ('deposit', 'withdraw')),
+        source_chain_id text,
+        destination_chain_id text,
+        source_asset_address text,
+        destination_asset_address text,
+        source_amount_base text,
+        requested_amount text,
+        provider_reference text,
+        transaction_hash text,
+        lifecycle_status text not null,
+        reconciliation_status text not null check (reconciliation_status in ('browser_reported', 'needs_check')),
+        fees jsonb not null default '{}'::jsonb,
+        failure jsonb,
+        operation jsonb not null,
+        client_updated_at bigint not null,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        primary key (owner_user_id, operation_id)
+      );
+      create index if not exists funding_operations_owner_updated
+        on funding_operations(owner_user_id, updated_at desc);
+      create index if not exists funding_operations_wallet_status
+        on funding_operations(polymarket_wallet, lifecycle_status);
+    `,
+  },
 ];
 
 export interface MigrationResult {

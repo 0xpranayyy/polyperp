@@ -64,12 +64,11 @@ export function StorageNotice() {
     <aside
       aria-label="Browser storage notice"
       className={clsx(
-        'fixed left-1/2 z-[60] flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-[14px] sm:rounded-full border border-white/[0.1] bg-[#121212]/95 py-1.5 pl-4 pr-1.5 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.8)] backdrop-blur-xl',
-        // Sit above the app's bottom navigation on phones, and on the
-        // terminal also above the Long/Short bar (mobile-trade-bar.tsx, below
-        // xl), which it otherwise covered on a first visit.
+        'fixed left-1/2 z-[60] flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-3 rounded-lg border border-border bg-surface-2/95 py-1.5 pl-3 pr-1.5 shadow-float backdrop-blur-xl',
+        // On the terminal, sit above the Long/Short actions as well as the
+        // bottom navigation; the old offset overlapped those controls.
         pathname?.startsWith('/trade/')
-          ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] xl:bottom-4'
+          ? 'bottom-[calc(11rem+env(safe-area-inset-bottom))] xl:bottom-4'
           : navMode === 'app'
             ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom))] md:bottom-4'
             : 'bottom-[calc(0.75rem+env(safe-area-inset-bottom))] md:bottom-4',
@@ -83,7 +82,7 @@ export function StorageNotice() {
       </p>
       <button
         type="button"
-        className="h-7 shrink-0 rounded-full bg-white px-3 text-[12px] font-semibold text-black transition-colors hover:bg-white/90 focus-ring"
+        className="h-7 shrink-0 rounded-md bg-white px-3 text-[12px] font-semibold text-black transition-colors hover:bg-white/90 focus-ring"
         onClick={() => { writeDismissed(); setVisible(false); }}
       >
         OK

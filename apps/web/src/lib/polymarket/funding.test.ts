@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { assertFundingWallet, clearDirectFundingAttempt, ensureExactAllowance, FundingOutcomeError, FundingWalletMismatchError, getDirectFundingAttempt, normalizeFundingError, pusdToBaseUnits, saveDirectFundingAttempt, validateWithdrawAmount } from './funding';
+import { assertFundingRecoveryStorage, assertFundingWallet, clearDirectFundingAttempt, ensureExactAllowance, FundingOutcomeError, FundingWalletMismatchError, getDirectFundingAttempt, normalizeFundingError, pusdToBaseUnits, saveDirectFundingAttempt, validateWithdrawAmount } from './funding';
 import { depositStatusToSettlement, withdrawalStatusToSettlement } from './adapters';
 
 describe('pusdToBaseUnits', () => {
@@ -129,13 +129,25 @@ describe('direct funding ambiguity guard', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps an in-memory guard when browser storage is unavailable', () => {
+  it('does not sign a funding operation when a refresh-safe guard cannot be saved', () => {
     const attempt = { wallet: '0xDef', kind: 'withdraw' as const, amountBase: '25000000', startedAt: 5678 };
     vi.stubGlobal('localStorage', { getItem: () => { throw new Error('storage disabled'); }, setItem: () => { throw new Error('storage disabled'); }, removeItem: () => { throw new Error('storage disabled'); } });
-    saveDirectFundingAttempt(attempt);
-    expect(getDirectFundingAttempt('0xdef', 'withdraw')).toEqual(attempt);
+    expect(() => saveDirectFundingAttempt(attempt)).toThrow(/No transfer was submitted/);
+    expect(getDirectFundingAttempt('0xdef', 'withdraw')).toBeNull();
     clearDirectFundingAttempt('0xdef', 'withdraw');
     expect(getDirectFundingAttempt('0xdef', 'withdraw')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
+  it('fails closed when browser storage cannot retain a signed-operation recovery record', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => null,
+      setItem: () => { throw new Error('blocked'); },
+      removeItem: () => undefined,
+    });
+    expect(() => assertFundingRecoveryStorage()).toThrow(/cannot save transaction recovery records/);
+    expect(() => saveDirectFundingAttempt({ wallet: '0x' + 'a'.repeat(40), kind: 'withdraw', amountBase: '10000000', startedAt: 1234 }))
+      .toThrow(/No transfer was submitted/);
     vi.unstubAllGlobals();
   });
 });

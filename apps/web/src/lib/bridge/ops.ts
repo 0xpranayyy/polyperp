@@ -108,8 +108,8 @@ const MAX_OPS = 30;
 export interface OpsStorage { get(): string | null; set(v: string): void }
 
 const browserStorage: OpsStorage = {
-  get: () => { try { return localStorage.getItem(KEY); } catch { return null; } },
-  set: (v) => { try { localStorage.setItem(KEY, v); } catch { /* storage unavailable: in-memory only */ } },
+  get: () => localStorage.getItem(KEY),
+  set: (v) => localStorage.setItem(KEY, v),
 };
 
 export function deserialize(raw: string | null): FundingOp[] {
@@ -131,6 +131,7 @@ export const isFinished = (op: FundingOp) =>
 interface OpsState {
   ops: FundingOp[];
   loaded: boolean;
+  persistenceAvailable: boolean;
   load(storage?: OpsStorage): void;
   add(op: FundingOp): void;
   update(id: string, patch: Partial<FundingOp>): FundingOp | null;
@@ -150,16 +151,23 @@ const persist = (ops: FundingOp[]) => {
 export const useFundingOps = create<OpsState>((set, get) => ({
   ops: [],
   loaded: false,
+  persistenceAvailable: false,
   load(s) {
     if (s) storage = s;
-    const ops = deserialize(storage.get());
-    set({ ops, loaded: true });
-    persist(ops);
+    try {
+      const ops = deserialize(storage.get());
+      persist(ops);
+      set({ ops, loaded: true, persistenceAvailable: true });
+    } catch {
+      // Funding controls must remain disabled if recovery records cannot survive a refresh.
+      set({ ops: [], loaded: true, persistenceAvailable: false });
+    }
   },
   add(op) {
     const ops = [op, ...get().ops.filter((o) => o.id !== op.id)];
-    set({ ops });
+    // Persist before the flow can open a wallet or send a transaction.
     persist(ops);
+    set({ ops, persistenceAvailable: true });
   },
   update(id, patch) {
     let next: FundingOp | null = null;
@@ -169,7 +177,8 @@ export const useFundingOps = create<OpsState>((set, get) => ({
       return next;
     });
     set({ ops });
-    persist(ops);
+    try { persist(ops); set({ persistenceAvailable: true }); }
+    catch { set({ persistenceAvailable: false }); }
     return next;
   },
   remove(id) {
@@ -180,7 +189,10 @@ export const useFundingOps = create<OpsState>((set, get) => ({
   begin(id, name) {
     const op = get().ops.find((o) => o.id === id);
     if (!op || op.action || op.needsCheck) return false;
-    get().update(id, { action: { name, startedAt: Date.now() }, error: null });
+    const ops = get().ops.map((o) => o.id === id ? { ...o, action: { name, startedAt: Date.now() }, error: null, updatedAt: Date.now() } as FundingOp : o);
+    try { persist(ops); }
+    catch { set({ persistenceAvailable: false }); return false; }
+    set({ ops, persistenceAvailable: true });
     return true;
   },
   end(id, patch) {

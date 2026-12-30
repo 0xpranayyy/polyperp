@@ -198,6 +198,10 @@ export function mapOrderStatus(raw: string, filled: number, total: number): Orde
     case 'position_flipped':
     case 'sweep_cap_exceeded':
     case 'resting_order_limit_exceeded':
+    // Polymarket documents these restriction outcomes as terminal order
+    // cancellations. Keep partial executions visible when one occurred.
+    case 'account_restricted':
+    case 'self_excluded':
       return partialOr('cancelled');
     case 'ioc_expired':
       return partialOr('cancelled');

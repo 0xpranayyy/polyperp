@@ -47,6 +47,7 @@ interface Harness {
   calls: string[];
   state: {
     t: number;
+    currentWallet: string;
     walletPusd: bigint;
     status: BridgeTransaction[];
     quote: BridgeQuote;
@@ -69,6 +70,7 @@ function harness(): Harness {
   const ops = new Map<string, FundingOp>();
   const state: Harness['state'] = {
     t: 1_790_161_700_000,
+    currentWallet: WALLET,
     walletPusd: pusd(0),
     status: [],
     quote: parseQuote(liveQuote, 1_790_161_700_000),
@@ -91,6 +93,7 @@ function harness(): Harness {
       async getStatus(a) { calls.push(`status:${a}`); return { transactions: state.status, nextCursor: state.statusNextCursor }; },
     },
     perps: {
+      currentWallet() { return state.currentWallet; },
       async deposit(polymarketWallet, amount) {
         calls.push(`perps-deposit:${polymarketWallet}:${amount}`);
         validateDepositAmount(amount); // the real 10 pUSD Perps minimum
@@ -99,8 +102,8 @@ function harness(): Harness {
         state.walletPusd -= pusd(amount);
         return { settled: state.depositResult === 'credited', transactionHash: '0xdeposit' };
       },
-      async withdraw(amount) {
-        calls.push(`perps-withdraw:${amount}`);
+      async withdraw(amount, expectedWallet) {
+        calls.push(`perps-withdraw:${amount}:${expectedWallet}`);
         if (state.withdrawResult === 'reject') throw rejection();
         if (state.withdrawResult === 'reverted') throw new Error('The withdrawal could not be executed on-chain and was reverted. The amount was credited back to your Perps account.');
         state.walletPusd += state.pusdArrivesOnWithdraw;
@@ -118,7 +121,8 @@ function harness(): Harness {
         return state.receiptAmount;
       },
       async withdrawalPreflight() { return { mode: 'relayed', walletType: 'deposit-wallet' }; },
-      async transferPusd(to, amount) {
+      async transferPusd(to, amount, _grant, expectedWallet) {
+        if (state.currentWallet.toLowerCase() !== expectedWallet.toLowerCase()) throw new Error('wrong active wallet');
         calls.push(`transfer:${to}:${amount}`);
         if (state.transferResult === 'reject') throw rejection();
         if (state.transferResult === 'error') throw new Error('network error after broadcast');
@@ -129,9 +133,9 @@ function harness(): Harness {
     ops: {
       get: (id) => ops.get(id),
       all: () => [...ops.values()],
-      add: (op) => { ops.set(op.id, op); },
+      add: async (op) => { ops.set(op.id, op); },
       update: (id, patch) => { const o = ops.get(id); if (!o) return null; const n = { ...o, ...patch, updatedAt: state.t } as FundingOp; ops.set(id, n); return n; },
-      begin: (id, name: OpAction) => { const o = ops.get(id); if (!o || o.action || o.needsCheck) return false; ops.set(id, { ...o, action: { name, startedAt: state.t }, error: null }); return true; },
+      begin: async (id, name: OpAction) => { const o = ops.get(id); if (!o || o.action || o.needsCheck) return false; ops.set(id, { ...o, action: { name, startedAt: state.t }, error: null }); return true; },
       end: (id, patch) => { const o = ops.get(id); if (o) ops.set(id, { ...o, ...patch, action: null } as FundingOp); },
     },
     now: () => state.t,
@@ -376,6 +380,13 @@ describe('bridge minimum versus Perps minimum', () => {
 });
 
 describe('deposit from the connected wallet', () => {
+  it('stops before bridge address generation if the active Polymarket account changed', async () => {
+    h.state.currentWallet = '0x' + 'a'.repeat(40);
+    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(20), send: async () => '0xsend' }))
+      .rejects.toMatchObject({ code: 'account-mismatch' });
+    expect(h.calls.some((c) => c.startsWith('deposit-addresses:'))).toBe(false);
+  });
+
   it('runs a failed read-only preflight before persisting an operation or asking the wallet to sign', async () => {
     let signed = false;
     await expect(sendConnectedDeposit(h.deps, {
@@ -410,7 +421,7 @@ describe('deposit from the connected wallet', () => {
     await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => { throw new Error('timeout'); } })).rejects.toThrow('timeout');
     const op = [...h.ops.values()][0] as DepositOp;
     expect(op.needsCheck).toBe(true);
-    expect(h.deps.ops.begin(op.id, 'source-transfer')).toBe(false);
+    expect(await h.deps.ops.begin(op.id, 'source-transfer')).toBe(false);
     // The bridge saw it after all: reconcile finds it and resumes tracking.
     h.state.status = [tx({ status: 'PROCESSING', createdTimeMs: h.state.t })];
     const { found, op: after } = await reconcile(h.deps, op.id);
@@ -421,6 +432,18 @@ describe('deposit from the connected wallet', () => {
 
 describe('withdraw to an external chain', () => {
   const review = () => reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 });
+
+  it('requires the same active Polymarket account at review and immediately before withdrawing', async () => {
+    h.state.currentWallet = '0x' + 'a'.repeat(40);
+    await expect(review()).rejects.toMatchObject({ code: 'account-mismatch' });
+    expect(h.calls.some((c) => c.startsWith('quote:'))).toBe(false);
+
+    h.state.currentWallet = WALLET;
+    const r = await review();
+    h.state.currentWallet = '0x' + 'b'.repeat(40);
+    await expect(executeWithdraw(h.deps, r)).rejects.toMatchObject({ code: 'account-mismatch' });
+    expect(h.calls.some((c) => c.startsWith('perps-withdraw:'))).toBe(false);
+  });
 
   it('validates recipient, withdrawable limit, bridge minimum and family before quoting', async () => {
     await expect(reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', amount: '25', withdrawable: 100 }))
@@ -576,6 +599,18 @@ describe('refresh recovery', () => {
     expect((after as DepositOp).perpsTxHash).toBe('0xfound');
   });
 
+  it('does not trust a restored credited stage until Perps confirms its transaction hash', async () => {
+    const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
+    h.ops.set(op.id, { ...h.ops.get(op.id)!, stage: 'credited', perpsTxHash: '0xdeposit', needsCheck: true,
+      error: { stage: 'perps-deposit', message: 'Restored snapshot', where: 'Provider confirmation required.' } } as DepositOp);
+    h.deps.perps.depositStatus = async () => 'unknown';
+    expect((await reconcile(h.deps, op.id)).found).toBe(false);
+    expect(h.ops.get(op.id)?.needsCheck).toBe(true);
+    h.deps.perps.depositStatus = async () => 'confirmed';
+    expect((await reconcile(h.deps, op.id)).found).toBe(true);
+    expect(h.ops.get(op.id)?.needsCheck).toBe(false);
+  });
+
   it('an absent withdrawal record remains uncertain and cannot be retried', async () => {
     h.state.withdrawResult = 'confirmed';
     const r = await reviewWithdraw(h.deps, { polymarketWallet: WALLET, destination: USDC_SOL, family: 'svm', recipient: SOL_RECIPIENT, amount: '25', withdrawable: 100 });
@@ -587,7 +622,7 @@ describe('refresh recovery', () => {
     expect(found).toBe(false);
     expect((op as WithdrawOp).stage).toBe('perps-withdrawing');
     expect(op.needsCheck).toBe(true);
-    expect(h.deps.ops.begin(id, 'perps-withdraw')).toBe(false);
+    expect(await h.deps.ops.begin(id, 'perps-withdraw')).toBe(false);
   });
 });
 
@@ -602,7 +637,7 @@ describe('funding recovery regressions', () => {
     const id = [...h.ops.keys()][0];
     expect((await reconcile(h.deps, id)).found).toBe(false);
     expect(h.ops.get(id)?.needsCheck).toBe(true);
-    expect(h.deps.ops.begin(id, 'source-transfer')).toBe(false);
+    expect(await h.deps.ops.begin(id, 'source-transfer')).toBe(false);
     h.state.status = [tx({ createdTimeMs: h.state.t })];
     expect((await reconcile(h.deps, id)).found).toBe(true);
     expect(h.ops.get(id)?.needsCheck).toBe(false);
@@ -635,7 +670,7 @@ describe('funding recovery regressions', () => {
     const op = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, family: 'evm' });
     h.state.walletPusd = pusd(50);
     h.deps.ops.update(op.id, { stage: 'in-wallet', walletReceivedPusdBase: pusd(25).toString() });
-    h.deps.ops.add({ ...op, id: 'existing-pending', stage: 'perps-pending', perpsAmount: '25', perpsTxHash: '0xexisting' });
+    await h.deps.ops.add({ ...op, id: 'existing-pending', stage: 'perps-pending', perpsAmount: '25', perpsTxHash: '0xexisting' });
 
     await expect(moveDepositToPerps(h.deps, op.id, 25)).rejects.toMatchObject({ code: 'needs-check' });
     expect(h.calls.some((c) => c.startsWith('perps-deposit'))).toBe(false);

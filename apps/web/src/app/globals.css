@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #000000;
-  --color-surface: #080808;
-  --color-surface-2: #111111;
-  --color-surface-3: #1a1a1a;
-  --color-border: #292929;
-  --color-border-hover: #414141;
+  --color-bg: #080a0c;
+  --color-surface: #0c0f12;
+  --color-surface-2: #111519;
+  --color-surface-3: #171c21;
+  --color-border: #252c32;
+  --color-border-hover: #36414a;
   /*
     Text ramp. Every value here is asserted against every surface by
     packages/shared/src/contrast.test.ts — change one and the test tells you
@@ -27,12 +27,12 @@
     AA assertion, which is why it must not be used for content.
   */
   --color-text-ghost: #5a5a5a;
-  --color-green: #00e676;
-  --color-green-dim: #00e67620;
+  --color-green: #16d985;
+  --color-green-dim: #16d98520;
   --color-brand: #C9FF33;
   --color-brand-dim: #C9FF3320;
-  --color-red: #ff5252;
-  --color-red-dim: #ff525220;
+  --color-red: #ff5b62;
+  --color-red-dim: #ff5b6220;
   --color-accent: #ffffff;
   /* Use installed system fonts so production builds do not depend on Google Fonts being reachable. */
   --font-sans: Inter, "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
@@ -44,8 +44,8 @@
   --text-xs--line-height: 1.4;
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.45;
-  --radius-control: 0.875rem;
-  --radius-panel: 1.25rem;
+  --radius-control: 0.5rem;
+  --radius-panel: 0.625rem;
   --radius-pill: 9999px;
   --text-micro: 0.6875rem;
   --text-nano: 0.5625rem;
@@ -53,8 +53,8 @@
   --text-data: 0.8125rem;
   --tracking-display: -0.03em;
   --tracking-eyebrow: 0.18em;
-  --shadow-panel: 0 20px 60px rgba(0, 0, 0, 0.45);
-  --shadow-float: 0 12px 36px rgba(0, 0, 0, 0.35);
+  --shadow-panel: 0 8px 24px rgba(0, 0, 0, 0.24);
+  --shadow-float: 0 10px 28px rgba(0, 0, 0, 0.3);
   --color-glass: rgba(255, 255, 255, 0.03);
   --color-glass-border: rgba(255, 255, 255, 0.06);
 }
@@ -537,36 +537,21 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
   border-color: rgba(201, 255, 51, 0.15);
 }
 
-/* Floating pill navigation */
+/* Global app navigation */
 .floating-nav {
-  border-radius: 28px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(255, 255, 255, 0.04) 100%
-  );
-  backdrop-filter: blur(24px);
+  border-radius: 8px;
+  background: rgba(12, 15, 18, 0.96);
+  backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  box-shadow:
-    0 4px 24px rgba(0, 0, 0, 0.28),
-    0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  border: 1px solid var(--color-border);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
 }
 
 .floating-nav--scrolled {
-  border-radius: 22px;
-  background: linear-gradient(
-    180deg,
-    rgba(8, 8, 8, 0.98) 0%,
-    rgba(4, 4, 4, 0.96) 100%
-  );
-  backdrop-filter: blur(30px);
-  -webkit-backdrop-filter: blur(30px);
-  border-color: rgba(255, 255, 255, 0.07);
-  box-shadow:
-    0 10px 40px rgba(0, 0, 0, 0.42),
-    0 1px 0 rgba(255, 255, 255, 0.03) inset;
-  transform: translateY(-2px);
+  border-radius: 8px;
+  background: rgba(12, 15, 18, 0.98);
+  border-color: var(--color-border);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
 }
 
 .floating-nav-dropdown {
@@ -754,12 +739,10 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
 
 /* Terminal workspace */
 .terminal-panel {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 42%),
-    var(--color-surface);
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.4);
+  box-shadow: none;
 }
 
 .terminal-panel-header {
@@ -769,8 +752,17 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
   gap: 0.75rem;
   padding: 0.625rem 0.875rem;
   border-bottom: 1px solid var(--color-border);
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--color-surface-2);
 }
+
+.mobile-chart-fullscreen:fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  min-height: 0;
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.5rem, env(safe-area-inset-right)) max(0.5rem, env(safe-area-inset-bottom)) max(0.5rem, env(safe-area-inset-left));
+  background: var(--color-bg);
+}
+.mobile-chart-fullscreen:fullscreen > * { height: 100%; }
 
 .focus-ring:focus-visible {
   outline: 2px solid var(--color-brand);
@@ -1011,18 +1003,15 @@ select:not([multiple]):disabled { cursor: not-allowed; opacity: 0.55; }
 
 /* Premium surfaces (components/ui/card.tsx) */
 .surface-card {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.028) 0%, rgba(255, 255, 255, 0) 42%),
-    var(--color-surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.4);
+  background: var(--color-surface);
+  box-shadow: none;
 }
 .surface-card--interactive {
   transition: border-color 220ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
 }
 .surface-card--interactive:hover {
   border-color: var(--color-border-hover);
-  transform: translateY(-1px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 16px 40px -24px rgba(0, 0, 0, 0.9);
+  box-shadow: none;
 }
 
 /* Toasts (components/toast-host.tsx) */
@@ -1368,3 +1357,20 @@ body { padding-top: var(--ops-banner-h, 0px); }
 @media (prefers-reduced-motion: reduce) {
   .px-footer__link, .px-auth-prompt__primary { transition: none; }
 }
+
+/* Editorial surfaces stay neutral so live prices and trade-side state carry
+   the accent; the hero preview remains real market data, with its backdrop
+   decoration reduced to a low-contrast contour. */
+.px-landing-page { color: var(--color-text); background: var(--color-bg); }
+.px-landing-page__backdrop { background: var(--color-bg); }
+.px-landing-page__backdrop::before,
+.px-hero::before { display: none; }
+.px-landing-page__backdrop svg { opacity: 0.08; }
+.px-hero { background: var(--color-bg); }
+.px-landing-page > .relative > section:not(.px-hero) { border-color: var(--color-border); }
+.px-landing-page > .relative > section:not(.px-hero)::before { display: none; }
+.px-hero__actions a,
+.px-hero__figures > div { border-radius: 6px; }
+.px-landing-page article:hover { transform: none; box-shadow: none; }
+.landing-feature-card { background: var(--color-surface); border-color: var(--color-border); }
+.landing-feature-card:hover { background: var(--color-surface-2); border-color: var(--color-border-hover); box-shadow: none; }

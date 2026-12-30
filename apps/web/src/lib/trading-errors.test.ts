@@ -31,4 +31,39 @@ describe('user-facing attribution failures', () => {
     expect(error.message).not.toContain('0xsecret');
     expect(error.message).not.toMatch(/builder attribution|session token/i);
   });
+
+  it('uses documented Perps response codes and preserves safe diagnostics', () => {
+    const error = normalizeTradingError({
+      name: 'RequestRejectedError',
+      message: 'Request rejected',
+      status: 422,
+      code: 'builder_approval_required',
+    });
+
+    expect(error.code).toBe('FEE_APPROVAL');
+    expect(error.message).toContain('HTTP 422 · builder_approval_required');
+  });
+
+  it('keeps a submitted order outcome uncertain when the gateway says so', () => {
+    const error = normalizeTradingError({
+      name: 'RequestRejectedError',
+      status: 503,
+      code: 'submission_outcome_unknown',
+    });
+
+    expect(error.code).toBe('INDETERMINATE');
+    expect(error.message).toContain('submission_outcome_unknown');
+  });
+
+  it('never copies unsafe provider codes into user-facing errors', () => {
+    const error = normalizeTradingError({
+      status: 422,
+      code: 'signature=0x1234;token=secret',
+      message: 'Request rejected',
+    });
+
+    expect(error.message).toContain('HTTP 422');
+    expect(error.message).not.toContain('0x1234');
+    expect(error.message).not.toContain('token=secret');
+  });
 });

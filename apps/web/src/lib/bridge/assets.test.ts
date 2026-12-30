@@ -12,6 +12,7 @@ import {
   parseBridgeAddresses,
   parseSupportedAssets,
   revalidateAsset,
+  requireRevalidatedAsset,
   searchAssets,
   toBaseUnits,
 } from './assets';
@@ -76,6 +77,13 @@ describe('supported assets (live fixture, 2026-10-09)', () => {
     const k = assetKey('8453', '0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913');
     expect(revalidateAsset(assets, k)?.symbol).toBe('USDC');
     expect(revalidateAsset(assets.filter((a) => a.key !== k), k)).toBeNull();
+  });
+
+  it('blocks a funding route when live support could not be refreshed or the asset disappeared', () => {
+    const k = assetKey('8453', '0x833589FCD6EDB6E08F4C7C32D4F71B54BDA02913');
+    expect(requireRevalidatedAsset(assets, k).key).toBe(k);
+    expect(() => requireRevalidatedAsset(null, k)).toThrow(/No transfer was started/);
+    expect(() => requireRevalidatedAsset(assets.filter((a) => a.key !== k), k)).toThrow(/no longer listed/);
   });
 });
 

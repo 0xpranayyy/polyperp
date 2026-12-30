@@ -93,7 +93,7 @@ export function FloatingNav() {
       <header className="sticky top-0 inset-x-0 z-50 pointer-events-none px-4 sm:px-6 pt-[calc(1.25rem+env(safe-area-inset-top))]">
         <div
           className={clsx(
-            'floating-nav pointer-events-auto mx-auto w-full max-w-[1600px] transition-all duration-[380ms] ease-[cubic-bezier(0.16,1,0.3,1)]',
+            'floating-nav pointer-events-auto mx-auto w-full max-w-[1600px] transition-[background-color,border-color,box-shadow] duration-150',
             scrolled ? 'floating-nav--scrolled' : 'floating-nav--top',
           )}
           // Glass lets page content bleed through the open menu; make it solid while open.
@@ -110,7 +110,7 @@ export function FloatingNav() {
                   key={href}
                   href={href}
                   className={clsx(
-                    'px-3 2xl:px-3.5 py-1.5 rounded-full text-data font-medium transition-colors duration-150 focus-ring',
+                    'px-3 2xl:px-3.5 py-1.5 rounded-md text-data font-medium transition-colors duration-150 focus-ring',
                     navActive(pathname, href)
                       ? 'text-white bg-white/[0.08]'
                       : 'text-text-muted hover:text-white hover:bg-white/[0.05]',
@@ -200,7 +200,7 @@ export function FloatingNav() {
                     href={href}
                     aria-current={navActive(pathname, href) ? 'page' : undefined}
                     className={clsx(
-                      'flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm transition-colors',
+                      'flex items-center gap-2 px-3 py-2.5 rounded-md text-sm transition-colors',
                       navActive(pathname, href) ? 'bg-white/[0.08] text-white' : 'text-text-muted hover:bg-white/[0.04]',
                     )}
                   >
@@ -209,7 +209,7 @@ export function FloatingNav() {
                   </Link>
                 ))}
                 <button type="button" onClick={() => { setMobileNavOpen(false); setCommandOpen(true); }}
-                  className="col-span-2 flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-text-muted hover:bg-white/[0.04] text-left">
+                  className="col-span-2 flex items-center gap-2 px-3 py-2.5 rounded-md text-sm text-text-muted hover:bg-white/[0.04] text-left">
                   <Search aria-hidden="true" size={15} />Search markets
                 </button>
               </nav>
