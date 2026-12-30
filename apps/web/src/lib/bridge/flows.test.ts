@@ -491,6 +491,15 @@ describe('withdraw to an external chain', () => {
     expect(delivered.bridgeTxHash).toBe('5sol');
   });
 
+  it('keeps a restored bridge withdrawal locked even when its Perps leg settled', async () => {
+    h.state.pusdArrivesOnWithdraw = pusd(25);
+    const op = await executeWithdraw(h.deps, await review());
+    h.deps.ops.update(op.id, { stage: 'delivered', needsCheck: true, error: { stage: 'perps-withdraw', message: '', where: '' } });
+    expect((await reconcile(h.deps, op.id)).found).toBe(false);
+    await expect(continueWithdraw(h.deps, op.id)).rejects.toThrow();
+    expect(h.calls.filter(c => c.startsWith('transfer:'))).toHaveLength(1);
+  });
+
   it('sends only the pUSD that actually arrived when a fee was deducted', async () => {
     h.state.pusdArrivesOnWithdraw = pusd(24.95);
     await executeWithdraw(h.deps, await review());

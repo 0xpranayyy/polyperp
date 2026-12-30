@@ -570,7 +570,14 @@ export async function continueWithdraw(deps: FundingDeps, id: string, opts: { ac
 export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: FundingOp; found: boolean }> {
   const op = deps.ops.get(id);
   if (!op || !op.needsCheck) return { op: op as FundingOp, found: true };
-  const step = op.error?.stage;
+  assertActiveWallet(deps, op.polymarketWallet);
+  // A confirmed Perps withdrawal only proves the first leg. Once the
+  // bridge handoff starts, only bridge evidence can resolve that leg.
+  const step = op.kind === 'withdraw'
+    ? (op.transferTxHash || op.bridgeAddress || op.stage === 'bridging' || op.stage === 'delivered'
+      || op.error?.stage === 'bridge-transfer' ? 'bridge-transfer' : 'perps-withdraw')
+    : (op.perpsTxHash || op.stage === 'credited' || op.stage === 'perps-pending'
+      || op.error?.stage === 'perps-deposit' ? 'perps-deposit' : 'source-transfer');
   const since = op.createdAt - 60_000;
 
   if (op.kind === 'deposit' && step === 'perps-deposit') {
@@ -579,6 +586,7 @@ export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: Fu
       if (status === 'confirmed') return { op: deps.ops.update(id, { stage: 'credited', needsCheck: false, error: null })!, found: true };
       if (status === 'pending') return { op: deps.ops.update(id, { stage: 'perps-pending', needsCheck: false, error: null })!, found: true };
       if (status === 'removed') return { op: deps.ops.update(id, { needsCheck: true, error: { stage: 'perps-deposit', message: 'The Perps deposit was removed or cannot be confirmed. Check Perps activity before retrying.', where: 'Do not submit it again until the outcome is clear.' } })!, found: false };
+      return { op, found: false };
     }
     const amountBase = toBaseUnits(op.perpsAmount ?? '0', PUSD_DECIMALS);
     const hash = amountBase > BigInt(0) ? await deps.perps.findRecentDeposit(amountBase, since) : null;
@@ -591,27 +599,18 @@ export async function reconcile(deps: FundingDeps, id: string): Promise<{ op: Fu
       if (status === 'confirmed') return { op: deps.ops.update(id, { stage: 'in-wallet', needsCheck: false, error: null }) as WithdrawOp, found: true };
       if (status === 'pending') return { op: deps.ops.update(id, { stage: 'perps-withdrawing', needsCheck: false, error: null }) as WithdrawOp, found: true };
       if (status === 'failed') return { op: deps.ops.update(id, { stage: 'failed', needsCheck: false, error: null }) as WithdrawOp, found: true };
+      return { op, found: false };
     }
     const wid = await deps.perps.findRecentWithdrawal(toBaseUnits(op.amount, PUSD_DECIMALS), since);
     if (wid) return { op: deps.ops.update(id, { needsCheck: false, error: null, perpsWithdrawalId: wid })!, found: true };
     return { op, found: false };
-  }
-  // A restored operation with a terminal-looking stage is still only a browser
-  // claim. Require a matching provider reference or bridge receipt before
-  // accepting its terminal state.
-  if (op.kind === 'deposit' && op.stage === 'credited' && op.perpsTxHash) {
-    const status = await deps.perps.depositStatus(op.perpsTxHash);
-    if (status === 'confirmed') return { op: deps.ops.update(id, { needsCheck: false, error: null })!, found: true };
-    if (status === 'pending') return { op: deps.ops.update(id, { stage: 'perps-pending', needsCheck: false, error: null })!, found: true };
-  }
-  if (op.kind === 'withdraw' && op.stage === 'delivered' && op.bridgeAddress) {
-    // Bridge proof below will identify the transaction and recipient output.
   }
   // Source transfer or pUSD transfer to the bridge: the bridge's own records are the evidence.
   if (op.bridgeAddress) {
     const { transactions } = await readBridgeHistory(deps, op.bridgeAddress);
     const tx = matchBridgeTx(op, transactions, claimedBy(deps, op.id));
     if (tx) {
+      if (tx.status === 'UNKNOWN' || (tx.status === 'COMPLETED' && !tx.txHash)) return { op, found: false };
       let stage = op.kind === 'deposit' ? depositStageFromBridge(op.stage, tx.status) : tx.status === 'COMPLETED' ? 'delivered' : 'bridging';
       const patch: Partial<FundingOp> = { needsCheck: false, error: null, matchedTx: txIdentity(tx), bridgeStatus: tx.status, bridgeTxHash: tx.txHash, stage: stage as DepositOp['stage'] | WithdrawOp['stage'], lastBridgeCheckAt: deps.now(), bridgeCheckError: false };
       if (op.kind === 'deposit' && tx.status === 'COMPLETED' && tx.txHash) {

@@ -161,11 +161,11 @@ export function useFundingOperations(polymarketWallet: string | null, deps: Fund
           const parsed = deserialize(JSON.stringify([row.operation]))[0];
           if (!parsed || parsed.polymarketWallet.toLowerCase() !== polymarketWallet.toLowerCase()) continue;
           const previous = local.find((op) => op.id === parsed.id);
-          if (previous && previous.updatedAt >= row.clientUpdatedAt) continue;
+          if (previous && (previous.action || previous.updatedAt >= row.clientUpdatedAt)) continue;
           // Server snapshots are client-reported, including terminal stages.
           // Never display remote claims as settled until the provider confirms.
           parsed.needsCheck = true;
-          parsed.error = { stage: parsed.action?.name ?? (parsed.kind === 'deposit' ? 'perps-deposit' : 'perps-withdraw'), message: 'Restored from your PerpsX funding history. Verify the provider status before continuing.', where: 'Provider confirmation required.' };
+          parsed.error = { stage: parsed.error?.stage ?? 'restore', message: 'Restored from your PerpsX funding history. Verify the provider status before continuing.', where: 'Provider confirmation required.' };
           parsed.action = null;
           useFundingOps.getState().add({ ...parsed, updatedAt: row.clientUpdatedAt });
         }
