@@ -23,6 +23,10 @@ import { deserialize, type DepositOp, type FundingOp, type OpAction, type Withdr
 import { FundingWalletMismatchError, validateDepositAmount } from '@/lib/polymarket/funding';
 import { setBetaClientStatus } from '@/lib/beta-client';
 
+function validQuote(q: BridgeQuote, at: number) {
+  return { ...q, at, estInputUsd: 25, estToTokenBaseUnit: '24980000', fees: { ...q.fees, minReceived: 24.5 } };
+}
+
 const assets = parseSupportedAssets(liveAssets);
 const find = (chainId: string, symbol: string) => assets.find((a) => a.chainId === chainId && a.symbol === symbol)!;
 const USDC_BASE = find('8453', 'USDC');
@@ -149,6 +153,7 @@ const tx = (over: Partial<BridgeTransaction>): BridgeTransaction => ({
   toTokenAddress: PUSD_ADDRESS, status: 'PROCESSING', txHash: null, createdTimeMs: null, ...over,
 });
 
+import { FundingOrchestrator } from './orchestrator';
 let h: Harness;
 beforeEach(() => {
   // These flow tests model an already-authorized beta user. Access gating is
@@ -158,6 +163,22 @@ beforeEach(() => {
 });
 
 describe('deposit from another wallet or exchange (QR)', () => {
+  it('keeps completed transfers without a destination hash uncredited',async()=>{
+    const op = await startQrDeposit(h.deps,{polymarketWallet:WALLET,asset:USDC_BASE,family:'evm'});
+    h.state.status=[tx({status:'COMPLETED',createdTimeMs:h.state.t})];
+    expect(await pollBridge(h.deps,op.id)).toMatchObject({stage:'awaiting-funds',bridgeCheckError:true});
+  });
+  it('matches a different exchange amount, deduplicates reads and waits for explicit approval',async()=>{
+    const op = await startQrDeposit(h.deps,{polymarketWallet:WALLET,asset:USDC_BASE,family:'evm'});
+    h.deps.ops.update(op.id,{sourceAmountBase:'26000000'});
+    h.state.status=[tx({status:'COMPLETED',txHash:'0xdest',createdTimeMs:h.state.t})];
+    const tracker=new FundingOrchestrator(h.deps);
+    h.calls.length=0;
+    await Promise.all([tracker.refresh(op),tracker.refresh(op)]);
+    expect(h.calls.filter(call=>call.startsWith('status:'))).toHaveLength(1);
+    expect(h.ops.get(op.id)).toMatchObject({stage:'in-wallet',sourceAmountBase:'25000000',walletReceivedPusdBase:'24900000'});
+    expect(h.calls.some(call=>call.startsWith('perps-deposit:'))).toBe(false);
+  });
   it('creates bridge addresses for the Polymarket wallet and picks the chain family', async () => {
     const sol = await startQrDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_SOL, family: 'svm' });
     expect(sol.bridgeAddress).toBe(ADDRS.svm);
@@ -355,10 +376,9 @@ describe('bridge status API pagination', () => {
 });
 
 describe('bridge minimum versus Perps minimum', () => {
-  it('allows a bridge deposit above the bridge minimum but below the 10 pUSD Perps minimum', async () => {
+  it('blocks a bridge deposit above the bridge minimum but below the 10 pUSD Perps minimum', async () => {
     h.state.quote = { ...h.state.quote, estInputUsd: 5 };
-    const { amountBase } = await quoteDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amount: '5' });
-    expect(amountBase).toBe(BigInt(5_000_000));
+    await expect(quoteDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amount: '5' })).rejects.toMatchObject({ code: 'below-minimum' });
     expect(h.state.lastQuoteRequest).toMatchObject({
       recipientAddress: WALLET,
       toChainId: '137',
@@ -382,14 +402,14 @@ describe('bridge minimum versus Perps minimum', () => {
 describe('deposit from the connected wallet', () => {
   it('stops before bridge address generation if the active Polymarket account changed', async () => {
     h.state.currentWallet = '0x' + 'a'.repeat(40);
-    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(20), send: async () => '0xsend' }))
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(20), send: async () => '0xsend' }))
       .rejects.toMatchObject({ code: 'account-mismatch' });
     expect(h.calls.some((c) => c.startsWith('deposit-addresses:'))).toBe(false);
   });
 
   it('runs a failed read-only preflight before persisting an operation or asking the wallet to sign', async () => {
     let signed = false;
-    await expect(sendConnectedDeposit(h.deps, {
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t),
       polymarketWallet: WALLET,
       asset: USDC_BASE,
       amountBase: BigInt(25_000_000),
@@ -401,7 +421,7 @@ describe('deposit from the connected wallet', () => {
   });
 
   it('records the send, then matches the bridge transfer by exact amount', async () => {
-    const op = await sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => '0xsource' });
+    const op = await sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => '0xsource' });
     expect(op.sourceTxHash).toBe('0xsource');
     expect(op.bridgeAddress).toBe(ADDRS.evm);
     h.state.status = [tx({ fromAmountBaseUnit: '99000000', status: 'COMPLETED', createdTimeMs: h.state.t }), tx({ status: 'PROCESSING', createdTimeMs: h.state.t })];
@@ -410,7 +430,7 @@ describe('deposit from the connected wallet', () => {
   });
 
   it('a rejected signature fails cleanly with nothing sent', async () => {
-    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(1), send: async () => { throw rejection(); } }))
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(1), send: async () => { throw rejection(); } }))
       .rejects.toMatchObject({ code: 'rejected' });
     const op = [...h.ops.values()][0] as DepositOp;
     expect(op.stage).toBe('failed');
@@ -418,7 +438,7 @@ describe('deposit from the connected wallet', () => {
   });
 
   it('an ambiguous failure requires a check before any resend', async () => {
-    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => { throw new Error('timeout'); } })).rejects.toThrow('timeout');
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: BigInt(25_000_000), send: async () => { throw new Error('timeout'); } })).rejects.toThrow('timeout');
     const op = [...h.ops.values()][0] as DepositOp;
     expect(op.needsCheck).toBe(true);
     expect(await h.deps.ops.begin(op.id, 'source-transfer')).toBe(false);
@@ -642,7 +662,7 @@ void _check;
 
 describe('funding recovery regressions', () => {
   it('keeps an empty bridge result locked; a later matching result resumes tracking', async () => {
-    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(25), send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(25), send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
     const id = [...h.ops.keys()][0];
     expect((await reconcile(h.deps, id)).found).toBe(false);
     expect(h.ops.get(id)?.needsCheck).toBe(true);
@@ -653,7 +673,7 @@ describe('funding recovery regressions', () => {
   });
 
   it('checks older bridge pages during explicit recovery', async () => {
-    await expect(sendConnectedDeposit(h.deps, { polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(25), send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
+    await expect(sendConnectedDeposit(h.deps, { reviewedQuote: validQuote(h.state.quote, h.state.t), polymarketWallet: WALLET, asset: USDC_BASE, amountBase: pusd(25), send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
     const id = [...h.ops.keys()][0];
     const requested: Array<string | null | undefined> = [];
     h.deps.bridge.getStatus = async (_address, opts) => {

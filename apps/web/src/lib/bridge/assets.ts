@@ -266,7 +266,7 @@ export function isValidAddressForFamily(family: AddressFamily, address: string):
   const a = address.trim();
   switch (family) {
     case 'evm':
-      return isAddress(a, { strict: true });
+      return a.toLowerCase() !== ZERO && a.toLowerCase() !== NATIVE_SENTINEL && isAddress(a, { strict: true });
     case 'svm': {
       if (a.length < 32 || a.length > 44) return false;
       const bytes = base58Decode(a);

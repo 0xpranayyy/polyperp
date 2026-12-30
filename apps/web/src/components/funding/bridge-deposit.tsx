@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Copy } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { pushToast } from '@/lib/toast-store';
@@ -13,6 +13,7 @@ import {
   type BridgeAsset,
   type BridgeChain,
 } from '@/lib/bridge/assets';
+import { quoteWorsened } from '@/lib/bridge/ops';
 import type { BridgeQuote } from '@/lib/bridge/client';
 import { evmChainFor, preflightTransfer, readSourceBalances, sendFromConnectedWallet, type ConnectedEvmWallet } from '@/lib/bridge/evm';
 import { quoteDeposit, sendConnectedDeposit, startQrDeposit, type FundingDeps } from '@/lib/bridge/flows';
@@ -49,13 +50,9 @@ function tokenItems(chain: BridgeChain | undefined): SelectItem[] {
 }
 
 function TwoStages() {
-  return (
-    <ol className="mt-4 grid grid-cols-3 gap-2 text-[11.5px] text-text-muted">
-      <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">1. You send</span><br />the selected token</li>
-      <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">2. Bridge</span><br />converts it to pUSD in your Polymarket wallet</li>
-      <li className="rounded-[10px] border border-white/[0.07] px-2.5 py-2"><span className="text-white/85">3. You move</span><br />pUSD to Perps (min {MIN_DEPOSIT_PUSD})</li>
-    </ol>
-  );
+  return <p className="mt-3 text-xs leading-relaxed text-text-muted">
+    We track the transfer here. Confirm the received pUSD to fund Perps. Amounts below {MIN_DEPOSIT_PUSD} pUSD stay in your wallet.
+  </p>;
 }
 
 export function BridgeDeposit({
@@ -98,15 +95,26 @@ export function BridgeDeposit({
 
   // ----- QR -----
   const addressOp = mode === 'address' && asset ? existing.find((o) => o.method === 'qr' && o.source.chainId === asset.chainId && o.source.address === asset.address && o.stage === 'awaiting-funds') : undefined;
+  const [verifiedAddress, setVerifiedAddress] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const showAddress = async () => {
-    if (disabled || !asset || !chain?.family) return;
+    if (disabled || busy || !quote || !asset || !chain?.family) return;
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      requireRevalidatedAsset(fresh, asset.key);
-      await startQrDeposit(deps, { polymarketWallet, asset, family: chain.family });
+      const current = requireRevalidatedAsset(fresh, asset.key);
+      const latest = await quoteDeposit(deps, {polymarketWallet, asset:current, amount});
+      setReview({key, quote:latest.quote, minimum:latest.policy.minimum});
+      if (quoteWorsened(quote, latest.quote) || (latest.quote.fees.minReceived ?? 0) < (quote.fees.minReceived ?? 0)) {
+        throw new Error('Estimate changed. Check the new amount before continuing.');
+      }
+      const op = await startQrDeposit(deps, { polymarketWallet, asset: current, family: chain.family });
+      const addresses = await deps.bridge.createDepositAddresses(polymarketWallet);
+      if (!op.bridgeAddress || op.bridgeAddress !== addresses[chain.family]) throw new Error('Unable to verify the address for this account. Do not send funds.');
+      if (deps.perps.currentWallet()?.toLowerCase() !== polymarketWallet.toLowerCase()) throw new Error('Account changed. Review the deposit again.');
+      deps.ops.update(op.id, { reviewedQuote: latest.quote, sourceAmountBase: latest.amountBase.toString() });
+      setVerifiedAddress(op.id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create a deposit address');
     } finally { setBusy(false); }
@@ -119,7 +127,10 @@ export function BridgeDeposit({
 
   // ----- Connected wallet -----
   const [amount, setAmount] = useState('');
-  const [quote, setQuote] = useState<BridgeQuote | null>(null);
+  const [review, setReview] = useState<{ key: string; quote: BridgeQuote; minimum: string } | null>(null);
+  const key = JSON.stringify([asset?.key, amount, polymarketWallet, evmWallet?.address]);
+  const quote = review?.key === key ? review.quote : null;
+  const balanceRevision = useRef(0);
   const [quoting, setQuoting] = useState(false);
   const [balance, setBalance] = useState<bigint | null>(null);
   const [balanceLoading, setBalanceLoading] = useState(false);
@@ -131,20 +142,22 @@ export function BridgeDeposit({
   const amountWithinBalance = balance != null && parsedAmountBase != null && parsedAmountBase > BigInt(0) && parsedAmountBase <= balance;
   const refreshSourceBalance = useCallback(async () => {
     if (!asset || !evmWallet || mode !== 'connected') return;
+    const revision = ++balanceRevision.current;
     setBalanceLoading(true);
     setBalanceFailed(false);
     try {
       const balances = await readSourceBalances(asset, evmWallet.address);
-      setBalance(balances.token);
+      if (revision === balanceRevision.current) setBalance(balances.token);
     } catch {
+      if (revision !== balanceRevision.current) return;
       setBalance(null);
       setBalanceFailed(true);
     } finally {
-      setBalanceLoading(false);
+      if (revision === balanceRevision.current) setBalanceLoading(false);
     }
   }, [asset, evmWallet, mode]);
   useEffect(() => {
-    setQuote(null); setBalance(null);
+    ++balanceRevision.current; setReview(null); setBalance(null);
     if (mode !== 'connected' || !asset || !evmWallet) return;
     let cancelled = false;
     setBalanceLoading(true); setBalanceFailed(false);
@@ -152,29 +165,35 @@ export function BridgeDeposit({
     return () => { cancelled = true; };
   }, [mode, asset, evmWallet]);
   useEffect(() => {
-    if (mode !== 'connected' || !asset || !(Number(amount) > 0)) { setQuote(null); return; }
+    setReview(null); setQuoting(false); setError(null);
+    if (!asset || !(Number(amount) > 0)) return;
     let cancelled = false;
     const t = window.setTimeout(async () => {
       setQuoting(true); setError(null);
       try {
         const r = await quoteDeposit(deps, { polymarketWallet, asset, amount });
-        if (!cancelled) setQuote(r.quote);
+        if (!cancelled) setReview({ key, quote: r.quote, minimum: r.policy.minimum });
       } catch (e) {
-        if (!cancelled) { setQuote(null); setError(e instanceof Error ? e.message : 'Could not get a quote'); }
+        if (!cancelled) { setReview(null); setError(e instanceof Error ? e.message : 'Could not get a quote'); }
       } finally { if (!cancelled) setQuoting(false); }
-    }, 600);
+    }, 300);
     return () => { cancelled = true; window.clearTimeout(t); };
-  }, [mode, asset, amount, deps, polymarketWallet]);
+  }, [key, asset, amount, deps, polymarketWallet]);
 
   const send = async () => {
-    if (disabled || !asset || !evmWallet) return;
+    if (disabled || !asset || !evmWallet || !quote || busy) return;
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      requireRevalidatedAsset(fresh, asset.key);
-      const { amountBase } = await quoteDeposit(deps, { polymarketWallet, asset, amount });
+      const current = requireRevalidatedAsset(fresh, asset.key);
+      if (current.decimals !== asset.decimals) throw new Error('Token precision changed. Review the amount again.');
+      const { amountBase, quote: latest, policy } = await quoteDeposit(deps, { polymarketWallet, asset: current, amount });
+      if (quoteWorsened(quote, latest) || (latest.fees.minReceived ?? 0) < (quote.fees.minReceived ?? 0)) {
+        setReview({ key, quote: latest, minimum: policy.minimum });
+        throw new Error('The quote changed. Review the new amount before sending.');
+      }
       await sendConnectedDeposit(deps, {
-        polymarketWallet, asset, amountBase,
+        polymarketWallet, asset: current, amountBase, reviewedQuote: latest,
         preflight: (to) => preflightTransfer(asset, evmWallet.address, to, amountBase),
         send: (to) => sendFromConnectedWallet(evmWallet, asset, to, amountBase),
       });
@@ -187,10 +206,10 @@ export function BridgeDeposit({
 
   const items = useMemo(() => chainItems(chains, mode), [chains, mode]);
   const tokens = useMemo(() => tokenItems(chain), [chain]);
-  const display = addressOp?.bridgeAddress ?? null;
+  const display = verifiedAddress && addressOp?.id === verifiedAddress ? addressOp.bridgeAddress : null;
 
   if (mode === 'connected' && !evmWallet) {
-    return <p className="rounded-[var(--radius-control)] border border-white/[0.08] px-4 py-3 text-sm text-text-muted">Your connected EVM wallet is unavailable. Choose Transfer Crypto to receive a deposit address for another wallet or exchange.</p>;
+    return <p className="rounded-[var(--radius-control)] border border-white/[0.08] px-4 py-3 text-sm text-text-muted">Your connected EVM wallet is unavailable. Choose Exchange / QR to receive a deposit address for another wallet or exchange.</p>;
   }
 
   return (
@@ -202,16 +221,21 @@ export function BridgeDeposit({
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <SearchSelect label="Network" items={items} value={chainId} onChange={(id) => { setChainId(id); setError(null); }} searchPlaceholder="Search networks" />
-        <SearchSelect label="Token" items={tokens} value={assetKey} onChange={(id) => { setAssetKey(id); setError(null); }} searchPlaceholder="Search tokens" disabled={!chain} />
+        <SearchSelect label="Network" disabled={busy} items={items} value={chainId} onChange={(id) => { setAmount(''); setVerifiedAddress(null); setChainId(id); setError(null); }} searchPlaceholder="Search networks" />
+        <SearchSelect label="Token" items={tokens} value={assetKey} onChange={(id) => { setAmount(''); setVerifiedAddress(null); setAssetKey(id); setError(null); }} searchPlaceholder="Search tokens" disabled={busy || !chain} />
       </div>
       {asset && (
         <p className="mt-2 flex justify-between text-xs text-text-dim">
           <span>Bridge minimum ${asset.minUsd}</span>
-          <span>{asset.decimals} decimals</span>
+          <span>Perps minimum {MIN_DEPOSIT_PUSD} pUSD</span>
         </p>
       )}
 
+      {mode === 'address' && asset && !display && <div className="mt-4">
+        <Input label="Amount you plan to send" inputMode="decimal" disabled={busy} value={amount} suffix={asset.symbol} onChange={e => setAmount(e.target.value)} />
+        <p role="status" className="mt-2 text-xs text-text-muted">{quoting ? 'Checking route…' : quote?.estToTokenBaseUnit ? `Estimated ${fromBaseUnits(quote.estToTokenBaseUnit, PUSD_DECIMALS)} pUSD · Minimum ≈ ${review?.minimum} ${asset.symbol}` : 'Check the amount after exchange withdrawal fees.'}</p>
+        {quote && <p className="mt-1 text-xs text-text-muted">Network {quote.fees.gasUsd == null ? '—' : '$'+quote.fees.gasUsd.toFixed(4)} · Bridge {quote.fees.appFeeUsd == null ? '—' : '$'+quote.fees.appFeeUsd.toFixed(4)} · {quote.estCheckoutTimeMs == null ? 'Time unavailable' : 'About '+Math.ceil(quote.estCheckoutTimeMs / 1000)+'s'}</p>}
+      </div>}
       {mode === 'address' && asset && chain?.family && (
         display ? (
           <div className="mt-5">
@@ -225,7 +249,7 @@ export function BridgeDeposit({
                 </Button>
                 <p className="mt-3 flex items-start gap-2 text-xs text-amber-200/90">
                   <AlertTriangle aria-hidden="true" size={13} className="mt-0.5 shrink-0" />
-                  Send only {asset.symbol} on {chain.chainName}, at least ${asset.minUsd} worth. Unsupported assets or networks may be lost.
+                  Send only {asset.symbol} on {chain.chainName}, at least ${asset.minUsd} worth. Net Perps minimum {MIN_DEPOSIT_PUSD} pUSD. Unsupported assets or networks may be lost.
                 </p>
               </div>
             </div>
@@ -234,20 +258,21 @@ export function BridgeDeposit({
         ) : (
           <>
             <TwoStages />
-          <Button className="mt-5 w-full" size="lg" loading={busy} disabled={disabled} onClick={() => void showAddress()}>Show deposit address</Button>
+          <Button className="mt-5 w-full" size="lg" loading={busy} disabled={disabled || busy || !quote} onClick={() => void showAddress()}>Show deposit address</Button>
           </>
         )
       )}
 
       {mode === 'connected' && asset && (
         <div className="mt-4">
-          <Input label="Amount" type="number" inputMode="decimal" suffix={asset.symbol} value={amount} onChange={(e) => setAmount(e.target.value)}
+          <Input label="Amount" disabled={busy} type="text" inputMode="decimal" suffix={asset.symbol} value={amount} onChange={(e) => setAmount(e.target.value)}
             hint={balanceLoading ? 'Checking wallet balance…' : balance != null ? `Wallet balance: ${fromBaseUnits(balance, asset.decimals)} ${asset.symbol}` : balanceFailed ? 'Wallet balance unavailable; refresh before sending.' : undefined} />
           <button type="button" disabled={balanceLoading} onClick={() => void refreshSourceBalance()} className="mt-2 text-xs text-text-muted underline underline-offset-2 hover:text-white disabled:opacity-50">{balanceLoading ? 'Refreshing balance…' : 'Refresh wallet balance'}</button>
           {balance != null && parsedAmountBase != null && parsedAmountBase > balance && <p role="status" className="mt-2 text-xs text-amber-200/90">The amount exceeds this wallet’s available {asset.symbol} balance.</p>}
           <dl className="mt-4 space-y-2 rounded-[var(--radius-control)] border border-white/[0.06] bg-white/[0.02] p-3.5 text-xs">
-            <div className="flex justify-between"><dt className="text-text-muted">Estimated pUSD in your Polymarket wallet</dt>
+            <div className="flex justify-between"><dt className="text-text-muted">Estimated pUSD</dt>
               <dd className="tabular-nums">{quoting ? '…' : quote?.estToTokenBaseUnit ? fromBaseUnits(quote.estToTokenBaseUnit, PUSD_DECIMALS) : '—'}</dd></div>
+            {quote && <div className="flex justify-between"><dt>Estimated minimum</dt><dd>≈ {review?.minimum} {asset.symbol}</dd></div>}
             <div className="flex justify-between"><dt className="text-text-muted">Network fee (est.)</dt><dd className="tabular-nums">{quote?.fees.gasUsd != null ? `$${quote.fees.gasUsd.toFixed(4)}` : '—'}</dd></div>
             <div className="flex justify-between"><dt className="text-text-muted">{quote?.fees.appFeeLabel ?? 'Bridge fee'}</dt><dd className="tabular-nums">{quote?.fees.appFeeUsd != null ? `$${quote.fees.appFeeUsd.toFixed(2)}` : '—'}</dd></div>
             <div className="flex justify-between"><dt className="text-text-muted">Price impact</dt><dd className="tabular-nums">{quote?.fees.totalImpactUsd != null ? `$${quote.fees.totalImpactUsd.toFixed(4)}` : '—'}</dd></div>

@@ -13,7 +13,7 @@ import { continueWithdraw, FlowError, moveDepositToPerps, reconcile, type Fundin
 import { fundsLocation, useFundingOps, type FundingOp } from '@/lib/bridge/ops';
 
 const short = (s: string) => (s.length > 14 ? `${s.slice(0, 6)}…${s.slice(-4)}` : s);
-const floor2 = (s: string) => (Math.floor(Number(s) * 100) / 100).toFixed(2);
+
 
 function steps(op: FundingOp): { label: string; state: 'done' | 'active' | 'todo' | 'failed' }[] {
   const receivedNonPusd = op.kind === 'deposit' && !!op.walletReceivedAssetAddress;
@@ -48,10 +48,11 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
   }, [op.kind, op.stage, onPerpsUpdate]);
   const verifiedReceived = op.kind === 'deposit' && op.walletReceivedPusdBase ? BigInt(op.walletReceivedPusdBase) : null;
   const availableForThisTransfer = verifiedReceived != null && walletPusd != null
-    ? (verifiedReceived < walletPusd ? verifiedReceived : walletPusd) : verifiedReceived;
+    ? (verifiedReceived < walletPusd ? verifiedReceived : walletPusd) : null;
   const suggested = availableForThisTransfer && availableForThisTransfer > BigInt(0)
-    ? floor2(fromBaseUnits(availableForThisTransfer, PUSD_DECIMALS)) : '';
-  const [perpsAmount, setPerpsAmount] = useState(suggested);
+    ? fromBaseUnits(availableForThisTransfer, PUSD_DECIMALS) : '';
+  const [edited, setPerpsAmount] = useState<string | null>(null);
+  const perpsAmount = edited ?? suggested;
 
   const run = async (fn: () => Promise<unknown>, success?: string) => {
     setBusy(true);
@@ -113,11 +114,11 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
         {sourceTx && (explorerTx(sourceChain, sourceTx)
           ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx(sourceChain, sourceTx)!} target="_blank" rel="noopener noreferrer">Source tx {short(sourceTx)}<ExternalLink aria-hidden="true" size={11} /></a>
           : <span className="text-text-muted">Source tx {short(sourceTx)}</span>)}
-        {op.bridgeTxHash && (explorerTx('137', op.bridgeTxHash)
-          ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.bridgeTxHash)!} target="_blank" rel="noopener noreferrer">Destination tx {short(op.bridgeTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
+        {op.bridgeTxHash && (explorerTx(op.kind === 'deposit' ? '137' : op.destination.chainId, op.bridgeTxHash)
+          ? <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx(op.kind === 'deposit' ? '137' : op.destination.chainId, op.bridgeTxHash)!} target="_blank" rel="noopener noreferrer">Destination tx {short(op.bridgeTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
           : <span className="text-text-muted">Destination tx {short(op.bridgeTxHash)}</span>)}
-        {op.kind === 'deposit' && op.walletReceivedPusdBase && <span className="text-text-muted">Verified pUSD receipt {fromBaseUnits(op.walletReceivedPusdBase, PUSD_DECIMALS)} pUSD</span>}
-        {op.kind === 'deposit' && op.walletReceivedAssetBase && <span className="text-text-muted">Verified Polygon USDC.e receipt {fromBaseUnits(op.walletReceivedAssetBase, PUSD_DECIMALS)} USDC.e · not yet Perps collateral</span>}
+        {!op.needsCheck && op.kind === 'deposit' && op.walletReceivedPusdBase && <span className="text-text-muted">Verified pUSD receipt {fromBaseUnits(op.walletReceivedPusdBase, PUSD_DECIMALS)} pUSD</span>}
+        {!op.needsCheck && op.kind === 'deposit' && op.walletReceivedAssetBase && <span className="text-text-muted">Verified Polygon USDC.e receipt {fromBaseUnits(op.walletReceivedAssetBase, PUSD_DECIMALS)} USDC.e · not yet Perps collateral</span>}
         {op.kind === 'deposit' && op.perpsTxHash && (
           <a className="inline-flex items-center gap-1 text-text-muted hover:text-white" href={explorerTx('137', op.perpsTxHash) ?? '#'} target="_blank" rel="noopener noreferrer">Perps deposit {short(op.perpsTxHash)}<ExternalLink aria-hidden="true" size={11} /></a>
         )}
@@ -150,7 +151,7 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
                 await moveDepositToPerps(deps, op.id, Number(perpsAmount));
                 await onPerpsUpdate?.();
               }, 'Deposit sent to Perps')}>
-              Move to Perps
+              Deposit to Perps
             </Button>
             {Number(perpsAmount) > 0 && Number(perpsAmount) < MIN_DEPOSIT_PUSD && (
               <p className="w-full text-xs text-amber-300">The Perps minimum is {MIN_DEPOSIT_PUSD} pUSD. Smaller amounts stay in your Polymarket wallet.</p>

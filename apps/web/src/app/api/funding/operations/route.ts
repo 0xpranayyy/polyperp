@@ -14,9 +14,11 @@ export async function GET(req: NextRequest) {
   if (!auth.ok) return auth.response;
   if (!process.env.DATABASE_URL?.trim()) return NextResponse.json({ error: 'funding_history_unavailable' }, { status: 503, headers: noStore });
   if (await rateLimited(`funding-ops:${auth.userId}`, 120)) return NextResponse.json({ error: 'rate_limited' }, { status: 429, headers: noStore });
+  const wallet = req.nextUrl.searchParams.get('wallet')?.toLowerCase() ?? null;
+  if (wallet !== null && !/^0x[0-9a-f]{40}$/.test(wallet)) return new NextResponse(null, {status:400});
   const rows = await (await rewardsDb()).query<{ operation: Record<string, unknown>; updated_at: string; client_updated_at: string; reconciliation_status: string }>(
     `select operation, updated_at, client_updated_at, reconciliation_status
-       from funding_operations where owner_user_id = $1 order by updated_at desc limit 200`, [auth.userId]);
+       from funding_operations where owner_user_id = $1 and ($2::text is null or polymarket_wallet=$2) order by updated_at desc limit 200`, [auth.userId,wallet]);
   return NextResponse.json({ operations: rows.map((row) => ({
     operation: row.operation,
     serverUpdatedAt: new Date(row.updated_at).getTime(),
@@ -52,7 +54,6 @@ export async function POST(req: NextRequest) {
            operation, client_updated_at
          ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18)
          on conflict (owner_user_id, operation_id) do update set
-           polymarket_wallet = excluded.polymarket_wallet, kind = excluded.kind,
            source_chain_id = excluded.source_chain_id, destination_chain_id = excluded.destination_chain_id,
            source_asset_address = excluded.source_asset_address, destination_asset_address = excluded.destination_asset_address,
            source_amount_base = excluded.source_amount_base, requested_amount = excluded.requested_amount,
@@ -60,7 +61,8 @@ export async function POST(req: NextRequest) {
            lifecycle_status = excluded.lifecycle_status, reconciliation_status = excluded.reconciliation_status,
            fees = excluded.fees, failure = excluded.failure, operation = excluded.operation,
            client_updated_at = excluded.client_updated_at, updated_at = now()
-         where excluded.client_updated_at >= funding_operations.client_updated_at`,
+         where funding_operations.polymarket_wallet = excluded.polymarket_wallet
+           and funding_operations.kind = excluded.kind and excluded.client_updated_at >= funding_operations.client_updated_at`,
         [auth.userId, op.id, op.wallet, op.kind, op.sourceChain, op.destinationChain, op.sourceAsset,
           op.destinationAsset, op.sourceAmountBase, op.requestedAmount, op.providerReference, op.transactionHash,
           op.stage, op.reconciliationStatus, JSON.stringify(op.fees), op.failure ? JSON.stringify(op.failure) : null,
