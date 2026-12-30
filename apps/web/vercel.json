@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "cd ../.. && npm install",
+  "installCommand": "cd ../.. && npm install --workspace @polyperp/web --workspace @polyperp/shared --include-workspace-root",
   "buildCommand": "cd ../.. && npm run build -w @polyperp/shared && npm run build -w @polyperp/web",
   "git": {
     "deploymentEnabled": {
