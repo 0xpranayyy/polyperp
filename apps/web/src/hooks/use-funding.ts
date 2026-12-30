@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWallets } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
+import { restoreAttempts } from '@/lib/polymarket/funding-journal';
 import { api, fundingApi } from '@/lib/api';
 import { fetchBuilderStatus } from '@/lib/polymarket/builder-auth';
 import { onSessionMetaChange } from '@/lib/polymarket/session';
@@ -16,7 +17,8 @@ import {
 } from '@/lib/bridge/client';
 import { publicClientFor, readWalletPusd, verifyPusdReceipt, type ConnectedEvmWallet } from '@/lib/bridge/evm';
 import { polygon } from 'viem/chains';
-import { pollBridge, refreshPerpsDeposit, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
+import { FundingOrchestrator } from '@/lib/bridge/orchestrator';
+import type { FundingDeps } from '@/lib/bridge/flows';
 import { deserialize, isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
 import { getSessionMeta, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
@@ -51,12 +53,12 @@ export function useFundingDeps(): FundingDeps {
       },
       perps: {
         currentWallet: () => fundingApi.polymarketWallet(),
-        deposit: async (expectedWallet, amount) => {
-          const r = await api.deposit(token ?? '', amount, undefined, expectedWallet);
+        deposit: async (expectedWallet, amount, intent) => {
+          const r = await api.deposit(token ?? '', amount, undefined, expectedWallet, intent);
           return { settled: r.settled, transactionHash: r.transactionHash ?? null };
         },
-        withdraw: async (amount, expectedWallet) => {
-          const r = await api.withdraw(token ?? '', amount, undefined, expectedWallet);
+        withdraw: async (amount, expectedWallet, intent) => {
+          const r = await api.withdraw(token ?? '', amount, undefined, expectedWallet, intent);
           return { settled: r.settled, withdrawalId: r.withdrawalId };
         },
         depositStatus: (h) => fundingApi.depositStatus(h),
@@ -80,7 +82,7 @@ export function useFundingDeps(): FundingDeps {
           const walletType = meta.walletType === '1' ? 'proxy' : meta.walletType === '2' ? 'safe' : 'unknown';
           return { mode: 'unsupported', walletType, reason: 'PerpsX has no configured relayer credentials for this account type.' };
         },
-        transferPusd: (to, amount, grant, expectedWallet) => fundingApi.transferPusd(to, amount, grant, expectedWallet),
+        transferPusd: (to, amount, grant, expectedWallet, intent) => fundingApi.transferPusd(to, amount, grant, expectedWallet, intent),
       },
       ops: {
         get: (id) => store().ops.find((o) => o.id === id),
@@ -130,36 +132,45 @@ export function usePolymarketWallet(): string | null {
 }
 
 /** Persisted operations for this wallet, with bridge and Perps polling while any are in flight. */
+export const FundingContext = createContext<ReturnType<typeof useFundingOperations>>({
+  ops: [], storageReady: false, cloudStatus: 'loading', wallet: null,
+});
 export function useFundingOperations(polymarketWallet: string | null, deps: FundingDeps) {
   const all = useFundingOps((s) => s.ops);
   const loaded = useFundingOps((s) => s.loaded);
   const persistenceAvailable = useFundingOps((s) => s.persistenceAvailable);
   const [cloudStatus, setCloudStatus] = useState<'loading' | 'on' | 'signed-out' | 'unavailable' | 'error'>('loading');
+  const synced = useRef(new Map<string,number>());
   const hydratedWallet = useRef<string | null>(null);
   useEffect(() => { if (!loaded) useFundingOps.getState().load(); }, [loaded]);
   const ops = useMemo(() => opsForWallet(all, polymarketWallet), [all, polymarketWallet]);
-  const activeKey = ops.filter((o) => !isFinished(o) && o.stage !== 'failed' && !o.action).map((o) => `${o.id}:${o.stage}`).join(',');
+  const activeKey = ops.filter((o) => (o.needsCheck || !isFinished(o)) && o.stage !== 'failed' && !o.action).map((o) => `${o.id}:${o.stage}`).join(',');
 
   // Mirror the operation journal to the authenticated PerpsX account. Server
   // snapshots are only user-reported; restored in-flight operations must be
   // reconciled with Bridge/Perps before a follow-up action is enabled.
   useEffect(() => {
-    if (!loaded || !polymarketWallet || hydratedWallet.current === polymarketWallet.toLowerCase()) return;
+    hydratedWallet.current = null;
+    synced.current = new Map();
+    if (!loaded || !polymarketWallet) return;
     let cancelled = false;
     const hydrate = async () => {
       setCloudStatus('loading');
       try {
-        const response = await fetch('/api/funding/operations', { cache: 'no-store', credentials: 'same-origin' });
+        const response = await fetch('/api/funding/operations?wallet=' + encodeURIComponent(polymarketWallet), { cache: 'no-store', credentials: 'same-origin' });
         if (response.status === 401) { if (!cancelled) setCloudStatus('signed-out'); return; }
         if (response.status === 404 || response.status === 503) { if (!cancelled) setCloudStatus('unavailable'); return; }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const body = await response.json() as { operations?: { operation?: unknown; clientUpdatedAt?: number }[] };
+        if (cancelled) return;
+        const attempts = await restoreAttempts(polymarketWallet);
         if (cancelled) return;
         const local = useFundingOps.getState().ops;
         for (const row of body.operations ?? []) {
           if (!row.operation || typeof row.clientUpdatedAt !== 'number') continue;
           const parsed = deserialize(JSON.stringify([row.operation]))[0];
           if (!parsed || parsed.polymarketWallet.toLowerCase() !== polymarketWallet.toLowerCase()) continue;
+          synced.current.set(parsed.id, row.clientUpdatedAt);
           const previous = local.find((op) => op.id === parsed.id);
           if (previous && (previous.action || previous.updatedAt >= row.clientUpdatedAt)) continue;
           // Server snapshots are client-reported, including terminal stages.
@@ -169,6 +180,14 @@ export function useFundingOperations(polymarketWallet: string | null, deps: Fund
           parsed.action = null;
           useFundingOps.getState().add({ ...parsed, updatedAt: row.clientUpdatedAt });
         }
+        for (const op of opsForWallet(useFundingOps.getState().ops, polymarketWallet)) {
+          if (op.action || isFinished(op)) continue;
+          const intent = op.kind === 'deposit' ? op.bridgeTxHash ?? op.id : op.id;
+          const attempt = attempts.find(a => a.kind === op.kind && a.intent === intent.toLowerCase());
+          if (!attempt?.reference) continue;
+          if (op.kind === 'deposit' && !op.perpsTxHash) useFundingOps.getState().update(op.id, {perpsTxHash:attempt.reference, stage:'perps-pending', needsCheck:true});
+          if (op.kind === 'withdraw' && !op.perpsWithdrawalId) useFundingOps.getState().update(op.id, {perpsWithdrawalId:attempt.reference, stage:'perps-withdrawing', needsCheck:true});
+        }
         hydratedWallet.current = polymarketWallet.toLowerCase();
         if (!cancelled) setCloudStatus('on');
       } catch {
@@ -177,46 +196,65 @@ export function useFundingOperations(polymarketWallet: string | null, deps: Fund
     };
     void hydrate();
     return () => { cancelled = true; };
-  }, [loaded, polymarketWallet]);
+  }, [loaded, polymarketWallet, deps]);
 
   useEffect(() => {
-    if (cloudStatus !== 'on' || !polymarketWallet || !ops.length) return;
-    const timer = setTimeout(() => {
-      void fetch('/api/funding/operations', {
+    if (cloudStatus !== 'on' || !polymarketWallet || hydratedWallet.current !== polymarketWallet.toLowerCase() || !ops.length) return;
+    let cancelled = false;
+    const changes = ops.filter(op => synced.current.get(op.id) !== op.updatedAt);
+    if (!changes.length) return;
+    const timer = setTimeout(async () => {
+      // A single operation may contain a long bridge baseline. Bound batches
+      // to stay below the API payload limit, including older offline changes.
+      for (let i = 0; i < changes.length && !cancelled; i += 5) {
+        const batch = changes.slice(i, i+5);
+        const response = await fetch('/api/funding/operations', {
         method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ operations: ops }),
-      }).then((response) => {
-        if (!response.ok) setCloudStatus(response.status === 401 ? 'signed-out' : 'error');
-      }).catch(() => setCloudStatus('error'));
+          body: JSON.stringify({ operations: batch }),
+        }).catch(() => null);
+        if (cancelled) return;
+        if (!response?.ok) {
+          setCloudStatus(response?.status === 401 ? 'signed-out' : 'error');
+          return;
+        }
+        for (const op of batch) synced.current.set(op.id, op.updatedAt);
+      }
     }, 250);
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [cloudStatus, ops, polymarketWallet]);
 
   useEffect(() => {
-    if (!activeKey) return;
+    if (!activeKey || cloudStatus !== 'on') return;
     let cancelled = false;
-    let polling = false;
+    const orchestrator = new FundingOrchestrator(deps);
     const tick = async () => {
-      if (polling || cancelled) return;
-      polling = true;
-      try {
+      if (cancelled || document.hidden) return;
       for (const op of opsForWallet(useFundingOps.getState().ops, polymarketWallet)) {
-        if (cancelled || op.action || op.needsCheck) continue;
+        if (cancelled) return;
         try {
-          if (op.kind === 'withdraw' && op.stage === 'perps-withdrawing') await refreshPerpsWithdrawal(deps, op.id);
-          else if (op.kind === 'deposit' && op.stage === 'perps-pending') await refreshPerpsDeposit(deps, op.id);
-          else await pollBridge(deps, op.id);
-        } catch { /* transient: next tick */ }
+          await orchestrator.refresh(op);
+          const current = deps.ops.get(op.id);
+          if (!cancelled && current && current.stage !== op.stage && (isFinished(current) || current.stage === 'in-wallet')) {
+            await useStore.getState().refreshWallet();
+          }
+        }
+        catch { /* Leave unconfirmed until the next read succeeds. */ }
       }
-      } finally { polling = false; }
     };
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('online', tick);
     void tick();
     // Docs: poll /status every 10–30 seconds.
     const t = setInterval(() => void tick(), 15_000);
-    return () => { cancelled = true; clearInterval(t); };
-  }, [activeKey, deps, polymarketWallet]);
+    return () => {
+      cancelled = true;
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('online', tick);
+    };
+  }, [activeKey, deps, polymarketWallet, cloudStatus]);
 
-  return { ops, storageReady: loaded && persistenceAvailable, cloudStatus };
+  return { wallet: polymarketWallet, ops, storageReady: loaded && persistenceAvailable, cloudStatus: cloudStatus === 'on' && hydratedWallet.current !== polymarketWallet?.toLowerCase() ? 'loading' : cloudStatus };
 }
 
 /** Bridge assets grouped by chain. `revalidate` fetches a fresh list before submission. */
@@ -241,21 +279,20 @@ export function useBridgeAssets() {
 
 /** pUSD in the Polymarket wallet (base units), read on Polygon. */
 export function useWalletPusd(polymarketWallet: string | null, refreshKey: unknown) {
-  const [value, setValue] = useState<bigint | null>(null);
+  const [balance, setBalance] = useState<{ wallet: string; value: bigint } | null>(null);
   const [failed, setFailed] = useState(false);
   const [manualRefresh, setManualRefresh] = useState(0);
   const refresh = useCallback(() => setManualRefresh((n) => n + 1), []);
   useEffect(() => {
-    setValue(null);
     setFailed(false);
     if (!polymarketWallet) return;
     let cancelled = false;
     readWalletPusd(polymarketWallet)
-      .then((v) => { if (!cancelled) { setValue(v); setFailed(false); } })
+      .then((v) => { if (!cancelled) { setBalance({wallet: polymarketWallet, value: v}); setFailed(false); } })
       .catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; };
   }, [polymarketWallet, refreshKey, manualRefresh]);
-  return { value, failed, refresh };
+  return { value: balance && balance.wallet === polymarketWallet ? balance.value : null, failed, refresh };
 }
 
 /**

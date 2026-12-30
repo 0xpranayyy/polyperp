@@ -17,7 +17,7 @@ import { FundingOutcomeError, getDirectFundingAttempt, MIN_DEPOSIT_PUSD } from '
 import { IndeterminateResultError } from '@/lib/retry';
 import type { LedgerEntry } from '@polyperp/shared';
 import { CardOnramp } from '@/components/funding/card-onramp';
-import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, useFundingOperations, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
+import { useBridgeAssets, useConnectedEvmWallet, useFundingDeps, FundingContext, usePolBalance, usePolymarketWallet, useWalletPusd } from '@/hooks/use-funding';
 import { formatEther } from 'viem';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { BridgeDeposit } from '@/components/funding/bridge-deposit';
@@ -25,6 +25,7 @@ import { WithdrawExternal } from '@/components/funding/withdraw-external';
 import { OperationCard } from '@/components/funding/operation-card';
 import { fromBaseUnits, PUSD_DECIMALS, toBaseUnits } from '@/lib/bridge/assets';
 import type { DepositOp } from '@/lib/bridge/ops';
+import { useContext } from 'react';
 import { useBetaClientStatus } from '@/lib/beta-client';
 
 
@@ -80,9 +81,11 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
   const recoveryOnly = betaStatus === 'recovery_only';
   const account = useAccountData(15_000);
   const { wallet, refresh, canTrade, token } = account;
+  const activity = useRef<HTMLHeadingElement>(null);
   const [ledger, setLedger] = useState<LedgerEntry[]>([]);
   const [depositAmt, setDepositAmt] = useState('');
   const [withdrawAmt, setWithdrawAmt] = useState('');
+  const [reviewedWithdrawal, setReviewedWithdrawal] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Which action is in flight, so only that button shows progress.
   const [busyAction, setBusyAction] = useState<'deposit' | 'withdraw' | null>(null);
@@ -118,32 +121,51 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
 
   const fundingSessionReady = !!token && canTrade;
 
-  useEffect(() => {
-    if (!polymarketWallet) return;
-    const unresolved = (['deposit', 'withdraw'] as const).find((kind) => getDirectFundingAttempt(polymarketWallet, kind));
-    if (unresolved) {
-      setUncertainAction(unresolved);
-      setLastError(`A previous ${unresolved} has an unresolved status. Check it before submitting another transfer.`);
-      setRetryAction(null);
-    }
-  }, [polymarketWallet]);
-
-
   const loadLedger = useCallback(async () => {
     if (!account.token || !account.canTrade) return;
     try {
       setLedger(await api.getLedger(account.token));
     } catch {
-      setLedger([]);
+      // Preserve the last successful read on a temporary outage.
     } finally {
       setLedgerLoading(false);
     }
   }, [account.token, account.canTrade]);
 
-  const fundingState = useFundingOperations(polymarketWallet, fundingDeps);
-  const fundingOps = fundingState.ops;
-  const fundingStorageReady = fundingState.storageReady;
+  const fundingState = useContext(FundingContext);
+  const fundingOps = polymarketWallet === fundingState.wallet ? fundingState.ops : [];
+  const fundingStorageReady = polymarketWallet === fundingState.wallet && fundingState.storageReady;
   const fundingCloudStatus = fundingState.cloudStatus;
+  useEffect(() => {
+    if (!token || !polymarketWallet || fundingCloudStatus !== 'on' || loading || !canTrade) return;
+    let cancelled = false;
+    let checking = false;
+    const check = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        for (const kind of ['deposit', 'withdraw'] as const) {
+          const attempt = getDirectFundingAttempt(polymarketWallet, kind);
+          if (!attempt || cancelled) continue;
+          const result = await fundingApi.checkDirectFundingStatus(token, kind).catch(() => 'unknown');
+          if (cancelled || fundingApi.polymarketWallet()?.toLowerCase() !== polymarketWallet.toLowerCase()) return;
+          if (result === 'confirmed' || result === 'failed') {
+            setUncertainAction(null);
+            setLastError(null);
+            setReceipt(result === 'confirmed' ? 'Transfer confirmed. Updating your balance…' : 'Withdrawal failed. Check Wallet activity.');
+            await Promise.all([refresh(), loadLedger()]);
+          } else {
+            setUncertainAction(kind);
+            setLastError(`Checking your ${kind}. Do not submit it again until its status is confirmed.`);
+            setRetryAction(null);
+          }
+        }
+      } finally { checking = false; }
+    };
+    void check();
+    const timer = window.setInterval(check, 15000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [polymarketWallet, fundingCloudStatus, loading, token, canTrade, refresh, loadLedger]);
   // Funding requires both browser durability and the authenticated recovery
   // journal. Without the account journal, a refresh on another device could
   // lose an ambiguous submission and invite an unsafe duplicate.
@@ -151,7 +173,7 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
   let directDepositBase: bigint | null = null;
   try { directDepositBase = toBaseUnits(depositAmt, PUSD_DECIMALS); } catch { /* incomplete amount input */ }
-  const directDepositFitsBalance = walletPusd.value != null && directDepositBase != null
+  const directDepositFitsBalance = !walletPusd.failed && walletPusd.value != null && directDepositBase != null
     && directDepositBase <= walletPusd.value && Number.isFinite(Number(depositAmt)) && Number(depositAmt) >= MIN_DEPOSIT_PUSD;
   const refreshPerpsFunding = useCallback(async () => {
     await Promise.all([refresh(), loadLedger()]);
@@ -273,12 +295,14 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
 
   const balance = wallet?.balancePusd ?? 0;
   const lowPolBalance = pol != null && pol < BigInt('100000000000000000');
-  const withdrawable = wallet?.withdrawable ?? wallet?.availableBalance ?? 0;
+  const withdrawable = wallet?.inLiquidation ? 0 : wallet?.withdrawable ?? 0;
   let withdrawValid = false;
   try {
     withdrawValid = toBaseUnits(withdrawAmt, PUSD_DECIMALS) > BigInt(0) && Number(withdrawAmt) <= withdrawable;
   } catch { /* Amount is incomplete or too precise. */ }
   const inMargin = wallet?.marginUsed ?? 0;
+  const withdrawalKey = JSON.stringify([polymarketWallet, withdrawAmt, withdrawable, withdrawDest]);
+  const reviewing = reviewedWithdrawal === withdrawalKey;
   // What is neither withdrawable nor posted as margin: held back by the open-position floor.
   const reserved = Math.max(0, balance - withdrawable - inMargin);
   const breakdown = [
@@ -309,7 +333,7 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
 
         {compact ? (
           <div className="mb-4 flex items-center justify-between gap-2 text-xs text-text-muted">
-            <div>Perps balance<p className="mt-1 text-xl font-semibold tabular-nums text-white">{wallet ? usd(balance) : '—'}</p></div>
+            <div>Perps equity<p className="mt-1 text-xl font-semibold tabular-nums text-white">{wallet ? usd(balance) : '—'}</p></div>
             {polymarketWallet && <div className="text-right">Polymarket wallet<p className="mt-1 font-mono text-sm text-white" title={polymarketWallet}>{polymarketWallet.slice(0, 6)}…{polymarketWallet.slice(-4)}</p></div>}
           </div>
         ) : (<>
@@ -361,7 +385,7 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
           <div className={compact ? 'rounded-lg bg-surface-2 p-1' : 'border-b border-border p-2'}>
             <div role="group" aria-label="Transfer direction" className="grid grid-cols-2 gap-1">
               {(['deposit', 'withdraw'] as const).filter((m) => !recoveryOnly || m === 'withdraw').map((m) => (
-                <button key={m} type="button" disabled={loading} aria-pressed={mode === m} onClick={() => { setMode(m); setReceipt(null); setRetryAction(null); if (!uncertainAction) setLastError(null); }}
+                <button key={m} type="button" disabled={loading} aria-pressed={mode === m} onClick={() => { setMode(m); setReviewedWithdrawal(null); setReceipt(null); setRetryAction(null); if (!uncertainAction) setLastError(null); }}
                   className={clsx(
                     'flex items-center justify-center gap-2 rounded-md py-2.5 text-sm font-medium transition-all focus-ring',
                     mode === m ? 'bg-white/[0.08] text-brand shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]' : 'text-text-muted hover:text-white hover:bg-white/[0.04]',
@@ -373,12 +397,15 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
             </div>
           </div>
           <fieldset disabled={loading} className={compact ? 'min-w-0 pt-4' : 'min-w-0 p-5 sm:p-6'}>
+            {mode === 'deposit' && fundingOps.some(op => op.kind === 'deposit' && op.stage === 'in-wallet' && !op.needsCheck) && (
+              <button type="button" onClick={() => activity.current?.focus()} className="mb-4 block rounded-md bg-brand/10 p-3 text-sm text-brand">Transfer received · Review your Perps deposit ↓</button>
+            )}
             {mode === 'deposit' ? (
               <>
                 <MethodSwitch label="Deposit from" value={cryptoSource} onChange={(v) => setCryptoSource(v as typeof cryptoSource)} options={[
                   { id: 'wallet', label: 'Polymarket wallet' },
                   { id: 'connected', label: 'Connected wallet' },
-                  { id: 'transfer', label: 'QR or address' },
+                  { id: 'transfer', label: 'Exchange / QR' },
                   ...(flags.cardOnramp ? [{ id: 'card', label: 'Buy with card' }] : []),
                 ]} />
                 {cryptoSource === 'transfer' ? (
@@ -426,7 +453,7 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
                   </div>
                 )}
                 <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || uncertainAction === 'deposit' || !directDepositFitsBalance} onClick={() => void handleDeposit()}>
-                  {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit {depositAmt ? `${depositAmt} pUSD` : ''}</>}
+                  {busyAction === 'deposit' ? (status ?? 'Depositing…') : <><ArrowDownLeft aria-hidden="true" size={16} />Deposit to Perps</>}
                 </Button>
                 {walletPusd.value == null && <p role="status" className="mt-2 text-xs text-text-muted">A current Polymarket-wallet pUSD balance is required before signing.</p>}
                 {walletPusd.value != null && directDepositBase != null && directDepositBase > walletPusd.value && <p role="status" className="mt-2 text-xs text-amber-200/90">This amount is higher than your available Polymarket-wallet pUSD.</p>}
@@ -440,11 +467,12 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
                   { id: 'wallet', label: 'Polymarket wallet' },
                   { id: 'external', label: 'Another network' },
                 ]} />
+                {inMargin > 0 && <p role="status" className="mb-3 text-xs text-amber-200">Withdrawing reduces your margin buffer and can increase liquidation risk. Check your positions before confirming.</p>}
                 {withdrawDest === 'external' ? (
                   bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
                   : <WithdrawExternal key={`withdraw-external:${polymarketWallet}`} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate} polymarketWallet={polymarketWallet}
-                      deps={fundingDeps} withdrawable={withdrawable} disabled={!fundingReady} />
+                      deps={fundingDeps} withdrawable={withdrawable} disabled={!fundingReady || !!uncertainAction} />
                 ) : (<>
                 <Input label="Amount" type="text" inputMode="decimal" placeholder="0.00" className="!h-14 !text-2xl font-medium" min={0} suffix="pUSD"
                   value={withdrawAmt} onChange={(e) => setWithdrawAmt(e.target.value)}
@@ -464,8 +492,13 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
                   <div className="flex justify-between"><dt className="text-text-muted">Destination</dt><dd>Your Polymarket wallet</dd></div>
                   <div className="flex justify-between"><dt className="text-text-muted">Network fee</dt><dd>{gasless ? 'Covered by relayer' : 'Polygon gas, paid by you'}</dd></div>
                 </dl>
-                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || !withdrawValid || uncertainAction === 'withdraw'} onClick={() => void handleWithdraw()}>
-                  {busyAction === 'withdraw' ? (status ?? 'Withdrawing…') : <><ArrowUpRight aria-hidden="true" size={16} />Withdraw {withdrawAmt ? `${withdrawAmt} pUSD` : ''}</>}
+                {reviewing && <p role="status" className="mt-3 break-all text-xs text-text-muted">Send {withdrawAmt} pUSD to your Polygon wallet {polymarketWallet}. Check the address before signing.</p>}
+                <Button className="mt-5 w-full" size="lg" disabled={loading || !fundingReady || !withdrawValid || uncertainAction === 'withdraw'} onClick={() => {
+                  if (!reviewing) { setReviewedWithdrawal(withdrawalKey); return; }
+                  setReviewedWithdrawal(null);
+                  void handleWithdraw();
+                }}>
+                  {busyAction === 'withdraw' ? (status ?? 'Withdrawing…') : reviewing ? `Confirm withdrawal · ${withdrawAmt} pUSD` : 'Review withdrawal'}
                 </Button>
                 </>)}
               </>
@@ -482,7 +515,7 @@ export default function FundingPanel({ compact = false }: { compact?: boolean })
         {fundingOps.length > 0 && (
           <Card className="mb-4 !p-0">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <h2 className="text-sm font-semibold">Transfers in progress</h2>
+              <h2 ref={activity} tabIndex={-1} id="transfer-activity" className="text-sm font-semibold">Transfer activity</h2>
               <span role="status" className={clsx('text-[11px]', fundingCloudStatus === 'on' ? 'text-text-dim' : fundingCloudStatus === 'error' ? 'text-amber-300' : 'text-text-dim')}>
                 {fundingCloudStatus === 'on' ? 'Account history synced · provider status is rechecked before continuing'
                   : fundingCloudStatus === 'loading' ? 'Syncing account history…'

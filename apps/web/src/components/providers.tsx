@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PrivyProvider } from '@privy-io/react-auth';
 import dynamic from 'next/dynamic';
+import { FundingContext, useFundingDeps, useFundingOperations, usePolymarketWallet } from '@/hooks/use-funding';
 import { useEffect } from 'react';
 import { polygon } from 'viem/chains';
 import { EVM_CHAINS } from '@/lib/bridge/evm';
@@ -69,7 +70,7 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
           <OpsBanner />
           <AnalyticsMount />
           <PageViewTracker />
-          {children}
+          <FundingRoot>{children}</FundingRoot>
         </WalletSessionRoot>
       </QueryClientProvider>
     </PrivyProvider>
@@ -84,6 +85,14 @@ function WalletSessionRoot({ children }: { children: React.ReactNode }) {
 function TradingSessionRoot({ children }: { children: React.ReactNode }) {
   const session = useRootTradingSession();
   return <TradingSessionContext.Provider value={session}>{children}</TradingSessionContext.Provider>;
+}
+
+function FundingRoot({ children }: { children: React.ReactNode }) {
+  const { authenticated, ready } = usePrivy();
+  const wallet = usePolymarketWallet();
+  const deps = useFundingDeps();
+  const state = useFundingOperations(ready && authenticated ? wallet : null, deps);
+  return <FundingContext.Provider value={state}>{children}</FundingContext.Provider>;
 }
 
 function ReferralCapture() {

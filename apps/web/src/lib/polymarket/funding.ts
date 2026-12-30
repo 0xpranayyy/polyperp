@@ -9,6 +9,8 @@ export const PERPS_DEPOSIT_ADDRESS = '0xdca4af75705dbb50f62437045aff9921947917d2
 export { MIN_DEPOSIT_PUSD };
 
 export type DirectFundingAttempt = {
+  id?: string;
+  intent?: string;
   wallet: string;
   kind: 'deposit' | 'withdraw';
   amountBase: string;

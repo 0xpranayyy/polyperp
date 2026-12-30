@@ -45,7 +45,7 @@ import {
   FundingOutcomeError,
   assertFundingRecoveryStorage,
   assertFundingWallet,
-  clearDirectFundingAttempt,
+
   getDirectFundingAttempt,
   normalizeFundingError,
   pusdToBaseUnits,
@@ -54,6 +54,9 @@ import {
   validateWithdrawAmount,
   ensureExactAllowance,
 } from '@/lib/polymarket/funding';
+
+import { journal } from './polymarket/funding-journal';
+import { isUserRejection } from './bridge/flows';
 
 let marketsCache: Market[] = [];
 let marketsCacheAt = 0;
@@ -1136,7 +1139,7 @@ export const api = {
     logAudit('margin.update', `${amount > 0 ? '+' : ''}${amount} pUSD isolated margin on ${market.symbol}`, { ok: true });
   },
 
-  deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string) => {
+  deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string, intent?: string) => {
     assertBetaClientAction('new-risk');
     assertFundingRecoveryStorage();
     const session = requireSession();
@@ -1154,7 +1157,7 @@ export const api = {
       const priorAttempt = getDirectFundingAttempt(fundingWallet, 'deposit');
       if (priorAttempt) {
         let priorHash = priorAttempt.reference;
-        if (!priorHash) {
+        if (!priorHash && !priorAttempt.id) {
           priorHash = await findRecentDeposit(session, BigInt(priorAttempt.amountBase), priorAttempt.startedAt) ?? undefined;
           if (priorHash) saveDirectFundingAttempt({ ...priorAttempt, reference: priorHash });
         }
@@ -1162,7 +1165,7 @@ export const api = {
           const priorRecord = await findDeposit(session, priorHash);
           const priorStatus = priorRecord?.status == null ? 'unknown' : String(priorRecord.status).toLowerCase();
           if (priorStatus === 'confirmed') {
-            clearDirectFundingAttempt(fundingWallet, 'deposit');
+            await journal({ ...priorAttempt, reference: priorHash }, 'confirmed');
             throw new FundingOutcomeError('Your previous deposit is confirmed. Check your Perps balance and Activity before starting another deposit.', false);
           }
         }
@@ -1176,6 +1179,7 @@ export const api = {
         functionName: 'allowance',
         args: [client.account.wallet, spenderAddress],
       }), async (exactAmount) => {
+        if (session !== requireSession()) throw new Error('Account changed before approval');
         onProgress?.(`Approve ${amount} pUSD for this Perps deposit…`);
         // A one-time, exact allowance for this deposit. Do not request the SDK's
         // broader trading setup (17 approvals, including MAX_UINT allowances).
@@ -1194,8 +1198,14 @@ export const api = {
       onProgress?.('Confirm the deposit in your wallet…');
       trackActivity(_token, { type: 'deposit_started', ref: `deposit-start:${Date.now()}`, notionalUsd: amount });
       // Signed: a retry would sign a second deposit that can also be applied.
-      const attempt = { wallet: fundingWallet, kind: 'deposit' as const, amountBase: depositAmount.toString(), startedAt: Date.now() };
-      saveDirectFundingAttempt(attempt);
+      const id = crypto.randomUUID();
+      const attempt = { id, intent: intent ?? id, wallet: fundingWallet, kind: 'deposit' as const, amountBase: depositAmount.toString(), startedAt: Date.now() };
+      if (session !== requireSession()) throw new Error('Account changed. Review the transfer again.');
+      await journal(attempt, 'reserved');
+      if (session !== getActiveSession()) {
+        await journal(attempt, 'cancelled');
+        throw new Error('Account changed before submission');
+      }
       let handle: Awaited<ReturnType<typeof client.depositToPerps>>;
       try {
         handle = await runSignedOnce('Deposit', () => client.depositToPerps({
@@ -1203,8 +1213,8 @@ export const api = {
           metadata: 'PerpsX deposit',
         }));
       } catch (err) {
-        if (!(err instanceof IndeterminateResultError)) clearDirectFundingAttempt(fundingWallet, 'deposit');
-        throw err;
+        if (isUserRejection(err)) { await journal(attempt, 'cancelled'); throw err; }
+        throw new IndeterminateResultError('Deposit', err);
       }
       onProgress?.('Waiting for on-chain confirmation…');
       let transactionHash: string;
@@ -1215,7 +1225,7 @@ export const api = {
         // failure cannot prove that it failed. Never invite a second deposit.
         throw new IndeterminateResultError('Deposit confirmation', err);
       }
-      saveDirectFundingAttempt({ ...attempt, reference: String(transactionHash) });
+      await journal({ ...attempt, reference: String(transactionHash) }, 'submitted');
       try {
         // wait() only confirms the chain transaction; Perps credits the account
         // afterwards (docs: perps/fund-your-account). Match this deposit by its
@@ -1231,7 +1241,7 @@ export const api = {
           if (record) {
             const status = String(record.status).toLowerCase();
             if (status === 'confirmed') {
-              clearDirectFundingAttempt(fundingWallet, 'deposit');
+              await journal({ ...attempt, reference: String(transactionHash) }, 'confirmed');
               onProgress?.('Deposit credited');
               logAudit('deposit', `+${amount} pUSD credited`, { wallet: _token, ok: true });
               trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
@@ -1251,7 +1261,6 @@ export const api = {
           await new Promise((r) => setTimeout(r, 4000));
         }
         logAudit('deposit', `+${amount} pUSD sent on-chain — credit pending`, { wallet: _token, ok: true });
-        trackActivity(_token, { type: 'deposit', ref: `dep:${String(transactionHash)}`, notionalUsd: Number(amount) });
         onProgress?.('Sent on-chain. Perps has not credited it yet; track it in Activity.');
         const wallet = await api.getBalance(_token).catch(() => null);
         return { wallet, settled: false as boolean, transactionHash: String(transactionHash) };
@@ -1260,7 +1269,6 @@ export const api = {
         // rejected; a status or account-data outage is not a failed deposit.
         if (err instanceof IndeterminateResultError) throw err;
         if (err instanceof FundingOutcomeError && !err.retryable) throw err;
-        if (err instanceof FundingOutcomeError && err.retryable) clearDirectFundingAttempt(fundingWallet, 'deposit');
         throw err;
       }
     } catch (err) {
@@ -1275,7 +1283,7 @@ export const api = {
 
   depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
 
-  withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string) => {
+  withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string, intent?: string) => {
     assertBetaClientAction('recovery');
     assertFundingRecoveryStorage();
     const session = requireSession();
@@ -1285,13 +1293,14 @@ export const api = {
 
     try {
       // `withdrawable` already reflects the 10% reserve on open-position notional.
-      validateWithdrawAmount(amount, before.withdrawable ?? before.availableBalance);
+      validateWithdrawAmount(amount, before.withdrawable ?? 0);
+      if (before.inLiquidation) throw new Error('Withdrawals are unavailable during liquidation.');
       const baseUnits = pusdToBaseUnits(amount, 'down');
       const fundingWallet = client.account.wallet;
       const priorAttempt = getDirectFundingAttempt(fundingWallet, 'withdraw');
       if (priorAttempt) {
         let priorId = priorAttempt.reference;
-        if (!priorId) {
+        if (!priorId && !priorAttempt.id) {
           priorId = await findRecentWithdrawal(session, BigInt(priorAttempt.amountBase), priorAttempt.startedAt) ?? undefined;
           if (priorId) saveDirectFundingAttempt({ ...priorAttempt, reference: priorId });
         }
@@ -1299,7 +1308,7 @@ export const api = {
           const priorRecord = await findWithdrawal(session, priorId, priorAttempt.startedAt);
           const priorStatus = priorRecord?.status == null ? 'unknown' : String(priorRecord.status).toLowerCase();
           if (priorStatus === 'confirmed' || priorStatus === 'failed') {
-            clearDirectFundingAttempt(fundingWallet, 'withdraw');
+            await journal({ ...priorAttempt, reference: priorId }, priorStatus === 'confirmed' ? 'confirmed' : 'failed');
             throw new FundingOutcomeError(
               priorStatus === 'confirmed'
                 ? 'Your previous withdrawal is confirmed. Check your wallet and Activity before starting another withdrawal.'
@@ -1315,16 +1324,27 @@ export const api = {
       trackActivity(_token, { type: 'withdrawal_started', ref: `withdrawal-start:${Date.now()}`, notionalUsd: amount });
       const since = Date.now();
       // Signed: never retried — see runSignedOnce.
-      const attempt = { wallet: fundingWallet, kind: 'withdraw' as const, amountBase: baseUnits.toString(), startedAt: since };
-      saveDirectFundingAttempt(attempt);
+      const id = crypto.randomUUID();
+      const attempt = { id, intent: intent ?? id, wallet: fundingWallet, kind: 'withdraw' as const, amountBase: baseUnits.toString(), startedAt: since };
+      if (session !== requireSession()) throw new Error('Account changed. Review the transfer again.');
+      await journal(attempt, 'reserved');
+      try {
+        const latest = await api.getBalance(_token);
+        validateWithdrawAmount(amount, latest.withdrawable ?? 0);
+        if (latest.inLiquidation || session !== requireSession()) throw new Error('Account risk or identity changed. Review the withdrawal again.');
+      } catch (err) {
+        await journal(attempt, 'cancelled');
+        throw err;
+      }
       let withdrawalId: string;
       try {
         withdrawalId = String(await runSignedOnce('Withdrawal', () => client.withdrawFromPerps({ amount: baseUnits })));
-        saveDirectFundingAttempt({ ...attempt, reference: String(withdrawalId) });
+
       } catch (err) {
-        if (!(err instanceof IndeterminateResultError)) clearDirectFundingAttempt(fundingWallet, 'withdraw');
-        throw err;
+        if (isUserRejection(err)) { await journal(attempt, 'cancelled'); throw err; }
+        throw new IndeterminateResultError('Withdrawal', err);
       }
+      await journal({ ...attempt, reference: withdrawalId }, 'submitted');
 
       // Track this withdrawal by the id the SDK returns. Statuses per
       // docs: perps/account-management#withdrawals.
@@ -1341,7 +1361,7 @@ export const api = {
         if (record) {
           const status = String(record.status).toLowerCase();
           if (status === 'confirmed') {
-            clearDirectFundingAttempt(fundingWallet, 'withdraw');
+            await journal({ ...attempt, reference: withdrawalId }, status);
             onProgress?.('Withdrawal sent to your wallet');
             logAudit('withdraw', `-${amount} pUSD sent`, { wallet: _token, ok: true });
             trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
@@ -1349,7 +1369,7 @@ export const api = {
             return { wallet, settled: true as boolean, withdrawalId: String(withdrawalId) };
           }
           if (status === 'failed') {
-            clearDirectFundingAttempt(fundingWallet, 'withdraw');
+            await journal({ ...attempt, reference: withdrawalId }, status);
             throw new FundingOutcomeError(
               'The withdrawal could not be executed on-chain and was reverted. The amount was credited back to your Perps account.',
               true,
@@ -1370,7 +1390,6 @@ export const api = {
         await new Promise((r) => setTimeout(r, 4000));
       }
       logAudit('withdraw', `-${amount} pUSD requested (#${withdrawalId}) — still pending`, { wallet: _token, ok: true });
-      trackActivity(_token, { type: 'withdrawal', ref: `wd:${String(withdrawalId)}`, notionalUsd: Number(amount) });
       onProgress?.(`Withdrawal #${withdrawalId} is still pending; track it in Activity.`);
       const wallet = await api.getBalance(_token).catch(() => null);
       return { wallet, settled: false as boolean, withdrawalId: String(withdrawalId) };
@@ -1406,11 +1425,18 @@ export const fundingApi = {
   },
 
   /** pUSD from the Polymarket wallet to `to`, signed by the account's owner signer. Resolves with the tx hash. */
-  async transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null, expectedPolymarketWallet?: string): Promise<string> {
+  async transferPusd(to: string, amountBase: bigint, sponsorshipGrant: string | null | undefined, expectedPolymarketWallet: string, intent: string): Promise<string> {
     assertBetaClientAction('recovery');
     const client = (await getFundingClientForActiveAccount().catch(() => null)) ?? requireSecureClient();
     if (expectedPolymarketWallet) assertFundingWallet(expectedPolymarketWallet, String(client.account.wallet));
     // Signed: never retried (a retry could send twice).
+    const attempt = { id: crypto.randomUUID(), kind: 'handoff' as const, wallet: expectedPolymarketWallet,
+      intent, amountBase: amountBase.toString(), startedAt: Date.now() };
+    await journal(attempt, 'reserved');
+    if (fundingApi.polymarketWallet()?.toLowerCase() !== expectedPolymarketWallet.toLowerCase()) {
+      await journal(attempt, 'cancelled');
+      throw new Error('Account changed. Review your withdrawal again.');
+    }
     setFundingWithdrawalGrant(sponsorshipGrant ?? null);
     try {
       const handle = await runSignedOnce('Transfer to bridge', () => client.transferErc20({
@@ -1419,8 +1445,12 @@ export const fundingApi = {
         // pUSD collateral token (docs: perps/fund-your-account).
         tokenAddress: PUSD_ADDRESS,
         metadata: 'PerpsX withdrawal to bridge',
-      }));
+      })).catch(async error => {
+        if (isUserRejection(error)) await journal(attempt, 'cancelled');
+        throw error;
+      });
       const { transactionHash } = await handle.wait();
+      await journal({ ...attempt, reference: String(transactionHash) }, 'submitted');
       logAudit('withdraw', `${Number(amountBase) / 1e6} pUSD sent to bridge ${to}`, { ok: true });
       return String(transactionHash);
     } finally { setFundingWithdrawalGrant(null); }
@@ -1446,6 +1476,7 @@ export const fundingApi = {
     const attempt = getDirectFundingAttempt(wallet, kind);
     if (!attempt) return 'unknown';
     let reference = attempt.reference;
+    if (!reference && attempt.id) return 'unknown';
     if (!reference) {
       reference = (kind === 'deposit'
         ? await findRecentDeposit(session, BigInt(attempt.amountBase), attempt.startedAt)
@@ -1459,11 +1490,11 @@ export const fundingApi = {
     if (!record) return 'unknown';
     const status = String(record.status).toLowerCase();
     if (status === 'confirmed') {
-      clearDirectFundingAttempt(wallet, kind);
+      await journal({ ...attempt, reference }, status);
       return 'confirmed';
     }
     if (kind === 'withdraw' && status === 'failed') {
-      clearDirectFundingAttempt(wallet, kind);
+      await journal({ ...attempt, reference }, status);
       return 'failed';
     }
     if (status === 'removed') return 'removed';

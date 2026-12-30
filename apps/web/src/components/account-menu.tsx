@@ -280,7 +280,7 @@ export function AccountMenu({ onLogout, onDisconnect, onSwitchWallet, showPnl }:
 
 export function DepositButton({ className, onClick }: { className?: string; onClick?: () => void }) {
   return (
-    <FundingNavItem href="/wallet" onClick={onClick}
+    <FundingNavItem deposit href="/wallet" onClick={onClick}
       className={clsx(
         'group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-brand text-black text-sm font-semibold active:scale-[0.98] transition-all focus-ring',
         className,

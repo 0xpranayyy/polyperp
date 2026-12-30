@@ -785,6 +785,34 @@ export const MIGRATIONS: Migration[] = [
         on funding_operations(polymarket_wallet, lifecycle_status);
     `,
   },
+  {
+    version: 24,
+    name: 'funding authorization journal and unresolved transfer guard',
+    restorePrerequisiteTables: ['funding_attempts'],
+    sql: `
+      alter table funding_operations add column if not exists bridge_checked_at timestamptz;
+      alter table funding_operations add column if not exists bridge_observation jsonb;
+      create index if not exists funding_observation_queue on funding_operations(bridge_checked_at nulls first, updated_at desc)
+        where lifecycle_status in ('awaiting-funds','bridging');
+      create table if not exists funding_attempts (
+        owner_user_id uuid not null references beta_users(id) on delete cascade,
+        attempt_id uuid not null,
+        wallet text not null check (wallet ~ '^0x[0-9a-f]{40}$'),
+        kind text not null check (kind in ('deposit','withdraw','handoff')),
+        amount_base numeric(38,0) not null check (amount_base > 0),
+        intent text not null,
+        reference text,
+        state text not null check (state in ('reserved','submitted','confirmed','failed','cancelled')),
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now(),
+        primary key (owner_user_id, attempt_id)
+      );
+      create unique index if not exists funding_active_action
+        on funding_attempts(owner_user_id,wallet,kind) where kind <> 'handoff' and state in ('reserved','submitted');
+      create unique index if not exists funding_intent_once
+        on funding_attempts(owner_user_id,wallet,kind,intent) where state not in ('cancelled','failed');
+    `,
+  },
 ];
 
 export interface MigrationResult {

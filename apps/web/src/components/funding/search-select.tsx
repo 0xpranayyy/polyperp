@@ -73,6 +73,7 @@ export function SearchSelect({
       <button
         type="button"
         disabled={disabled}
+        aria-label={label + (selected ? `: ${selected.label}` : '')}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
@@ -85,7 +86,7 @@ export function SearchSelect({
       </button>
 
       {open && (
-        <div className="absolute inset-x-0 top-full z-50 mt-1.5 overflow-hidden rounded-[var(--radius-control)] border border-white/[0.1] bg-[#121212] shadow-[0_20px_50px_-15px_rgba(0,0,0,0.9)] sm:min-w-[280px]">
+        <div className="absolute top-full z-50 mt-1.5 overflow-hidden rounded-[var(--radius-control)] border border-white/[0.1] bg-[#121212] shadow-[0_20px_50px_-15px_rgba(0,0,0,0.9)] w-[min(18rem,calc(100vw-3rem))] left-0 [.relative:last-child_&]:left-auto [.relative:last-child_&]:right-0">
           <div className="flex items-center gap-2 border-b border-white/[0.07] px-3">
             <Search aria-hidden="true" size={14} className="shrink-0 text-text-dim" />
             <input

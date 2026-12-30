@@ -104,16 +104,23 @@ export function WithdrawExternal({
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      requireRevalidatedAsset(fresh, asset.key);
-      setReview(await reviewWithdraw(deps, { polymarketWallet, destination: asset, family: chain.family, recipient, amount, withdrawable }));
+      const current = requireRevalidatedAsset(fresh, asset.key);
+      setReview(await reviewWithdraw(deps, { polymarketWallet, destination: current, family: chain.family, recipient, amount, withdrawable }));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not review this withdrawal'); }
     finally { setBusy(false); }
   };
 
   const confirm = async () => {
-    if (!review) return;
+    if (!review || disabled || busy || review.polymarketWallet !== polymarketWallet ||
+      review.recipient !== recipient.trim() || review.amount !== amount || review.destination.key !== asset?.key ||
+      Number(amount) > withdrawable) return;
     setBusy(true); setError(null);
     try {
+      const current = requireRevalidatedAsset(await assetsRevalidate(), review.destination.key);
+      if (current.decimals !== review.destination.decimals || current.minUsd !== review.destination.minUsd) {
+        setReview(null);
+        throw new Error('Network requirements changed. Review the withdrawal again.');
+      }
       const op = await executeWithdraw(deps, review);
       pushToast(op.stage === 'bridging' ? 'Sent to the bridge. Tracking delivery.' : 'Withdrawal requested from Perps. It continues once confirmed.', 'success');
       setReview(null); setAmount('');
@@ -121,6 +128,8 @@ export function WithdrawExternal({
     finally { setBusy(false); }
   };
 
+  const matches = review && review.recipient === recipient.trim() && review.amount === amount &&
+    review.destination.key === asset?.key && review.polymarketWallet === polymarketWallet;
   const age = review ? now - review.quote.at : 0;
   const stale = age > QUOTE_MAX_AGE_MS;
   const q = review?.quote;
@@ -154,7 +163,7 @@ export function WithdrawExternal({
           className="mt-2 rounded-[calc(var(--radius-control)-4px)] border border-border px-3 py-2 text-xs font-medium text-text-muted transition-colors hover:text-white disabled:opacity-40 focus-ring md:py-1">Max</button>
       </div>
 
-      {!review ? (
+      {!review || !matches ? (
         <Button className="mt-5 w-full" size="lg" variant="secondary" loading={busy} disabled={disabled || !asset || !recipientOk || !(Number(amount) > 0)} onClick={() => void doReview()}>
           Review withdrawal
         </Button>
@@ -188,7 +197,7 @@ export function WithdrawExternal({
           ) : (
             <div className="mt-4 flex gap-2">
               <Button variant="ghost" onClick={() => setReview(null)}>Edit</Button>
-              <Button className="flex-1" loading={busy} disabled={disabled || review.transferPreflight.mode === 'unsupported'} onClick={() => void confirm()}>Confirm withdrawal</Button>
+              <Button className="flex-1" loading={busy} disabled={disabled || Number(amount) > withdrawable || review.transferPreflight.mode === 'unsupported'} onClick={() => void confirm()}>Confirm withdrawal</Button>
             </div>
           )}
           {!stale && <p className="mt-2 text-center text-[11px] text-text-dim tabular-nums">Quote valid for {Math.max(0, Math.ceil((QUOTE_MAX_AGE_MS - age) / 1000))}s</p>}

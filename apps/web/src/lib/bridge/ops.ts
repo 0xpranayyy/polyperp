@@ -15,7 +15,7 @@ import { create } from 'zustand';
 import { bridgeMayDeliverUsdcE, PUSD_ADDRESS, POLYGON_CHAIN_ID, USDC_E_ADDRESS, type AddressFamily } from './assets';
 import type { BridgeQuote, BridgeStatus, BridgeTransaction } from './client';
 
-export interface AssetRef { chainId: string; chainName: string; address: string; symbol: string; decimals: number }
+export interface AssetRef { minUsd?: number; chainId: string; chainName: string; address: string; symbol: string; decimals: number }
 
 export type DepositStage =
   | 'awaiting-funds' // bridge address shown, nothing detected yet
@@ -72,10 +72,11 @@ interface OpBase {
 
 export interface DepositOp extends OpBase {
   kind: 'deposit';
+  reviewedQuote?: BridgeQuote;
   method: 'qr' | 'connected-wallet';
   family: AddressFamily;
   source: AssetRef;
-  /** Base units sent from the connected wallet (connected-wallet method only). */
+  /** Base units sent from the connected wallet (estimate only for QR). */
   sourceAmountBase: string | null;
   sourceTxHash: string | null;
   /** Polymarket wallet pUSD balance (base units) when the operation started, to confirm arrival. */
@@ -244,20 +245,22 @@ export function wasInBridgeBaseline(op: FundingOp, tx: BridgeTransaction): boole
  */
 export function matchBridgeTx(op: FundingOp, txs: BridgeTransaction[], claimedByOthers: Set<string>): BridgeTransaction | null {
   const fromChain = op.kind === 'deposit' ? op.source.chainId : '137';
-  const amount = op.kind === 'deposit' ? op.sourceAmountBase : op.transferAmountBase;
+  const amount = op.kind === 'deposit' ? (op.method === 'qr' ? null : op.sourceAmountBase) : op.transferAmountBase;
   const token = op.kind === 'deposit' ? op.source.address : PUSD_ADDRESS;
   const toChain = op.kind === 'deposit' ? POLYGON_CHAIN_ID : op.destination.chainId;
   const allowedOutputs = op.kind === 'deposit'
     ? [PUSD_ADDRESS, ...(bridgeMayDeliverUsdcE(op.source) ? [USDC_E_ADDRESS] : [])]
     : [op.destination.address];
+  const sameToken = (a: string, b: string) => /^0x[0-9a-f]{40}$/i.test(a)
+    ? a.toLowerCase() === b.toLowerCase() : a === b;
   const routeMatches = (t: BridgeTransaction) => t.fromChainId === fromChain
-    && t.fromTokenAddress.toLowerCase() === token.toLowerCase()
+    && sameToken(t.fromTokenAddress, token)
     && t.toChainId === toChain
-    && allowedOutputs.some((address) => t.toTokenAddress.toLowerCase() === address.toLowerCase())
+    && allowedOutputs.some((address) => sameToken(address,t.toTokenAddress))
     && (!amount || t.fromAmountBaseUnit === amount);
   if (op.matchedTx) {
     const same = txs.find((t) => txIdentity(t) === op.matchedTx && routeMatches(t));
-    if (same) return same;
+    if (same && !claimedByOthers.has(txIdentity(same))) return same;
   }
   const candidates = txs.filter((t) =>
     routeMatches(t)

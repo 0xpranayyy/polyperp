@@ -63,7 +63,13 @@ let assetsCache: { at: number; data: BridgeAsset[] } | null = null;
 const ASSETS_TTL_MS = 5 * 60_000;
 
 /** GET /supported-assets, cached briefly. Pass `fresh` to revalidate before submitting. */
-export async function getSupportedAssets(opts: { fresh?: boolean; fetcher?: FetchLike } = {}): Promise<BridgeAsset[]> {
+let assetsRequest: Promise<BridgeAsset[]> | undefined;
+export async function getSupportedAssets(opts: { fresh?: boolean; fetcher?: FetchLike } = {}) {
+  if (opts.fetcher || opts.fresh) return loadSupportedAssets(opts);
+  return assetsRequest ??= loadSupportedAssets(opts).finally(() => { assetsRequest = undefined; });
+}
+
+async function loadSupportedAssets(opts: { fresh?: boolean; fetcher?: FetchLike } = {}): Promise<BridgeAsset[]> {
   if (!opts.fresh && assetsCache && Date.now() - assetsCache.at < ASSETS_TTL_MS) return assetsCache.data;
   const json = await call<unknown>('/supported-assets', {}, opts.fetcher);
   const data = wrapData(() => parseSupportedAssets(json));

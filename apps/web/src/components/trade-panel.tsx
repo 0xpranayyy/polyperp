@@ -308,6 +308,7 @@ export function TradePanel({
     }
     if (!reduceOnly && wallet && margin > wallet.availableBalance) {
       setError(`Insufficient margin — need $${margin.toFixed(2)}`);
+      window.dispatchEvent(new Event('perpsx:fund'));
       return;
     }
     if (leverage > market.maxLeverage) {
