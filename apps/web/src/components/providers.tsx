@@ -10,6 +10,8 @@ import { usePrivy } from '@privy-io/react-auth';
 import { PriceAlertWatcher } from '@/components/price-alert-watcher';
 import { OpsBanner } from '@/components/ops-banner';
 import { AnalyticsMount } from '@/components/analytics';
+import { WalletClientContext, useRootWalletClient } from '@/hooks/use-polymarket-wallet-client';
+import { TradingSessionContext, useRootTradingSession } from '@/hooks/use-trading-session';
 import { WalletAuthSync } from '@/components/wallet-auth-sync';
 import { getFeatureFlags } from '@/lib/feature-flags';
 import { PageViewTracker } from '@/components/page-view-tracker';
@@ -59,17 +61,29 @@ export function Web3Providers({ children }: { children: React.ReactNode }) {
       }}
     >
       <QueryClientProvider client={queryClient}>
-        <WalletAuthSync />
-        <ReferralCapture />
-        <AuthenticatedWalletServices />
-        <PriceAlertWatcher />
-        <OpsBanner />
-        <AnalyticsMount />
-        <PageViewTracker />
-        {children}
+        <WalletSessionRoot>
+          <WalletAuthSync />
+          <ReferralCapture />
+          <AuthenticatedWalletServices />
+          <PriceAlertWatcher />
+          <OpsBanner />
+          <AnalyticsMount />
+          <PageViewTracker />
+          {children}
+        </WalletSessionRoot>
       </QueryClientProvider>
     </PrivyProvider>
   );
+}
+
+function WalletSessionRoot({ children }: { children: React.ReactNode }) {
+  const client = useRootWalletClient();
+  return <WalletClientContext.Provider value={client}><TradingSessionRoot>{children}</TradingSessionRoot></WalletClientContext.Provider>;
+}
+
+function TradingSessionRoot({ children }: { children: React.ReactNode }) {
+  const session = useRootTradingSession();
+  return <TradingSessionContext.Provider value={session}>{children}</TradingSessionContext.Provider>;
 }
 
 function ReferralCapture() {

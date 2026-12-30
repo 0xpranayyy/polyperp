@@ -170,7 +170,7 @@ export function refreshBuilderFeeSettings(): Promise<PerpsBuilderFeeSettings | n
  * blocks every trade until a matching tagged session is confirmed.
  */
 export async function openTaggedSession<R extends object>(
-  open: (request: R) => Promise<PerpsSession>,
+  open: (request: R | { credentials: PerpsSession['credentials'] }) => Promise<PerpsSession>,
   request: R,
   traderAddress?: string,
 ): Promise<PerpsSession> {
@@ -212,7 +212,11 @@ export async function openTaggedSession<R extends object>(
     if (!/builder/i.test(msg) || /sign|reject|denied|cancel/i.test(msg)) throw err;
     // Recovery-only session: all order paths remain blocked until a tagged
     // session is confirmed by ensureBuilderAttributedSession and the gate.
-    const session = await open(request);
+    // A failed connection can follow a successful proxy registration.
+    // Resume that key instead of asking for another slot and signature.
+    const session = await open(taggedSession
+      ? { credentials: taggedSession.credentials }
+      : request);
     useBuilderFee.setState({ sessionTaggedBuilder: null });
     return session;
   }

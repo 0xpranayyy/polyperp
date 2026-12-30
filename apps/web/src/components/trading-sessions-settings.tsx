@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LogOut, RefreshCw, ShieldOff, Upload } from 'lucide-react';
 import { usePrivy } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
@@ -54,6 +54,8 @@ function expiresIn(at: number): string {
 export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly?: boolean } = {}) {
   const { connected } = useTradingSession();
   const wallet = usePolymarketWalletClient();
+  const currentOwner = useRef(wallet.address);
+  currentOwner.current = wallet.authenticated ? wallet.address : undefined;
   const { authenticated, walletReady, ensurePolygonWalletClient } = wallet;
   const { logout: privyLogout, login } = usePrivy();
   const logoutApp = useStore((s) => s.logout);
@@ -228,7 +230,10 @@ export function TradingSessionsSettings({ recoveryOnly = false }: { recoveryOnly
       }
       setRecoveryStep('Approve the new trading session in your wallet…');
       if (getSessionMeta(wallet.address).connected) return;
-      const opened = await renewPolymarketSession(signingWallet, targetAccount, false, direct);
+      const isCurrent = () => !!currentOwner.current && currentOwner.current.toLowerCase() === signingWallet.account?.address.toLowerCase();
+      if (!isCurrent()) return;
+      const opened = await renewPolymarketSession(signingWallet, targetAccount, false, direct, isCurrent);
+      if (!isCurrent()) return;
       setReplacementProxy(opened.credentials.proxy.toLowerCase());
       if (!direct) void recordTradingSession({ accountWallet: targetAccount, proxy: opened.credentials.proxy, expiresAt: opened.credentials.expiresAt })
         .catch(() => console.warn('[perps-session] recovery registry update failed'));

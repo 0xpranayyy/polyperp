@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { usePrivy, useWallets } from '@privy-io/react-auth';
 import { createWalletClient, custom, type WalletClient } from 'viem';
 import { polygon } from 'viem/chains';
@@ -10,7 +10,15 @@ import { isSessionOpenPending } from '@/lib/polymarket/session';
 const WALLET_CLIENT_TIMEOUT_MS = 8_000;
 
 /** Privy-only wallet client for Polymarket session signing. */
+export const WalletClientContext = createContext<ReturnType<typeof useRootWalletClient> | null>(null);
+
 export function usePolymarketWalletClient() {
+  const client = useContext(WalletClientContext);
+  if (!client) throw new Error('Wallet provider missing');
+  return client;
+}
+
+export function useRootWalletClient() {
   const { authenticated, ready: privyReady, user } = usePrivy();
   const { wallets, ready: walletsReady } = useWallets();
   const address = user?.wallet?.address as `0x${string}` | undefined;

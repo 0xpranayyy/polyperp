@@ -160,6 +160,20 @@ describe('openTaggedSession', () => {
     expect(useBuilderFee.getState().sessionTaggedBuilder).toBeNull();
   });
 
+  it('reuses an issued key if the builder handshake fails during connect', async () => {
+    status.perpsFee = fee;
+    const credentials = { proxy: B };
+    const tagged = {
+      ...fakeSession,
+      credentials,
+      connect: async () => { throw new Error('builder unavailable'); },
+    } as unknown as PerpsSession;
+    const open = vi.fn(async (r: object) => 'builderAttribution' in r ? tagged : fakeSession);
+    await expect(openTaggedSession(open, { expiresIn: 1 })).resolves.toBe(fakeSession);
+    expect(open).toHaveBeenLastCalledWith({ credentials });
+    expect(useBuilderFee.getState().sessionTaggedBuilder).toBeNull();
+  });
+
   it('never retries signing or unrelated errors (no second wallet prompt)', async () => {
     status.perpsFee = fee;
     const rejected = vi.fn(async () => { throw new Error('User rejected the builder request'); });

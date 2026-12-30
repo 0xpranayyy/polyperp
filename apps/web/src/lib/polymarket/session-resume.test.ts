@@ -89,6 +89,16 @@ afterEach(async () => {
 });
 
 describe('saved Perps session resume and renewal', () => {
+  it('never prepares a signing client or creates a proxy in restore-only mode', async () => {
+    const restore = () => openPolymarketSession(walletClient, undefined, () => true, 'restore');
+    await expect(restore()).rejects.toMatchObject({ reason: 'missing' });
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    await expect(restore()).rejects.toMatchObject({ reason: 'client' });
+    expect(mocks.createSecureClient).not.toHaveBeenCalled();
+    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+  });
+
   it('stores a newly authorized session before reporting it ready', async () => {
     const newlyCreated = { ...credentials, proxy: '0x3333333333333333333333333333333333333333' } as unknown as PerpsCredentials;
     mocks.openPerpsSession.mockImplementation(async (request: { credentials?: PerpsCredentials }) => {
@@ -197,12 +207,12 @@ describe('saved Perps session resume and renewal', () => {
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 
-  it('surfaces an explicit approval state when the SDK rejects a saved credential resume', async () => {
+  it('keeps authorization retryable when SDK resume fails after successful validation', async () => {
     saveResolvedAccount(SIGNER, ACCOUNT);
     await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
-    mocks.openPerpsSession.mockRejectedValueOnce(new Error('saved credential rejected'));
+    mocks.openPerpsSession.mockRejectedValueOnce(new Error('connection reset'));
 
-    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionApprovalRequiredError);
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRestoreUnavailableError);
     expect(mocks.openPerpsSession).toHaveBeenCalledWith({ credentials });
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
     expect(mocks.signTypedData).not.toHaveBeenCalled();

@@ -1,5 +1,7 @@
 'use client';
 
+import { TerminalFunding } from './funding/terminal-funding';
+
 import clsx from 'clsx';
 import { useNavMode } from '@/hooks/use-nav-mode';
 import { usePathname } from 'next/navigation';
@@ -24,13 +26,13 @@ export function SiteChrome() {
   }
 
   return (
-    <>
+    <TerminalFunding key={String(pathname.startsWith('/trade/'))} enabled={pathname.startsWith('/trade/')}>
       <FloatingNav />
       {pathname !== '/studio' && <MobileNav />}
       <CommandPalette />
       <ShortcutsOverlay />
       <AppShortcuts />
-    </>
+    </TerminalFunding>
   );
 }
 

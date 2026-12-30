@@ -1,6 +1,7 @@
 'use client';
 
-import Link from 'next/link';
+import { FundingNavItem } from './funding/terminal-funding';
+
 import { usePathname } from 'next/navigation';
 import clsx from 'clsx';
 import { LayoutGrid, TrendingUp, Wallet, History, PieChart, Trophy } from 'lucide-react';
@@ -32,7 +33,7 @@ export function MobileNav() {
         {links.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href !== '/markets' && pathname.startsWith(href.split('/')[1] ? `/${href.split('/')[1]}` : href));
           return (
-            <Link
+            <FundingNavItem
               key={href}
               href={href}
               aria-current={active ? 'page' : undefined}
@@ -46,7 +47,7 @@ export function MobileNav() {
             >
               <Icon aria-hidden="true" className="shrink-0" size={20} strokeWidth={active ? 2.15 : 1.9} />
               <span className="max-w-full truncate">{label}</span>
-            </Link>
+            </FundingNavItem>
           );
         })}
       </div>
