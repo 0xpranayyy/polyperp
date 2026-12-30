@@ -1,7 +1,7 @@
 'use client';
 
 import { sessionErrorMessage } from '@/lib/polymarket/session-errors';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useCallback, useEffect, useRef, useState } from 'react';
 import {
   getSessionMeta,
   getAccountIdentity,
@@ -54,7 +54,15 @@ export type TradingSessionState = {
   renew: () => Promise<boolean>;
 };
 
+export const TradingSessionContext = createContext<TradingSessionState | null>(null);
+
 export function useTradingSession(): TradingSessionState {
+  const state = useContext(TradingSessionContext);
+  if (!state) throw new Error('Trading session provider missing');
+  return state;
+}
+
+export function useRootTradingSession(): TradingSessionState {
   const router = useRouter();
   const { walletClient, walletReady, walletLoading, walletFailed, walletNetworkMismatch, ensurePolygonWalletClient, retryWallet, address, authenticated, privyReady } = usePolymarketWalletClient();
   const { sessionSyncing, sessionSyncingSigner, token } = useStore(useShallow((s) => ({
@@ -74,6 +82,8 @@ export function useTradingSession(): TradingSessionState {
   const identityState: TradingSessionState['identityState'] = !privyReady || (authenticated && !address)
     ? 'loading'
     : authenticated && !!address ? 'connected' : 'disconnected';
+  const connected = authenticated && !!normalizedAddress && token?.toLowerCase() === normalizedAddress
+    && meta.signer?.toLowerCase() === normalizedAddress && meta.connected && !meta.expired;
   const sessionStatus = getSessionIndicatorStatus({
     hasAppSession: !!token,
     identity: identityState,
@@ -81,7 +91,7 @@ export function useTradingSession(): TradingSessionState {
     walletFailed,
     syncInProgress: syncingCurrentWallet || isSessionOpenPending(address),
     restoreState,
-    sessionConnected: meta.connected,
+    sessionConnected: connected,
     expired: meta.expired,
     nearExpiry: meta.nearExpiry,
   });
@@ -94,7 +104,13 @@ export function useTradingSession(): TradingSessionState {
     };
     tick();
     const unsub = onSessionMetaChange(tick);
-    const interval = setInterval(tick, 5000);
+    // The root subscribes once. Re-render for the threshold transitions,
+    // rather than polling independently from every account surface.
+    const interval = setInterval(() => {
+      const current = getSessionMeta(address);
+      setMeta(old => old.expired === current.expired && old.nearExpiry === current.nearExpiry
+        && old.proxy === current.proxy ? old : current);
+    }, 5000);
     return () => {
       unsub();
       clearInterval(interval);
@@ -117,12 +133,16 @@ export function useTradingSession(): TradingSessionState {
       // during auth hydration or background session restoration.
       const signingClient = await ensurePolygonWalletClient();
       const current = getSessionMeta(address);
-      const shouldRestore = restoreState === 'failed' || restoreState === 'timed_out'
-        || (restoreState === 'idle' && !current.connected && !current.expired);
+      // Even an approval prompt may only need SDK access, or another tab
+      // may have just authorized this account. Re-read under the signer lock.
+      const shouldRestore = !current.connected && !current.expired;
       const walletAddress = address ?? walletClient.account?.address;
+      const isCurrent = () => !!walletAddress && currentAddress.current === walletAddress.toLowerCase()
+        && useStore.getState().token?.toLowerCase() === walletAddress.toLowerCase();
+      if (!isCurrent()) return false;
       const operation = shouldRestore
-        ? openPolymarketSession(signingClient)
-        : renewPolymarketSession(signingClient);
+        ? openPolymarketSession(signingClient, undefined, isCurrent, restoreState === 'approval_required' ? 'replace-expired' : 'authorize')
+        : renewPolymarketSession(signingClient, undefined, true, false, isCurrent);
       const finish = async (session: Awaited<typeof operation>) => {
         if (!walletAddress || currentAddress.current !== walletAddress.toLowerCase()) return;
         const store = useStore.getState();
@@ -188,7 +208,8 @@ export function useTradingSession(): TradingSessionState {
 
   return {
     ...meta,
-    canTrade: meta.connected && !meta.expired,
+    connected,
+    canTrade: connected,
     renewing,
     walletReady,
     walletLoading,

@@ -10,13 +10,13 @@ import {
   openPolymarketSession,
   closePolymarketSession,
   getSessionMeta,
+  getSessionRestoreState,
   getLastSessionOpenMode,
   isLabelledPerpsXSession,
   SessionApprovalRequiredError,
   SessionRestoreUnavailableError,
   markSessionApprovalRequired,
   markSessionRestoreFailed,
-  preparePolymarketSessionClient,
   getAccountIdentity,
   SESSION_RESUME_SKEW_MS,
 } from '@/lib/polymarket/session';
@@ -31,9 +31,9 @@ import { DEFAULT_TRADE_HREF } from '@/lib/config';
 import { WalletSetupRequiredError } from '@/lib/polymarket/session';
 import { setBetaClientStatus } from '@/lib/beta-client';
 import { betaReturnPathFromLocation } from '@/lib/beta-return-path';
-import { BETA_SESSION_TIMEOUT_MS, resolveSessionAccount, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
+import { BETA_SESSION_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, waitForSessionUi } from '@/lib/polymarket/session-restore';
 import { logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
-import { clearAccountCredentials, clearSessionCredentials, loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
+import { loadCredentialsForSigner, loadResolvedAccount } from '@/lib/polymarket/credentials';
 import { getAuthRecoveryState, getAuthSyncGateReason, getAuthSyncRouteCategory, isAuthSyncAttemptCurrent, type AuthSyncGateReason } from '@/lib/auth-recovery-state';
 import { requiresSessionRecovery, sessionRecoveryPath } from '@/lib/polymarket/session-errors';
 
@@ -64,7 +64,6 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
   if (!isCurrent()) return;
   if (error instanceof SessionApprovalRequiredError || error instanceof SessionRestoreUnavailableError) {
     logAudit('session.approval_required', error instanceof SessionApprovalRequiredError ? error.reason : 'Could not verify saved session; no new key was created', { wallet: address, ok: false });
-    setBetaClientStatus('active');
     pushToast(error.message, error instanceof SessionApprovalRequiredError ? 'info' : 'error');
     return;
   }
@@ -81,7 +80,7 @@ function reportSessionFailure(error: unknown, address: string, isCurrent: () => 
 }
 
 export function WalletAuthSync() {
-  const { address, walletClient, walletReady, walletNetworkMismatch, walletsReady, privyReady, authenticated, retryWallet } = usePolymarketWalletClient();
+  const { address, walletClient, walletReady, walletsReady, privyReady, authenticated, retryWallet } = usePolymarketWalletClient();
   const { token, user, hasHydrated, loginWithWallet, logout, setSessionSyncing, walletSetupRequired, walletSetupDismissedFor, setWalletSetupDismissedFor, authSyncPausedFor, setAuthSyncPausedFor } = useStore(useShallow((s) => ({
     token: s.token, user: s.user, hasHydrated: s._hasHydrated, loginWithWallet: s.loginWithWallet,
     logout: s.logout, setSessionSyncing: s.setSessionSyncing, walletSetupRequired: s.walletSetupRequired,
@@ -90,14 +89,12 @@ export function WalletAuthSync() {
   })));
   const signing = useRef<string | null>(null);
   const readinessDebugLogged = useRef(false);
-  const lastAuthenticatedSigner = useRef<string | null>(null);
   const [identityRevision, setIdentityRevision] = useState(0);
   const [bfcacheRevision, setBfcacheRevision] = useState(0);
   const handledBfcacheRevision = useRef(0);
   const walletClientBeforeBfcache = useRef(walletClient);
   const currentSigner = useRef<string | null>(null);
   currentSigner.current = authenticated ? address?.toLowerCase() ?? null : null;
-  if (authenticated && address) lastAuthenticatedSigner.current = address.toLowerCase();
   const currentIdentity = useRef<string | null>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -105,6 +102,17 @@ export function WalletAuthSync() {
   pathnameRef.current = pathname;
   const { ready: privyAuthReady, user: privyUser, getAccessToken } = usePrivy();
   currentIdentity.current = privyUser?.id ?? null;
+
+  // Retry a failed read on reconnect, never a registration or a signed action.
+  useEffect(() => {
+    const retry = () => {
+      if (address && getSessionRestoreState(address) === 'failed' && !signing.current) {
+        setIdentityRevision(n => n + 1);
+      }
+    };
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [address]);
 
   // A BFCache-restored tab may retain a dead Perps WebSocket. Rebuild the
   // provider and run one regular saved-session restore; this never revokes a key.
@@ -139,11 +147,7 @@ export function WalletAuthSync() {
 
     if (!authenticated) {
       if (authSyncPausedFor) setAuthSyncPausedFor(null);
-      const signerToClear = user?.walletAddress ?? lastAuthenticatedSigner.current;
-      if (signerToClear) void clearAccountCredentials(signerToClear).catch(() => {});
-      lastAuthenticatedSigner.current = null;
       if (token) {
-        void closePolymarketSession();
         logout();
       }
       setBetaClientStatus('checking');
@@ -243,6 +247,7 @@ export function WalletAuthSync() {
         });
         if (!isCurrentSigner()) return;
         const beta = await betaRes.json().catch(() => ({}));
+        if (!isCurrentSigner()) return;
         if (!betaRes.ok) throw new Error(beta.error ?? 'beta_unavailable');
         logSessionDiagnostic('beta_access_verified', {
           signer: maskWallet(address), entitled: !!beta.entitled, recoveryOnly: !!beta.recoveryOnly,
@@ -289,8 +294,6 @@ export function WalletAuthSync() {
           return;
         }
         if (token && user?.walletAddress?.toLowerCase() !== signer) {
-          await closePolymarketSession();
-          if (user?.walletAddress) await clearAccountCredentials(user.walletAddress).catch(() => {});
           logout();
         }
         const sameWallet = token && user?.walletAddress?.toLowerCase() === address.toLowerCase();
@@ -310,32 +313,19 @@ export function WalletAuthSync() {
           return;
         }
         setSessionSyncing(true, signer, 'restoring_session');
-        const savedRecord = await loadCredentialsForSigner(address);
-        // Warm the exact SecureClient that restore will use. Passing no account
-        // here lets the SDK choose a Deposit Wallet, while openPolymarketSession
-        // may select the signer's EOA; that mismatch creates a second client
-        // and can trigger another CLOB authorization signature on first setup.
-        const sessionAccount = resolveSessionAccount(address, null, loadResolvedAccount(address), savedRecord?.accountWallet);
-        // Client preparation can include wallet authorization and secure-storage
-        // setup. Bound the UI wait so a dismissed/stalled wallet prompt cannot
-        // leave the header in "Checking session…" forever. The underlying
-        // operation is observed and deduplicated by the prepared-client cache;
-        // a retry can safely await that same attempt if it is still settling.
-        const prepareResult = await waitForSessionUi(
-          preparePolymarketSessionClient(walletClient, sessionAccount),
-          SESSION_RESTORE_UI_TIMEOUT_MS,
-          () => {},
-        );
-        if (prepareResult.status === 'timed_out') {
-          throw new Error('Polymarket session client preparation timed out; check for a pending wallet prompt and retry.');
+        // Establish the authenticated app identity even if the subsequent
+        // venue check fails. Retry must be reachable without a new login.
+        if (!sameWallet) {
+          await loginWithWallet({ user: walletUser(), token: address });
+          if (!isCurrentSigner()) return;
         }
-        if (prepareResult.status === 'failed') throw prepareResult.error;
+        const savedRecord = await loadCredentialsForSigner(address);
+        if (!isCurrentSigner()) return;
         const saved = savedRecord?.credentials ?? null;
         if (!saved) console.debug('[perps-session] no-creds');
         const canResumeSavedSession = !!saved && saved.expiresAt > Date.now() + SESSION_RESUME_SKEW_MS;
         if (saved && !canResumeSavedSession) {
           console.debug('[perps-session] expired');
-          await clearSessionCredentials(address, savedRecord?.accountWallet ?? loadResolvedAccount(address) ?? address);
         }
         void sessionIdFingerprint(saved?.proxy).then((fingerprint) => logSessionDiagnostic('refresh_credential_snapshot', {
           signer: maskWallet(address), maker: maskWallet(loadResolvedAccount(address)),
@@ -344,7 +334,7 @@ export function WalletAuthSync() {
           expired: saved ? saved.expiresAt <= Date.now() : null,
           mappedMaker: maskWallet(loadResolvedAccount(address)),
         }));
-        if (!meta.connected && !canResumeSavedSession) {
+        if (!canResumeSavedSession) {
           logAuthSyncGateExit({ reason: 'saved_session_not_available', pathname: pathnameRef.current, walletReady, walletClientAvailable: !!walletClient, setupRequired: walletSetupRequired, existingSessionConnected: meta.connected });
           // Only surface approval after Privy, beta access, wallet readiness,
           // and the saved-credential lookup have all completed. Before this
@@ -354,31 +344,15 @@ export function WalletAuthSync() {
           // effect. Establish the PerpsX identity here, then let the user start
           // the Polymarket approval from a visible button tap. Existing saved
           // sessions still resume silently above this branch.
-          if (!sameWallet) {
-            await loginWithWallet({ user: walletUser(), token: address });
-            if (!isCurrentSigner()) return;
-          }
           const currentPath = pathnameRef.current;
           if (currentPath === '/' || currentPath.startsWith('/auth') || currentPath === '/invite') {
             router.push(currentPath === '/invite' ? betaReturnPathFromLocation() : DEFAULT_TRADE_HREF);
           }
           return;
         }
-        // Avoid background wallet signatures on a different active network.
-        // The terminal's retry action performs an explicit Polygon switch.
-        if (walletNetworkMismatch) {
-          logSessionDiagnostic('auth_sync_early_exit', {
-            reason: 'wallet_network_mismatch',
-            routeCategory: getAuthSyncRouteCategory(pathnameRef.current),
-            walletReady: true,
-            walletClientAvailable: !!walletClient,
-            setupRequired: walletSetupRequired,
-            existingSessionConnected: meta.connected,
-          });
-          return;
-        }
+        // Credential-only resume does not sign or switch the connected chain.
         setSessionSyncing(true, signer, 'restoring_session');
-        const opening = openPolymarketSession(walletClient, undefined, isCurrentSigner);
+        const opening = openPolymarketSession(walletClient, undefined, isCurrentSigner, 'restore');
         const outcome = await waitForSessionUi(opening, SESSION_RESTORE_UI_TIMEOUT_MS, () => {
           setSessionSyncing(false, signer);
         });
@@ -406,7 +380,6 @@ export function WalletAuthSync() {
         }
         if (err instanceof SessionApprovalRequiredError || err instanceof SessionRestoreUnavailableError) {
           logAudit('session.approval_required', err instanceof SessionApprovalRequiredError ? err.reason : 'Could not verify saved session; no new key was created', { wallet: address, ok: false });
-          setBetaClientStatus('active');
           pushToast(err.message, err instanceof SessionApprovalRequiredError ? 'info' : 'error');
           return;
         }
@@ -443,7 +416,6 @@ export function WalletAuthSync() {
     address,
     walletClient,
     walletReady,
-    walletNetworkMismatch,
     walletsReady,
     token,
     user,
@@ -469,11 +441,14 @@ export function WalletAuthSync() {
   // disables PerpsX actions promptly without closing the user's recovery session.
   useEffect(() => {
     if (!authenticated || !privyAuthReady || !privyUser?.id) return;
+    let cancelled = false;
     const timer = window.setInterval(async () => {
       try {
         const response = await fetch('/api/beta/me', { credentials: 'same-origin', cache: 'no-store' });
+        if (cancelled) return;
         if (!response.ok) { setBetaClientStatus('error'); return; }
         const access = await response.json();
+        if (cancelled) return;
         if (access.recoveryOnly) {
           setBetaClientStatus('recovery_only');
           const path = window.location.pathname;
@@ -486,9 +461,9 @@ export function WalletAuthSync() {
           setBetaClientStatus('invite_required');
           if (!isAdminRoute(window.location.pathname) && window.location.pathname !== '/invite') router.replace('/invite');
         }
-      } catch { setBetaClientStatus('error'); }
+      } catch { if (!cancelled) setBetaClientStatus('error'); }
     }, 30_000);
-    return () => window.clearInterval(timer);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [authenticated, privyAuthReady, privyUser?.id, router]);
 
   return null;

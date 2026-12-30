@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { pushToast } from '@/lib/toast-store';
 import { captureException } from '@/lib/observability';
 import { notifyBrowser } from '@/lib/browser-notify';
-import { getActiveSession, onSessionEvent } from '@/lib/polymarket/session';
+import { getSessionMeta, onSessionEvent } from '@/lib/polymarket/session';
 import { perpsOrderToOrder, portfolioToPositions, portfolioToWallet, sessionFillToFill } from '@/lib/polymarket/adapters';
 import { fmtPrice } from '@/lib/format-market';
 import { trackFills } from '@/lib/activity-client';
@@ -20,9 +20,12 @@ export function PolymarketSessionSync() {
   const { token, markets, refreshWallet, refreshPositions, refreshFills, updateOrder } = useStore(useShallow((s) => ({ token: s.token, markets: s.markets, refreshWallet: s.refreshWallet, refreshPositions: s.refreshPositions, refreshFills: s.refreshFills, updateOrder: s.updateOrder })));
 
   useEffect(() => {
-    if (!token || !getActiveSession()) return undefined;
+    if (!token) return undefined;
 
+    // Subscribe before async restore completes. Only apply events from the
+    // currently authenticated signer, including after a socket reconnect.
     return onSessionEvent((event) => {
+      if (useStore.getState().token !== token || !getSessionMeta(token).connected) return;
       try {
         if (event.type === 'resync') {
           void refreshWallet();
@@ -62,7 +65,7 @@ export function PolymarketSessionSync() {
           }
           void refreshFills();
           void api.getSettings(token).then((settings) => {
-            if (!settings.notifications.fillNotifications) return;
+            if (useStore.getState().token !== token || !getSessionMeta(token).connected || !settings.notifications.fillNotifications) return;
             for (const fill of event.payload) {
               const market = markets.find((m) => m.instrumentId === fill.instrumentId);
               const mapped = sessionFillToFill(fill, market?.id ?? String(fill.instrumentId));

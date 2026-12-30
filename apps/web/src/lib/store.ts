@@ -165,7 +165,7 @@ export const useStore = create<AppState>()(
         if (!token) return;
         const { api } = await import('./api');
         const user = await api.getMe(token);
-        set({ user });
+        if (get().token === token) set({ user });
       },
 
       refreshMarkets: async () => {
@@ -186,7 +186,7 @@ export const useStore = create<AppState>()(
         try {
           const { api } = await import('./api');
           const wallet = await api.getBalance(token);
-          set({ wallet });
+          if (get().token === token) set({ wallet });
         } catch (err) {
           if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
@@ -203,7 +203,7 @@ export const useStore = create<AppState>()(
             set({ markets });
           }
           const positions = await api.getPositions(token);
-          set({ positions });
+          if (get().token === token) set({ positions });
         } catch (err) {
           if (isRateLimitError(err)) noteRateLimited(retryAfterSeconds(err));
           /* session may not be ready yet */
@@ -216,6 +216,7 @@ export const useStore = create<AppState>()(
         try {
           const { api } = await import('./api');
           const fills = await api.getFills(token);
+          if (get().token !== token) return;
           set({ recentFills: fills });
           if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('perpsx:fills'));
           // Catches fills that happened while no tab was open to see them live.

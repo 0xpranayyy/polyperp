@@ -1,5 +1,7 @@
 'use client';
 
+import { FundingNavItem } from './funding/terminal-funding';
+
 import Link from 'next/link';
 import { Button } from '@/components/ui';
 import { usePathname } from 'next/navigation';
@@ -106,7 +108,7 @@ export function FloatingNav() {
 
             <nav className="hidden lg:flex items-center justify-center gap-0.5 flex-1 px-4" aria-label="Main">
               {NAV_LINKS.map(({ href, label }) => (
-                <Link
+                <FundingNavItem
                   key={href}
                   href={href}
                   className={clsx(
@@ -117,7 +119,7 @@ export function FloatingNav() {
                   )}
                 >
                   {label}
-                </Link>
+                </FundingNavItem>
               ))}
             </nav>
 
@@ -195,9 +197,10 @@ export function FloatingNav() {
             <div id="app-mobile-menu" className="lg:hidden border-t border-white/[0.08] animate-fade-in max-h-[calc(100dvh-6rem)] overflow-y-auto">
               <nav className="px-3 pt-3 pb-2 grid grid-cols-2 gap-1" aria-label="Mobile">
                 {NAV_LINKS.map(({ href, label, icon: Icon }) => (
-                  <Link
+                  <FundingNavItem
                     key={href}
                     href={href}
+                    onClick={() => setMobileNavOpen(false)}
                     aria-current={navActive(pathname, href) ? 'page' : undefined}
                     className={clsx(
                       'flex items-center gap-2 px-3 py-2.5 rounded-md text-sm transition-colors',
@@ -206,7 +209,7 @@ export function FloatingNav() {
                   >
                     <Icon aria-hidden="true" size={15} />
                     {label}
-                  </Link>
+                  </FundingNavItem>
                 ))}
                 <button type="button" onClick={() => { setMobileNavOpen(false); setCommandOpen(true); }}
                   className="col-span-2 flex items-center gap-2 px-3 py-2.5 rounded-md text-sm text-text-muted hover:bg-white/[0.04] text-left">
@@ -217,7 +220,7 @@ export function FloatingNav() {
                 <AccountPanel compact onNavigate={() => setMobileNavOpen(false)} onLogout={handleLogout}
                   onDisconnect={() => { setMobileNavOpen(false); void disconnectWallet(); }}
                   onSwitchWallet={() => { setMobileNavOpen(false); void switchWallet(); }} />
-                {token && <div className="px-3 pb-3"><DepositButton className="w-full justify-center" /></div>}
+                {token && <div className="px-3 pb-3"><DepositButton onClick={() => setMobileNavOpen(false)} className="w-full justify-center" /></div>}
                 {!token && <div className="px-3 pb-3"><Button asChild size="md" className="h-10 w-full"><Link href={DEFAULT_TRADE_HREF}>Open The Terminal</Link></Button></div>}
               </div>
             </div>

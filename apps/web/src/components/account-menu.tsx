@@ -1,5 +1,7 @@
 'use client';
 
+import { FundingNavItem } from './funding/terminal-funding';
+
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -185,10 +187,10 @@ export function AccountPanel({ onNavigate, onLogout, onDisconnect, onSwitchWalle
           <div className={clsx(compact && 'grid grid-cols-2')}>
             {LINKS.filter(({ href, group: linkGroup }) => linkGroup === group && (href !== '/profile' || !!address)).map(({ href, label, icon: Icon }) => {
               const active = pathname === href || pathname.startsWith(`${href}/`);
-              return <Link key={href} href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
+              return <FundingNavItem key={href} href={href} onClick={onNavigate} aria-current={active ? 'page' : undefined}
                 className={clsx('mx-1 flex min-h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors focus-ring', active ? 'bg-white/[0.07] text-white' : 'text-text-muted hover:bg-white/[0.05] hover:text-white')}>
                 <Icon aria-hidden="true" size={15} className={active ? 'text-brand' : 'text-text-dim'} />{label}
-              </Link>;
+              </FundingNavItem>;
             })}
             {group === 'Account' && !compact && (
               <button type="button" onClick={() => { onNavigate?.(); setShortcutsOpen(true); }}
@@ -276,15 +278,15 @@ export function AccountMenu({ onLogout, onDisconnect, onSwitchWallet, showPnl }:
   );
 }
 
-export function DepositButton({ className }: { className?: string }) {
+export function DepositButton({ className, onClick }: { className?: string; onClick?: () => void }) {
   return (
-    <Link href="/wallet"
+    <FundingNavItem href="/wallet" onClick={onClick}
       className={clsx(
         'group inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-brand text-black text-sm font-semibold active:scale-[0.98] transition-all focus-ring',
         className,
       )}>
       <ArrowDownToLine aria-hidden="true" size={15} className="transition-transform group-hover:translate-y-0.5" />
       Deposit
-    </Link>
+    </FundingNavItem>
   );
 }

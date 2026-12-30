@@ -100,7 +100,7 @@ export function SearchSelect({
                 if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(filtered.length - 1, a + 1)); }
                 else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
                 else if (e.key === 'Enter') { e.preventDefault(); pick(filtered[active]); }
-                else if (e.key === 'Escape') { setOpen(false); }
+                else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); }
               }}
               className="h-10 w-full bg-transparent text-base outline-none placeholder:text-text-dim md:text-sm"
             />
