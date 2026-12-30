@@ -88,7 +88,7 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
         )}
       </div>
 
-      <ol className="mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${steps(op).length}, minmax(0,1fr))` }}>
+      {!op.needsCheck && <ol className="mt-4 grid gap-2" style={{ gridTemplateColumns: `repeat(${steps(op).length}, minmax(0,1fr))` }}>
         {steps(op).map((s) => (
           <li key={s.label} className="min-w-0">
             <span className={clsx('block h-1 rounded-full',
@@ -96,14 +96,14 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
             <span className={clsx('mt-1.5 block truncate text-[11px]', s.state === 'todo' ? 'text-text-dim' : 'text-white/80')} title={s.label}>{s.label}</span>
           </li>
         ))}
-      </ol>
+      </ol>}
 
       <p className="mt-3 flex items-start gap-2 text-[13px] text-white/75" aria-live="polite">
         {op.action ? <Loader2 aria-hidden="true" size={14} className="mt-0.5 shrink-0 animate-spin" />
-          : finished ? <Check aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-green" /> : null}
+          : finished && !op.needsCheck ? <Check aria-hidden="true" size={14} className="mt-0.5 shrink-0 text-green" /> : null}
         <span><span className="text-text-dim">Funds: </span>{op.needsCheck ? 'Unknown until checked.' : fundsLocation(op)}</span>
       </p>
-      {op.bridgeStatus && !finished && <p className="mt-1 text-xs text-text-dim">Bridge status: {op.bridgeStatus.replace(/_/g, ' ').toLowerCase()}</p>}
+      {!op.needsCheck && op.bridgeStatus && !finished && <p className="mt-1 text-xs text-text-dim">Bridge status: {op.bridgeStatus.replace(/_/g, ' ').toLowerCase()}</p>}
       {op.kind === 'deposit' && op.lastBridgeCheckAt != null && (
         <p className="mt-1 text-xs text-text-dim">Last checked: {new Date(op.lastBridgeCheckAt).toLocaleTimeString()} {op.bridgeCheckError ? '· verification needs retry' : '· status refreshed'}</p>
       )}
@@ -126,7 +126,7 @@ export function OperationCard({ op, deps, walletPusd, onPerpsUpdate }: { op: Fun
 
       {/* Next action, only when it is safe. */}
       <div className="mt-4 flex flex-wrap items-end gap-2">
-        {op.kind === 'deposit' && op.stage === 'asset-in-wallet' && (
+        {!op.needsCheck && op.kind === 'deposit' && op.stage === 'asset-in-wallet' && (
           <p className="w-full text-xs text-amber-200">
             USDC.e is verified in your Polymarket wallet, but the current PerpsX deposit action accepts pUSD only. Nothing was moved to Perps. Do not deposit again; use the official Polymarket Perps funding flow to finish, or contact support.
           </p>
