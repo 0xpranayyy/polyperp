@@ -126,6 +126,15 @@ describe('encrypted Perps credential storage', () => {
     expect(await loadCredentialsForSigner(SIGNER)).toEqual({ accountWallet: ACCOUNT_A.toLowerCase(), credentials: a });
   });
 
+  it('repairs a stale signer mapping from the only encrypted account credential', async () => {
+    const saved = credentials('proxy-after-stale-mapping');
+    saveResolvedAccount(SIGNER, ACCOUNT_B);
+    await saveSessionCredentials(SIGNER, ACCOUNT_A, saved);
+
+    expect(await loadCredentialsForSigner(SIGNER)).toEqual({ accountWallet: ACCOUNT_A.toLowerCase(), credentials: saved });
+    expect(loadResolvedAccount(SIGNER)).toBe(ACCOUNT_A.toLowerCase());
+  });
+
   it('restores credentials after the application module is recreated on a page refresh', async () => {
     const saved = credentials('proxy-after-refresh');
     saveResolvedAccount(SIGNER, ACCOUNT_A);

@@ -29,6 +29,12 @@ export function buildPublicSitemap(markets: Pick<Market, 'symbol'>[], docs: { sl
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [markets, blogSlugs] = await Promise.all([getPublicMarkets(), rewardsDb().then(listPublishedSlugs)]);
+  // The public sitemap must remain available during a database outage. Keep
+  // static, docs and market entries and omit only dynamic blog slugs until the
+  // publishing store is reachable again.
+  const [markets, blogSlugs] = await Promise.all([
+    getPublicMarkets(),
+    rewardsDb().then(listPublishedSlugs).catch(() => []),
+  ]);
   return buildPublicSitemap(markets, getAllDocs(), blogSlugs);
 }

@@ -42,6 +42,12 @@ function priceDirection(side: 'buy' | 'sell'): RoundingDirection {
   return side === 'buy' ? 'down' : 'up';
 }
 
+/** A user limit must never be rounded into a more aggressive price. */
+export function formatLimitOrderPrice(side: 'buy' | 'sell', price: number, priceDecimals: number): string {
+  if (!Number.isFinite(price) || price <= 0) throw new TradingError('Enter a valid limit price', 'VALIDATION');
+  return formatPerpsDecimal(price, priceDecimals, priceDirection(side));
+}
+
 /** 32-char lowercase hex client order id (docs: optional tracking id). */
 export function newClientOrderId(): string {
   // Older mobile wallet browsers may implement Web Crypto without the newer
@@ -143,7 +149,7 @@ export function buildPlaceOrderRequest(
   }
 
   const price = order.price != null
-    ? formatPerpsDecimal(order.price, priceDecimals, priceDirection(order.side))
+    ? formatLimitOrderPrice(order.side, order.price, priceDecimals)
     : aggressiveLimitPrice(order.side, book, market.markPrice, priceDecimals);
 
   if (order.timeInForce === 'FOK') {
@@ -277,6 +283,9 @@ export function validateOrderSize(
   instrument: Pick<PerpsInstrument, 'quantityDecimals' | 'minNotional'> | Market,
   price: number,
 ) {
+  if (!Number.isFinite(size) || !Number.isFinite(price) || price <= 0) {
+    throw new TradingError('Enter a valid size', 'VALIDATION');
+  }
   if (size <= 0) throw new TradingError('Enter a valid size', 'VALIDATION');
   const minNotional = 'minNotional' in instrument && instrument.minNotional
     ? parseFloat(String(instrument.minNotional))
@@ -335,6 +344,15 @@ export function validateOrderPreTrade(
   refPrice: number,
   exposure: ExposureContext = EMPTY_EXPOSURE,
 ) {
+  if (!Number.isFinite(order.leverage) || order.leverage <= 0) {
+    throw new TradingError('Leverage must be a positive finite number', 'VALIDATION');
+  }
+  if (order.type === 'limit' && order.price != null && !Number.isFinite(order.price)) {
+    throw new TradingError('Enter a valid limit price', 'VALIDATION');
+  }
+  if (order.maxSlippagePct != null && (!Number.isFinite(order.maxSlippagePct) || order.maxSlippagePct < 0)) {
+    throw new TradingError('Maximum slippage must be a non-negative finite number', 'VALIDATION');
+  }
   validateOrderSize(order.size, market, refPrice);
 
   if (market.settled) {

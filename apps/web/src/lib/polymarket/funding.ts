@@ -20,6 +20,17 @@ const directAttemptKey = (wallet: string, kind: DirectFundingAttempt['kind']) =>
   `perpsx:direct-funding:${wallet.toLowerCase()}:${kind}`;
 const directAttemptFallback = new Map<string, DirectFundingAttempt>();
 
+/** Prevent signed funding when browser storage cannot preserve a recovery guard. */
+export function assertFundingRecoveryStorage(): void {
+  const key = 'perpsx:funding-recovery-storage-check';
+  try {
+    localStorage.setItem(key, '1');
+    localStorage.removeItem(key);
+  } catch {
+    throw new Error('Funding is paused because this browser cannot save transaction recovery records. Allow site storage for PerpsX and retry.');
+  }
+}
+
 /** Browser-local guard for a signed direct Perps funding request with unknown status. */
 export function getDirectFundingAttempt(wallet: string, kind: DirectFundingAttempt['kind']): DirectFundingAttempt | null {
   const key = directAttemptKey(wallet, kind);
@@ -35,8 +46,9 @@ export function getDirectFundingAttempt(wallet: string, kind: DirectFundingAttem
 
 export function saveDirectFundingAttempt(attempt: DirectFundingAttempt): void {
   const key = directAttemptKey(attempt.wallet, attempt.kind);
+  try { localStorage.setItem(key, JSON.stringify(attempt)); }
+  catch { throw new Error('Funding is paused because this browser could not save the transaction recovery record. No transfer was submitted. Allow site storage and retry.'); }
   directAttemptFallback.set(key, attempt);
-  try { localStorage.setItem(key, JSON.stringify(attempt)); } catch { /* retain the guard for this page lifetime */ }
 }
 
 export function clearDirectFundingAttempt(wallet: string, kind: DirectFundingAttempt['kind']): void {

@@ -20,6 +20,8 @@ describe('mapOrderStatus', () => {
     expect(mapOrderStatus('sweep_cap_exceeded', 0, 1)).toBe('cancelled');
     expect(mapOrderStatus('below_min_notional', 0, 1)).toBe('rejected');
     expect(mapOrderStatus('insufficient_margin_at_fill', 0.25, 1)).toBe('partial');
+    expect(mapOrderStatus('account_restricted', 0, 1)).toBe('cancelled');
+    expect(mapOrderStatus('self_excluded', 0.25, 1)).toBe('partial');
   });
 
   it('does not infer the final outcome from order_already_terminal', () => {

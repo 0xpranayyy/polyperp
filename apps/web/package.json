@@ -2,6 +2,9 @@
   "name": "@polyperp/web",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev": "next dev -p 3000",
     "build": "next build",
@@ -12,8 +15,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@polymarket/bindings": "0.16.0",
-    "@polymarket/client": "0.17.0",
+    "@polymarket/bindings": "0.22.0",
+    "@polymarket/client": "0.24.0",
     "@polyperp/shared": "*",
     "@privy-io/react-auth": "3.52.1",
     "@react-email/components": "1.0.12",

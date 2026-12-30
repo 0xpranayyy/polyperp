@@ -317,8 +317,16 @@ export async function loadCredentialsForSigner(signer: string): Promise<{ accoun
   const mappedWallet = loadResolvedAccount(normalizedSigner);
   if (mappedWallet) {
     const mapped = records.find((item) => item.accountWallet === mappedWallet.toLowerCase());
-    if (!mapped) return null;
-    return { accountWallet: mapped.accountWallet, credentials: await decryptRecord<PerpsCredentials>(mapped) };
+    if (mapped) return { accountWallet: mapped.accountWallet, credentials: await decryptRecord<PerpsCredentials>(mapped) };
+    // localStorage is only a pointer to the encrypted IndexedDB record. If it
+    // is stale and exactly one credential remains for this signer, recover the
+    // account from that credential instead of treating it as absent and
+    // registering another proxy. With multiple records, keep the ambiguity
+    // closed and require an explicit account choice.
+    if (records.length !== 1) return null;
+    const only = records[0]!;
+    saveResolvedAccount(normalizedSigner, only.accountWallet);
+    return { accountWallet: only.accountWallet, credentials: await decryptRecord<PerpsCredentials>(only) };
   }
   if (records.length !== 1) return null;
   const record = records[0]!;

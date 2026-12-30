@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useWallets } from '@privy-io/react-auth';
 import { useStore } from '@/lib/store';
 import { api, fundingApi } from '@/lib/api';
@@ -17,7 +17,7 @@ import {
 import { publicClientFor, readWalletPusd, verifyPusdReceipt, type ConnectedEvmWallet } from '@/lib/bridge/evm';
 import { polygon } from 'viem/chains';
 import { pollBridge, refreshPerpsDeposit, refreshPerpsWithdrawal, type FundingDeps } from '@/lib/bridge/flows';
-import { isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
+import { deserialize, isFinished, opsForWallet, useFundingOps } from '@/lib/bridge/ops';
 import { getSessionMeta, getFundingClientForActiveAccount } from '@/lib/polymarket/session';
 import { walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { preflightPolygonPusdTransfer } from '@/lib/bridge/evm';
@@ -50,12 +50,13 @@ export function useFundingDeps(): FundingDeps {
         getStatus: (a, options) => getBridgeStatus(a, options),
       },
       perps: {
+        currentWallet: () => fundingApi.polymarketWallet(),
         deposit: async (expectedWallet, amount) => {
           const r = await api.deposit(token ?? '', amount, undefined, expectedWallet);
           return { settled: r.settled, transactionHash: r.transactionHash ?? null };
         },
-        withdraw: async (amount) => {
-          const r = await api.withdraw(token ?? '', amount);
+        withdraw: async (amount, expectedWallet) => {
+          const r = await api.withdraw(token ?? '', amount, undefined, expectedWallet);
           return { settled: r.settled, withdrawalId: r.withdrawalId };
         },
         depositStatus: (h) => fundingApi.depositStatus(h),
@@ -79,14 +80,36 @@ export function useFundingDeps(): FundingDeps {
           const walletType = meta.walletType === '1' ? 'proxy' : meta.walletType === '2' ? 'safe' : 'unknown';
           return { mode: 'unsupported', walletType, reason: 'PerpsX has no configured relayer credentials for this account type.' };
         },
-        transferPusd: (to, amount, grant) => fundingApi.transferPusd(to, amount, grant),
+        transferPusd: (to, amount, grant, expectedWallet) => fundingApi.transferPusd(to, amount, grant, expectedWallet),
       },
       ops: {
         get: (id) => store().ops.find((o) => o.id === id),
         all: () => store().ops,
-        add: (op) => store().add(op),
+        add: async (op) => {
+          const res = await fetch('/api/funding/operations', {
+            method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ operations: [op] }),
+          });
+          if (!res.ok) throw new Error('Could not save funding recovery history. No transaction was started. Retry after your account history reconnects.');
+          store().add(op);
+        },
         update: (id, patch) => store().update(id, patch),
-        begin: (id, name) => store().begin(id, name),
+        begin: async (id, name) => {
+          if (!store().begin(id, name)) return false;
+          const op = store().ops.find((row) => row.id === id);
+          if (!op) return false;
+          try {
+            const res = await fetch('/api/funding/operations', {
+              method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ operations: [op] }),
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return true;
+          } catch {
+            store().end(id, { needsCheck: false, error: null });
+            return false;
+          }
+        },
         end: (id, patch) => store().end(id, patch),
       },
       now: () => Date.now(),
@@ -110,9 +133,64 @@ export function usePolymarketWallet(): string | null {
 export function useFundingOperations(polymarketWallet: string | null, deps: FundingDeps) {
   const all = useFundingOps((s) => s.ops);
   const loaded = useFundingOps((s) => s.loaded);
+  const persistenceAvailable = useFundingOps((s) => s.persistenceAvailable);
+  const [cloudStatus, setCloudStatus] = useState<'loading' | 'on' | 'signed-out' | 'unavailable' | 'error'>('loading');
+  const hydratedWallet = useRef<string | null>(null);
   useEffect(() => { if (!loaded) useFundingOps.getState().load(); }, [loaded]);
   const ops = useMemo(() => opsForWallet(all, polymarketWallet), [all, polymarketWallet]);
   const activeKey = ops.filter((o) => !isFinished(o) && o.stage !== 'failed' && !o.action).map((o) => `${o.id}:${o.stage}`).join(',');
+
+  // Mirror the operation journal to the authenticated PerpsX account. Server
+  // snapshots are only user-reported; restored in-flight operations must be
+  // reconciled with Bridge/Perps before a follow-up action is enabled.
+  useEffect(() => {
+    if (!loaded || !polymarketWallet || hydratedWallet.current === polymarketWallet.toLowerCase()) return;
+    let cancelled = false;
+    const hydrate = async () => {
+      setCloudStatus('loading');
+      try {
+        const response = await fetch('/api/funding/operations', { cache: 'no-store', credentials: 'same-origin' });
+        if (response.status === 401) { if (!cancelled) setCloudStatus('signed-out'); return; }
+        if (response.status === 404 || response.status === 503) { if (!cancelled) setCloudStatus('unavailable'); return; }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const body = await response.json() as { operations?: { operation?: unknown; clientUpdatedAt?: number }[] };
+        if (cancelled) return;
+        const local = useFundingOps.getState().ops;
+        for (const row of body.operations ?? []) {
+          if (!row.operation || typeof row.clientUpdatedAt !== 'number') continue;
+          const parsed = deserialize(JSON.stringify([row.operation]))[0];
+          if (!parsed || parsed.polymarketWallet.toLowerCase() !== polymarketWallet.toLowerCase()) continue;
+          const previous = local.find((op) => op.id === parsed.id);
+          if (previous && previous.updatedAt >= row.clientUpdatedAt) continue;
+          // Server snapshots are client-reported, including terminal stages.
+          // Never display remote claims as settled until the provider confirms.
+          parsed.needsCheck = true;
+          parsed.error = { stage: parsed.action?.name ?? (parsed.kind === 'deposit' ? 'perps-deposit' : 'perps-withdraw'), message: 'Restored from your PerpsX funding history. Verify the provider status before continuing.', where: 'Provider confirmation required.' };
+          parsed.action = null;
+          useFundingOps.getState().add({ ...parsed, updatedAt: row.clientUpdatedAt });
+        }
+        hydratedWallet.current = polymarketWallet.toLowerCase();
+        if (!cancelled) setCloudStatus('on');
+      } catch {
+        if (!cancelled) setCloudStatus('error');
+      }
+    };
+    void hydrate();
+    return () => { cancelled = true; };
+  }, [loaded, polymarketWallet]);
+
+  useEffect(() => {
+    if (cloudStatus !== 'on' || !polymarketWallet || !ops.length) return;
+    const timer = setTimeout(() => {
+      void fetch('/api/funding/operations', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ operations: ops }),
+      }).then((response) => {
+        if (!response.ok) setCloudStatus(response.status === 401 ? 'signed-out' : 'error');
+      }).catch(() => setCloudStatus('error'));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [cloudStatus, ops, polymarketWallet]);
 
   useEffect(() => {
     if (!activeKey) return;
@@ -138,7 +216,7 @@ export function useFundingOperations(polymarketWallet: string | null, deps: Fund
     return () => { cancelled = true; clearInterval(t); };
   }, [activeKey, deps, polymarketWallet]);
 
-  return ops;
+  return { ops, storageReady: loaded && persistenceAvailable, cloudStatus };
 }
 
 /** Bridge assets grouped by chain. `revalidate` fetches a fresh list before submission. */

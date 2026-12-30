@@ -8,7 +8,7 @@ import { MIN_DEPOSIT_PUSD } from '@/lib/polymarket/funding';
 import {
   fromBaseUnits,
   PUSD_DECIMALS,
-  revalidateAsset,
+  requireRevalidatedAsset,
   toBaseUnits,
   type BridgeAsset,
   type BridgeChain,
@@ -59,7 +59,7 @@ function TwoStages() {
 }
 
 export function BridgeDeposit({
-  mode, chains, assetsRevalidate, polymarketWallet, deps, evmWallet, existing, preferredChainId, preferredAssetSymbol,
+  mode, chains, assetsRevalidate, polymarketWallet, deps, evmWallet, existing, preferredChainId, preferredAssetSymbol, disabled = false,
 }: {
   mode: 'address' | 'connected';
   chains: BridgeChain[];
@@ -70,6 +70,7 @@ export function BridgeDeposit({
   existing: DepositOp[];
   preferredChainId?: string;
   preferredAssetSymbol?: string;
+  disabled?: boolean;
 }) {
   const usable = useCallback((c: BridgeChain) => !!c.family && (mode === 'address' || (c.family === 'evm' && !!evmChainFor(c.chainId))), [mode]);
   const [chainId, setChainId] = useState<string | null>(() => chains.find((c) => c.chainId === preferredChainId && usable(c))?.chainId ?? chains.find((c) => c.chainId === '8453' && usable(c))?.chainId ?? chains.find(usable)?.chainId ?? null);
@@ -100,11 +101,11 @@ export function BridgeDeposit({
   const [copied, setCopied] = useState(false);
 
   const showAddress = async () => {
-    if (!asset || !chain?.family) return;
+    if (disabled || !asset || !chain?.family) return;
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      if (fresh && !revalidateAsset(fresh, asset.key)) throw new Error(`${asset.symbol} on ${asset.chainName} is no longer supported by the bridge.`);
+      requireRevalidatedAsset(fresh, asset.key);
       await startQrDeposit(deps, { polymarketWallet, asset, family: chain.family });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create a deposit address');
@@ -166,11 +167,11 @@ export function BridgeDeposit({
   }, [mode, asset, amount, deps, polymarketWallet]);
 
   const send = async () => {
-    if (!asset || !evmWallet) return;
+    if (disabled || !asset || !evmWallet) return;
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      if (fresh && !revalidateAsset(fresh, asset.key)) throw new Error(`${asset.symbol} on ${asset.chainName} is no longer supported by the bridge.`);
+      requireRevalidatedAsset(fresh, asset.key);
       const { amountBase } = await quoteDeposit(deps, { polymarketWallet, asset, amount });
       await sendConnectedDeposit(deps, {
         polymarketWallet, asset, amountBase,
@@ -233,7 +234,7 @@ export function BridgeDeposit({
         ) : (
           <>
             <TwoStages />
-            <Button className="mt-5 w-full" size="lg" loading={busy} onClick={() => void showAddress()}>Show deposit address</Button>
+          <Button className="mt-5 w-full" size="lg" loading={busy} disabled={disabled} onClick={() => void showAddress()}>Show deposit address</Button>
           </>
         )
       )}
@@ -253,7 +254,7 @@ export function BridgeDeposit({
             <div className="flex justify-between"><dt className="text-text-muted">Estimated time</dt><dd className="tabular-nums">{quote?.estCheckoutTimeMs != null ? `${Math.max(1, Math.round(quote.estCheckoutTimeMs / 1000))}s` : '—'}</dd></div>
           </dl>
           <TwoStages />
-          <Button className="mt-5 w-full" size="lg" loading={busy} disabled={!quote || busy || balanceLoading || balanceFailed || !amountWithinBalance} onClick={() => void send()}>
+          <Button className="mt-5 w-full" size="lg" loading={busy} disabled={disabled || !quote || busy || balanceLoading || balanceFailed || !amountWithinBalance} onClick={() => void send()}>
             Send {amount || ''} {asset.symbol} from your wallet
           </Button>
           <p className="mt-2 text-center text-xs text-text-dim">Your wallet switches to {asset.chainName} to send, then back to Polygon.</p>

@@ -1,35 +1,35 @@
 .terminal {
-  --color-surface: #080a09;
-  --color-surface-2: #0d100f;
-  --color-surface-3: #121715;
-  --color-border: #272d2a;
-  --color-border-hover: #39423e;
-  --radius-panel: 5px;
-  --radius-control: 6px;
+  --color-surface: #0c0f12;
+  --color-surface-2: #111519;
+  --color-surface-3: #171c21;
+  --color-border: #252c32;
+  --color-border-hover: #36414a;
+  --radius-panel: 6px;
+  --radius-control: 5px;
 }
 
 .terminal :global(.terminal-panel) {
-  border: 1px solid #272d2a;
-  border-radius: 5px !important;
-  background: #080a09;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel) !important;
+  background: var(--color-surface);
   box-shadow: none;
 }
 
 .terminal :global(.terminal-panel-header) {
   min-height: 40px;
   padding: 0.5rem 0.75rem;
-  border-bottom-color: #272d2a;
-  background: #0d100f;
+  border-bottom-color: var(--color-border);
+  background: var(--color-surface-2);
 }
 
 .terminal :global(aside[aria-label='Favorite markets']) {
-  border-color: #272d2a;
-  border-radius: 5px !important;
-  background: #080a09;
+  border-color: var(--color-border);
+  border-radius: var(--radius-panel) !important;
+  background: var(--color-surface);
 }
 
 .terminal :global(section[aria-label$='market'] > div > dl > div + div) {
-  border-left: 1px solid #272d2a;
+  border-left: 1px solid var(--color-border);
   border-radius: 0;
 }
 
@@ -44,8 +44,8 @@
 }
 
 .terminal :global(.terminal-book-row) {
-  min-height: 24px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+  min-height: 25px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.045);
   font-variant-numeric: tabular-nums;
 }
 
@@ -73,14 +73,23 @@
 
 @media (min-width: 1280px) {
   .workspace,
-  .panels {
-    background: #272d2a;
-  }
+  .panels { background: transparent; }
 
   .ticket > :global(section) > :global(div) {
-    border: 1px solid #272d2a;
-    border-radius: 5px !important;
-    background: #080a09;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-panel) !important;
+    background: var(--color-surface);
     box-shadow: none;
+  }
+}
+
+@media (min-width: 1280px) {
+  .terminal :global(.terminal-panel-header) { min-height: 38px; }
+  .terminal :global(.data-table-scroll) { scrollbar-gutter: stable; }
+}
+
+@media (max-width: 1279px) {
+  .terminal {
+    padding-inline: max(0.5rem, env(safe-area-inset-left));
   }
 }

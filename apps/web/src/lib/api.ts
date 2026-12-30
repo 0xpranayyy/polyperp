@@ -1,4 +1,4 @@
-import type { UserProfile, UserSettings, AlgoBot, SignupRequest, LoginRequest, FundingPayment } from '@polyperp/shared';
+import { calcInitialMargin, type UserProfile, type UserSettings, type AlgoBot, type SignupRequest, type LoginRequest, type FundingPayment } from '@polyperp/shared';
 import { displayNameFor, setAccountLabel } from '@/lib/accounts';
 import type { Market, Order, LedgerEntry, PlaceOrderRequest, OrderBook, Trade, Candle, Fill } from '@polyperp/shared';
 import { OrderSide, PerpsKlineInterval, PerpsTimeInForce, type PlacePerpsOrderRequest, type PlacePerpsOrderWithTpSlRequest } from '@polymarket/client';
@@ -7,7 +7,7 @@ import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount, ensureBuilderAttributedSession } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
 import { builderFeeOrderGate, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
-import { buildPlaceOrderRequest, formatPerpsDecimal, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice } from '@/lib/polymarket/orders';
+import { buildPlaceOrderRequest, formatPerpsDecimal, formatLimitOrderPrice, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice, exposureFor } from '@/lib/polymarket/orders';
 import {
   instrumentToMarket,
   perpsBookToOrderBook,
@@ -43,6 +43,7 @@ import { assertBetaClientAction } from '@/lib/beta-client';
 import { isGeoOrderAllowed } from '@/lib/geo';
 import {
   FundingOutcomeError,
+  assertFundingRecoveryStorage,
   assertFundingWallet,
   clearDirectFundingAttempt,
   getDirectFundingAttempt,
@@ -694,12 +695,61 @@ export const api = {
     const market = marketById(input.marketId);
     const pd = market.priceDecimals ?? 2;
     const qd = market.quantityDecimals ?? 4;
+    const [portfolio, currentOrders] = await Promise.all([
+      session.fetchPortfolio(),
+      session.fetchOpenOrders(),
+    ]);
+    const wallet = portfolioToWallet(portfolio);
+    let exposure = exposureFor(
+      market,
+      portfolioToPositions(portfolio, marketsCache),
+      currentOrders.map((current) => {
+        const currentMarket = marketsCache.find((candidate) => candidate.instrumentId === current.instrumentId);
+        return perpsOrderToOrder(current, currentMarket?.id ?? String(current.instrumentId));
+      }),
+    );
+    let availableOrderMargin = wallet.availableBalance;
+    const scaleOrders = input.legs.map((leg) => {
+      const order: PlaceOrderRequest = {
+        marketId: input.marketId,
+        side: input.side,
+        type: 'limit',
+        price: leg.price,
+        size: leg.size,
+        leverage: input.leverage,
+        marginMode: input.marginMode,
+        timeInForce: 'GTC',
+        postOnly: input.postOnly,
+        reduceOnly: input.reduceOnly,
+      };
+      validateOrderPreTrade(order, market, wallet, leg.price, exposure);
+      const quantityText = formatPerpsDecimal(leg.size, qd, 'down');
+      const quantity = parseFloat(quantityText);
+      const notional = quantity * leg.price;
+      if (!input.reduceOnly) {
+        const requiredMargin = calcInitialMargin(notional, input.leverage);
+        if (requiredMargin > availableOrderMargin) {
+          throw new TradingError(
+            `Insufficient margin — the scale order needs $${requiredMargin.toFixed(2)} more available margin`,
+            'INSUFFICIENT_MARGIN',
+          );
+        }
+        availableOrderMargin -= requiredMargin;
+      }
+      exposure = {
+        ...exposure,
+        restingBuy: exposure.restingBuy + (input.side === 'buy' ? quantity : 0),
+        restingSell: exposure.restingSell + (input.side === 'sell' ? quantity : 0),
+        restingCount: exposure.restingCount + 1,
+      };
+      return { leg, quantity, quantityText };
+    });
     await ensureMarketLeverage(session, { instrumentId: market.instrumentId!, leverage: input.leverage, crossMargin: input.marginMode === 'cross' });
-    const orders = input.legs.map((l) => ({
+    const orders = scaleOrders.map(({ leg, quantityText }) => ({
       instrumentId: market.instrumentId!,
       side: input.side === 'buy' ? OrderSide.BUY : OrderSide.SELL,
-      price: formatPerpsDecimal(l.price, pd, 'nearest'),
-      quantity: formatPerpsDecimal(l.size, qd, 'down'),
+      price: formatLimitOrderPrice(input.side, leg.price, pd),
+      quantity: quantityText,
       timeInForce: PerpsTimeInForce.GTC as const,
       postOnly: input.postOnly,
       reduceOnly: input.reduceOnly,
@@ -760,10 +810,18 @@ export const api = {
         ? order.price
         : parseFloat(aggressiveLimitPrice(order.side, book, market.markPrice, market.priceDecimals ?? 2));
 
-      const portfolio = await session.fetchPortfolio();
+      const [portfolio, currentOrders] = await Promise.all([
+        session.fetchPortfolio(),
+        session.fetchOpenOrders(),
+      ]);
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       const wallet = portfolioToWallet(portfolio);
-      validateOrderPreTrade(order, market, wallet, refPrice);
+      const positions = portfolioToPositions(portfolio, marketsCache);
+      const openOrders = currentOrders.map((current) => {
+        const currentMarket = marketsCache.find((candidate) => candidate.instrumentId === current.instrumentId);
+        return perpsOrderToOrder(current, currentMarket?.id ?? String(current.instrumentId));
+      });
+      validateOrderPreTrade(order, market, wallet, refPrice, exposureFor(market, positions, openOrders));
 
       fingerprint = orderFingerprint(order);
       clientOrderId = reserveClientOrderId(fingerprint);
@@ -1080,6 +1138,7 @@ export const api = {
 
   deposit: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string) => {
     assertBetaClientAction('new-risk');
+    assertFundingRecoveryStorage();
     const session = requireSession();
     // Gasless through the funding client for Deposit Wallet accounts; otherwise
     // the trading client (own-wallet accounts pay Polygon gas).
@@ -1216,10 +1275,12 @@ export const api = {
 
   depositOnChain: async (token: string, _txHash: string) => api.getBalance(token),
 
-  withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void) => {
+  withdraw: async (_token: string, amount: number, onProgress?: (msg: string) => void, expectedPolymarketWallet?: string) => {
     assertBetaClientAction('recovery');
+    assertFundingRecoveryStorage();
     const session = requireSession();
     const client = requireSecureClient();
+    if (expectedPolymarketWallet) assertFundingWallet(expectedPolymarketWallet, String(client.account.wallet));
     const before = await api.getBalance(_token);
 
     try {
@@ -1345,9 +1406,10 @@ export const fundingApi = {
   },
 
   /** pUSD from the Polymarket wallet to `to`, signed by the account's owner signer. Resolves with the tx hash. */
-  async transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null): Promise<string> {
+  async transferPusd(to: string, amountBase: bigint, sponsorshipGrant?: string | null, expectedPolymarketWallet?: string): Promise<string> {
     assertBetaClientAction('recovery');
     const client = (await getFundingClientForActiveAccount().catch(() => null)) ?? requireSecureClient();
+    if (expectedPolymarketWallet) assertFundingWallet(expectedPolymarketWallet, String(client.account.wallet));
     // Signed: never retried (a retry could send twice).
     setFundingWithdrawalGrant(sponsorshipGrant ?? null);
     try {

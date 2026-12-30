@@ -81,6 +81,14 @@ export function isNativeEvmAsset(asset: Pick<BridgeAsset, 'chainId' | 'address'>
 
 export class BridgeDataError extends Error {}
 
+/** Require a live supported-assets snapshot before showing or sending funds. */
+export function requireRevalidatedAsset(assets: BridgeAsset[] | null, key: string): BridgeAsset {
+  if (!assets) throw new BridgeDataError('Could not refresh Polymarket bridge support. No transfer was started; retry after the asset list loads.');
+  const asset = revalidateAsset(assets, key);
+  if (!asset) throw new BridgeDataError('This token and network are no longer listed by the Polymarket bridge. No transfer was started.');
+  return asset;
+}
+
 /**
  * Validate the /supported-assets payload. Entries missing an id, address,
  * integer decimals or a numeric minimum are dropped rather than guessed.

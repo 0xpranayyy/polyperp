@@ -5,7 +5,7 @@ import { ClipboardPaste, ScanLine, X } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import { pushToast } from '@/lib/toast-store';
 import { usd } from '@/lib/format-account';
-import { fromBaseUnits, isValidAddressForFamily, revalidateAsset, type BridgeAsset, type BridgeChain } from '@/lib/bridge/assets';
+import { fromBaseUnits, isValidAddressForFamily, requireRevalidatedAsset, type BridgeAsset, type BridgeChain } from '@/lib/bridge/assets';
 import { executeWithdraw, reviewWithdraw, type FundingDeps, type WithdrawReview } from '@/lib/bridge/flows';
 import { QUOTE_MAX_AGE_MS } from '@/lib/bridge/ops';
 import { SearchSelect, type SelectItem } from './search-select';
@@ -104,7 +104,7 @@ export function WithdrawExternal({
     setBusy(true); setError(null);
     try {
       const fresh = await assetsRevalidate();
-      if (fresh && !revalidateAsset(fresh, asset.key)) throw new Error(`${asset.symbol} on ${asset.chainName} is no longer supported by the bridge.`);
+      requireRevalidatedAsset(fresh, asset.key);
       setReview(await reviewWithdraw(deps, { polymarketWallet, destination: asset, family: chain.family, recipient, amount, withdrawable }));
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not review this withdrawal'); }
     finally { setBusy(false); }

@@ -2,6 +2,9 @@
   "name": "@polyperp/mcp",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=24"
+  },
   "type": "module",
   "description": "stdio MCP server: lets an agent read PerpsX market data and place real Polymarket Perps orders under risk limits enforced by the server",
   "scripts": {
@@ -15,8 +18,8 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@polymarket/bindings": "0.16.0",
-    "@polymarket/client": "0.17.0",
+    "@polymarket/bindings": "0.22.0",
+    "@polymarket/client": "0.24.0",
     "@polyperp/shared": "*",
     "viem": "^2.22.12",
     "zod": "^4.6.7"

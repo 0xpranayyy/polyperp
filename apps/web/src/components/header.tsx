@@ -80,17 +80,17 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-[var(--ops-banner-h,0px)] z-40 border-b border-border/80 bg-bg/70 backdrop-blur-2xl">
-        <div className="mx-auto flex h-14 w-full max-w-[1840px] items-center justify-between gap-3 px-4 xl:px-6">
+      <header className="sticky top-[var(--ops-banner-h,0px)] z-40 border-b border-border bg-bg/95 backdrop-blur-xl">
+        <div className="mx-auto flex h-[52px] w-full max-w-[1840px] items-center justify-between gap-3 px-3 sm:px-4 xl:px-5">
           <div className="flex items-center gap-4 md:gap-8 min-w-0">
             <BrandMark size="md" />
             <nav aria-label="Primary" className="hidden md:flex items-center gap-0.5">
               {nav.map(({ href, label, icon: Icon }) => (
                 <Link key={href} href={href} className={clsx(
-                  'flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-colors focus-ring',
+                  'flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[13px] font-medium transition-colors focus-ring',
                   pathname === href || (href !== '/' && pathname.startsWith(`/${href.split('/')[1]}`))
-                    ? 'text-white bg-surface-2 ring-1 ring-brand/20'
-                    : 'text-text-muted hover:text-white hover:bg-surface/80',
+                    ? 'text-white bg-surface-2 border border-border'
+                    : 'text-text-muted hover:text-white hover:bg-surface-2/70',
                 )}>
                   <Icon aria-hidden="true" size={14} />{label}
                 </Link>
@@ -139,7 +139,7 @@ export function Header() {
             )}
 
             {token && wallet && (
-              <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-surface-2/80 border border-border/50">
+              <div className="hidden md:flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-surface-2 border border-border">
                 {showPnlInHeader && positions.length > 0 && (
                   <span className={clsx(
                     'text-xs font-medium tabular-nums border-r border-border/50 pr-2 mr-0.5',
@@ -170,7 +170,7 @@ export function Header() {
                   <ChevronDown aria-hidden="true" size={14} className="text-text-muted" />
                 </button>
                 {menuOpen && (
-                  <div role="menu" className="absolute right-0 top-full mt-2 w-48 py-1 bg-surface-2 border border-border rounded-2xl shadow-2xl animate-fade-in z-50">
+                  <div role="menu" className="absolute right-0 top-full mt-2 w-48 py-1 bg-surface-2 border border-border rounded-lg shadow-xl animate-fade-in z-50">
                     <div className="px-3 py-2 border-b border-border">
                       <p className="text-sm font-medium truncate">{user?.displayName}</p>
                       <p className="text-xs text-text-dim truncate font-mono">{user?.walletAddress?.slice(0, 10)}...</p>

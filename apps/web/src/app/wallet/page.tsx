@@ -114,7 +114,7 @@ export default function WalletPage() {
   const gasless = setupAvailable && !!polymarketWallet && !selfCustodyAccount;
   const pol = usePolBalance(selfCustodyAccount && !gasless ? polymarketWallet : null, ledger.length);
 
-  const fundingReady = !!token && canTrade;
+  const fundingSessionReady = !!token && canTrade;
 
   useEffect(() => {
     if (!polymarketWallet) return;
@@ -138,7 +138,14 @@ export default function WalletPage() {
     }
   }, [account.token, account.canTrade]);
 
-  const fundingOps = useFundingOperations(polymarketWallet, fundingDeps);
+  const fundingState = useFundingOperations(polymarketWallet, fundingDeps);
+  const fundingOps = fundingState.ops;
+  const fundingStorageReady = fundingState.storageReady;
+  const fundingCloudStatus = fundingState.cloudStatus;
+  // Funding requires both browser durability and the authenticated recovery
+  // journal. Without the account journal, a refresh on another device could
+  // lose an ambiguous submission and invite an unsafe duplicate.
+  const fundingReady = fundingSessionReady && fundingStorageReady && fundingCloudStatus === 'on';
   const walletPusd = useWalletPusd(polymarketWallet, `${ledger.length}:${fundingOps.map((o) => o.stage).join(',')}:${wallet?.balancePusd ?? ''}`);
   let directDepositBase: bigint | null = null;
   try { directDepositBase = toBaseUnits(depositAmt, PUSD_DECIMALS); } catch { /* incomplete amount input */ }
@@ -233,7 +240,7 @@ export default function WalletPage() {
     setUncertainAction(null);
     setStatus('Withdrawing…');
     try {
-      const result = await api.withdraw(account.token, amount, setStatus);
+      const result = await api.withdraw(account.token, amount, setStatus, polymarketWallet ?? undefined);
       await refresh();
       await loadLedger();
       if (result.settled) {
@@ -301,10 +308,25 @@ export default function WalletPage() {
           />
         </div>
 
-        {!fundingReady && (
+        {!fundingSessionReady && (
           <div role="status" className="mb-4 flex items-start gap-3 rounded-[var(--radius-control)] border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3">
             <Clock aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-amber-300" />
             <p className="text-sm text-amber-200/90">Your trading session is still opening. Deposit and withdraw unlock once it is active.</p>
+          </div>
+        )}
+        {fundingSessionReady && !fundingStorageReady && (
+          <div role="alert" className="mb-4 flex items-start gap-3 rounded-[var(--radius-control)] border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3">
+            <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-amber-300" />
+            <p className="text-sm text-amber-100/90">Funding is paused because this browser cannot save transaction recovery records. Allow site storage for PerpsX and reload before transferring funds.</p>
+          </div>
+        )}
+        {fundingSessionReady && fundingStorageReady && fundingCloudStatus !== 'on' && (
+          <div role={fundingCloudStatus === 'loading' ? 'status' : 'alert'} className="mb-4 flex items-start gap-3 rounded-[var(--radius-control)] border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3">
+            <AlertTriangle aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-amber-300" />
+            <div className="min-w-0 text-sm text-amber-100/90">
+              <p className="font-medium">Funding recovery history is {fundingCloudStatus === 'loading' ? 'connecting' : 'unavailable'}.</p>
+              <p className="mt-1 text-amber-100/70">Deposits and withdrawals stay paused until PerpsX can save this account’s recovery record. Refresh the page or sign in again, then retry. No transfer has started.</p>
+            </div>
           </div>
         )}
 
@@ -334,8 +356,8 @@ export default function WalletPage() {
                 {depositMethod === 'transfer' ? (
                   bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
-                  : <BridgeDeposit key="transfer-address" mode="address" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
-                      polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
+                  : <BridgeDeposit key={`transfer-address:${polymarketWallet}`} mode="address" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
+                      polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet} disabled={!fundingReady}
                       existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
                 ) : (
                   <>
@@ -347,10 +369,10 @@ export default function WalletPage() {
                     {cryptoSource === 'card' ? <CardOnramp onDone={() => { setCryptoSource('connected'); setCardHandoff((n) => n + 1); }} /> : cryptoSource === 'connected' ? (
                       bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                       : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
-                      : <BridgeDeposit key={`connected-wallet:${cardHandoff}`} mode="connected" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
+                      : <BridgeDeposit key={`connected-wallet:${polymarketWallet}:${cardHandoff}`} mode="connected" chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate}
                           preferredChainId={cardHandoff > 0 ? '137' : undefined}
                           preferredAssetSymbol={cardHandoff > 0 ? 'USDC' : undefined}
-                          polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet}
+                          polymarketWallet={polymarketWallet} deps={fundingDeps} evmWallet={evmWallet} disabled={!fundingReady}
                           existing={fundingOps.filter((o): o is DepositOp => o.kind === 'deposit')} />
                     ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={MIN_DEPOSIT_PUSD} suffix="pUSD"
@@ -397,7 +419,7 @@ export default function WalletPage() {
                 {withdrawDest === 'external' ? (
                   bridgeAssets.error ? <BridgeUnavailable message={bridgeAssets.error} onRetry={() => void bridgeAssets.reload()} />
                   : !polymarketWallet || bridgeAssets.chains.length === 0 ? <div className="space-y-3">{Array.from({ length: 3 }, (_, i) => <Skeleton key={i} className="h-11 w-full" />)}</div>
-                  : <WithdrawExternal chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate} polymarketWallet={polymarketWallet}
+                  : <WithdrawExternal key={`withdraw-external:${polymarketWallet}`} chains={bridgeAssets.chains} assetsRevalidate={bridgeAssets.revalidate} polymarketWallet={polymarketWallet}
                       deps={fundingDeps} withdrawable={withdrawable} disabled={!fundingReady} />
                 ) : (<>
                 <Input label="Amount" type="number" inputMode="decimal" min={0} suffix="pUSD"
@@ -434,7 +456,16 @@ export default function WalletPage() {
 
         {fundingOps.length > 0 && (
           <Card className="mb-4 !p-0">
-            <h2 className="border-b border-border px-4 py-3 text-sm font-semibold">Transfers in progress</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-sm font-semibold">Transfers in progress</h2>
+              <span role="status" className={clsx('text-[11px]', fundingCloudStatus === 'on' ? 'text-text-dim' : fundingCloudStatus === 'error' ? 'text-amber-300' : 'text-text-dim')}>
+                {fundingCloudStatus === 'on' ? 'Account history synced · provider status is rechecked before continuing'
+                  : fundingCloudStatus === 'loading' ? 'Syncing account history…'
+                    : fundingCloudStatus === 'signed-out' ? 'Cross-device history needs account sign-in'
+                      : fundingCloudStatus === 'unavailable' ? 'Cross-device history is unavailable · this device still tracks locally'
+                        : 'History sync needs retry · this device still tracks locally'}
+              </span>
+            </div>
             <ul className="space-y-3 p-3">
               {fundingOps.map((op) => <OperationCard key={op.id} op={op} deps={fundingDeps} walletPusd={walletPusd.value} onPerpsUpdate={refreshPerpsFunding} />)}
             </ul>

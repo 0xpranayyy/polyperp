@@ -64,6 +64,8 @@ function validationCopy(raw: string): TradingErrorPresentation {
   if (/^insufficient pUSD in your polymarket wallet/i.test(normalized)) return { title: 'Not enough pUSD', detail: 'Your Polymarket wallet does not hold enough pUSD for this deposit.', action: `Add pUSD on Polygon, then deposit at least the minimum.`, retryable: false };
   if (/^transaction cancelled in wallet$/i.test(normalized)) return { title: 'Cancelled in wallet', detail: 'You cancelled the request in your wallet. Nothing was sent.', action: 'Try again when you are ready.', retryable: true };
   if (/^post-only applies to GTC limit orders(?: only)?$/i.test(normalized)) return { title: 'Invalid order options', detail: 'Post-only is available on GTC limit orders.', action: 'Choose a GTC limit order or turn off post-only.', retryable: false };
+  if (/^leverage must be a positive finite number$/i.test(normalized)) return { title: 'Check leverage', detail: 'Leverage must be greater than zero.', action: 'Choose a supported leverage value.', retryable: false };
+  if (/^maximum slippage must be a non-negative finite number$/i.test(normalized)) return { title: 'Check maximum slippage', detail: 'Maximum slippage must be zero or greater.', action: 'Choose a valid slippage limit.', retryable: false };
   if (/^[A-Z0-9-]{2,20} supports isolated margin only$/i.test(normalized)) return { title: 'Margin mode unavailable', detail: 'This market supports isolated margin only.', action: 'Select isolated margin.', retryable: false };
   if (/^[A-Z0-9-]{2,20} has settled and no longer accepts orders$/i.test(normalized)) return { title: 'Market is settled', detail: 'This market no longer accepts orders.', action: 'Choose another market.', retryable: false };
   return { title: 'Check your order', detail: 'One or more order settings are invalid.', action: 'Review the size, price, and order options.', retryable: false };
@@ -92,14 +94,26 @@ export class TradingError extends Error {
 
 export function normalizeTradingError(err: unknown): TradingError {
   if (err instanceof TradingError) return err;
-  const msg = err instanceof Error ? err.message : String(err);
-  const lower = msg.toLowerCase();
-  const errorFields = err && typeof err === 'object'
-    ? err as { status?: unknown; code?: unknown; restriction?: unknown }
+  const objectError = err && typeof err === 'object'
+    ? err as { message?: unknown; status?: unknown; code?: unknown; restriction?: unknown }
     : undefined;
-  const status = typeof errorFields?.status === 'number' ? errorFields.status : undefined;
-  const errorCode = typeof errorFields?.code === 'string' ? errorFields.code.toLowerCase() : '';
-  const restriction = typeof errorFields?.restriction === 'string' ? errorFields.restriction.toLowerCase() : '';
+  const msg = err instanceof Error
+    ? err.message
+    : typeof objectError?.message === 'string' ? objectError.message : 'Exchange request failed';
+  const lower = msg.toLowerCase();
+  const status = typeof objectError?.status === 'number' && Number.isInteger(objectError.status)
+    ? objectError.status : undefined;
+  const errorCode = typeof objectError?.code === 'string' ? objectError.code.toLowerCase() : '';
+  const restriction = typeof objectError?.restriction === 'string' ? objectError.restriction.toLowerCase() : '';
+  const diagnostic = [
+    status != null && status >= 100 && status <= 599 ? `HTTP ${status}` : '',
+    /^[a-z0-9_-]{1,64}$/.test(errorCode) ? errorCode : '',
+  ].filter(Boolean).join(' · ');
+  const present = (code: TradingErrorCode) => {
+    const normalized = new TradingError(msg, code);
+    if (diagnostic) normalized.message = `${normalized.message} [Polymarket: ${diagnostic}]`;
+    return normalized;
+  };
 
   // The user-facing copy deliberately hides the upstream string, which left no
   // way to diagnose a failure from a real session. The raw error goes to the
@@ -108,11 +122,17 @@ export function normalizeTradingError(err: unknown): TradingError {
     console.warn('[PerpsX] trading error (raw):', msg, err);
   }
 
+  if (errorCode === 'builder_to_self') return present('BUILDER_SELF_ACCOUNT');
+  if (errorCode === 'builder_approval_required') return present('FEE_APPROVAL');
+  if (/^builder_(?:codes_disabled|not_enabled|approval_version|approval_limit|version_mismatch)$/.test(errorCode)
+    || errorCode === 'builder_attribution_unsupported') {
+    return present('ATTRIBUTION_UNAVAILABLE');
+  }
   if (/builder attribution/i.test(lower)) {
-    return new TradingError(msg, 'ATTRIBUTION_UNAVAILABLE');
+    return present('ATTRIBUTION_UNAVAILABLE');
   }
   if (/builder approval/i.test(lower)) {
-    return new TradingError(msg, 'BUILDER_APPROVAL_STATUS');
+    return present('BUILDER_APPROVAL_STATUS');
   }
 
   // Polymarket's Perps client exposes a stable rejection status/code separately
@@ -120,19 +140,31 @@ export function normalizeTradingError(err: unknown): TradingError {
   // the generic "Something went wrong" state when the SDK wording changes.
   if (/not enough balance\s*\/\s*allowance|missing approvals|allowance is not enough/i.test(lower)
     || /balance.*allowance|missing_approval/.test(errorCode)) {
-    return new TradingError(msg, 'BALANCE_OR_ALLOWANCE');
+    return present('BALANCE_OR_ALLOWANCE');
   }
   if (/insufficient.*margin|margin.*insufficient|not enough (?:p?usd|balance|margin)/i.test(lower)
-    || /insufficient[_-](?:margin|balance)|not_enough_balance/.test(errorCode)) {
-    return new TradingError(msg, 'INSUFFICIENT_MARGIN');
+    || /insufficient[_-](?:margin|balance)|not_enough_balance/.test(errorCode)
+    || errorCode === 'insufficient_margin_at_fill') {
+    return present('INSUFFICIENT_MARGIN');
   }
   if (/account is frozen|account is paused|account.*closed.only|closed.only mode/i.test(lower)
-    || /account_(?:frozen|paused)|closed_only/.test(errorCode + restriction)) {
-    return new TradingError(msg, 'REJECTED');
+    || /account_(?:frozen|paused|blocked|reduce_only|self_excluded)|closed_only/.test(errorCode + restriction)) {
+    return present('REJECTED');
   }
   if (/invalid order payload|size .*lower than the minimum|price .*minimum tick|post.only mode/i.test(lower)
-    || /invalid_order|minimum_size|tick_size/.test(errorCode)) {
-    return new TradingError(msg, 'VALIDATION');
+    || /invalid_order|minimum_size|tick_size|instrument_not_open|instrument_post_only|invalid_leverage/.test(errorCode)) {
+    return present('VALIDATION');
+  }
+
+  // These documented placement errors are actionable even when a gateway
+  // response has no useful message string.
+  if (/invalid signature|signature expired|account not found for proxy/i.test(lower)
+    || /invalid_signature|signature_expired|account_not_found_for_proxy|invalid_credentials/.test(errorCode)) {
+    return present('SESSION');
+  }
+  if (errorCode === 'mark_price_stale') return present('VALIDATION');
+  if (errorCode === 'submission_outcome_unknown' || errorCode === 'upstream_unavailable') {
+    return present('INDETERMINATE');
   }
 
   // The SDK prefixes its socket-transport errors with "Perps session …", so
@@ -143,27 +175,27 @@ export function normalizeTradingError(err: unknown): TradingError {
   // returns a body the SDK cannot read, so a rate limit would otherwise be
   // reported as a protocol fault and the real cause stay hidden.
   if (/429|rate.?limit|too many requests/i.test(lower)) {
-    return new TradingError(msg, 'RATE_LIMIT');
+    return present('RATE_LIMIT');
   }
 
   if (/perps session (unexpected response|command)/i.test(lower)) {
     // The exchange replied with something this SDK version cannot parse. That
     // is a protocol mismatch, not anything the user can fix by reconnecting.
-    return new TradingError(msg, 'UNEXPECTED_RESPONSE');
+    return present('UNEXPECTED_RESPONSE');
   }
   if (/perps session (closed|connection closed|transport is not open|authentication timed out|subscription timed out)/i.test(lower)) {
-    return new TradingError(msg, 'NETWORK');
+    return present('NETWORK');
   }
 
   // Genuine authentication problems only.
   if (/session (expired|not active|is required)|expired|connect wallet|unauthorized|401/i.test(lower)) {
-    return new TradingError(msg, 'SESSION');
+    return present('SESSION');
   }
-  if (/429|rate.?limit|too many/i.test(lower)) return new TradingError(msg, 'RATE_LIMIT');
-  if (/reject|order rejected/i.test(lower)) return new TradingError(msg, 'REJECTED');
-  if (/insufficient.*margin|margin.*insufficient/i.test(lower)) return new TradingError(msg, 'INSUFFICIENT_MARGIN');
-  if (/invalid|minimum|size|notional|post.only/i.test(lower)) return new TradingError(msg, 'VALIDATION');
-  if (/network|timeout|fetch failed|econnreset|503|502/i.test(lower)) return new TradingError(msg, 'NETWORK');
-  if (status != null && status >= 400 && status < 500) return new TradingError(msg, 'REJECTED');
-  return new TradingError(msg, 'UNKNOWN');
+  if (/429|rate.?limit|too many/i.test(lower)) return present('RATE_LIMIT');
+  if (/reject|order rejected/i.test(lower)) return present('REJECTED');
+  if (/insufficient.*margin|margin.*insufficient/i.test(lower)) return present('INSUFFICIENT_MARGIN');
+  if (/invalid|minimum|size|notional|post.only/i.test(lower)) return present('VALIDATION');
+  if (/network|timeout|fetch failed|econnreset|503|502/i.test(lower)) return present('NETWORK');
+  if (status != null && status >= 400 && status < 500) return present('REJECTED');
+  return present('UNKNOWN');
 }
