@@ -95,7 +95,7 @@ export class TradingError extends Error {
 export function normalizeTradingError(err: unknown): TradingError {
   if (err instanceof TradingError) return err;
   const objectError = err && typeof err === 'object'
-    ? err as { message?: unknown; status?: unknown; code?: unknown; restriction?: unknown }
+    ? err as { name?: unknown; message?: unknown; status?: unknown; code?: unknown; restriction?: unknown }
     : undefined;
   const msg = err instanceof Error
     ? err.message
@@ -103,11 +103,20 @@ export function normalizeTradingError(err: unknown): TradingError {
   const lower = msg.toLowerCase();
   const status = typeof objectError?.status === 'number' && Number.isInteger(objectError.status)
     ? objectError.status : undefined;
-  const errorCode = typeof objectError?.code === 'string' ? objectError.code.toLowerCase() : '';
+  // The Perps WebSocket SDK puts the venue's rejection code in the message
+  // of RequestRejectedError and sets status 200. REST responses may instead
+  // populate .code. Only accept a complete code-shaped message here.
+  const messageCode = /^(?:builder_[a-z_]+|insufficient_[a-z_]+|invalid_[a-z_]+|account_[a-z_]+|signature_expired|submission_outcome_unknown|upstream_unavailable|mark_price_stale)$/.test(lower.trim())
+    ? lower.trim() : '';
+  const errorCode = typeof objectError?.code === 'string' && objectError.code
+    ? objectError.code.toLowerCase() : messageCode;
   const restriction = typeof objectError?.restriction === 'string' ? objectError.restriction.toLowerCase() : '';
+  const rejectionLabel = objectError?.name === 'RequestRejectedError'
+    && /^[a-z]{2,24}(?:_[a-z]{2,24}){1,5}$/.test(lower.trim())
+    ? lower.trim() : '';
   const diagnostic = [
-    status != null && status >= 100 && status <= 599 ? `HTTP ${status}` : '',
-    /^[a-z0-9_-]{1,64}$/.test(errorCode) ? errorCode : '',
+    status != null && status >= 100 && status <= 599 && status !== 200 ? `HTTP ${status}` : '',
+    /^[a-z0-9_-]{1,64}$/.test(errorCode) ? errorCode : rejectionLabel,
   ].filter(Boolean).join(' · ');
   const present = (code: TradingErrorCode) => {
     const normalized = new TradingError(msg, code);
@@ -165,6 +174,13 @@ export function normalizeTradingError(err: unknown): TradingError {
   if (errorCode === 'mark_price_stale') return present('VALIDATION');
   if (errorCode === 'submission_outcome_unknown' || errorCode === 'upstream_unavailable') {
     return present('INDETERMINATE');
+  }
+
+  // An explicit SDK rejection is an acknowledgement of failure even when
+  // the socket transport used status 200. Keep unrecognized transport errors
+  // indeterminate, and never expose arbitrary provider messages.
+  if (objectError?.name === 'RequestRejectedError' && status === 200) {
+    return present('REJECTED');
   }
 
   // The SDK prefixes its socket-transport errors with "Perps session …", so

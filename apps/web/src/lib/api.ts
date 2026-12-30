@@ -903,6 +903,7 @@ export const api = {
         throw new TradingError(normalized.message, 'PRE_SUBMISSION_FAILURE');
       }
       const outcomeMayBeUnknown = normalized.code === 'UNEXPECTED_RESPONSE'
+        || normalized.code === 'INDETERMINATE'
         || normalized.code === 'NETWORK'
         || normalized.code === 'UNKNOWN';
       if (orderCommandSent && outcomeMayBeUnknown && clientOrderId && fingerprint) {

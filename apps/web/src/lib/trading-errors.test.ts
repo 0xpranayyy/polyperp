@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { normalizeTradingError, TRADING_ERROR_COPY } from './trading-errors';
 
 describe('user-facing attribution failures', () => {
+  it.each([
+    ['builder_approval_required', 'FEE_APPROVAL'],
+    ['builder_to_self', 'BUILDER_SELF_ACCOUNT'],
+    ['insufficient_margin_at_fill', 'INSUFFICIENT_MARGIN'],
+    ['submission_outcome_unknown', 'INDETERMINATE'],
+    ['unrecognized_venue_rejection', 'REJECTED'],
+  ] as const)('handles a WebSocket rejection %s with HTTP 200', (message, code) => {
+    const error = normalizeTradingError({ name: 'RequestRejectedError', status: 200, message });
+    expect(error.code).toBe(code);
+    expect(error.message).not.toContain('HTTP 200');
+  });
+
   it('explains that the builder account cannot trade through its own attribution', () => {
     const presentation = TRADING_ERROR_COPY.BUILDER_SELF_ACCOUNT;
     expect(presentation.title).toMatch(/separate trading account/i);
