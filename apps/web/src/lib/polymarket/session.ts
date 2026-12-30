@@ -13,7 +13,7 @@ import type { PerpsSessionEvent } from '@polymarket/bindings/subscriptions';
 import type { ApiKeyCreds } from '@polymarket/bindings/clob';
 import { clearAccountCredentials, clearClobApiCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
-import { otherPerpsxSessions, savedSessionKeyState, savedSessionRequestFailure, SESSION_LABEL, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
+import { otherPerpsxSessions, SESSION_LABEL, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
 import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
@@ -693,16 +693,6 @@ async function openSessionOnce(
         throw new SessionApprovalRequiredError('expired');
       }
       setSessionRestoreStage('credential_check', signerAddress);
-      const validation = await validateSavedCredential(existing);
-      logSessionDiagnostic('credential_validation', {
-        result: validation, sessionFingerprint: await sessionIdFingerprint(existing.proxy),
-        expiresAt: new Date(existing.expiresAt).toISOString(),
-      });
-      if (validation === 'unavailable') throw new SessionRestoreUnavailableError();
-      if (validation === 'invalid') {
-        await clearSessionCredentials(signerAddress, String(resolved));
-        throw new SessionApprovalRequiredError('revoked');
-      }
     }
     const reusable = existing && existing.expiresAt > Date.now() ? existing : null;
     // Tagged with the PerpsX builder only when the fee is switched on (see
@@ -720,12 +710,25 @@ async function openSessionOnce(
     if (reusable) {
       let session: PerpsSession;
       try {
-        session = await open({ credentials: reusable });
-      } catch {
-        // The key already passed the venue check. A transport or builder
-        // handshake failure is not evidence of revocation.
+        // Supplying credentials uses the SDK's supported resume path. It
+        // validates via the venue credential endpoint before opening the
+        // authenticated WebSocket; no proxy is created on this path.
+        session = await resumeSavedSession(open, reusable);
+      } catch (error) {
+        if (error instanceof SessionApprovalRequiredError) {
+          await clearSessionCredentials(signerAddress, String(resolved));
+          logSessionDiagnostic('credential_validation', {
+            result: error.reason, sessionFingerprint: await sessionIdFingerprint(reusable.proxy),
+            expiresAt: new Date(reusable.expiresAt).toISOString(),
+          });
+          throw error;
+        }
         debugSessionRestore('resume-failed');
-        throw new SessionRestoreUnavailableError();
+        logSessionDiagnostic('credential_validation', {
+          result: 'temporarily_unavailable', sessionFingerprint: await sessionIdFingerprint(reusable.proxy),
+          expiresAt: new Date(reusable.expiresAt).toISOString(),
+        });
+        throw error;
       }
       debugSessionRestore('resume-ok');
       lastSessionOpenMode = session.credentials.proxy.toLowerCase() === reusable.proxy.toLowerCase() ? 'resumed' : 'created';
@@ -1072,27 +1075,41 @@ function getHttpStatus(error: unknown): number | undefined {
 
 class SessionCredentialRequestError extends Error {
   constructor(readonly status: number) {
-    super(`Polymarket returned ${status} while checking the saved session`);
+    super(`Polymarket returned ${status} while reading session credentials`);
     this.name = 'SessionCredentialRequestError';
   }
 }
 
-type SavedCredentialValidation = 'valid' | 'invalid' | 'unavailable';
-
 /**
- * Validate cached credentials before asking the SDK to resume them. The SDK
- * may fall back to creating a new key when resume credentials are rejected;
- * a transient API outage must never be mistaken for revocation.
+ * Resume is a read-only SDK operation when credentials are supplied. The
+ * official SDK validates them with GET /v1/account/credentials before opening
+ * the authenticated WebSocket; it does not create a replacement proxy on this
+ * path. Keep retries around that one authoritative operation so network blips
+ * do not become an approval loop, while never retrying signed mutations.
  */
-async function validateSavedCredential(creds: PerpsCredentials): Promise<SavedCredentialValidation> {
-  try {
-    const keys = await fetchSessionKeys(creds);
-    if (keys.some(key => key.current && key.perpsx)) labelledProxies.add(creds.proxy.toLowerCase());
-    return savedSessionKeyState(keys, creds.proxy);
-  } catch (error) {
-    if (error instanceof SessionCredentialRequestError) return savedSessionRequestFailure(error.status);
-    return 'unavailable';
+async function resumeSavedSession(
+  open: (request: Parameters<SecureClient['openPerpsSession']>[0] & object) => Promise<PerpsSession>,
+  credentials: PerpsCredentials,
+): Promise<PerpsSession> {
+  const maxAttempts = 3;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await open({ credentials });
+    } catch (error) {
+      const status = getHttpStatus(error) ?? null;
+      const message = errorTextForMatching(error);
+      const invalid = status === 401 || status === 403
+        || /perps credentials (?:were not returned|are expired)|credential.*revoked/i.test(message);
+      if (invalid) throw new SessionApprovalRequiredError(/expired/i.test(message) ? 'expired' : 'revoked');
+
+      const transient = status === null || status === 408 || status === 425 || status === 429 || status >= 500;
+      if (!transient || attempt === maxAttempts) throw new SessionRestoreUnavailableError();
+      const baseDelayMs = 250 * (2 ** (attempt - 1));
+      const jitterMs = Math.floor(Math.random() * 151);
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs + jitterMs));
+    }
   }
+  throw new SessionRestoreUnavailableError();
 }
 
 /**

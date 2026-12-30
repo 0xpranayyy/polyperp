@@ -173,17 +173,14 @@ describe('saved Perps session resume and renewal', () => {
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 
-  it('clears stored credentials after the private REST credential check returns 401', async () => {
+  it('clears a saved Perps key only when the SDK confirms its credential request is unauthorized', async () => {
     saveResolvedAccount(SIGNER, ACCOUNT);
     await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes('/v1/account/credentials')) return new Response('{}', { status: 401 });
-      return responseFor(String(input));
-    }));
+    mocks.openPerpsSession.mockRejectedValueOnce(Object.assign(new Error('Unauthorized'), { status: 401 }));
 
     await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionApprovalRequiredError);
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toBeNull();
-    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.openPerpsSession).toHaveBeenCalledExactlyOnceWith({ credentials });
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 
@@ -218,6 +215,31 @@ describe('saved Perps session resume and renewal', () => {
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 
+  it('retries a transient SDK resume failure, then restores the same key without signing', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.openPerpsSession
+      .mockRejectedValueOnce(Object.assign(new Error('upstream unavailable'), { status: 503 }))
+      .mockImplementationOnce(async (request: { credentials?: PerpsCredentials }) => makeSession(request.credentials ?? credentials));
+
+    await expect(openPolymarketSession(walletClient)).resolves.toMatchObject({ credentials: { proxy: PROXY } });
+    expect(mocks.openPerpsSession).toHaveBeenCalledTimes(2);
+    expect(mocks.openPerpsSession.mock.calls.every(([request]) => String((request as { credentials?: PerpsCredentials }).credentials?.proxy) === PROXY)).toBe(true);
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
+  it('does not retry permanent client or credential rejection as a transient outage', async () => {
+    saveResolvedAccount(SIGNER, ACCOUNT);
+    await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
+    mocks.openPerpsSession.mockRejectedValueOnce(Object.assign(new Error('unprocessable request'), { status: 422 }));
+
+    await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRestoreUnavailableError);
+    expect(mocks.openPerpsSession).toHaveBeenCalledExactlyOnceWith({ credentials });
+    expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
+    expect(mocks.signTypedData).not.toHaveBeenCalled();
+  });
+
   it('resumes a saved account credential when the signer-only registration lookup is negative', async () => {
     saveResolvedAccount(SIGNER, ACCOUNT);
     await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
@@ -245,16 +267,13 @@ describe('saved Perps session resume and renewal', () => {
     expect(mocks.signTypedData).not.toHaveBeenCalled();
   });
 
-  it('keeps the saved key and does not request another session during a credential API outage', async () => {
+  it('keeps the saved key after bounded SDK resume retries are exhausted during an outage', async () => {
     saveResolvedAccount(SIGNER, ACCOUNT);
     await saveSessionCredentials(SIGNER, ACCOUNT, credentials);
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).includes('/v1/info/registered')) return new Response(JSON.stringify({ registered: true }));
-      return new Response('{}', { status: 503 });
-    }));
+    mocks.openPerpsSession.mockRejectedValue(Object.assign(new Error('upstream unavailable'), { status: 503 }));
 
     await expect(openPolymarketSession(walletClient)).rejects.toBeInstanceOf(SessionRestoreUnavailableError);
-    expect(mocks.openPerpsSession).not.toHaveBeenCalled();
+    expect(mocks.openPerpsSession).toHaveBeenCalledTimes(3);
     expect(mocks.signTypedData).not.toHaveBeenCalled();
     expect(await loadSessionCredentials(SIGNER, ACCOUNT)).toEqual(credentials);
   });
