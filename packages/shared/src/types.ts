@@ -68,6 +68,10 @@ export interface Market {
   instrumentId?: number;
   priceDecimals?: number;
   quantityDecimals?: number;
+  /** Venue ticker timestamp, when supplied, in Unix milliseconds. */
+  tickerTimestamp?: number;
+  /** Instrument-specific venue fee override, when active. */
+  feeOverride?: { startTime: number; endTime: number | null; tiers: { makerFeeRate: string; takerFeeRate: string }[] };
 
   // --- Instrument metadata, read straight from GET /v1/info/instruments ---
   /** Funding charge window in hours (`funding_interval`, e.g. 1 for "1h"). */

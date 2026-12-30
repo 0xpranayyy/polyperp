@@ -101,6 +101,8 @@ export function instrumentToMarket(inst: PerpsInstrument, ticker?: PerpsTicker):
     takerDelayMs: 0,
     priceDecimals: inst.priceDecimals,
     quantityDecimals: inst.quantityDecimals,
+    tickerTimestamp: ticker?.timestamp,
+    feeOverride: inst.feeOverride ?? undefined,
 
     fundingIntervalHours: parseFundingIntervalHours(inst.fundingInterval),
     minNotional,

@@ -91,15 +91,8 @@ export function builderFeeOrderGate(state: {
   // The registered builder account cannot attribute trades to itself.
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
-  // A reduce-only order can still close exposure after fee consent has been
-  // revoked or cannot be read, but it must use a session with verified builder
-  // attribution. New exposure requires a positive fee grant.
-  if (reduceOnly) {
-    if (state.approved === false && !state.sessionTaggedBuilder) return 'approval-required';
-    return state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase()
-      ? 'allow'
-      : 'attribution-unavailable';
-  }
+  // Revoked or unverified consent cannot authorize a signed order through a stale tag.
+  void reduceOnly;
   // The SDK resolves a positive builder tag only from a positive saved fee
   // approval. The UI can collect consent, but never submits new exposure while
   // approval is missing or unknown.

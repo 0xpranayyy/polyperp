@@ -353,7 +353,14 @@ export function validateOrderPreTrade(
   if (order.maxSlippagePct != null && (!Number.isFinite(order.maxSlippagePct) || order.maxSlippagePct < 0)) {
     throw new TradingError('Maximum slippage must be a non-negative finite number', 'VALIDATION');
   }
-  validateOrderSize(order.size, market, refPrice);
+  if (!Number.isFinite(order.size) || order.size <= 0) {
+    throw new TradingError('Enter a valid order size', 'VALIDATION');
+  }
+  // Validate the quantity and limit price that will actually be sent.
+  const wireSize = Number(formatPerpsDecimal(order.size, market.quantityDecimals ?? 4, 'down'));
+  const wirePrice = order.type === 'limit' && order.price != null && order.price > 0
+    ? Number(formatLimitOrderPrice(order.side, order.price, market.priceDecimals ?? 2)) : refPrice;
+  validateOrderSize(wireSize, market, wirePrice);
 
   if (market.settled) {
     throw new TradingError(`${market.symbol} has settled and no longer accepts orders`, 'VALIDATION');

@@ -66,11 +66,23 @@ describe('pre-trade numeric validation', () => {
   const order = { marketId: '6', side: 'buy', type: 'market', size: 0.1, leverage: 5, marginMode: 'isolated' } as const;
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])('rejects non-finite size %s before request construction', (size) => {
-    expect(() => validateOrderPreTrade({ ...order, size }, market, null, market.markPrice)).toThrow(/valid order size/i);
+    expect(() => validateOrderPreTrade({ ...order, size }, market, null, market.markPrice)).toThrow(/check your order/i);
   });
 
   it('rejects non-finite leverage and slippage before signing', () => {
     expect(() => validateOrderPreTrade({ ...order, leverage: Number.NaN }, market, null, market.markPrice)).toThrow(/greater than zero/i);
     expect(() => validateOrderPreTrade({ ...order, maxSlippagePct: Number.POSITIVE_INFINITY }, market, null, market.markPrice)).toThrow(/slippage limit/i);
+  });
+
+  it('rejects insufficient collateral and leverage above the instrument cap', () => {
+    expect(() => validateOrderPreTrade({ ...order, leverage: 50 }, { ...market, maxLeverage: 20 }, null, market.markPrice)).toThrow(/max leverage|check your order/i);
+    expect(() => validateOrderPreTrade(order, market, { availableBalance: 1 } as never, market.markPrice)).toThrow(/not enough margin/i);
+  });
+
+  it('checks minimum notional after quantity rounding and rounds limit prices conservatively', () => {
+    const constrained = { ...market, quantityDecimals: 2, minNotional: 100 };
+    expect(() => validateOrderPreTrade({ ...order, size: 0.019 }, constrained, null, 6000)).toThrow(/minimum order notional/i);
+    expect(formatLimitOrderPrice('buy', 82760.49, 1)).toBe('82760.0');
+    expect(formatLimitOrderPrice('sell', 82760.41, 1)).toBe('82761.0');
   });
 });

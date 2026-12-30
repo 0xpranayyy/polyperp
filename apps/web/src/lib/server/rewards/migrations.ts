@@ -823,6 +823,18 @@ export const MIGRATIONS: Migration[] = [
       alter table kol_links add constraint kol_links_display_code_matches check (lower(display_code) = code);
     `,
   },
+  {
+    version: 26,
+    name: 'perps order rejection diagnostics',
+    restorePrerequisiteTables: ['perps_order_diagnostics'],
+    sql: `
+      create table if not exists perps_order_diagnostics (
+        id uuid primary key, received_at timestamptz not null default now(),
+        wallet text not null, diagnostic jsonb not null
+      );
+      create index if not exists perps_order_diagnostics_received on perps_order_diagnostics(received_at);
+    `,
+  },
 ];
 
 export interface MigrationResult {

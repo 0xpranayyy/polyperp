@@ -9,6 +9,7 @@ import { useStore } from '@/lib/store';
 import { useShallow } from 'zustand/react/shallow';
 import { useRewardsStore } from '@/lib/rewards-client';
 import { api } from '@/lib/api';
+import { estimateOrderCosts } from '@/lib/polymarket/order-costs';
 import { useTradingSession } from '@/hooks/use-trading-session';
 import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client';
 import { getAccountRole } from '@/lib/accounts';
@@ -106,6 +107,12 @@ export function TradePanel({
   const [feeApprovalBusy, setFeeApprovalBusy] = useState(false);
   const [feeApprovalError, setFeeApprovalError] = useState<string | null>(null);
   const builderFeeSettings = useBuilderFee((s) => s.settings);
+  const [feeSchedule, setFeeSchedule] = useState<Awaited<ReturnType<typeof api.getPerpsFeeSchedule>>>([]);
+  useEffect(() => {
+    let active = true;
+    void api.getPerpsFeeSchedule().then((fees) => { if (active) setFeeSchedule(fees); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   const submitInFlight = useRef(false);
   const [useTpSl, setUseTpSl] = useState(false);
   const [takeProfitPrice, setTakeProfitPrice] = useState('');
@@ -145,6 +152,9 @@ export function TradePanel({
   const sizeNum = parseFloat(size) || 0;
   const notional = sizeNum * priceNum;
   const margin = calcInitialMargin(notional, leverage);
+  const costs = builderFeeSettings
+    ? estimateOrderCosts(market, notional, Number(builderFeeSettings.feeRate), feeSchedule)
+    : null;
   const positionSide = side === 'buy' ? 'long' : 'short';
   const liqPrice = sizeNum > 0
     ? calcLiquidationPrice(positionSide, priceNum, leverage, market.maintenanceMarginPct)
@@ -574,6 +584,15 @@ export function TradePanel({
         <div className="space-y-1.5 py-2.5 px-3 rounded-[var(--radius-control)] bg-surface-2/40 border border-border text-xs">
           <Row label="Notional" value={`$${notional.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
           <Row label="Margin" value={`$${margin.toLocaleString(undefined, { maximumFractionDigits: 2 })}`} />
+          {costs && notional > 0 && <>
+            <Row label="Est. platform fee (upper estimate)" value={`$${costs.platformFee.toFixed(4)}`} />
+            <Row label="Est. PerpsX fee" value={`$${costs.builderFee.toFixed(4)}`} />
+            <Row label="Est. total fees" value={`$${costs.total.toFixed(4)}`} />
+          </>}
+          {!costs && builderFeeSettings && notional > 0 && <>
+            <Row label="Est. platform fee" value="Unavailable" />
+            <Row label="Est. PerpsX fee" value={`$${(notional * Number(builderFeeSettings.feeRate)).toFixed(4)}`} />
+          </>}
           <Row label="Liquidation price" value={liqPrice > 0 ? `$${fmtPrice(liqPrice, market.priceDecimals ?? 2)}` : '—'} warn />
           {rewardsProfile && notional > 0 && (
             <div className="flex justify-between gap-3">

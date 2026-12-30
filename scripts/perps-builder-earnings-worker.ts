@@ -206,6 +206,9 @@ async function main() {
         if (cursor) url.searchParams.set('cursor', cursor);
         const page = await apiJson<ReceiptPage>(url);
         if (!Array.isArray(page.data) || !Number.isSafeInteger(page.as_of_sequence)) throw new Error('Polymarket returned an incomplete builder earnings page.');
+        if (asOfSequence !== undefined && page.as_of_sequence !== asOfSequence) {
+          throw new Error('Polymarket changed the indexed sequence during receipt pagination.');
+        }
         asOfSequence = page.as_of_sequence;
         await insertReceipts(page.data);
         pages += 1;

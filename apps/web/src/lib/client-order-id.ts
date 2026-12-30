@@ -21,6 +21,9 @@ export function orderFingerprint(order: PlaceOrderRequest): string {
     order.reduceOnly ? '1' : '0',
     order.leverage,
     order.marginMode,
+    order.maxSlippagePct ?? 'default',
+    order.takeProfitPrice ?? 'none',
+    order.stopLossPrice ?? 'none',
   ].join(':');
 }
 

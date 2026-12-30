@@ -65,10 +65,10 @@ describe('builder fee approval', () => {
     expect(formatFeeRate('0.00000001')).toBe('0.000001%');
   });
 
-  it('requires builder attribution for every order and fee consent only for new exposure', () => {
+  it('requires builder attribution and current fee consent for every order', () => {
     const req = { ...fee, required: true };
     expect(builderFeeBlocksOrder({ settings: req, approved: false }, false)).toBe(true);
-    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: B }, true)).toBe(false); // close needs a builder tag, not fee consent
+    expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: B }, true)).toBe(true); // stale tag after revocation
     expect(builderFeeBlocksOrder({ settings: req, approved: false, sessionTaggedBuilder: null }, true)).toBe(true); // close cannot be untagged
     expect(builderFeeBlocksOrder({ settings: req, approved: null }, false)).toBe(true); // failed/unavailable check fails closed
     expect(builderFeeBlocksOrder({ settings: req, approved: true, sessionTaggedBuilder: B }, false)).toBe(false);
@@ -86,9 +86,9 @@ describe('builder fee approval', () => {
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, false)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, false)).toBe('allow');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: B }, true)).toBe('allow');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false, sessionTaggedBuilder: B }, true)).toBe('approval-required');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: false }, true)).toBe('approval-required');
-    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, true)).toBe('allow');
+    expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: null, sessionTaggedBuilder: B }, true)).toBe('approval-status-unavailable');
     expect(builderFeeOrderGate({ settings: { ...fee, required: true }, approved: true, sessionTaggedBuilder: null }, false)).toBe('attribution-unavailable');
     expect(builderFeeOrderGate({ settings: null, required: true, approved: null, selfBuilderAccount: true }, false)).toBe('attribution-unavailable');
   });

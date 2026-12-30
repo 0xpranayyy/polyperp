@@ -36,6 +36,8 @@ import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
 import { reasonOf, trackActivity } from '@/lib/activity-client';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
+import { estimateOrderCosts, isStaleTicker } from '@/lib/polymarket/order-costs';
+import { acknowledgedBuilderMatches, orderRejectionDiagnostic } from '@/lib/polymarket/order-diagnostics';
 import { useStore } from '@/lib/store';
 import { normalizeTradingError, TradingError } from '@/lib/trading-errors';
 import { isRateLimited, isRateLimitError, noteRateLimited, retryAfterSeconds } from '@/lib/rate-limit';
@@ -134,6 +136,18 @@ async function loadMarkets(force = false): Promise<Market[]> {
   } finally {
     marketsInflight = null;
   }
+}
+
+let feeScheduleCache: { at: number; data: Awaited<ReturnType<ReturnType<typeof getPublicClient>['fetchPerpsFees']>> } | null = null;
+async function loadFeeSchedule() {
+  if (feeScheduleCache && Date.now() - feeScheduleCache.at < 60_000) return feeScheduleCache.data;
+  const data = await getPublicClient().fetchPerpsFees();
+  feeScheduleCache = { at: Date.now(), data };
+  return data;
+}
+
+async function optionalFeeSchedule() {
+  try { return await loadFeeSchedule(); } catch { return []; }
 }
 
 function localHeaders(token?: string) {
@@ -403,7 +417,7 @@ export const api = {
   },
 
   /** Live Polymarket Perps fee schedule. Rates and thresholds are venue-owned. */
-  getPerpsFeeSchedule: async () => getPublicClient().fetchPerpsFees(),
+  getPerpsFeeSchedule: loadFeeSchedule,
 
   getEquityHistory: async (_token: string, interval: PerpsPnlInterval, days: number): Promise<{ timestamp: number; equity: number }[]> => {
     const session = requireSession();
@@ -700,7 +714,12 @@ export const api = {
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     await assertGeoOrderAllowed(input.reduceOnly);
     if (marketsCache.length === 0) await loadMarkets(true);
-    const market = marketById(input.marketId);
+    let market = marketById(input.marketId);
+    if (isStaleTicker(market.tickerTimestamp)) {
+      await loadMarkets(true);
+      market = marketById(input.marketId);
+      if (isStaleTicker(market.tickerTimestamp)) throw new TradingError('Market data is stale. Refresh before submitting.', 'PRE_SUBMISSION_FAILURE');
+    }
     const pd = market.priceDecimals ?? 2;
     const qd = market.quantityDecimals ?? 4;
     const [portfolio, currentOrders] = await Promise.all([
@@ -716,6 +735,9 @@ export const api = {
         return perpsOrderToOrder(current, currentMarket?.id ?? String(current.instrumentId));
       }),
     );
+    const settings = useBuilderFee.getState().settings;
+    if (!settings) throw new TradingError('Builder settings unavailable', 'ATTRIBUTION_UNAVAILABLE');
+    const feeSchedule = await optionalFeeSchedule();
     let availableOrderMargin = wallet.availableBalance;
     const scaleOrders = input.legs.map((leg) => {
       const order: PlaceOrderRequest = {
@@ -735,7 +757,8 @@ export const api = {
       const quantity = parseFloat(quantityText);
       const notional = quantity * leg.price;
       if (!input.reduceOnly) {
-        const requiredMargin = calcInitialMargin(notional, input.leverage);
+        const costs = estimateOrderCosts(market, notional, Number(settings.feeRate), feeSchedule);
+        const requiredMargin = calcInitialMargin(notional, input.leverage) + (costs?.total ?? notional * Number(settings.feeRate));
         if (requiredMargin > availableOrderMargin) {
           throw new TradingError(
             `Insufficient margin — the scale order needs $${requiredMargin.toFixed(2)} more available margin`,
@@ -786,12 +809,24 @@ export const api = {
     let clientOrderId: string | null = null;
     let fingerprint: string | null = null;
     let orderCommandSent = false;
+    const diagnostic: {
+      instrumentId?: number; collateral?: number; requiredMargin?: number; platformFee?: number;
+      builderRate?: number; approved?: boolean | null;
+    } = {};
     try {
       session = await prepareOrderSession();
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
       if (marketsCache.length === 0) await loadMarkets(true);
-      const market = marketById(order.marketId);
+      let market = marketById(order.marketId);
+      diagnostic.instrumentId = market.instrumentId;
+      if (isStaleTicker(market.tickerTimestamp)) {
+        await loadMarkets(true);
+        market = marketById(order.marketId);
+        if (isStaleTicker(market.tickerTimestamp)) {
+          throw new TradingError('Market data is stale. Refresh before submitting.', 'PRE_SUBMISSION_FAILURE');
+        }
+      }
 
       if (order.postOnly && order.type === 'market') {
         throw new TradingError('Post-only applies to GTC limit orders only', 'VALIDATION');
@@ -830,6 +865,17 @@ export const api = {
         return perpsOrderToOrder(current, currentMarket?.id ?? String(current.instrumentId));
       });
       validateOrderPreTrade(order, market, wallet, refPrice, exposureFor(market, positions, openOrders));
+      const settings = useBuilderFee.getState().settings;
+      if (!settings) throw new TradingError('Builder settings unavailable', 'ATTRIBUTION_UNAVAILABLE');
+      const costs = estimateOrderCosts(market, order.size * refPrice, Number(settings.feeRate), await optionalFeeSchedule());
+      Object.assign(diagnostic, {
+        collateral: wallet.availableBalance, requiredMargin: calcInitialMargin(order.size * refPrice, order.leverage),
+        platformFee: costs?.platformFee, builderRate: Number(settings.feeRate), approved: useBuilderFee.getState().approved,
+      });
+      const estimatedFees = costs?.total ?? order.size * refPrice * Number(settings.feeRate);
+      if (!order.reduceOnly && calcInitialMargin(order.size * refPrice, order.leverage) + estimatedFees > wallet.availableBalance) {
+        throw new TradingError('Available collateral does not cover margin and estimated fees', 'INSUFFICIENT_MARGIN');
+      }
 
       fingerprint = orderFingerprint(order);
       clientOrderId = reserveClientOrderId(fingerprint);
@@ -890,7 +936,20 @@ export const api = {
         `${order.side} ${order.size} ${market.symbol} @ ${order.type}`,
         { wallet: _token, ok: true },
       );
-      trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: market.symbol, side: order.side, notionalUsd: order.size * refPrice });
+      trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: market.symbol, side: order.side, notionalUsd: order.size * refPrice,
+        reason: mapped.status === 'partial' ? 'partial' : undefined });
+      const attributionConfirmed = acknowledgedBuilderMatches(perpsOrder.builder, settings);
+      if (!attributionConfirmed) {
+        // The exchange already accepted this order. Never retry it or present it as rejected.
+        const report = orderRejectionDiagnostic({
+          order, ...diagnostic, clientOrderId, submitted: true,
+          error: { code: 'builder_ack_unconfirmed', message: 'builder_ack_unconfirmed' },
+        });
+        void fetch('/api/trading/diagnostics', {
+          method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(report), keepalive: true,
+        }).catch(() => {});
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('perpsx:orders'));
       }
@@ -898,10 +957,19 @@ export const api = {
         order: mapped,
         fills: [] as Fill[],
         trades: [] as Trade[],
-        message: orderStatusMessage(String(perpsOrder.status), mapped.filledSize, mapped.size),
+        message: orderStatusMessage(String(perpsOrder.status), mapped.filledSize, mapped.size)
+          + (attributionConfirmed ? '' : ' · Builder attribution unconfirmed; contact support.'),
       };
     } catch (err) {
       const normalized = normalizeTradingError(err);
+      const rejection = orderRejectionDiagnostic({
+        order, ...diagnostic, clientOrderId, error: err, submitted: orderCommandSent,
+      });
+      // Diagnostics are best effort and must never delay or retry an order.
+      void fetch('/api/trading/diagnostics', {
+        method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(rejection), keepalive: true,
+      }).catch(() => {});
       if (isRateLimitError(err) || normalized.code === 'RATE_LIMIT') {
         noteRateLimited(retryAfterSeconds(err));
       }
@@ -968,7 +1036,8 @@ export const api = {
           });
           {
             const m = marketById(order.marketId);
-            trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: m.symbol, side: order.side, notionalUsd: order.size * (order.price ?? m.markPrice) });
+            trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: m.symbol, side: order.side, notionalUsd: order.size * (order.price ?? m.markPrice),
+              reason: resolvedOrder.status === 'partial' ? 'partial' : undefined });
           }
           return {
             order: resolvedOrder,
