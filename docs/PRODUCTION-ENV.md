@@ -78,7 +78,7 @@ After the deploy, submit `https://perpsxdex.xyz/sitemap.xml` in both, and check 
 | `NEXT_PUBLIC_FF_ANALYTICS` | `false` | Web Analytics is enabled in Vercel |
 | `NEXT_PUBLIC_BUILDER_ATTRIBUTION_ENABLED` | unset | Leave unset in production |
 | `PERPS_BUILDER_FEE_ENABLED` | `false` | Owner has approved optional 0.03% attribution for public launch. Set `true` only after deploying the consent UI and receipt-backed Rewards code. Traders must explicitly approve; declining does not block trading. |
-| `PERPS_BUILDER_ADDRESS` | `0x2386f8C723Af618d59C976967a1B55Eec1447ce6` | Perps builder account address shared with Polymarket and confirmed by its team. It is not the bytes32 `POLYMARKET_BUILDER_CODE` used by Bridge/CLOB. |
+| `PERPS_BUILDER_ADDRESS` | `0xa36adFc1075cf8B22093135ee93b57F6e4d24b61` | Perps builder account shown under Polymarket Settings → Builders → Perps. Do not use the profile's API-only account address (`0x2386…7ce6`) or the bytes32 `POLYMARKET_BUILDER_CODE` used by Bridge/CLOB. The web order attribution and receipt worker must use this same Perps builder address. |
 | `PERPS_BUILDER_FEE_RATE` | `0.0003` | 0.03% per attributed notional, the owner-approved launch rate. The app shows the rate before asking for approval. |
 | `PERPS_BUILDER_FEE_REQUIRED` | `false` | New positions need the trader's approval. Closing, reduce-only and cancels never do. Off = traders who do not approve trade without the fee |
 | `BUILDER_ANALYTICS_READONLY_DATABASE_URL` | unset | Read-only access to authenticated Polymarket receipt rows and ingestion state; required by Rewards sync and admin analytics. |
