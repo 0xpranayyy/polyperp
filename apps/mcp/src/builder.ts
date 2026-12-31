@@ -1,7 +1,7 @@
 /**
  * PerpsX builder attribution, agent side.
  *
- * `apps/web` refuses to open new exposure unless the order is attributed to the
+ * `apps/web` refuses to submit orders unless the order is attributed to the
  * PerpsX builder and the trader has approved the fee — see
  * `assertOrderSubmissionAllowed` in `apps/web/src/lib/api.ts`, which is driven
  * by `builderFeeOrderGate` in `apps/web/src/lib/polymarket/builder-fee.ts`.
@@ -25,8 +25,7 @@
  * fetched or logged here.
  *
  * Fail-closed, deliberately: a status that cannot be read blocks every order,
- * as it does in the browser. Reduce-only orders need the builder tag but do
- * not need a separate fee-approval grant.
+ * as it does in the browser. Reduce-only orders also require current approval.
  */
 import { parsePerpsFee, type PerpsBuilderFeeSettings } from '@/lib/polymarket/builder-auth';
 
@@ -102,17 +101,15 @@ export interface BuilderGateState {
  * exactly, including the order of the checks and the fail-closed default when
  * `required` is absent.
  */
-export function builderFeeOrderGate(state: BuilderGateState, reduceOnly: boolean): BuilderFeeOrderGate {
+export function builderFeeOrderGate(state: BuilderGateState, _reduceOnly: boolean): BuilderFeeOrderGate {
   if (state.selfBuilderAccount) return 'attribution-unavailable';
   if (!state.settings) return 'attribution-unavailable';
-  // New exposure requires positive fee consent. A reduce-only order can still
-  // close risk without consent, but never from an untagged session.
-  if (!reduceOnly && state.approved === false) return 'approval-required';
-  if (!reduceOnly && state.approved == null) return 'approval-status-unavailable';
+  // A stale session tag cannot replace current consent, including on exits.
+  if (state.approved === false) return 'approval-required';
+  if (state.approved == null) return 'approval-status-unavailable';
   if (state.sessionTaggedBuilder?.toLowerCase() !== state.settings.builderAddress.toLowerCase()) {
     return 'attribution-unavailable';
   }
-  if (reduceOnly) return 'allow';
   return state.approved === true ? 'allow' : 'approval-status-unavailable';
 }
 

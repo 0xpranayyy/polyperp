@@ -166,7 +166,7 @@ async function buildPreview(
   },
 ): Promise<OrderPreview> {
   const builder = ctx.venue.builderState();
-  const builderFeeRate = (args.order.reduceOnly ?? false) || builder.sessionTaggedBuilder == null
+  const builderFeeRate = builder.sessionTaggedBuilder == null
     ? 0
     : effectiveBuilderFeeRate(builder.settings, builder.approved, builder.approvedRate);
   const { market, order, size, referencePrice, notionalUsd, wallet, positions } = args;

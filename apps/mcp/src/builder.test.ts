@@ -69,11 +69,11 @@ describe('agreement with the web app policy', () => {
     }
   });
 
-  it('asks first-time traders to approve before resolved terms exist, but still blocks reduce-only without a tag', () => {
+  it('asks first-time traders to approve before resolved terms exist, including reduce-only orders', () => {
     expect(builderFeeOrderGate({ settings: settingsOn, approved: false, sessionTaggedBuilder: null }, false))
       .toBe('approval-required');
     expect(builderFeeOrderGate({ settings: settingsOn, approved: false, sessionTaggedBuilder: null }, true))
-      .toBe('attribution-unavailable');
+      .toBe('approval-required');
   });
 
   it('approvedRate and approvalCovers match apps/web over mixed approval sets', () => {
@@ -119,12 +119,12 @@ describe('agreement with the web app policy', () => {
 });
 
 describe('the gate itself', () => {
-  it('requires a matching builder tag for reduce-only orders but not fee consent', () => {
+  it('requires a matching builder tag and current consent for reduce-only orders', () => {
     for (const state of allStates()) {
       const hasTag = !!state.settings
         && !state.selfBuilderAccount
         && state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase();
-      expect(builderFeeOrderGate(state, true)).toBe(hasTag ? 'allow' : 'attribution-unavailable');
+      expect(builderFeeOrderGate(state, true) === 'allow').toBe(hasTag && state.approved === true);
     }
   });
 
@@ -226,12 +226,12 @@ describe('assertBuilderAttribution', () => {
     }
   });
 
-  it('only refuses a reduce-only order when its builder attribution is missing', () => {
+  it('refuses reduce-only orders without both verified consent and attribution', () => {
     for (const state of allStates()) {
       const hasTag = !!state.settings
         && !state.selfBuilderAccount
         && state.sessionTaggedBuilder?.toLowerCase() === state.settings.builderAddress.toLowerCase();
-      if (hasTag) expect(() => assertBuilderAttribution(state, { reduceOnly: true })).not.toThrow();
+      if (hasTag && state.approved === true) expect(() => assertBuilderAttribution(state, { reduceOnly: true })).not.toThrow();
       else expect(() => assertBuilderAttribution(state, { reduceOnly: true })).toThrow(ToolError);
     }
   });

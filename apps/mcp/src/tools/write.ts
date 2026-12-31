@@ -300,7 +300,7 @@ export function registerWriteTools(server: McpServer, ctx: ServerContext): void 
       title: 'Close a position',
       description:
         'Close all or part of an open position with a reduce-only order. It requires a current PerpsX builder-tagged '
-        + 'session, but does not require a separate fee approval. Risk limits and the halt flag do not block it. '
+        + 'session and verified fee approval. Halt and daily loss limits do not block it. '
         + 'Two-step like place_order: the first call previews, the second '
         + 'with confirmationToken submits.',
       inputSchema: {

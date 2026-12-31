@@ -238,6 +238,7 @@ export class Venue {
     const attribution = session.builderAttribution;
     const tagged = attribution?.builderAddress.toLowerCase() === status.settings.builderAddress.toLowerCase()
       && Number(attribution.feeRate) > 0
+      && Number(attribution.feeRate) === Number(status.settings.feeRate)
       ? status.settings.builderAddress.toLowerCase()
       : null;
 
@@ -305,7 +306,8 @@ export class Venue {
 
     if (!status.settings || current.selfBuilderAccount) return this.builder;
     const wanted = status.settings.builderAddress.toLowerCase();
-    if (current.sessionTaggedBuilder === wanted) {
+    if (current.sessionTaggedBuilder === wanted
+      && Number(current.settings?.feeRate) === Number(status.settings.feeRate)) {
       if (this.session && (opts.force || this.builder.approved == null)) {
         this.builder = {
           ...this.builder,

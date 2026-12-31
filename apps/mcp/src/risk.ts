@@ -148,10 +148,9 @@ export function assertDailyLossLimit(
  * PerpsX builder attribution, enforced the same way the web app enforces it.
  *
  * `apps/web` will not submit any order unless it is attributed to the PerpsX
- * builder; new exposure additionally needs trader fee approval. See
+ * builder with current trader fee approval. See
  * `assertOrderSubmissionAllowed` in apps/web/src/lib/api.ts. Exits are never
- * exempt from builder attribution, though reduce-only orders do not need a
- * separate fee-approval grant.
+ * exempt from either check.
  */
 export function assertBuilderAttribution(
   state: BuilderGateState,
@@ -178,7 +177,7 @@ export function assertBuilderAttribution(
     const rate = state.settings ? formatFeeRate(state.settings.feeRate) : 'the current rate';
     throw new ToolError(
       'builder_approval_required',
-      `This account has not approved the PerpsX builder fee of ${rate} to ${builder}, which opening or increasing exposure requires. `
+      `This account has not approved the PerpsX builder fee of ${rate} to ${builder}, which every order requires. `
         + 'Approve it once in the PerpsX web app — this server will not sign that approval for you. '
         + 'Nothing was sent. Reduce-only orders still require a matching builder-tagged session.',
       { gate, feeRate: state.settings?.feeRate ?? null },
@@ -186,9 +185,9 @@ export function assertBuilderAttribution(
   }
   throw new ToolError(
     'builder_approval_status',
-    'The PerpsX builder fee approval for this account could not be verified, so new exposure is paused rather than '
+    'The PerpsX builder fee approval for this account could not be verified, so this order is paused rather than '
       + 'sent unattributed. This is usually transient — try again. Nothing was sent. '
-      + 'Reduce-only orders need the builder tag but do not need fee approval.',
+      + 'Reduce-only orders also require verified approval.',
     { gate },
   );
 }
