@@ -1,0 +1,69 @@
+.spark {
+  position: absolute;
+  left: 29px;
+  top: -4px;
+  color: var(--color-brand);
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+}
+.clock {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 9px;
+  min-height: 34px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: white;
+  cursor: pointer;
+}
+.clock:hover, .clock:focus-visible { border-color: var(--color-brand); }
+.burst { position: absolute; left: 14px; top: 50%; pointer-events: none; }
+.burst i { position: absolute; width: 1px; height: 5px; background: var(--color-brand); opacity: 0; }
+.burst i:nth-child(odd) { background: white; height: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .spark { animation: glint 4s ease-in-out 3; }
+  .burst i { animation: flare 1.2s ease-out; }
+}
+@keyframes glint { 50% { opacity: .45; transform: scale(.78) rotate(30deg); } }
+@keyframes flare {
+  from { opacity: 1; transform: translateY(-7px); }
+  to { opacity: 0; transform: translateY(-33px); }
+}
+:global(body):has(.clock[aria-pressed="true"]) .spark::before {
+  content: '';
+  position: absolute;
+  left: -27px;
+  top: 2px;
+  width: 22px;
+  height: 12px;
+  background: linear-gradient(#e24947 70%, white 70%);
+  clip-path: polygon(0 100%, 8% 65%, 55% 0, 100% 23%, 74% 29%, 100% 100%);
+  transform: rotate(-15deg);
+}
+:global(body):has(.clock[aria-pressed="true"]) .spark { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :global(body):has(.clock[aria-pressed="true"]) .spark::after {
+    content: '';
+    position: absolute;
+    left: -25px;
+    top: 0;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 11px 10px white, 29px 1px white, 4px 16px white, 20px 6px white;
+    animation: fall 2s ease-out 2 both;
+  }
+}
+@keyframes fall {
+  from { opacity: 0; }
+  30% { opacity: .85; }
+  to { opacity: 0; transform: translate(5px, 24px); }
+}

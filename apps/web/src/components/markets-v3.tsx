@@ -1,5 +1,6 @@
 'use client';
 
+import { Midnight } from '@/components/brand/midnight';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import clsx from 'clsx';
@@ -472,7 +473,10 @@ export function MarketsV3({ directory, initialMarkets = [] }: { directory?: Reac
       <main className="flex flex-col gap-5 pt-6 sm:pt-8">
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
-            <h1 className="text-3xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">Markets</h1>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <h1 className="text-3xl font-semibold tracking-[-0.04em] text-white sm:text-4xl">Markets</h1>
+              <Midnight />
+            </div>
             <p className="mt-2 text-sm leading-6 text-text-muted">Perpetual markets across crypto, stocks, indices and commodities.</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

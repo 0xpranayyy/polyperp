@@ -1,3 +1,4 @@
+import { Midnight } from '@/components/brand/midnight';
 import Image from 'next/image';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -54,7 +55,7 @@ export function NavBrandMark({ className }: { className?: string }) {
       href="/"
       aria-label={`${BRAND.name} home`}
       className={clsx(
-        'inline-flex shrink-0 items-center gap-2.5 sm:gap-3 transition-opacity hover:opacity-90',
+        'relative inline-flex shrink-0 items-center gap-2.5 sm:gap-3 transition-opacity hover:opacity-90',
         className,
       )}
     >
@@ -66,6 +67,7 @@ export function NavBrandMark({ className }: { className?: string }) {
         aria-hidden
         className="shrink-0 h-9 w-9 sm:h-10 sm:w-10 rounded-[22%]"
       />
+      <Midnight logo />
       <span className="inline-flex items-center gap-2">
         <BrandWordmark size="md" className="hidden sm:inline" />
       </span>

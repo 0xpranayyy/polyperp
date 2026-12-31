@@ -1,5 +1,6 @@
 'use client';
 
+import { Midnight } from '@/components/brand/midnight';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -81,7 +82,10 @@ function MarketsOverviewLegacy({ directory, initialMarkets }: { directory?: Reac
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="max-w-2xl">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand">Polymarket Perps</p>
-            <h1 id="markets-title" className="mt-2 text-3xl font-semibold tracking-[-0.045em] text-white sm:text-4xl">Markets</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-2">
+              <h1 id="markets-title" className="text-3xl font-semibold tracking-[-0.045em] text-white sm:text-4xl">Markets</h1>
+              <Midnight />
+            </div>
             <p className="mt-2 max-w-xl text-sm leading-6 text-text-muted sm:text-base">Browse crypto, stocks, indices and commodities. Select a market to view its chart and place orders.</p>
           </div>
           <div className="flex items-center gap-3">
