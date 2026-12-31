@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { gateAdmin } from '@/lib/server/admin/auth';
 import { builderAnalytics, parseBuilderAnalyticsPeriod } from '@/lib/server/builder-analytics';
 import { noStore } from '@/lib/server/rewards/http';
-import { builderAnalyticsReadDb } from '@/lib/server/rewards/postgres';
+import { fillCoverage } from '@/lib/server/fill-coverage';
+import { rewardsReadDb, builderAnalyticsReadDb } from '@/lib/server/rewards/postgres';
 import { readBuilderFee } from '@/lib/server/builder-fee';
 
 export const runtime = 'nodejs';
@@ -22,6 +23,8 @@ export async function GET(req: NextRequest) {
   const analytics = await builderAnalytics(db, period, Date.now(), builderFee.active !== null);
   return NextResponse.json({
     ...analytics,
+    fillCoverage: await rewardsReadDb().then(activity => fillCoverage(activity, db, analytics.range,
+      analytics.receiptMetricsAvailable ? analytics.ingestion.lastRestSyncAt : null)).catch(() => null),
     // Public account identifier only; never expose worker credentials here.
     expectedBuilderAddress: process.env.PERPS_BUILDER_ADDRESS?.trim() || null,
   }, { headers: noStore });

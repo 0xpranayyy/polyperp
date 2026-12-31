@@ -110,19 +110,29 @@ export function trackActivity(address: string | null | undefined, event: Activit
   } catch { /* ignore */ }
 }
 
+// Keep the client ID, venue ID and intended decimal rate together for offline reconciliation.
+export function placedRef(clientId: string | undefined, orderId: unknown, rate?: number) {
+  const ref = `op:${clientId}`;
+  if (!/^\d{1,24}$/.test(String(orderId)) || !rate || rate <= 0 || rate > 0.001) return ref;
+  const linked = `${ref}:${orderId}:${rate.toFixed(12)}`;
+  return linked.length <= 120 ? linked : ref;
+}
+
 const reportedFills = new Set<string>();
 const DAY_MS = 24 * 3_600_000;
 const positionSnapshots = new Map<string, Map<string, string>>();
 
 /** Fills seen by any path (live stream or a refresh), each reported once per page load. */
-export function trackFills<F extends { id: string; side: string; price: number; size: number; timestamp: string }>(address: string | null | undefined, fills: F[], symbolOf: (f: F) => string | undefined) {
+export function trackFills<F extends { id: string; orderId?: string; isSettlement?: boolean; isLiquidation?: boolean; side: string; price: number; size: number; timestamp: string }>(address: string | null | undefined, fills: F[], symbolOf: (f: F) => string | undefined) {
   const now = Date.now();
   for (const f of fills) {
     const ref = `fill:${f.id}:${f.side}`;
     const at = Date.parse(f.timestamp);
-    if (reportedFills.has(ref) || !Number.isFinite(at) || now - at > DAY_MS) continue;
-    reportedFills.add(ref);
-    trackActivity(address, { type: 'order_filled', ref, market: symbolOf(f), side: f.side, notionalUsd: f.price * f.size, at });
+    const key = `${address}:${ref}`;
+    if (reportedFills.has(key) || !Number.isFinite(at) || now - at > DAY_MS) continue;
+    reportedFills.add(key);
+    const reason = !f.isSettlement && !f.isLiquidation && f.orderId && /^\d{1,24}$/.test(f.orderId) ? `oid_${f.orderId}` : undefined;
+    trackActivity(address, { type: 'order_filled', ref, reason, market: symbolOf(f), side: f.side, notionalUsd: f.price * f.size, at });
   }
 }
 

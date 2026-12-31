@@ -10,7 +10,9 @@ import { usePolymarketWalletClient } from '@/hooks/use-polymarket-wallet-client'
 import { createBuilderAnalyticsCredentials } from '@/lib/polymarket/session';
 
 type Period = '24h' | '7d' | '30d' | '90d' | '365d' | 'all';
+import type { Coverage } from '@/lib/server/fill-coverage';
 interface Data {
+  fillCoverage?: Coverage | null;
   available: boolean;
   expectedBuilderAddress?: string | null;
   receiptMetricsAvailable: boolean;
@@ -88,6 +90,7 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
   if (error && !data) return <Card><p className="text-sm text-text-muted">Could not load builder receipt analytics. <button className="underline" onClick={() => void refetch()}>Retry</button></p></Card>;
   if (data && !data.available) return <Card><p className="text-sm text-text-muted">Builder receipt analytics need the database.</p></Card>;
 
+  const c = data?.fillCoverage;
   const m = data?.metrics;
   const i = data?.ingestion;
   const freshness = i?.lastRestSyncAt ? `${timeAgo(i.lastRestSyncAt)} · REST backfill` : 'No successful REST sync yet';
@@ -135,6 +138,18 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
           <button type="button" onClick={() => void refetch()} className="underline underline-offset-2 hover:text-white" aria-label="Refresh builder analytics">Refresh</button>
         </span>
       </div>
+
+      <Section title="Fill and fee reconciliation">
+        <div className="space-y-2 p-4 text-xs text-text-muted">
+          {!c ? <p>{data ? 'Independent fill check unavailable' : 'Checking fills…'}</p> : <>
+            <p className="text-sm text-white">{c.matched} matched · {c.pending} pending · <span className={c.review ? 'text-amber-400' : ''}>{c.review} need review</span> · {c.unlinked} unlinked</p>
+            <p>Signed-in browser reports only. Unlinked fills may come from other platforms. Missing receipts are flagged after a healthy sync at least 15 minutes after the fill. Zero fees can reflect rounding.</p>
+            {c.truncated && <p>Showing the latest 5,000 observations.</p>}
+            {c.issues.map((issue,index) => <p key={index} className="break-all text-amber-400">{issue.reason} · {issue.market} · {timeAgo(issue.at)} · Trade {issue.trade} · Order {issue.order}</p>)}
+            {c.review > 20 && <p>Showing the latest 20 exceptions. Select a shorter period to narrow results.</p>}
+          </>}
+        </div>
+      </Section>
 
       {isOperator && (
         <Section title="Provision the PerpsX receipt collector">

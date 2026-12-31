@@ -34,7 +34,7 @@ import { closeQuantity } from '@/lib/trading-tools';
 import { assertPerpsCancelAccepted } from '@/lib/polymarket/cancel-result';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
-import { reasonOf, trackActivity } from '@/lib/activity-client';
+import { placedRef, reasonOf, trackActivity } from '@/lib/activity-client';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { estimateOrderCosts, isStaleTicker } from '@/lib/polymarket/order-costs';
 import { acknowledgedBuilderMatches, orderRejectionDiagnostic } from '@/lib/polymarket/order-diagnostics';
@@ -797,7 +797,7 @@ export const api = {
       const leg = input.legs[i];
       if (!leg) return;
       trackActivity(_token, a.status === 'ok'
-        ? { type: 'order_placed', ref: `op:${orders[i].clientOrderId}`, market: market.symbol, side: input.side, notionalUsd: leg.size * leg.price }
+        ? { type: 'order_placed', ref: placedRef(orders[i].clientOrderId, a.orderId, Number(settings.feeRate)), market: market.symbol, side: input.side, notionalUsd: leg.size * leg.price }
         : { type: 'order_failed', ref: `of:${orders[i].clientOrderId}`, market: market.symbol, reason: 'rejected' });
     });
     window.dispatchEvent(new CustomEvent('perpsx:orders'));
@@ -936,7 +936,7 @@ export const api = {
         `${order.side} ${order.size} ${market.symbol} @ ${order.type}`,
         { wallet: _token, ok: true },
       );
-      trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: market.symbol, side: order.side, notionalUsd: order.size * refPrice,
+      trackActivity(_token, { type: 'order_placed', ref: placedRef(clientOrderId, mapped.id, diagnostic.builderRate), market: market.symbol, side: order.side, notionalUsd: order.size * refPrice,
         reason: mapped.status === 'partial' ? 'partial' : undefined });
       const attributionConfirmed = acknowledgedBuilderMatches(perpsOrder.builder, settings);
       if (!attributionConfirmed) {
@@ -1036,7 +1036,7 @@ export const api = {
           });
           {
             const m = marketById(order.marketId);
-            trackActivity(_token, { type: 'order_placed', ref: `op:${clientOrderId}`, market: m.symbol, side: order.side, notionalUsd: order.size * (order.price ?? m.markPrice),
+            trackActivity(_token, { type: 'order_placed', ref: placedRef(clientOrderId, resolvedOrder.id, diagnostic.builderRate), market: m.symbol, side: order.side, notionalUsd: order.size * (order.price ?? m.markPrice),
               reason: resolvedOrder.status === 'partial' ? 'partial' : undefined });
           }
           return {
