@@ -28,3 +28,28 @@ it('matches partial fills independently and separates lag, unrelated wallets and
   expect(result.issues.map(i => i.reason).sort()).toEqual(['Fee mismatch','Rate mismatch','Receipt missing']);
   expect(await fillCoverage(db, db, range, null)).toMatchObject({ pending: 2, review: 2 });
 }, 60000);
+
+import { scanVenue } from './venue-scan';
+
+it('reads venue fills without browser fill events and resumes after an outage', async () => {
+  const db = await createTestDb();
+  const at = Date.now()-3600000;
+  const wallet = '0x'+'a'.repeat(40);
+  await recordActivity(db,wallet,true,[{ type:'order_placed',ref:placedRef('client','98',0.0003),at }]);
+  const row = {trade_id:42,order_id:98,side:'short',instrument_id:6,timestamp:at,builder_fee:'0'};
+  await scanVenue(db,async () => Response.json({data:[row,row,{...row,trade_id:43,adl:true}],more:true,cursor:'next'}));
+  const retry = () => db.query("update venue_scan set attempted=now()-interval '5 minutes'");
+  await retry();
+  expect(await scanVenue(db,async () => new Response(null,{status:429}))).toEqual({pages:0,failed:1});
+  expect(await db.query('select synced,cursor from venue_scan')).toEqual([{synced:null,cursor:'next'}]);
+  await retry();
+  let url = '';
+  await scanVenue(db,async input => {
+    url=String(input);
+    return Response.json({data:[{...row,trade_id:44,order_id:100}],more:false});
+  });
+  expect(url).toContain('cursor=next');
+  const end=new Date().toISOString();
+  expect(await fillCoverage(db,db,{start:null,end},end)).toMatchObject({
+    venue:2,review:1,unlinked:1,scan:{errors:0,delayed:0},issues:[{reason:'No builder fee or receipt'}]});
+},60000);

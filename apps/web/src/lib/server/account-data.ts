@@ -108,6 +108,7 @@ export async function deleteAccountData(db: Db, address: string, betaUserId: str
   await db.tx(async (tx) => {
     await eraseRewardsAccount(tx, a, 'deleted_account_data');
     await tx.query('delete from user_prefs where address = $1', [a]);
+    await tx.query('delete from venue_scan where address = $1', [a]);
     await tx.query('delete from activity_events where address = $1', [a]);
     await tx.query('delete from wallet_notes where address = $1', [a]);
     await tx.query('delete from email_sends where address = $1', [a]);

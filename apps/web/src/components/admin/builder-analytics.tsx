@@ -143,7 +143,8 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
         <div className="space-y-2 p-4 text-xs text-text-muted">
           {!c ? <p>{data ? 'Independent fill check unavailable' : 'Checking fills…'}</p> : <>
             <p className="text-sm text-white">{c.matched} matched · {c.pending} pending · <span className={c.review ? 'text-amber-400' : ''}>{c.review} need review</span> · {c.unlinked} unlinked</p>
-            <p>Signed-in browser reports only. Unlinked fills may come from other platforms. Missing receipts are flagged after a healthy sync at least 15 minutes after the fill. Zero fees can reflect rounding.</p>
+            <p>Venue fills (30-day cache) · {c.venue} in range · {c.scan.accounts} accounts tracked · {c.scan.delayed} delayed · {c.scan.errors} failed</p>
+            <p>Browser reports supplement venue data. Unlinked fills may come from other platforms and cannot confirm PerpsX attribution. Missing receipts are flagged after a healthy sync at least 15 minutes after the fill. Zero fees can reflect rounding.</p>
             {c.truncated && <p>Showing the latest 5,000 observations.</p>}
             {c.issues.map((issue,index) => <p key={index} className="break-all text-amber-400">{issue.reason} · {issue.market} · {timeAgo(issue.at)} · Trade {issue.trade} · Order {issue.order}</p>)}
             {c.review > 20 && <p>Showing the latest 20 exceptions. Select a shorter period to narrow results.</p>}

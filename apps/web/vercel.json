@@ -10,6 +10,7 @@
     }
   },
   "crons": [
+    { "path": "/api/cron/venue-fills", "schedule": "*/5 * * * *" },
     {
       "path": "/api/cron/funding",
       "schedule": "*/5 * * * *"

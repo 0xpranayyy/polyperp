@@ -835,6 +835,23 @@ export const MIGRATIONS: Migration[] = [
       create index if not exists perps_order_diagnostics_received on perps_order_diagnostics(received_at);
     `,
   },
+  {
+    version: 27,
+    name: 'public venue fill audit cache',
+    restorePrerequisiteTables: ['venue_scan','venue_fill'],
+    sql: `
+      create table if not exists venue_scan (
+        address text primary key, attempted timestamptz, synced timestamptz,
+        since_ms bigint, until_ms bigint, cursor text, failed boolean default false
+      );
+      create table if not exists venue_fill (
+        address text references venue_scan(address) on delete cascade,
+        trade text, oid text, side text, market text, at timestamptz, charged numeric,
+        primary key(address,trade,side)
+      );
+      create index if not exists venue_fill_at on venue_fill(at);
+    `,
+  },
 ];
 
 export interface MigrationResult {

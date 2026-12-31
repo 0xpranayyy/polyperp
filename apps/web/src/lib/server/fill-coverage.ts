@@ -1,27 +1,34 @@
 import type { Db } from './rewards/db';
 
 type Reader = Pick<Db, 'query'>;
-type Fill = { trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
+type Fill = { charged: string | null; trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
 type Receipt = { trade: string; oid: string; side: string; rate: string; fee: string; correct: boolean };
 export type Coverage = Awaited<ReturnType<typeof fillCoverage>>;
 
 export async function fillCoverage(activity: Reader, ledger: Reader, range: { start: string | null; end: string }, sync?: string | null) {
   // Never infer an execution from an order acknowledgement. Other venues' account
   // fills can appear in the same history, so only flag orders linked by wallet + ID.
+  const [scan] = await activity.query<{ accounts: number; delayed: number; errors: number }>(`
+    select count(*)::int accounts, count(*) filter(where synced is null or synced<now()-interval '15 minutes')::int delayed,
+      count(*) filter(where failed)::int errors from venue_scan where attempted is null or attempted>now()-interval '1 day'`);
   const rows = await activity.query<Fill>(`
     with placements as (
       select address, split_part(ref, ':', 4) oid, max(split_part(ref, ':', 5)) rate
       from activity_events where source='browser_reported' and type='order_placed'
         and verified and ref like '%:op:%' and split_part(ref, ':', 4) ~ '^[0-9]{1,24}$'
       group by address, split_part(ref, ':', 4)
+    ), observed as (
+      select address,trade,oid,side,market,at,charged::text charged from venue_fill
+        where ($1::timestamptz is null or at >= $1) and at < $2
+      union all
+      select f.address,split_part(f.ref, ':', 3),substring(f.reason from 5),f.side,f.market,f.at,null
+      from activity_events f where f.source='browser_reported' and f.type='order_filled' and f.verified
+        and ($1::timestamptz is null or f.at >= $1) and f.at < $2
+        and not exists(select 1 from venue_fill v where v.address=f.address and v.trade=split_part(f.ref, ':', 3) and v.side=f.side)
     )
-    select split_part(f.ref, ':', 3) trade, substring(f.reason from 5) oid,
-      f.side, f.market, f.at, p.rate
-    from activity_events f left join placements p
-      on p.address=f.address and f.reason='oid_' || p.oid
-    where f.source='browser_reported' and f.type='order_filled' and f.verified
-      and ($1::timestamptz is null or f.at >= $1) and f.at < $2
-    order by f.at desc, f.id desc limit 5001`, [range.start, range.end]);
+    select f.trade,f.oid,f.side,f.market,f.at,f.charged,p.rate
+    from observed f left join placements p on p.address=f.address and p.oid=f.oid
+    order by f.at desc,f.trade desc limit 5001`, [range.start, range.end]);
   const fills = rows.slice(0, 5000);
   const receipts = fills.length ? await ledger.query<Receipt>(`
     select trade_id::text trade, order_id::text oid, case when buy then 'buy' else 'sell' end side,
@@ -34,16 +41,19 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
   const issues: { trade: string; order: string; market: string; at: string; reason: string }[] = [];
   let matched = 0, pending = 0, unlinked = 0;
   for (const f of fills) {
-    if (!f.oid || !f.rate || !/^\d+$/.test(f.trade)) { unlinked++; continue; }
+    if (!f.oid || !/^\d+$/.test(f.trade)) { unlinked++; continue; }
     const receipt = lookup.get([f.trade,f.oid,f.side].join(':'));
+    if (!receipt && !f.rate) { unlinked++; continue; }
     if (!receipt && !(synced >= Date.parse(f.at) + 15 * 60000 && now - synced <= 600000)) {
       pending++;
       continue;
     }
-    const reason = !receipt ? 'Receipt missing' : Number(receipt.rate) !== Number(f.rate) ? 'Rate mismatch'
+    const reason = !receipt ? (f.charged !== null && Number(f.charged) === 0 ? 'No builder fee or receipt' : 'Receipt missing')
+      : f.charged !== null && Number(f.charged) !== Number(receipt.fee) ? 'Venue fee mismatch'
+      : f.rate && Number(receipt.rate) !== Number(f.rate) ? 'Rate mismatch'
       : !receipt.correct ? 'Fee mismatch' : Number(receipt.fee) === 0 ? 'Zero fee' : null;
     if (reason) issues.push({ trade: f.trade, order: f.oid, market: f.market, at: f.at, reason });
     else matched++;
   }
-  return { matched, pending, unlinked, review: issues.length, issues: issues.slice(0,20), truncated: rows.length > 5000 };
+  return { scan, venue: fills.filter(f => f.charged !== null).length, matched, pending, unlinked, review: issues.length, issues: issues.slice(0,20), truncated: rows.length > 5000 };
 }
