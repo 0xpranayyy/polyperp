@@ -12,15 +12,16 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 0 9px;
+  padding: 0 12px;
   min-height: 34px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
+  border: 1px solid #caff3838;
+  border-radius: 10px;
+  background: linear-gradient(#252b1d,#161a12);
+  box-shadow: 0 3px 9px #0006, inset 0 1px #ffffff16;
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: white;
+  color: #eaffaf;
   cursor: pointer;
 }
 .clock:hover, .clock:focus-visible { border-color: var(--color-brand); }
@@ -67,3 +68,48 @@
   30% { opacity: .85; }
   to { opacity: 0; transform: translate(5px, 24px); }
 }
+
+.clock [role="timer"] { font: 500 14px monospace; letter-spacing: .04em; }
+.seconds { display: inline-block; }
+header:has(.art) {
+  isolation: isolate;
+  position: relative;
+  padding: 20px 22px;
+  background: radial-gradient(ellipse at 69% 120%, #29391866, transparent 53%), linear-gradient(115deg, #141710, #0c0e0f 52%);
+  border: 1px solid #ffffff14;
+  border-radius: 16px;
+  box-shadow: inset 0 1px #ffffff06;
+}
+.art {
+  position: absolute;
+  inset: 0 0 0 30%;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, black 38%, black 70%, #0004);
+}
+.art i {
+  position: absolute;
+  font-style: normal;
+  color: #ecffb5;
+  text-shadow: 0 0 9px #caff37;
+}
+@media (max-width: 700px) {
+  header:has(.art) { padding: 16px 13px; }
+  header:has(.art) h1 { font-size: 27px; }
+  .art {
+    inset: 25% 0 0 10%;
+    mask-image: linear-gradient(150deg, transparent 38%, black 86%);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .art svg { animation: drift 10s ease-in-out infinite alternate; }
+  .art i { animation: twinkle 4.8s ease-in-out infinite; }
+  .seconds { animation: tick .22s ease-out; }
+}
+@keyframes drift {
+  from { transform: scale(1.12) translateX(-4%); }
+  to { transform: scale(1.12) translateX(4%); }
+}
+@keyframes twinkle { 50% { opacity: .32; transform: scale(.65); } }
+@keyframes tick { from { opacity: .65; transform: translateY(-1px); } }
