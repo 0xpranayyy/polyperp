@@ -34,7 +34,7 @@ import { closeQuantity } from '@/lib/trading-tools';
 import { assertPerpsCancelAccepted } from '@/lib/polymarket/cancel-result';
 import { parsePnlPoints, type PnlPoint } from '@/lib/pnl';
 import { logAudit } from '@/lib/audit-log';
-import { placedRef, reasonOf, trackActivity } from '@/lib/activity-client';
+import { reportOrderEvidence, placedRef, reasonOf, trackActivity } from '@/lib/activity-client';
 import { orderFingerprint, releaseClientOrderId, reserveClientOrderId } from '@/lib/client-order-id';
 import { estimateOrderCosts, isStaleTicker } from '@/lib/polymarket/order-costs';
 import { acknowledgedBuilderMatches, orderRejectionDiagnostic } from '@/lib/polymarket/order-diagnostics';
@@ -564,6 +564,7 @@ export const api = {
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketId ? marketById(marketId) : undefined;
     const orders = await session.fetchOrders({ start, end, ...(market ? { instrumentId: market.instrumentId } : {}) });
+    for (const o of orders) reportOrderEvidence(_token, o.id, o.clientOrderId);
     return orders
       .map((order) => {
         const instrument = marketsCache.find((candidate) => candidate.instrumentId === order.instrumentId);
@@ -581,6 +582,7 @@ export const api = {
       for (const f of page.items) {
         const market = marketsCache.find((m) => m.instrumentId === f.instrumentId);
         fills.push(perpsFillToFill(f, market?.id ?? String(f.instrumentId)));
+        if (f.builder && f.builder.address.toLowerCase() === useBuilderFee.getState().settings?.builderAddress.toLowerCase()) reportOrderEvidence(_token, f.orderId, undefined, f.builder, f.tradeId);
       }
       if (fills.length >= FILLS_PAGE_CAP) break;
     }

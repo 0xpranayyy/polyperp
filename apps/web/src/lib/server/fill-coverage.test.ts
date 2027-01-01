@@ -51,5 +51,13 @@ it('reads venue fills without browser fill events and resumes after an outage', 
   expect(url).toContain('cursor=next');
   const end=new Date().toISOString();
   expect(await fillCoverage(db,db,{start:null,end},end)).toMatchObject({
-    venue:2,review:1,unlinked:1,scan:{errors:0,delayed:0},issues:[{reason:'No builder fee or receipt'}]});
+    venue:2,review:1,unlinked:1,evidence:{noFee:1},scan:{errors:0,delayed:0},issues:[{reason:'No builder fee or receipt'}]});
+
+  const client = 'c'.repeat(32);
+  await recordActivity(db,wallet,true,[{type:'order_placed',ref:'op:'+client,at}]);
+  const history = {type:'integration_health' as const,ref:'history:100:'+client,at};
+  await recordActivity(db,'0x'+'b'.repeat(40),true,[history]);
+  expect((await fillCoverage(db,db,{start:null,end},end)).unlinked).toBe(1);
+  await recordActivity(db,wallet,true,[history]);
+  expect(await fillCoverage(db,db,{start:null,end},end)).toMatchObject({unlinked:0,review:2,evidence:{recovered:1}});
 },60000);

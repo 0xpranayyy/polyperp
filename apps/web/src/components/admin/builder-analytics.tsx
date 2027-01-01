@@ -145,6 +145,12 @@ export function BuilderAnalyticsPanel({ adminAddress, isOperator = false }: { ad
             <p className="text-sm text-white">{c.matched} matched · {c.pending} pending · <span className={c.review ? 'text-amber-400' : ''}>{c.review} need review</span> · {c.unlinked} unlinked</p>
             <p>Venue fills (30-day cache) · {c.venue} in range · {c.scan.accounts} accounts tracked · {c.scan.delayed} delayed · {c.scan.errors} failed</p>
             <p>Browser reports supplement venue data. Unlinked fills may come from other platforms and cannot confirm PerpsX attribution. Missing receipts are flagged after a healthy sync at least 15 minutes after the fill. Zero fees can reflect rounding.</p>
+            {c.evidence && <p>Recovered links · {c.evidence.recovered} via client order ID or reported builder tag</p>}
+            {!!c.unresolved?.length && <details>
+              <summary className="cursor-pointer text-amber-400">Investigate unlinked fills · {c.evidence.noFee} zero fee · {c.evidence.charged} charged · {c.evidence.unknown} unknown</summary>
+              <p>Session timing and fee amounts alone cannot identify an order’s origin. Showing up to 20 recent fills.</p>
+              {c.unresolved.map((item,index) => <p key={index} className="break-all py-1">{item.reason} · {item.market} · {timeAgo(item.at)} · Trade {item.trade} · Order {item.order}</p>)}
+            </details>}
             {c.truncated && <p>Showing the latest 5,000 observations.</p>}
             {c.issues.map((issue,index) => <p key={index} className="break-all text-amber-400">{issue.reason} · {issue.market} · {timeAgo(issue.at)} · Trade {issue.trade} · Order {issue.order}</p>)}
             {c.review > 20 && <p>Showing the latest 20 exceptions. Select a shorter period to narrow results.</p>}

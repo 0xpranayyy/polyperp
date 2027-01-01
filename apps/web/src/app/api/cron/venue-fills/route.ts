@@ -31,10 +31,10 @@ export async function GET(req: NextRequest) {
       const [state] = await ledger.query<{ synced: string }>(
         'select last_rest_sync_at synced from perps_builder_ingestion_state where singleton and configured and last_error is null');
       const now = Date.now();
-      const { matched, pending, review, unlinked, venue, truncated } = await fillCoverage(db, ledger, {
+      const { matched, pending, review, unlinked, venue, truncated, evidence } = await fillCoverage(db, ledger, {
         start: new Date(now - 30 * 86400000).toISOString(), end: new Date(now).toISOString(),
       }, state?.synced);
-      console.info('venue-coverage', JSON.stringify({ matched, pending, review, unlinked, venue, truncated }));
+      console.info('venue-coverage', JSON.stringify({ matched, pending, review, unlinked, venue, truncated, evidence }));
     } catch (error) { console.warn('venue-coverage unavailable', scanError(error)); }
   }
   console.info('venue-scan', JSON.stringify({ ...result, ...summary }));

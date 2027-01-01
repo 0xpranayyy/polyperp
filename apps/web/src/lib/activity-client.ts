@@ -172,3 +172,24 @@ export function reasonOf(err: unknown): string {
   if (typeof code === 'string' && code) return code.toLowerCase();
   return 'unknown';
 }
+
+// Reuse already-fetched account history. Evidence is a browser report, never a receipt.
+const reportedEvidence = new Set<string>();
+export function reportOrderEvidence(wallet: string, orderId: unknown, clientId?: string,
+  builder?: { address: string; feeRate: string }, tradeId?: unknown) {
+  try {
+    if (!/^0x[0-9a-f]{40}$/i.test(wallet) || !/^\d{1,24}$/.test(String(orderId))) return;
+    const report = (ref: string) => {
+      const key = wallet + ':' + ref;
+      if (reportedEvidence.has(key)) return;
+      if (reportedEvidence.size >= 4000) reportedEvidence.clear();
+      reportedEvidence.add(key);
+      trackActivity(wallet, { type: 'integration_health', ref });
+    };
+    if (clientId && /^[a-f0-9]{32}$/i.test(clientId)) report(`history:${orderId}:${clientId}`);
+    if (builder && /^0x[0-9a-f]{40}$/i.test(builder.address) && /^\d{1,24}$/.test(String(tradeId))
+        && Number(builder.feeRate) >= 0 && Number(builder.feeRate) <= 0.001) {
+      report(`tag:${orderId}:${tradeId}:${builder.address.toLowerCase()}:${Number(builder.feeRate).toFixed(12)}`);
+    }
+  } catch { /* Analytics must never interrupt account refresh. */ }
+}

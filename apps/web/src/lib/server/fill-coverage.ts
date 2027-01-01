@@ -1,7 +1,7 @@
 import type { Db } from './rewards/db';
 
 type Reader = Pick<Db, 'query'>;
-type Fill = { charged: string | null; trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
+type Fill = { linked: boolean; tagged: boolean; active: boolean; claimed: boolean; legacy: boolean; charged: string | null; trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
 type Receipt = { trade: string; oid: string; side: string; rate: string; fee: string; correct: boolean };
 export type Coverage = Awaited<ReturnType<typeof fillCoverage>>;
 
@@ -17,6 +17,16 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
       from activity_events where source='browser_reported' and type='order_placed'
         and verified and ref like '%:op:%' and split_part(ref, ':', 4) ~ '^[0-9]{1,24}$'
       group by address, split_part(ref, ':', 4)
+    ), history as (
+      select distinct h.address,split_part(h.ref, ':', 3) oid from activity_events h
+      join activity_events a on a.address=h.address and a.ref=h.address || ':op:' || split_part(h.ref, ':', 4)
+      where h.type='integration_health' and h.verified and h.ref like '%:history:%'
+        and a.verified and a.type='order_placed' and split_part(h.ref, ':', 4) ~ '^[a-fA-F0-9]{32}$'
+    ), tags as (
+      select address,split_part(ref, ':', 3) oid,split_part(ref, ':', 4) trade
+      from activity_events where type='integration_health' and verified and ref like '%:tag:%'
+        and split_part(ref, ':', 5)=$3 and split_part(ref, ':', 6) ~ '^0[.][0-9]{12}$'
+      group by 1,2,3
     ), observed as (
       select address,trade,oid,side,market,at,charged::text charged from venue_fill
         where ($1::timestamptz is null or at >= $1) and at < $2
@@ -26,9 +36,18 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
         and ($1::timestamptz is null or f.at >= $1) and f.at < $2
         and not exists(select 1 from venue_fill v where v.address=f.address and v.trade=split_part(f.ref, ':', 3) and v.side=f.side)
     )
-    select f.trade,f.oid,f.side,f.market,f.at,f.charged,p.rate
+    select f.trade,f.oid,f.side,f.market,f.at,f.charged,p.rate,h.oid is not null linked,t.oid is not null tagged,
+      exists(select 1 from perpsx_trading_sessions s where s.account_wallet=f.address
+        and f.at between s.created_at and least(s.expires_at,s.revoked_at)) active,
+      exists(select 1 from activity_events a where a.address=f.address and a.type='order_placed'
+        and not a.verified and split_part(a.ref, ':', 4)=f.oid) claimed,
+      exists(select 1 from activity_events a where a.address=f.address and a.type='order_placed'
+        and a.verified and a.at between f.at-interval '30 days' and f.at+interval '1 minute'
+        and a.ref like '%:op:%' and split_part(a.ref, ':', 4)='') legacy
     from observed f left join placements p on p.address=f.address and p.oid=f.oid
-    order by f.at desc,f.trade desc limit 5001`, [range.start, range.end]);
+    left join history h on h.address=f.address and h.oid=f.oid
+    left join tags t on t.address=f.address and t.oid=f.oid and t.trade=f.trade
+    order by f.at desc,f.trade desc limit 5001`, [range.start, range.end, process.env.PERPS_BUILDER_ADDRESS?.trim().toLowerCase() || 'disabled']);
   const fills = rows.slice(0, 5000);
   const receipts = fills.length ? await ledger.query<Receipt>(`
     select trade_id::text trade, order_id::text oid, case when buy then 'buy' else 'sell' end side,
@@ -39,11 +58,25 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
   const now = Date.parse(range.end);
   const synced = Date.parse(sync ?? '');
   const issues: { trade: string; order: string; market: string; at: string; reason: string }[] = [];
+  const unresolved: { trade: string; order: string; market: string; at: string; reason: string }[] = [];
+  const evidence = { noFee: 0, charged: 0, unknown: 0, duringSession: 0, unverifiedOrder: 0, legacyPlacement: 0, recovered: 0 };
   let matched = 0, pending = 0, unlinked = 0;
   for (const f of fills) {
-    if (!f.oid || !/^\d+$/.test(f.trade)) { unlinked++; continue; }
+    const valid = !!f.oid && /^\d+$/.test(f.trade);
     const receipt = lookup.get([f.trade,f.oid,f.side].join(':'));
-    if (!receipt && !f.rate) { unlinked++; continue; }
+    if (!valid || (!receipt && !f.rate && !f.linked && !f.tagged)) {
+      unlinked++;
+      const fee = f.charged === null ? 'unknown' : Number(f.charged) === 0 ? 'noFee' : 'charged';
+      evidence[fee]++;
+      if (f.active) evidence.duringSession++;
+      if (f.claimed) evidence.unverifiedOrder++;
+      if (f.legacy) evidence.legacyPlacement++;
+      if (unresolved.length < 20) unresolved.push({ trade: f.trade, order: f.oid || 'unknown', market: f.market, at: f.at,
+        reason: [fee === 'unknown' ? 'Fee unknown' : fee === 'charged' ? 'Builder fee charged' : 'Zero builder fee',
+          f.claimed ? 'unverified order report' : 'no verified order link', f.active ? 'during session' : 'outside recorded sessions'].join(' · ') });
+      continue;
+    }
+    if (!f.rate && (f.linked || f.tagged)) evidence.recovered++;
     if (!receipt && !(synced >= Date.parse(f.at) + 15 * 60000 && now - synced <= 600000)) {
       pending++;
       continue;
@@ -52,8 +85,8 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
       : f.charged !== null && Number(f.charged) !== Number(receipt.fee) ? 'Venue fee mismatch'
       : f.rate && Number(receipt.rate) !== Number(f.rate) ? 'Rate mismatch'
       : !receipt.correct ? 'Fee mismatch' : Number(receipt.fee) === 0 ? 'Zero fee' : null;
-    if (reason) issues.push({ trade: f.trade, order: f.oid, market: f.market, at: f.at, reason });
+    if (reason) issues.push({ trade: f.trade, order: f.oid!, market: f.market, at: f.at, reason });
     else matched++;
   }
-  return { scan, venue: fills.filter(f => f.charged !== null).length, matched, pending, unlinked, review: issues.length, issues: issues.slice(0,20), truncated: rows.length > 5000 };
+  return { evidence, unresolved, scan, venue: fills.filter(f => f.charged !== null).length, matched, pending, unlinked, review: issues.length, issues: issues.slice(0,20), truncated: rows.length > 5000 };
 }
