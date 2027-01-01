@@ -14,7 +14,7 @@ import type { ApiKeyCreds } from '@polymarket/bindings/clob';
 import { clearAccountCredentials, clearClobApiCredentials, clearSessionCredentials, clearStoredCredentials, loadClobApiCredentials, loadCredentialsForSigner, loadResolvedAccount, loadSessionCredentials, loadStoredCredentials, prepareSecureCredentialStorage, saveClobApiCredentials, saveResolvedAccount, saveSessionCredentials } from '@/lib/polymarket/credentials';
 import { ensureFundingSession, getFundingClient, walletSetupAvailable } from '@/lib/polymarket/funding-client';
 import { otherPerpsxSessions, SESSION_LABEL, toSessionKeys, type TradingSessionKey } from '@/lib/polymarket/session-keys';
-import { connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
+import { matchesConfiguredAttribution, connectPerpsSessionOnce, openTaggedSession, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { resolveSessionAccount, SESSION_LOCK_WAIT_TIMEOUT_MS, SESSION_RESTORE_UI_TIMEOUT_MS, SessionLockWaitTimeoutError, withBoundedSessionLock } from '@/lib/polymarket/session-restore';
 import { isSessionDiagnosticsEnabled, logSessionDiagnostic, maskWallet, sessionIdFingerprint } from '@/lib/polymarket/session-diagnostics';
 import { projectBuilderWorkerCredentials } from '@/lib/polymarket/builder-worker-credentials';
@@ -227,7 +227,7 @@ export async function ensureBuilderAttributedSession(allowPendingApproval = fals
     settings = await refreshBuilderFeeSettings();
   }
   if (!settings) return current;
-  if (useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) {
+  if (matchesConfiguredAttribution(current.builderAttribution, settings) && useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) {
     if (useBuilderFee.getState().approved == null) await refreshBuilderApproval(current);
     return current;
   }
@@ -239,7 +239,7 @@ export async function ensureBuilderAttributedSession(allowPendingApproval = fals
   if (allowPendingApproval) {
     await refreshBuilderApproval(current);
     const refreshed = useBuilderFee.getState();
-    if (refreshed.sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) return current;
+    if (matchesConfiguredAttribution(current.builderAttribution, settings) && refreshed.sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase()) return current;
     if (refreshed.approved !== true) return current;
   }
 
@@ -250,12 +250,13 @@ export async function ensureBuilderAttributedSession(allowPendingApproval = fals
     { credentials: current.credentials },
     String(client.account.wallet),
   );
-  const confirmed = useBuilderFee.getState().sessionTaggedBuilder?.toLowerCase() === settings.builderAddress.toLowerCase();
+  const confirmed = matchesConfiguredAttribution(next.builderAttribution, settings);
   if (current !== activeSession || client !== secureClient) {
     await next.close().catch(() => {});
     throw new StaleSessionAttemptError();
   }
   if (!confirmed && !allowPendingApproval) {
+    if (next !== current) await next.close().catch(() => {});
     throw new Error('PerpsX builder attribution is still unavailable');
   }
   if (next !== current) {

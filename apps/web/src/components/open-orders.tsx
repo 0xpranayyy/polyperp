@@ -106,6 +106,7 @@ export function OpenOrdersPanel({ marketId }: { marketId?: string }) {
       const validation = validatePositionTpSlEdit(freshOrder, position, triggerPrice, market.tickSize);
       if (validation) throw new Error(validation);
 
+      await api.prepareProtectiveEdit();
       await api.cancelOrder(token, expected.id);
       oldOrderCancelled = true;
       const afterCancelOrders = await api.getOpenOrders(token);

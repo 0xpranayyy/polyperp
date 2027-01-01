@@ -53,6 +53,10 @@ it('reads venue fills without browser fill events and resumes after an outage', 
   expect(await fillCoverage(db,db,{start:null,end},end)).toMatchObject({
     venue:2,review:1,unlinked:1,evidence:{noFee:1},scan:{errors:0,delayed:0},issues:[{reason:'No builder fee or receipt'}]});
 
+  await recordActivity(db,wallet,true,[{type:'order_placed',ref:'op:stopLoss:100:untagged',at}]);
+  expect((await fillCoverage(db,db,{start:null,end},end)).issues.map(i=>i.reason))
+    .toContain('Protective order submitted without builder tag');
+  await db.query("delete from activity_events where ref like '%:op:stopLoss:100:untagged'");
   const client = 'c'.repeat(32);
   await recordActivity(db,wallet,true,[{type:'order_placed',ref:'op:'+client,at}]);
   const history = {type:'integration_health' as const,ref:'history:100:'+client,at};

@@ -6,6 +6,7 @@ import { PerpsPnlInterval } from '@polymarket/bindings/perps';
 import { isTradingPaused, isWalletRestricted } from '@/lib/ops-status';
 import { getPublicClient, requireSession, getActiveSession, requireSecureClient, getFundingClientForActiveAccount, ensureBuilderAttributedSession } from '@/lib/polymarket/session';
 import { setFundingWithdrawalGrant } from '@/lib/polymarket/funding-client';
+import { checkSigningSession, protectiveSession, recordTriggers } from './polymarket/signing-session';
 import { builderFeeOrderGate, refreshBuilderApproval, refreshBuilderFeeSettings, useBuilderFee } from '@/lib/polymarket/builder-fee';
 import { buildPlaceOrderRequest, formatPerpsDecimal, formatLimitOrderPrice, newClientOrderId, orderStatusMessage, validateOrderPreTrade, aggressiveLimitPrice, exposureFor } from '@/lib/polymarket/orders';
 import {
@@ -791,6 +792,7 @@ export const api = {
     await refreshBuilderApproval(session);
     assertOrderSubmissionAllowed({ reduceOnly: input.reduceOnly });
     await assertGeoOrderAllowed(input.reduceOnly);
+    checkSigningSession(session, settings);
     const acks = await runSignedOnce('Scale orders', () => session.postOrders({ orders }));
     const accepted = acks.filter((a) => a.status === 'ok').length;
     const errors = acks.filter((a) => a.status !== 'ok').map((a) => a.error ?? 'rejected');
@@ -918,10 +920,13 @@ export const api = {
       await refreshBuilderApproval(session);
       assertOrderSubmissionAllowed({ reduceOnly: order.reduceOnly });
       await assertGeoOrderAllowed(order.reduceOnly ?? false);
+      checkSigningSession(session, settings);
       orderCommandSent = true;
-      const { order: perpsOrder } = hasTpSl
+      const result = hasTpSl
         ? await session.placeOrder(request as PlacePerpsOrderWithTpSlRequest)
         : await session.placeOrder(request as PlacePerpsOrderRequest);
+      const perpsOrder = result.order;
+      if ('tpSl' in result && result.tpSl) recordTriggers(_token, result.tpSl, market.symbol, Number(settings.feeRate));
       const mapped = perpsOrderToOrder(perpsOrder, order.marketId);
       // An order update can itself be a terminal rejection. Do not report it
       // as a successful placement merely because the SDK returned normally.
@@ -1136,12 +1141,14 @@ export const api = {
     }
   },
 
+  prepareProtectiveEdit: async () => { await protectiveSession(); },
+
   placePositionTpSl: async (
     _token: string,
     opts: { marketId: string; takeProfitPrice?: number; stopLossPrice?: number },
   ) => {
     assertBetaClientAction('new-risk');
-    const session = requireSession();
+    const original = requireSession();
     if (marketsCache.length === 0) await loadMarkets();
     const market = marketById(opts.marketId);
     const priceDecimals = market.priceDecimals ?? 2;
@@ -1153,23 +1160,15 @@ export const api = {
       : undefined;
     if (!tp && !sl) throw new Error('Enter a take-profit and/or stop-loss price');
 
-    if (tp && sl) {
-      return await session.placePositionTpSl({
-        instrumentId: market.instrumentId!,
-        takeProfit: tp,
-        stopLoss: sl,
-      });
-    } else if (tp) {
-      return await session.placePositionTpSl({
-        instrumentId: market.instrumentId!,
-        takeProfit: tp,
-      });
-    } else {
-      return await session.placePositionTpSl({
-        instrumentId: market.instrumentId!,
-        stopLoss: sl!,
-      });
-    }
+    const session = await protectiveSession();
+    if (original.credentials.proxy !== session.credentials.proxy) throw new Error('Trading account changed');
+    const instrumentId = market.instrumentId!;
+    const result = tp && sl
+      ? await session.placePositionTpSl({ instrumentId, takeProfit: tp, stopLoss: sl })
+      : tp ? await session.placePositionTpSl({ instrumentId, takeProfit: tp })
+      : await session.placePositionTpSl({ instrumentId, stopLoss: sl! });
+    recordTriggers(_token, result.tpSl, market.symbol, Number(session.builderAttribution?.feeRate));
+    return result;
   },
 
   /**

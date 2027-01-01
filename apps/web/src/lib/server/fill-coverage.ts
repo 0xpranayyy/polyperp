@@ -1,7 +1,7 @@
 import type { Db } from './rewards/db';
 
 type Reader = Pick<Db, 'query'>;
-type Fill = { linked: boolean; tagged: boolean; active: boolean; claimed: boolean; legacy: boolean; charged: string | null; trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
+type Fill = { nearby: boolean; diagnostic: boolean; observed: boolean; linked: boolean; tagged: boolean; active: boolean; claimed: boolean; legacy: boolean; charged: string | null; trade: string; oid: string | null; side: string; market: string; at: string; rate: string | null };
 type Receipt = { trade: string; oid: string; side: string; rate: string; fee: string; correct: boolean };
 export type Coverage = Awaited<ReturnType<typeof fillCoverage>>;
 
@@ -37,6 +37,13 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
         and not exists(select 1 from venue_fill v where v.address=f.address and v.trade=split_part(f.ref, ':', 3) and v.side=f.side)
     )
     select f.trade,f.oid,f.side,f.market,f.at,f.charged,p.rate,h.oid is not null linked,t.oid is not null tagged,
+      exists(select 1 from activity_events a where a.address=f.address and a.type='order_placed'
+        and a.verified and a.at between f.at-interval '1 minute' and f.at+interval '1 minute') nearby,
+      exists(select 1 from perps_order_diagnostics d where d.wallet=f.address
+        and d.received_at between f.at-interval '1 minute' and f.at+interval '1 minute'
+        and d.diagnostic->>'submitted'='true') diagnostic,
+      exists(select 1 from activity_events a where a.address=f.address and a.type='order_filled'
+        and a.verified and split_part(a.ref, ':', 3)=f.trade) observed,
       exists(select 1 from perpsx_trading_sessions s where s.account_wallet=f.address
         and f.at between s.created_at and least(s.expires_at,s.revoked_at)) active,
       exists(select 1 from activity_events a where a.address=f.address and a.type='order_placed'
@@ -59,7 +66,8 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
   const synced = Date.parse(sync ?? '');
   const issues: { trade: string; order: string; market: string; at: string; reason: string }[] = [];
   const unresolved: { trade: string; order: string; market: string; at: string; reason: string }[] = [];
-  const evidence = { noFee: 0, charged: 0, unknown: 0, duringSession: 0, unverifiedOrder: 0, legacyPlacement: 0, recovered: 0 };
+  const evidence = { activeLegacy: 0, activeNearby: 0, activeDiagnostic: 0, activeObserved: 0, activeBeforeTracking: 0, activeBuys: 0, activeOrders: 0, noFee: 0, charged: 0, unknown: 0, duringSession: 0, unverifiedOrder: 0, legacyPlacement: 0, recovered: 0 };
+  const activeOrders = new Set<string>();
   let matched = 0, pending = 0, unlinked = 0;
   for (const f of fills) {
     const valid = !!f.oid && /^\d+$/.test(f.trade);
@@ -68,7 +76,17 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
       unlinked++;
       const fee = f.charged === null ? 'unknown' : Number(f.charged) === 0 ? 'noFee' : 'charged';
       evidence[fee]++;
-      if (f.active) evidence.duringSession++;
+      if (f.active) {
+        evidence.duringSession++;
+        if (f.legacy) evidence.activeLegacy++;
+        if (f.nearby) evidence.activeNearby++;
+        if (f.diagnostic) evidence.activeDiagnostic++;
+        if (f.observed) evidence.activeObserved++;
+        if (f.side === 'buy') evidence.activeBuys++;
+        if (Date.parse(f.at) < Date.parse('2026-12-31T07:31:20Z')) evidence.activeBeforeTracking++;
+        if (f.oid) activeOrders.add(f.oid);
+        evidence.activeOrders = activeOrders.size;
+      }
       if (f.claimed) evidence.unverifiedOrder++;
       if (f.legacy) evidence.legacyPlacement++;
       if (unresolved.length < 20) unresolved.push({ trade: f.trade, order: f.oid || 'unknown', market: f.market, at: f.at,
@@ -81,9 +99,9 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
       pending++;
       continue;
     }
-    const reason = !receipt ? (f.charged !== null && Number(f.charged) === 0 ? 'No builder fee or receipt' : 'Receipt missing')
+    const reason = f.rate === 'untagged' && !receipt ? 'Protective order submitted without builder tag' : !receipt ? (f.charged !== null && Number(f.charged) === 0 ? 'No builder fee or receipt' : 'Receipt missing')
       : f.charged !== null && Number(f.charged) !== Number(receipt.fee) ? 'Venue fee mismatch'
-      : f.rate && Number(receipt.rate) !== Number(f.rate) ? 'Rate mismatch'
+      : f.rate && f.rate !== 'untagged' && Number(receipt.rate) !== Number(f.rate) ? 'Rate mismatch'
       : !receipt.correct ? 'Fee mismatch' : Number(receipt.fee) === 0 ? 'Zero fee' : null;
     if (reason) issues.push({ trade: f.trade, order: f.oid!, market: f.market, at: f.at, reason });
     else matched++;
