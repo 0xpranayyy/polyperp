@@ -71,7 +71,7 @@ jobs:
           docker run --rm --network host -v "$PWD:/w" postgres:17 \
             pg_restore --no-owner --no-privileges --exit-on-error --dbname "$DRILL_DB" "/w/$FILE"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: npm
