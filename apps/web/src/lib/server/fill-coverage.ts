@@ -34,7 +34,7 @@ export async function fillCoverage(activity: Reader, ledger: Reader, range: { st
     select trade_id::text trade, order_id::text oid, case when buy then 'buy' else 'sell' end side,
       fee_rate::text rate, builder_fee::text fee, builder_fee=trunc(notional*fee_rate,6) correct
     from perps_builder_earnings where trade_id::text in
-      (select jsonb_array_elements_text($1::jsonb))`, [JSON.stringify(fills.map(f => f.trade))]) : [];
+      (select jsonb_array_elements_text($1::text::jsonb))`, [JSON.stringify(fills.map(f => f.trade))]) : [];
   const lookup = new Map(receipts.map(r => [[r.trade,r.oid,r.side].join(':'), r]));
   const now = Date.parse(range.end);
   const synced = Date.parse(sync ?? '');

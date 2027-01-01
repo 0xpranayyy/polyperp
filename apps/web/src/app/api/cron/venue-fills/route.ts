@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
 import { fillCoverage } from '@/lib/server/fill-coverage';
 import { builderAnalyticsReadDb, rewardsDb } from '@/lib/server/rewards/postgres';
-import { scanVenue } from "@/lib/server/venue-scan";
+import { scanError, scanVenue } from "@/lib/server/venue-scan";
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
         start: new Date(now - 30 * 86400000).toISOString(), end: new Date(now).toISOString(),
       }, state?.synced);
       console.info('venue-coverage', JSON.stringify({ matched, pending, review, unlinked, venue, truncated }));
-    } catch { console.warn('venue-coverage unavailable'); }
+    } catch (error) { console.warn('venue-coverage unavailable', scanError(error)); }
   }
   console.info('venue-scan', JSON.stringify({ ...result, ...summary }));
   return NextResponse.json(result, { headers: { 'cache-control': 'private, no-store' },

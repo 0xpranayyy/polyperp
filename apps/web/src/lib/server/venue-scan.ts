@@ -1,5 +1,13 @@
 import type { Db } from './rewards/db';
 
+// Keep SQLSTATE / HTTP status only. Provider messages can contain wallet addresses.
+export function scanError(error: unknown) {
+  const code = (error as {code?: unknown} | null)?.code;
+  if (typeof code === 'string' && /^[A-Z0-9_]{3,24}$/.test(code)) return code;
+  if (error instanceof Error && /^(Invalid fill|Unsafe venue identifier|Invalid venue identifier|Incomplete page|Venue HTTP [0-9]{3})$/.test(error.message)) return error.message;
+  return error instanceof Error ? error.name : 'unknown';
+}
+
 type Job = { address: string; since_ms: string; until_ms: string; cursor: string | null };
 function id(value: unknown) {
   if (typeof value !== 'string' && !Number.isSafeInteger(value)) throw Error('Unsafe venue identifier');
@@ -13,7 +21,7 @@ async function fetchPage(job: Job, request: typeof fetch) {
     start_timestamp: String(job.since_ms), end_timestamp: String(job.until_ms),
     ...(job.cursor ? { cursor: job.cursor } : {}) }).toString();
   const res = await request(url, { cache: 'no-store', signal: AbortSignal.timeout(4500), redirect: 'error' });
-  if (!res.ok) throw Error('Venue unavailable');
+  if (!res.ok) throw Error('Venue HTTP ' + res.status);
   const page = await res.json();
   if (!Array.isArray(page.data) || typeof page.more !== 'boolean' ||
     (page.more && (!page.cursor || typeof page.cursor !== 'string' || page.cursor === job.cursor))) throw Error('Incomplete page');
@@ -55,11 +63,13 @@ export async function scanVenue(db: Db, request = fetch) {
           order by attempted nulls first limit 1 for update skip locked)
         returning address,since_ms,until_ms,cursor`);
       if (!job) return;
+      let stage = 'fetch';
       try {
         const { rows, cursor } = await fetchPage(job, request);
+        stage = 'persist';
         await db.tx(async tx => {
           await tx.query(`insert into venue_fill(address,trade,oid,side,market,at,charged)
-            select $1,trade,oid,side,market,at,charged from jsonb_to_recordset($2::jsonb)
+            select $1,trade,oid,side,market,at,charged from jsonb_to_recordset($2::text::jsonb)
               as r(trade text,oid text,side text,market text,at timestamptz,charged numeric)
             on conflict do nothing`, [job.address, JSON.stringify(rows)]);
           await tx.query(cursor ? 'update venue_scan set cursor=$2,failed=false where address=$1'
@@ -67,10 +77,11 @@ export async function scanVenue(db: Db, request = fetch) {
             cursor ? [job.address,cursor] : [job.address]);
         });
         pages++;
-      } catch {
+      } catch (error) {
+        console.warn('venue-reader', stage, scanError(error));
         failed++;
         await db.query('update venue_scan set failed=true where address=$1',[job.address]);
-        return;
+        if (failed >= 4) return;
       }
     }
   }
